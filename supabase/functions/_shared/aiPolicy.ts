@@ -13,7 +13,7 @@
 //     Primary  : qwen/qwen3.7-flash         (OpenRouter)
 //     Fallback : xiaomi/mimo-v2.6-flash     (OpenRouter)
 //   Facebook automation chain (posts / comment replies / Messenger chat):
-//     Primary  : deepseek/deepseek-v4-flash (OpenRouter)
+//     Primary  : baidu/ernie-5.5-flash-preview:free (OpenRouter)
 //     Fallback : qwen/qwen3.7-flash         (OpenRouter)
 //
 // Rules locked by Owner (D5-01):
@@ -28,8 +28,8 @@
 /** Web "น้อง Bite" chain (Owner 2026-10-16). */
 export const MODEL_A_PRIMARY = 'qwen/qwen3.7-flash'
 export const MODEL_A_FALLBACK = 'xiaomi/mimo-v2.6-flash'
-/** Facebook automation chain (Owner 2026-10-16). */
-export const MODEL_FB_PRIMARY = 'deepseek/deepseek-v4-flash'
+/** Facebook automation chain (Owner 2026-11-28). */
+export const MODEL_FB_PRIMARY = 'baidu/ernie-5.5-flash-preview:free'
 export const MODEL_FB_FALLBACK = 'qwen/qwen3.7-flash'
 
 // ============================================

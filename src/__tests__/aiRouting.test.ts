@@ -97,8 +97,8 @@ describe('T-G5-05/06: server-side model selection + fallback policy', () => {
     }
   })
 
-  it('Facebook automation tasks use the deepseek chain (Owner 2026-10-16)', () => {
-    expect(MODEL_FB_PRIMARY).toBe('deepseek/deepseek-v4-flash')
+  it('Facebook automation tasks use the ernie chain (Owner 2026-11-28)', () => {
+    expect(MODEL_FB_PRIMARY).toBe('baidu/ernie-5.5-flash-preview:free')
     expect(MODEL_FB_FALLBACK).toBe('qwen/qwen3.7-flash')
     for (const t of ['content_automation', 'social_post_draft', 'social_comment_classify', 'social_reply_draft'] as const) {
       expect(TASK_POLICY[t].primary).toBe(MODEL_FB_PRIMARY)

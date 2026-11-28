@@ -9,7 +9,7 @@
 // Policy (owner directive 2026-10-01, supersedes 2026-09-25):
 //   Primary  : Qwen 3.7 Flash       - qwen/qwen3.7-flash         (OpenRouter)
 //   Fallback : Xiaomi MiMo 2.6 Flash - xiaomi/mimo-v2.6-flash    (OpenRouter)
-//   (Facebook automation tasks use deepseek/deepseek-v4-flash → qwen/qwen3.7-flash)
+//   (Facebook automation tasks use baidu/ernie-5.5-flash-preview:free → qwen/qwen3.7-flash)
 // Both ids verified against https://openrouter.ai/api/v1/models on 2026-10-01.
 //
 // G5 routing contract (Owner decisions D5-01..D5-05, locked 2026-10-03):

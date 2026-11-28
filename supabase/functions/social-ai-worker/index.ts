@@ -103,7 +103,7 @@ const TOKEN = Deno.env.get('AUTOMATION_TOKEN') || ''
 // Owner directive 2026-10-17: prefer the NEW key `BMB_openrouter_api_key`
 // (Supabase secret name: BMB_OPENROUTER_API_KEY); fall back to the legacy
 // OPENROUTER_API_KEY so the pipeline never goes dark before the secret swap.
-const AI_KEY = Deno.env.get('BMB_OPENROUTER_API_KEY') || Deno.env.get('OPENROUTER_API_KEY') || ''
+const AI_KEY = Deno.env.get('BMB_openrouter_api_key') || Deno.env.get('BMB_OPENROUTER_API_KEY') || Deno.env.get('OPENROUTER_API_KEY') || ''
 const META_PAGE = Deno.env.get('META_PAGE_ACCESS_TOKEN') || ''
 
 const LIMITER = new SlidingWindowRateLimiter(60, 60_000)
