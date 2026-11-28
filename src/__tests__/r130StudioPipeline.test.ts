@@ -46,6 +46,16 @@ describe('IMG — buildStudioPayload จับคู่หมวดอาหา�
     expect(p.container_type).toContain('จาน')
     expect(p.texture_keywords.length).toBeGreaterThan(0)
   })
+  it('IMG (Owner 2026-11-28): กำหนดแพกเกจ + ขนาดที่บรรจุเองได้', () => {
+    const p = buildStudioPayload('ปีกไก่ทอด', '', 'กล่อง 6 ชิ้น', '500 กรัม')
+    expect(p.package).toBe('กล่อง 6 ชิ้น')
+    expect(p.size).toBe('500 กรัม')
+    // เว้นว่าง = ไม่ระบุ (ยังจับคู่หมวด/คอนเทนเนอร์อัตโนมัติเหมือนเดิม)
+    const q = buildStudioPayload('ปีกไก่ทอด', '')
+    expect(q.package).toBe('')
+    expect(q.size).toBe('')
+    expect(q.category).toBe('ของทอด')
+  })
 })
 
 describe('IMG — applyBrandWatermark: mascot=none = ไม่มีลายน้ำ', () => {
@@ -79,6 +89,11 @@ describe('IMG — EF image-gen system rules + BEN2 + ห้ามร้านข
     expect(imageGenSrc).toContain('container_type')
     expect(imageGenSrc).toContain('texture_keywords')
   })
+  it('IMG (Owner 2026-11-28): EF รับ package + size และใส่ใน payloadBits', () => {
+    expect(imageGenSrc).toContain('package?: string; size?: string')
+    expect(imageGenSrc).toContain('แพกเกจ: ${packageName}')
+    expect(imageGenSrc).toContain('ขนาดที่บรรจุ: ${size}')
+  })
 })
 
 describe('IMG — UI กล่องพรอมป์เสริมเฉพาะ studio + สถานะ', () => {
@@ -88,6 +103,13 @@ describe('IMG — UI กล่องพรอมป์เสริมเฉพ�
       expect(src).toContain("genKind === 'studio'")
       expect(src).toContain('buildStudioPayload')
       expect(src).toContain('finalizeStudioImage')
+    }
+  })
+  it('IMG (Owner 2026-11-28): UI มีช่องแพกเกจ + ขนาดที่บรรจุ (studio-only)', () => {
+    for (const src of [marketingSrc, contentTabSrc]) {
+      expect(src).toContain('mk-studio-package-size')
+      expect(src).toContain('mk-studio-package-input')
+      expect(src).toContain('mk-studio-size-input')
     }
   })
   it('คงค่ามาตรฐาน 1024 + webp 0.85', () => {

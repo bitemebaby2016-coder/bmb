@@ -150,6 +150,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   let body: {
     kind?: string; style?: string; subject?: string; note?: string; reference_image_url?: string;
     menu_name?: string; category?: string; container_type?: string; texture_keywords?: unknown;
+    package?: string; size?: string;
   }
   try {
     body = await req.json()
@@ -170,11 +171,16 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   if (isFood) {
     const category = String(body.category || '').trim()
     const container = String(body.container_type || '').trim()
+    // IMG (Owner 2026-11-28): แพกเกจ + ขนาดที่บรรจุ (ผู้ใช้กำหนดเอง) — เฉพาะภาพเมนู
+    const packageName = String(body.package || '').trim()
+    const size = String(body.size || '').trim()
     const textures = Array.isArray(body.texture_keywords)
       ? body.texture_keywords.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 6)
       : []
-    if (category) payloadBits.push(`หมวดอาหาร: ${category}`)
+    if (category) payloadBits.push(`หมฑอาหาร: ${category}`)
     if (container) payloadBits.push(`ภาชนะ: ${container}`)
+    if (packageName) payloadBits.push(`แพกเกจ: ${packageName}`)
+    if (size) payloadBits.push(`ขนาดที่บรรจุ: ${size}`)
     if (textures.length) payloadBits.push(`เท็กซ์เจอร์: ${textures.join(', ')}`)
   }
   const enrichedNote = [String(body.note || ''), payloadBits.join(' · ')].filter(Boolean).join(' · ')

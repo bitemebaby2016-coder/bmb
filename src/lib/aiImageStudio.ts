@@ -222,6 +222,10 @@ export interface StudioPayload {
   category: string
   container_type: string
   texture_keywords: string[]
+  /** IMG (Owner 2026-11-28): แพกเกจที่ผู้ใช้กำหนดเอง (เช่น "กล่อง 6 ชิ้น") — เฉพาะภาพเมนู */
+  package: string
+  /** IMG (Owner 2026-11-28): ขนาดที่บรรจุที่ผู้ใช้กำหนดเอง (เช่น "500 กรัม" / "6 ชิ้น") */
+  size: string
 }
 
 /** ตารางจับคู่หมวดอาหาร → container + texture keywords (ห้ามตีความว่าเป็นร้านขนมหวาน — ดูจากชื่อเมนู) */
@@ -233,13 +237,16 @@ const TEXTURE_BY_CATEGORY: Array<{ re: RegExp; category: string; container: stri
   { re: /ข้าว|ผัด|ราด|ข้าวมัน|ข้าวผัด|ข้าวหน้า|rice|nasi|กะหล่ำ|หมูกรอบ/i, category: 'ข้าวหน้าต่างๆ', container: 'จานร้อน/ชามกระเบื้อง', textures: ['fluffy steamed rice', 'glossy sauce', 'gentle steam', 'savory glaze'] },
 ]
 
-/** สร้าง StudioPayload จาก subject (ชื่อเมนู) + note — จับคู่หมวด/คอนเทนเนอร์/texture อัตโนมัติ */
-export function buildStudioPayload(subject: string, note = ''): StudioPayload {
+/** สร้าง StudioPayload จาก subject (ชื่อเมนู) + note — จับคู่หมวด/คอนเทนเนอร์/texture อัตโนมัติ
+ *  IMG (Owner 2026-11-28): packageName/size = ผู้ใช้กำหนดเอง (ว่าง = ไม่ระบุ) */
+export function buildStudioPayload(subject: string, note = '', packageName = '', size = ''): StudioPayload {
   const menu_name = subject.trim()
   const hay = `${menu_name} ${note}`.trim()
   const hit = TEXTURE_BY_CATEGORY.find((c) => c.re.test(hay))
-  if (hit) return { menu_name, category: hit.category, container_type: hit.container, texture_keywords: hit.textures }
-  return { menu_name, category: 'ทั่วไป', container_type: 'จานเดี่ยว/จานพาสเทล', texture_keywords: ['appetizing', 'fresh', 'detailed', 'studio lit'] }
+  const base = hit
+    ? { menu_name, category: hit.category, container_type: hit.container, texture_keywords: hit.textures }
+    : { menu_name, category: 'ทั่วไป', container_type: 'จานเดี่ยว/จานพาสเทล', texture_keywords: ['appetizing', 'fresh', 'detailed', 'studio lit'] }
+  return { ...base, package: packageName.trim(), size: size.trim() }
 }
 
 /** ลบไฟล์จริงบนคลัง bmb-images จาก public URL (ignore ถ้าไม่ใช่คลังเรา/ลบไม่สำเร็จ) */

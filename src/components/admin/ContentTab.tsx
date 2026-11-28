@@ -42,6 +42,9 @@ export function ContentTab({ load }: ContentTabProps) {
   const [genSubject, setGenSubject] = useState('')
   const [genNote, setGenNote] = useState('')
   const [genExtra, setGenExtra] = useState('')
+  // IMG (Owner 2026-11-28): แพกเกจ + ขนาดที่บรรจุ (ผู้ใช้กำหนดเอง — เฉพาะภาพเมนู Studio)
+  const [genPackage, setGenPackage] = useState('')
+  const [genSize, setGenSize] = useState('')
   const [wmMascot, setWmMascot] = useState<string>(() => {
     try { return localStorage.getItem('bmb:wm-mascot') || 'auto' } catch { return 'auto' }
   })
@@ -294,12 +297,12 @@ export function ContentTab({ load }: ContentTabProps) {
     try {
       // IMG: ภาพเมนู (studio) ส่ง JSON payload มาตรฐาน (menu_name/category/container_type/texture_keywords)
       const studioPayload = genKind === 'studio'
-        ? buildStudioPayload(subject, [genNote.trim(), genExtra.trim()].filter(Boolean).join(' · '))
+        ? buildStudioPayload(subject, [genNote.trim(), genExtra.trim()].filter(Boolean).join(' · '), genPackage, genSize)
         : undefined
       const { data, error } = await supabase.functions.invoke('image-gen', {
         body: {
           kind: genKind, style: genStyle, subject, note, reference_image_url: reference,
-          ...(studioPayload ? { menu_name: studioPayload.menu_name, category: studioPayload.category, container_type: studioPayload.container_type, texture_keywords: studioPayload.texture_keywords } : {}),
+          ...(studioPayload ? { menu_name: studioPayload.menu_name, category: studioPayload.category, container_type: studioPayload.container_type, texture_keywords: studioPayload.texture_keywords, package: studioPayload.package, size: studioPayload.size } : {}),
         },
       })
       if (error || !data?.ok) {
@@ -855,6 +858,31 @@ export function ContentTab({ load }: ContentTabProps) {
             />
             <span className="block text-xs text-brand-muted mt-1">พรอมป์นี้บังคับเฉพาะภาพเมนูอาหาร (Studio) · ระบบจับคู่หมวด/คอนเทนเนอร์/เท็กซ์เจอร์ให้อัตโนมัติจากชื่อเมนู</span>
           </label>
+        )}
+        {genKind === 'studio' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="mk-studio-package-size">
+            <label className="text-sm block">
+              แพกเกจ (กำหนดเอง)
+              <input
+                className="input w-full mt-1"
+                value={genPackage}
+                onChange={(e) => setGenPackage(e.target.value)}
+                placeholder="เช่น กล่อง 6 ชิ้น / ถุงซิป / ถาด"
+                data-testid="mk-studio-package-input"
+              />
+            </label>
+            <label className="text-sm block">
+              ขนาดที่บรรจุ (กำหนดเอง)
+              <input
+                className="input w-full mt-1"
+                value={genSize}
+                onChange={(e) => setGenSize(e.target.value)}
+                placeholder="เช่น 500 กรัม / 6 ชิ้น / 1 ที่"
+                data-testid="mk-studio-size-input"
+              />
+            </label>
+            <span className="block text-xs text-brand-muted sm:col-span-2">ระบบจะใส่ "แพกเกจ" และ "ขนาดที่บรรจุ" ที่คุณกำหนดเข้าไปในพรอมป์ภาพเมนูโดยตรง (เว้นว่าง = ไม่ระบุ)</span>
+          </div>
         )}
         <div className="flex flex-wrap gap-2 mb-4">
           <button className="btn btn-primary" disabled={genBusy} onClick={() => void handleGenerateImage()} data-testid="mk-generate-image">
