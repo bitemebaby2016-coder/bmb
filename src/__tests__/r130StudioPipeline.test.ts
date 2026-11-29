@@ -94,6 +94,16 @@ describe('IMG — EF image-gen system rules + BEN2 + ห้ามร้านข
     expect(imageGenSrc).toContain('แพกเกจ: ${packageName}')
     expect(imageGenSrc).toContain('ขนาดที่บรรจุ: ${size}')
   })
+  it('IMG (Owner 2026-11-29): studio — package แทน container + กฎหนึ่งสินค้า/หนึ่งชุด + reference=สไตล์', () => {
+    // A: package ไปแทน container (เหลือคำสั่งเดียว)
+    expect(imageGenSrc).toContain('isStudio && packageName')
+    expect(imageGenSrc).toContain('แพกเกจ/ภาชนะ: ${packageName}')
+    // B: กฎหนึ่งสินค้า/หนึ่งชุด
+    expect(imageGenSrc).toContain('singleProductRule')
+    expect(imageGenSrc).toContain('single serving, no duplicate, no second package')
+    // C: ภาพต้นแบบ = สไตล์เท่านั้น ไม่คงสินค้าเดิม
+    expect(imageGenSrc).toContain('ไม่ต้องคงสินค้าเดิม')
+  })
 })
 
 describe('IMG — UI กล่องพรอมป์เสริมเฉพาะ studio + สถานะ', () => {

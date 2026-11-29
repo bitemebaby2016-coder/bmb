@@ -7,6 +7,17 @@
 
 ---
 
+## R140 — 2026-11-29 — IMG Studio: แก้ "สองแพกเกจ/สองสินค้าในรูปเดียว" (package แทน container + กฎหนึ่งชุด + reference=สไตล์)
+
+- **เป้าหมาย (Owner 2026-11-29):** เจน Studio แล้วได้สินค้า/แพกเกจสองอันในรูปเดียว — ต้นเหตุคือพรอมป์มีค่าขัดกัน (`ภาชนะ` auto + `แพกเกจ` ผู้ใช้) และ `reference` กลายเป็นสินค้าที่สอง
+- **A (override):** `image-gen` — studio: ถ้ามี `package` → แทน `container_type` auto ด้วย `แพกเกจ/ภาชนะ: {package}` (เหลือคำสั่งภาชนะ/แพกเกจเดียว) · เฉพาะ studio
+- **B (single-product):** เพิ่ม `singleProductRule` ใน system prompt (studio) — "สร้างสินค้า 1 ชิ้น/1 ชุด ห้ามซ้ำ/สองแพกเกจ/สองจาน"
+- **C (reference=style):** studio preset — ภาพอ้างอิง = ต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม
+- **ไฟล์:** แก้ `supabase/functions/image-gen/index.ts` · เทส `r130StudioPipeline.test.ts` (+1)
+- **ประตู (gates 4/4):** tsc 0 · lint OK · vitest **268 ไฟล์/3,105 tests** 0 fail · build 0
+- **Deploy:** `supabase functions deploy image-gen` (project ivkdfognyiwjcmrhcnwz) exit=0
+- **สถานะ:** CODE_CLOSED + DEPLOYED + PUSHED · **LIVE_TEST_PENDING (Owner):** เจน Studio + ระบุแพกเกจ → ภาพเดียวมี 1 สินค้า 1 แพกเกจ (ไม่ซ้ำ)
+
 ## R139 — 2026-11-29 — Multi-Tenant Self Registration + แก้ "+ สร้าง Tenant เงียบ" (อ่าน is_platform เข้า client)
 
 - **เป้าหมาย (Owner 2026-11-29):** เปิด multi-tenant + ให้ผู้ใช้เปิดร้านตัวเองได้ (self-register) · ปรับของเดิม ไม่สร้างระบบใหม่ · admin ควรมี `is_platform=true`
@@ -19,7 +30,7 @@
   - `pages/admin/AdminTenants.tsx` — แทนปุ่ม disabled เงียบด้วย hint "ต้องมีสิทธิ์ platform admin" + ป้าย "องค์กร (Tenant)"
   - `components/admin/AdminHubs.tsx` — ป้ายแท็บ OrgHub: "องค์กร (Tenant)" / "แบรนด์ (Brand)"
   - `App.tsx` — route ใหม่ `/open-store` (ProtectedRoute — authenticated เปิดร้านตัวเองได้ ไม่ใช้ AdminRoute เพราะ role ยังเป็น customer)
-  - ใหม่ `supabase/migrations/235_tenant_self_register.sql` — RPC `tenant_self_register` (SECURITY DEFINER: สร้าง tenant+default brand อะตอมมิก + reassign profile เป็น admin ของ tenant เฉพาะไม่ใช่ platform owner · ไม่�แตะ is_platform)
+  - ใหม่ `supabase/migrations/235_tenant_self_register.sql` — RPC `tenant_self_register` (SECURITY DEFINER: สร้าง tenant+default brand อะตอมมิก + reassign profile เป็น admin ของ tenant เฉพาะไม่ใช่ platform owner · ไม่แตะ is_platform)
 - **หมายเหตุ is_platform:** m066 ตั้ง `is_platform=true` ให้ platform owner (`dddf4b57-…`) แล้ว → บน production ถ้า login เป็น owner ค่านี้ = true อยู่แล้ว การแก้ client ทำให้ปุ่มทำงานทันที · หาก admin คนอื่นต้องการสิทธิ์ platform ให้ Owner ตั้ง `UPDATE profiles SET is_platform=true WHERE id=…` ใน DB (ยังไม่ยืนยันฝั่ง DB — LIVE_TEST_PENDING)
 - **Tests (gates 4/4):** tsc 0 · lint OK (664 ไฟล์) · vitest **268 ไฟล์/3,105 tests** 0 fail · build OK (PWA v1.3.0) · เทสใหม่ `contracts_235_tenant_self_register.test.ts` (6) · อัปเดต `authProbeRoles.test.ts` (return shape)
 - **สถานะ:** CODE_CLOSED + PUSHED · **MIGRATION_PENDING (235 ยังไม่ apply prod — Owner)** · **LIVE_TEST_PENDING (Owner):** login admin → `/admin/tenants` ปุ่ม "+ สร้าง Tenant" กดได้ (ถ้า is_platform=true) · ใช้ `/open-store` เปิดร้านใหม่ → เป็น admin ของ tenant นั้น

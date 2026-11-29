@@ -63,7 +63,7 @@ const KIND_PRESETS: Record<string, (subject: string, note: string) => string> = 
     `ภาพบรรยากาศเทศกาล "${subject}" โทนอบอุ่น สนุก ฉลอง สำหรับโปรโมทร้าน Bite Me Baby — องค์ประกอบเทศกาลชัดเจน${note ? ` · ข้อความโปรโมต/ตัวอักษรบนภาพต้องตรงกับรายละเอียดนี้เป๊ะ: ${note}` : ' · ถ้ามีข้อความบนภาพ ให้เขียนตรงกับหัวข้อที่ให้มา'}${note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้จัดวางเป็นองค์ประกอบร่วม' : ''}`,
   // IMG: ภาพเมนูอาหาร (Studio) — ภาพสวยระดับพรีเมียมสำหรับโพสต์/แคตตาลอก ไม่ผูกกับ Floating Ad
   studio: (subject, note) =>
-    `ภาพเมนูอาหาร "${subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุม 45 องศา แสงสตูดิโอนุ่ม พื้นหลังสะอาด/โทนพาสเทล รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${note}` : ''}${note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้จัดวางเป็นองค์ประกอบร่วม' : ''}`,
+    `ภาพเมนูอาหาร "${subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุม 45 องศา แสงสตูดิโอนุ่ม พื้นหลังสะอาด/โทนพาสเทล รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${note}` : ''}${note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นต้นแบบสไตล์/มุมกล้อง/การจัดจานเท่านั้น (style/layout reference) — สร้างสินค้าใหม่ชิ้นเดียวตาม subject ไม่ต้องคงสินค้าเดิมในภาพอ้างอิง' : ''}`,
 }
 
 // E6: 3 แนวจากโจทย์เดียวกัน
@@ -166,6 +166,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
 
   // IMG: JSON payload มาตรฐาน (menu_name/category/container_type/texture_keywords) — เฉพาะภาพเมนู (studio/menu)
   const isFood = kind === 'studio' || kind === 'menu'
+  const isStudio = kind === 'studio'
   const menuName = String(body.menu_name || '').trim() || subject
   const payloadBits: string[] = []
   if (isFood) {
@@ -177,16 +178,26 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     const textures = Array.isArray(body.texture_keywords)
       ? body.texture_keywords.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 6)
       : []
-    if (category) payloadBits.push(`หมฑอาหาร: ${category}`)
-    if (container) payloadBits.push(`ภาชนะ: ${container}`)
-    if (packageName) payloadBits.push(`แพกเกจ: ${packageName}`)
+    if (category) payloadBits.push(`หมวดอาหาร: ${category}`)
+    // A (Owner 2026-11-29): studio — ถ้าผู้ใช้กำหนดแพกเกจ ให้ "แทน" ค่าภาชนะ auto
+    // (เหลือคำสั่งภาชนะ/แพกเกจเดียว ไม่ซ้อนกัน = กันสองแพกเกจ/สองจาน) · เฉพาะ studio
+    if (isStudio && packageName) {
+      payloadBits.push(`แพกเกจ/ภาชนะ: ${packageName}`)
+    } else {
+      if (container) payloadBits.push(`ภาชนะ: ${container}`)
+      if (packageName) payloadBits.push(`แพกเกจ: ${packageName}`)
+    }
     if (size) payloadBits.push(`ขนาดที่บรรจุ: ${size}`)
     if (textures.length) payloadBits.push(`เท็กซ์เจอร์: ${textures.join(', ')}`)
   }
   const enrichedNote = [String(body.note || ''), payloadBits.join(' · ')].filter(Boolean).join(' · ')
   const userPrompt = KIND_PRESETS[kind](menuName, enrichedNote) + ' — ' + STYLE_MODIFIERS[style]
   // กฎเหล็กแยกเป็น system prompt (เฉพาะภาพเมนู = บังคับ Geometry Lock; ทุกภาพ = ห้ามเจนโลโก้)
-  const systemRules = isFood ? STUDIO_SYSTEM_RULES : LOGO_RULE
+  // B (Owner 2026-11-29): studio — บังคับหนึ่งสินค้า/หนึ่งชุด + ภาพต้นแบบ=สไตล์เท่านั้น (กันสองสินค้า/สองแพกเกจ)
+  const singleProductRule = isStudio
+    ? ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม'
+    : ''
+  const systemRules = isFood ? STUDIO_SYSTEM_RULES + singleProductRule : LOGO_RULE
   // R39 (Owner): "เอาภาพที่ชี้มาทำร่วมเจนด้วย" — ส่งภาพอ้างอิงเป็น part ที่ 2 ของ message
   // (โมเดลที่รับ image input จะใช้เป็นต้นแบบ · ตัวที่ไม่รับ = HTTP error → วน pass ถัดไปแบบไม่แนบภาพ)
   const refUrl = String(body.reference_image_url || '').trim()

@@ -5,6 +5,13 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R140 2026-11-29 (IMG Studio — แก้ "สองแพกเกจ/สองสินค้าในรูปเดียว")**
+- **เป้าหมาย (Owner):** เจน Studio แล้วได้สินค้า/แพกเกจสองอันในรูปเดียว — ต้องแก้พรอมป์ที่ค่าขัดกัน + reference เป็นสินค้าที่สอง
+- **แก้ (เฉพาะ studio):** A) ถ้ามี `package` → แทน `container_type` auto ด้วย `แพกเกจ/ภาชนะ: {package}` (เหลือคำสั่งเดียว) · B) `singleProductRule` (1 ชิ้น/1 ชุด ห้ามซ้ำ/สองแพกเกจ) · C) reference = สไตล์/มุมกล้องเท่านั้น ไม่คงสินค้าเดิม
+- **ไฟล์:** `supabase/functions/image-gen/index.ts` · เทส `r130StudioPipeline.test.ts` · **Deploy** `image-gen` exit=0
+- **Tests (gates 4/4):** tsc 0 · lint OK · vitest **268 ไฟล์/3,105 tests** 0 fail · build 0
+- **สถานะ:** CODE_CLOSED + DEPLOYED + PUSHED · **LIVE_TEST_PENDING (Owner):** เจน Studio + package → 1 สินค้า 1 แพกเกจ
+
 **R139 2026-11-29 (Multi-Tenant Self Registration + แก้ "+ สร้าง Tenant เงียบ" — อ่าน is_platform เข้า client)**
 - **เป้าหมาย (Owner):** เปิด multi-tenant + self-register (ผู้ใช้เปิดร้านตัวเอง) · ปรับของเดิมไม่สร้างใหม่ · admin ควร `is_platform=true`
 - **Root cause ปุ่มเงียบ:** `setPlatformAdminScope` ไม่มี caller → `isAdminScopePlatform` ค้าง false → ปุ่ม disabled เงียบ · `probeProfileRole` อ่านแค่ `role` ไม่มี `is_platform`
