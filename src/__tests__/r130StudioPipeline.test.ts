@@ -46,6 +46,13 @@ describe('IMG — buildStudioPayload จับคู่หมวดอาหา�
     expect(p.container_type).toContain('จาน')
     expect(p.texture_keywords.length).toBeGreaterThan(0)
   })
+  it('R143: แกงคั่วชะอมไข่เป็ด → แกง/จานร้อน + curry/omelet', () => {
+    const p = buildStudioPayload('แกงคั่วชะอมไข่เป็ด', '')
+    expect(p.category).toBe('แกง/จานร้อน')
+    expect(p.container_type).toContain('ชาม')
+    expect(p.texture_keywords.join(' ')).toMatch(/curry|omelet/i)
+    expect(p.reference_mode).toBe('auto')
+  })
   it('IMG (Owner 2026-11-28): กำหนดแพกเกจ + ขนาดที่บรรจุเองได้', () => {
     const p = buildStudioPayload('ปีกไก่ทอด', '', 'กล่อง 6 ชิ้น', '500 กรัม')
     expect(p.package).toBe('กล่อง 6 ชิ้น')
@@ -103,6 +110,14 @@ describe('IMG — EF image-gen system rules + BEN2 + ห้ามร้านข
     expect(imageGenSrc).toContain('single serving, no duplicate, no second package')
     // C: ภาพต้นแบบ = สไตล์เท่านั้น ไม่คงสินค้าเดิม
     expect(imageGenSrc).toContain('ไม่ต้องคงสินค้าเดิม')
+  })
+  it('R143: ห้ามโทนพาสเทลใน studio + มี reference_mode/ingredients', () => {
+    expect(imageGenSrc).not.toContain('โทนพาสเทล')
+    expect(imageGenSrc).not.toContain('pastel')
+    expect(imageGenSrc).toContain('reference_mode')
+    expect(imageGenSrc).toContain('effectiveReferenceMode')
+    expect(imageGenSrc).toContain('ingredients')
+    expect(imageGenSrc).toContain('ห้ามคงภาชนะ/พื้นหลังจากภาพอ้างอิง')
   })
 })
 

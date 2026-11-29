@@ -1,0 +1,27 @@
+{
+  "at": "2026-11-29T07:17:21.290Z",
+  "loginStatus": 200,
+  "status": 200,
+  "body": "{\"ok\":true,\"url\":\"https://ivkdfognyiwjcmrhcnwz.supabase.co/storage/v1/object/public/bmb-images/ai-generated/studio/gen-mx1ibcs8-jus4.png\",\"kind\":\"studio\",\"style\":\"realistic\",\"prompt\":\"ภาพเมนูอาหาร \\\"แกงคั่วชะอมไข่เป็ด\\\" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุมกล้อง 45 องศา แสงสตูดิโอ 45 องศา แสงนุ่ม พื้นหลังสีขาวล้วน #FFFFFF รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: แสงสตูดิโอคมชัด · หมวดอาหาร: แกง/จานร้อน · แพกเกจ/ภาชนะ: กล่องพลาสติกPP สีเหลี่ยม ฝาปิดสีดำ · ขนาดที่บรรจุ: 750 ml · เท็กซ์เจอร์: thick creamy curry, fluffy omelet, cha-om leaves, steam rising · แพกเกจ/ภาชนะ: กล่องพลาสติกPP สีเหลี่ยม ฝาปิดสีดำ (ใช้ภาชนะนี้เพียงคำสั่งเดียว — ห้ามใช้ภาชนะอื่นซ้ำ) · ขนาดที่บรรจุ: 750 ml — สไตล์ภาพถ่ายสมจริง แสงนุ่ม รายละเอียดสูง สมดุลสีธรรมชาติ\",\"model\":\"qwen/qwen-image-2.1-pro [images-api]\",\"attempts\":[],\"folder\":\"ai-generated/studio\",\"bg_removed\":false,\"fallback\":\"manual\"}",
+  "model": "qwen/qwen-image-2.1-pro [images-api]",
+  "attempts": [],
+  "url": "https://ivkdfognyiwjcmrhcnwz.supabase.co/storage/v1/object/public/bmb-images/ai-generated/studio/gen-mx1ibcs8-jus4.png",
+  "folder": "ai-generated/studio",
+  "bg_removed": false,
+  "fallback": "manual",
+  "promptChecks": {
+    "hasPackage": true,
+    "hasSize": true,
+    "hasIngredients": true,
+    "noPastel": true,
+    "hasWhiteStudio": true
+  },
+  "generated": true,
+  "hasNewFields": true,
+  "promptOk": true,
+  "cleanupPath": "ai-generated/studio/gen-mx1ibcs8-jus4.png",
+  "cleanupStatus": 200,
+  "cleanupVerified": true,
+  "ALL_PASS": true,
+  "note": "R143 STUDIO E2E OK (model=qwen/qwen-image-2.1-pro [images-api] promptOk=true bg_removed=false fallback=manual) + test file deleted"
+}

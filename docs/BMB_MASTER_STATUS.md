@@ -5,6 +5,16 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R143 2026-11-29 (Image-Gen — prompt แยกตามประเภทภาพ + ห้ามโทนพาสเทล + reference=วัตถุดิบ + รายละเอียดไม่ขัดกัน)**
+- **เป้าหมาย (Owner):** ภาพเจนไม่ตรงเมนู/แพกเกจ (แกงคั่วชะอมไข่เป็ด ออกมาเป็นของทอดในกล่องครีม ไม่มีฝาดำ) — แก้ที่ต้นเหตุ = พรอมป์ส่งต่อโมเดล
+- **A (EF `image-gen`):** `KIND_PRESETS` แยก 4 ประเภท (`menu`/`promo`/`festival`/`studio`) แต่ละแบบดึงรายละเอียดจริงจากข้อมูลที่มี · studio ลบ `โทนพาสเทล` (คงมุม 45° · แสงสตูดิโอ 45° · พื้นขาว #FFFFFF · 100mm macro) · เพิ่ม `reference_mode: auto|ingredients|style` (auto = ingredients เมื่อมี package) · package แทน container (คำสั่งเดียว) · `singleProductRule` แยกตาม reference_mode
+- **B (client `aiImageStudio.ts`):** `buildStudioPayload` รองรับ `reference_mode` · เพิ่มหมวด `แกง/จานร้อน` (regex แกง/คั่ว/ชะอม/ไข่เป็ด/น้ำกะทิ) → `ชามแกง/ชามเซรามิก` + `thick creamy curry, fluffy omelet, cha-om leaves, steam rising`
+- **C (UI `AdminMarketing` + `ContentTab`):** select บทบาทรูปต้นแบบ (`mk-studio-refmode`) · ส่ง `reference_mode` · โชว์พรอมป์ที่ส่งไป (`mk-gen-prompt`) · ติ๊กยืนยัน "ตรงกับเมนู" แบบไม่บังคับ (`mk-gen-confirm`) · ไม่แนบ/ใช้แทนอัตโนมัติ (R55)
+- **ไฟล์:** `supabase/functions/image-gen/index.ts` · `src/lib/aiImageStudio.ts` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทส `r130StudioPipeline.test.ts` (+2) · ใหม่ `r143ImagePromptKinds.test.ts` (13)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (668) · vitest 271/3,137 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** `supabase functions deploy image-gen` (Management API) exit=0 · probe NEW_DEPLOYED (4 kinds) · smoke status 200 promptOk=true cleanup DELETED (`e2e/_r143_studio_smoke.json`)
+- **สถานะ:** CODE_CLOSED + DEPLOYED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → `แกงคั่วชะอมไข่เป็ด` + แพกเกจ `กล่องพลาสติกPP ฝาดำ` + `750 ml` + แนบรูปเมนู → ภาพให้วัตถุดิบแกงชะอม/ไข่เป็ดในกล่อง PP ฝาดำ พื้นขาว มุม 45° หนึ่งสินค้าหนึ่งชุด · เปิด "ดูพรอมป์ที่ส่งไป" ตรวจได้
+
 **R142 2026-11-29 (Floating Ad — ทีละ 1 อัน หมุนสลับ 3 อันต่อ user + การ์ดแนวตั้งกลางจอ ขนาดตามรูปจริง)**
 - **เป้าหมาย (Owner):** Floating Ad 3 อัน → แสดงครั้งละ 1 อัน สลับหมุนทุกล็อกอิน/โหลดหน้า (วน 3 อัน) · การ์ดแนวตั้งกลางจอ ไม่เต็มจอ (เว้นขอบข้าง ~10%) · รูปตามสัดส่วนจริงไม่ครอป
 - **ต้นเหตุ "แก้ขนาดแล้วไม่เปลี่ยน":** ขนาดตรึงใน CSS `index.css` (`.flad-card` width + `.flad-media` 190×124 + `object-fit:cover`) ไม่ใช่ระบบเจนรูป

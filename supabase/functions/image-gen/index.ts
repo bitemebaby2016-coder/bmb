@@ -47,23 +47,60 @@ function json(body: unknown, status = 200): Response {
 // R47 (Owner 2026-11-01): ยกเลิกกฎ "รูปอาหารห้ามเจน" — เจนภาพเมนู/อาหารได้เลย
 //   · ถ้ามีรูปเมนูตัวอย่างแนบ (reference_image_url) = เอามาเป็นต้นแบบไดคัท/จัดวางประกอบ
 //   · ข้อความโปรโมตบนภาพ ต้องเขียนตามรายละเอียดที่ให้มา (subject/note = หัวข้อ+เนื้อหาโพสต์)
-const KIND_PRESETS: Record<string, (subject: string, note: string) => string> = {
-  // R55 (Owner 2026-11-02): "ต้องเจนเมนูอาหารได้แม้ไม่มีตัวอย่าง — ใช้ข้อมูลจากรายละเอียด
-  //   เนื้อหาเข้าร่วมสร้างด้วย" → ไม่ต้องมีภาพตัวอย่าง สร้างจาก subject+note ได้ทันที
-  menu: (subject, note) =>
-    `ภาพเมนูอาหาร "${subject}" สำหรับร้าน Bite Me Baby — ภาพเมนูน่ากิน มุม 45 องศา แสงธรรมชาตินุ่ม พื้นหลังสะอาด จาน/ชามเด่นชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 4:3 เต็มกรอบ ไม่เว้นขอบเยอะ ไม่ต้องมีภาพตัวอย่างก็สร้างได้ — ใช้รายละเอียดต่อไปนี้เป็นข้อมูลหลักในการรังสรรค์ภาพ: ชื่อเมนู "${subject}"${note ? ` · รายละเอียด/เนื้อหาที่ต้องใช้ประกอบ: ${note}` : ''} · ถ้ามีภาพเมนูตัวอย่างแนบมาให้ใช้เป็นต้นแบบไดคัท/จัดวางให้เห็นเมนูชัดเจนตรงกับต้นแบบ`,
-  promo: (subject, note) => {
-    const hasDiscountDetail = note && (note.includes('%') || note.includes('ลด') || note.includes('ส่วนลด') || note.includes('coupon') || note.includes('โค้ด') || note.includes('code') || note.includes('discount'));
-    const discountInstruction = hasDiscountDetail
-      ? ` · ข้อความโปรโมตบนภาพต้องตรงกับรายละเอียดส่วนลดนี้เป๊ะ: ${note}`
-      : ' · ห้ามเขียนข้อความลดราคา/เปอร์เซ็นต์/คูปอง/โค้ดส่วนลด ใด ๆ บนภาพ (รอแอดมินระบุใน note ก่อน) — ให้โฟกัสที่ชื่อสินค้า/บรรยากาศ/บรรณานุการเท่านั้น';
-    return `ป้ายโปรโมต "${subject}" สำหรับร้าน Bite Me Baby — ดีไซน์ดึงดูด สีสดใส จุดเด่นที่ข้อเสนอ${discountInstruction} · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นองค์ประกอบประกอบป้าย`;
-  },
-  festival: (subject, note) =>
-    `ภาพบรรยากาศเทศกาล "${subject}" โทนอบอุ่น สนุก ฉลอง สำหรับโปรโมทร้าน Bite Me Baby — องค์ประกอบเทศกาลชัดเจน${note ? ` · ข้อความโปรโมต/ตัวอักษรบนภาพต้องตรงกับรายละเอียดนี้เป๊ะ: ${note}` : ' · ถ้ามีข้อความบนภาพ ให้เขียนตรงกับหัวข้อที่ให้มา'}${note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้จัดวางเป็นองค์ประกอบร่วม' : ''}`,
-  // IMG: ภาพเมนูอาหาร (Studio) — ภาพสวยระดับพรีเมียมสำหรับโพสต์/แคตตาลอก ไม่ผูกกับ Floating Ad
-  studio: (subject, note) =>
-    `ภาพเมนูอาหาร "${subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุม 45 องศา แสงสตูดิโอนุ่ม พื้นหลังสะอาด/โทนพาสเทล รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${note}` : ''}${note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นต้นแบบสไตล์/มุมกล้อง/การจัดจานเท่านั้น (style/layout reference) — สร้างสินค้าใหม่ชิ้นเดียวตาม subject ไม่ต้องคงสินค้าเดิมในภาพอ้างอิง' : ''}`,
+// R143: prompt แยกตามประเภทภาพจริง (menu/promo/festival/studio) — แต่ละแบบดึงรายละเอียดที่เกี่ยวข้องจากข้อมูลที่มี
+// studio = ภาพสตูดิโอสมจริง (พื้นขาว #FFFFFF · 45° · 100mm macro) — ห้ามใช้สีอ่อน/พาสเทล (ขัดกับสตูดิโอสมจริง)
+export type ReferenceMode = 'auto' | 'ingredients' | 'style'
+export interface PromptCtx {
+  subject: string
+  note: string
+  menuName: string
+  category: string
+  containerType: string
+  textureKeywords: string[]
+  packageName: string
+  size: string
+  referenceMode: ReferenceMode
+  hasReference: boolean
+}
+
+/** studio: ภาพเมนูอาหารสตูดิโอสมจริง — มุม/แสงคงที่ทุกรูป, พื้นขาว, 1 สินค้า 1 แพกเกจ */
+function studioPrompt(c: PromptCtx): string {
+  const pkg = c.packageName
+    ? ` · แพกเกจ/ภาชนะ: ${c.packageName} (ใช้ภาชนะนี้เพียงคำสั่งเดียว — ห้ามใช้ภาชนะอื่นซ้ำ)`
+    : ''
+  const size = c.size ? ` · ขนาดที่บรรจุ: ${c.size}` : ''
+  const ref = c.hasReference
+    ? (c.referenceMode === 'ingredients'
+      ? ` · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นแหล่งวัตถุดิบ/หัวข้ออาหารเท่านั้น — คงวัตถุดิบอาหารจากภาพอ้างอิง แต่เปลี่ยนแพกเกจเป็น ${c.packageName || 'แพกเกจที่ระบุ'} · ห้ามคงภาชนะ/พื้นหลังจากภาพอ้างอิง · ไม่ต้องคงสินค้าเดิม`
+      : ` · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นต้นแบบสไตล์/มุมกล้อง/การจัดจานเท่านั้น (style/layout reference) — สร้างสินค้าใหม่ชิ้นเดียวตาม subject ไม่ต้องคงสินค้าเดิมในภาพอ้างอิง`)
+    : ''
+  return `ภาพเมนูอาหาร "${c.subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุมกล้อง 45 องศา แสงสตูดิโอ 45 องศา แสงนุ่ม พื้นหลังสีขาวล้วน #FFFFFF รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${c.note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${c.note}` : ''}${pkg}${size}${ref}`
+}
+
+/** menu: ภาพเมนู/อาหารแนะนำ (ผูกกับ Floating Ad) — มุม 45 แสงธรรมชาติ 4:3 */
+function menuPrompt(c: PromptCtx): string {
+  return `ภาพเมนูอาหาร "${c.subject}" สำหรับร้าน Bite Me Baby — ภาพเมนูน่ากิน มุม 45 องศา แสงธรรมชาตินุ่ม พื้นหลังสะอาด จาน/ชามเด่นชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 4:3 เต็มกรอบ ไม่เว้นขอบเยอะ ไม่ต้องมีภาพตัวอย่างก็สร้างได้ — ใช้รายละเอียดต่อไปนี้เป็นข้อมูลหลักในการรังสรรค์ภาพ: ชื่อเมนู "${c.subject}"${c.note ? ` · รายละเอียด/เนื้อหาที่ต้องใช้ประกอบ: ${c.note}` : ''} · ถ้ามีภาพเมนูตัวอย่างแนบมาให้ใช้เป็นต้นแบบไดคัท/จัดวางให้เห็นเมนูชัดเจนตรงกับต้นแบบ`
+}
+
+/** promo: ป้ายโปรโมต/โค้ดลด — ส่วนลดต้องอ้างอิงจาก note เท่านั้น */
+function promoPrompt(c: PromptCtx): string {
+  const hasDiscountDetail = c.note && (c.note.includes('%') || c.note.includes('ลด') || c.note.includes('ส่วนลด') || c.note.includes('coupon') || c.note.includes('โค้ด') || c.note.includes('code') || c.note.includes('discount'))
+  const discountInstruction = hasDiscountDetail
+    ? ` · ข้อความโปรโมตบนภาพต้องตรงกับรายละเอียดส่วนลดนี้เป๊ะ: ${c.note}`
+    : ' · ห้ามเขียนข้อความลดราคา/เปอร์เซ็นต์/คูปอง/โค้ดส่วนลด ใด ๆ บนภาพ (รอแอดมินระบุใน note ก่อน) — ให้โฟกัสที่ชื่อสินค้า/บรรยากาศ/บรรณานุการเท่านั้น'
+  return `ป้ายโปรโมต "${c.subject}" สำหรับร้าน Bite Me Baby — ดีไซน์ดึงดูด สีสดใส จุดเด่นที่ข้อเสนอ${discountInstruction} · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นองค์ประกอบประกอบป้าย`
+}
+
+/** festival: ภาพเทศกาล/กิจกรรม — โทนอบอุ่น ฉลอง องค์ประกอบเทศกาลชัดเจน */
+function festivalPrompt(c: PromptCtx): string {
+  return `ภาพบรรยากาศเทศกาล "${c.subject}" โทนอบอุ่น สนุก ฉลอง สำหรับโปรโมทร้าน Bite Me Baby — องค์ประกอบเทศกาลชัดเจน${c.note ? ` · ข้อความโปรโมต/ตัวอักษรบนภาพต้องตรงกับรายละเอียดนี้เป๊ะ: ${c.note}` : ' · ถ้ามีข้อความบนภาพ ให้เขียนตรงกับหัวข้อที่ให้มา'}${c.note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้จัดวางเป็นองค์ประกอบร่วม' : ''}`
+}
+
+const KIND_PRESETS: Record<string, (c: PromptCtx) => string> = {
+  menu: menuPrompt,
+  promo: promoPrompt,
+  festival: festivalPrompt,
+  studio: studioPrompt,
 }
 
 // E6: 3 แนวจากโจทย์เดียวกัน
@@ -150,7 +187,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   let body: {
     kind?: string; style?: string; subject?: string; note?: string; reference_image_url?: string;
     menu_name?: string; category?: string; container_type?: string; texture_keywords?: unknown;
-    package?: string; size?: string;
+    package?: string; size?: string; reference_mode?: string;
   }
   try {
     body = await req.json()
@@ -168,13 +205,17 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   const isFood = kind === 'studio' || kind === 'menu'
   const isStudio = kind === 'studio'
   const menuName = String(body.menu_name || '').trim() || subject
+  const packageName = String(body.package || '').trim()
+  const size = String(body.size || '').trim()
+  const refUrl = String(body.reference_image_url || '').trim()
+  // R143: reference_mode — auto = ingredients เมื่อมี package (ใช้วัตถุดิบจากรูปต้นแบบ), มิฉะนั้น style
+  const rawRefMode = String(body.reference_mode || 'auto').trim()
+  const referenceMode: ReferenceMode = (rawRefMode === 'ingredients' || rawRefMode === 'style') ? rawRefMode : 'auto'
+  const effectiveReferenceMode: ReferenceMode = referenceMode === 'auto' ? (packageName ? 'ingredients' : 'style') : referenceMode
   const payloadBits: string[] = []
   if (isFood) {
     const category = String(body.category || '').trim()
     const container = String(body.container_type || '').trim()
-    // IMG (Owner 2026-11-28): แพกเกจ + ขนาดที่บรรจุ (ผู้ใช้กำหนดเอง) — เฉพาะภาพเมนู
-    const packageName = String(body.package || '').trim()
-    const size = String(body.size || '').trim()
     const textures = Array.isArray(body.texture_keywords)
       ? body.texture_keywords.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 6)
       : []
@@ -191,16 +232,30 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     if (textures.length) payloadBits.push(`เท็กซ์เจอร์: ${textures.join(', ')}`)
   }
   const enrichedNote = [String(body.note || ''), payloadBits.join(' · ')].filter(Boolean).join(' · ')
-  const userPrompt = KIND_PRESETS[kind](menuName, enrichedNote) + ' — ' + STYLE_MODIFIERS[style]
+  const ctx: PromptCtx = {
+    subject: menuName,
+    note: enrichedNote,
+    menuName,
+    category: String(body.category || '').trim(),
+    containerType: String(body.container_type || '').trim(),
+    textureKeywords: Array.isArray(body.texture_keywords) ? body.texture_keywords.filter((t): t is string => typeof t === 'string') : [],
+    packageName,
+    size,
+    referenceMode: effectiveReferenceMode,
+    hasReference: !!refUrl,
+  }
+  const userPrompt = KIND_PRESETS[kind](ctx) + ' — ' + STYLE_MODIFIERS[style]
   // กฎเหล็กแยกเป็น system prompt (เฉพาะภาพเมนู = บังคับ Geometry Lock; ทุกภาพ = ห้ามเจนโลโก้)
   // B (Owner 2026-11-29): studio — บังคับหนึ่งสินค้า/หนึ่งชุด + ภาพต้นแบบ=สไตล์เท่านั้น (กันสองสินค้า/สองแพกเกจ)
+  // R143: reference_mode=ingredients → อ้างอิงวัตถุดิบ ไม่คงภาชนะ/พื้นหลังเดิม (ยังห้ามสินค้าซ้ำ)
   const singleProductRule = isStudio
-    ? ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม'
+    ? (effectiveReferenceMode === 'ingredients'
+      ? ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นแหล่งวัตถุดิบอาหารเท่านั้น ไม่ต้องคงสินค้าเดิม'
+      : ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม')
     : ''
   const systemRules = isFood ? STUDIO_SYSTEM_RULES + singleProductRule : LOGO_RULE
   // R39 (Owner): "เอาภาพที่ชี้มาทำร่วมเจนด้วย" — ส่งภาพอ้างอิงเป็น part ที่ 2 ของ message
   // (โมเดลที่รับ image input จะใช้เป็นต้นแบบ · ตัวที่ไม่รับ = HTTP error → วน pass ถัดไปแบบไม่แนบภาพ)
-  const refUrl = String(body.reference_image_url || '').trim()
 
   // 1) สร้างภาพผ่าน OpenRouter — R41: 2 ทางต่อโมเดล
   //   (A) /api/v1/images/generations (ทุกโมเดล image ในทะเบียนมี endpoint นี้) — text-only pass

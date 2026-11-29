@@ -7,6 +7,21 @@
 
 ---
 
+## R143 — 2026-11-29 — Image-Gen: prompt แยกตามประเภทภาพ + ห้ามโทนพาสเทล + reference=วัตถุดิบ + รายละเอียดไม่ขัดกัน
+
+- **เป้าหมาย (Owner 2026-11-29):** ภาพเจนไม่ตรงเมนู/แพกเกจ (เช่น แกงคั่วชะอมไข่เป็ด ออกมาเป็นของทอดในกล่องครีม ไม่มีฝาดำ) — ต้องแก้ที่ต้นเหตุ = พรอมป์ส่งต่อโมเดล ไม่ใช่แก้ภาพ
+- **A (EF `image-gen` — prompt แยก 4 ประเภท):** `KIND_PRESETS` เปลี่ยนเป็น `buildUserPrompt` ต่อ kind (`menu`/`promo`/`festival`/`studio`) แต่ละแบบดึงรายละเอียดจริงจากข้อมูลที่มี (subject/note/package/size/category/texture/reference)
+- **B (ห้ามโทนพาสเทล):** studio preset ลบ `โทนพาสเทล` ออก — คงมุม 45° · แสงสตูดิโอ 45° · พื้นขาว #FFFFFF · 100mm macro (ตรงกับ `STUDIO_SYSTEM_RULES`)
+- **C (reference_mode):** เพิ่ม `reference_mode: auto|ingredients|style` — `auto` = ingredients เมื่อมี package (ใช้วัตถุดิบจากรูปต้นแบบ เปลี่ยนแพกเกจ) มิฉะนั้น style · `ingredients` = คงวัตถุดิบ ห้ามคงภาชนะ/พื้นหลังเดิม
+- **D (รายละเอียดไม่ขัดกัน):** studio + package → ใช้ `แพกเกจ/ภาชนะ` คำสั่งเดียว (ตัด container auto) · `singleProductRule` แยกตาม reference_mode
+- **E (หมวดแกง/จานร้อน):** `TEXTURE_BY_CATEGORY` เพิ่ม regex `/แกง|คั่ว|เผ็ด|ชะอม|ไข่เป็ด|น้ำกะทิ|ต้ม|ผัดกะเพรา/` → `แกง/จานร้อน` + `ชามแกง/ชามเซรามิก` + `thick creamy curry, fluffy omelet, cha-om leaves, steam rising`
+- **F (UI):** `AdminMarketing` + `ContentTab` — select บทบาทรูปต้นแบบ (`mk-studio-refmode`) · ส่ง `reference_mode` · โชว์พรอมป์ที่ส่งไป (`mk-gen-prompt` collapsible) · ติ๊กยืนยัน "ตรงกับเมนู" แบบไม่บังคับ (`mk-gen-confirm`)
+- **ไฟล์:** แก้ `supabase/functions/image-gen/index.ts` · `src/lib/aiImageStudio.ts` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทส `r130StudioPipeline.test.ts` (+2) · ใหม่ `r143ImagePromptKinds.test.ts` (13)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (668 ไฟล์ · languageSanity 2,182) · vitest **271 ไฟล์/3,137 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** `supabase functions deploy image-gen` (project ivkdfognyiwjcmrhcnwz · Management API) exit=0 — `ai-proxy` ไม่ต้อง deploy
+- **หลักฐาน live:** `_r129ImageGenKindProbe.cjs` = NEW_DEPLOYED (4 kinds) ALL_PASS · `_r143StudioSmoke.cjs` = status 200 · model `qwen/qwen-image-2.1-pro [images-api]` · promptOk=true (package/size/หมวดแกง/ขาว #FFFFFF/45° · ไม่มีพาสเทล) · bg_removed=false fallback=manual · cleanup DELETED · ALL_PASS=true (`e2e/_r143_studio_smoke.json`)
+- **สถานะ:** CODE_CLOSED + DEPLOYED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → เมนู `แกงคั่วชะอมไข่เป็ด` + แพกเกจ `กล่องพลาสติกPP สีเหลี่ยม ฝาปิดสีดำ` + ขนาด `750 ml` + แนบรูปเมนู → ภาพให้วัตถุดิบแกงชะอม/ไข่เป็ดในกล่อง PP ฝาดำ พื้นขาวสตูดิโอ มุม 45° หนึ่งสินค้าหนึ่งชุด · เปิด "ดูพรอมป์ที่ส่งไป" ตรวจได้
+
 ## R142 — 2026-11-29 — Floating Ad: แสดงทีละ 1 อัน หมุนสลับ 3 อันต่อ user + การ์ดแนวตั้งกลางจอ (ขนาดตามรูปจริง)
 
 - **เป้าหมาย (Owner 2026-11-29):** Floating Ad มี 3 อัน → แสดง **ครั้งละ 1 อัน** สลับหมุนทุกครั้งที่ล็อกอิน/โหลดหน้า (วนกลับอันแรกเมื่อครบ) · ขนาด/ตำแหน่ง = **การ์ดแนวตั้งกลางจอ ไม่เต็มจอ** (เว้นขอบข้าง ~10%) · รูปแสดงตามสัดส่วนจริงไม่ครอป

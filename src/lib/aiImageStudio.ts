@@ -226,10 +226,17 @@ export interface StudioPayload {
   package: string
   /** IMG (Owner 2026-11-28): ขนาดที่บรรจุที่ผู้ใช้กำหนดเอง (เช่น "500 กรัม" / "6 ชิ้น") */
   size: string
+  /** R143: บทบาทรูปต้นแบบ — auto = ingredients เมื่อมี package, มิฉะนั้น style */
+  reference_mode: ReferenceMode
 }
+
+/** บทบาทรูปต้นแบบ (R143): auto = ingredients เมื่อมี package, มิฉะนั้น style */
+export type ReferenceMode = 'auto' | 'ingredients' | 'style'
 
 /** ตารางจับคู่หมวดอาหาร → container + texture keywords (ห้ามตีความว่าเป็นร้านขนมหวาน — ดูจากชื่อเมนู) */
 const TEXTURE_BY_CATEGORY: Array<{ re: RegExp; category: string; container: string; textures: string[] }> = [
+  // R143: แกง/จานร้อน (แกงคั่ว/ชะอม/ไข่เป็ด/น้ำกะทิ) — ต้องมาก่อนหมวดกว้าง ๆ
+  { re: /แกง|คั่ว|เผ็ด|ชะอม|ไข่เป็ด|น้ำกะทิ|ต้ม|ผัดกะเพรา|แกงเจียว/i, category: 'แกง/จานร้อน', container: 'ชามแกง/ชามเซรามิก/ถ้วยแกง', textures: ['thick creamy curry', 'fluffy omelet', 'cha-om leaves', 'steam rising', 'rich coconut sauce'] },
   { re: /ทอด|กรอบ|เฟรนช์ฟราย|tempura|fried|crispy|katsu|หมูทอด|ไก่ทอด|ปีกไก่|นักเก็ต/i, category: 'ของทอด', container: 'จานกระเบื้อง/ตะกร้าสแตนเลส', textures: ['crispy golden crust', 'crunchy texture', 'freshly fried', 'steam rising'] },
   { re: /เย็น|น้ำแข็ง|สมูทตี้|บิงซู|ชาไทย|กาแฟเย็น|โกโก้เย็น|cold|iced|smoothie|shake|มะม่วง|ทับทิม/i, category: 'เครื่องดื่มเย็น', container: 'แก้วใสมีหลอด/ฝาปิด', textures: ['frosty condensation', 'refreshing', 'ice cubes', 'condensation droplets'] },
   { re: /เบเกอรี่|ขนมปัง|เค้ก|ครัวซองต์|บิสกิต|คุกกี้|แดริ|พาย|bread|cake|croissant|cookie|bakery|pie|muffin/i, category: 'เบเกอรี่', container: 'จานพาสเทล/กระดาษไขมัน', textures: ['flaky buttery layers', 'soft crumb', 'golden baked crust', 'delicate glaze'] },
@@ -238,15 +245,16 @@ const TEXTURE_BY_CATEGORY: Array<{ re: RegExp; category: string; container: stri
 ]
 
 /** สร้าง StudioPayload จาก subject (ชื่อเมนู) + note — จับคู่หมวด/คอนเทนเนอร์/texture อัตโนมัติ
- *  IMG (Owner 2026-11-28): packageName/size = ผู้ใช้กำหนดเอง (ว่าง = ไม่ระบุ) */
-export function buildStudioPayload(subject: string, note = '', packageName = '', size = ''): StudioPayload {
+ *  IMG (Owner 2026-11-28): packageName/size = ผู้ใช้กำหนดเอง (ว่าง = ไม่ระบุ)
+ *  R143: referenceMode = บทบาทรูปต้นแบบ (auto/ingredients/style) */
+export function buildStudioPayload(subject: string, note = '', packageName = '', size = '', referenceMode: ReferenceMode = 'auto'): StudioPayload {
   const menu_name = subject.trim()
   const hay = `${menu_name} ${note}`.trim()
   const hit = TEXTURE_BY_CATEGORY.find((c) => c.re.test(hay))
   const base = hit
     ? { menu_name, category: hit.category, container_type: hit.container, texture_keywords: hit.textures }
     : { menu_name, category: 'ทั่วไป', container_type: 'จานเดี่ยว/จานพาสเทล', texture_keywords: ['appetizing', 'fresh', 'detailed', 'studio lit'] }
-  return { ...base, package: packageName.trim(), size: size.trim() }
+  return { ...base, package: packageName.trim(), size: size.trim(), reference_mode: referenceMode }
 }
 
 /** ลบไฟล์จริงบนคลัง bmb-images จาก public URL (ignore ถ้าไม่ใช่คลังเรา/ลบไม่สำเร็จ) */
