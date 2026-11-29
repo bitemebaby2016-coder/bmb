@@ -1468,46 +1468,8 @@ export function CheckoutPage() {
         <div className="border-t border-brand-border pt-4 space-y-2">
           <div className="flex justify-between"><span>สินค้า</span><span>{subtotal.toFixed(2)} บาท</span></div>
           {discount > 0 && (<div className="flex justify-between text-green-600"><span>ส่วนลด (ประมาณการ{couponCode.trim() ? ` · โค้ด ${normalizePromoCode(couponCode)}` : ''})</span><span>-{discount.toFixed(2)} บาท</span></div>)}
-          {/* R21 Phase 2 — guardrail: เตือน/บล็อกเมื่อส่วนลดรวมเกินเพดาน 15% ของยอดสินค้า */}
-          {!discountGuard.allowed && (
-            <div
-              className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs font-medium text-red-700"
-              role="alert"
-              data-testid="discount-guardrail"
-            >
-              ⚠️ {discountGuard.message}
-            </div>
-          )}
-          {discountGuard.allowed && discountGuard.totalDiscount > 0 && (
-            <div className="text-xs text-brand-muted" data-testid="discount-guardrail-ok">
-              ใช้ส่วนลดแล้ว {discountGuard.totalDiscount.toFixed(2)} บาท ({discountGuard.discountPct.toFixed(1)}%) — อยู่ในเพดาน {discountGuard.maxPct}%
-            </div>
-          )}
-          {/* [Task 1 · Owner] กฎห้ามซ้อน — คูปอง+แต้มในบิลเดียวกัน = เตือน + บล็อกปุ่มสั่ง */}
-          {!stackGuard.allowed && (
-            <div
-              className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs font-medium text-red-700"
-              role="alert"
-              data-testid="discount-stack-guard"
-            >
-              ⚠️ {stackGuard.message}
-            </div>
-          )}
-          {/* R49 — Margin Protection Guard: เตือนเมื่อส่วนลดที่จัดสรรเข้าแอดออนเกินเพดานกำไรที่แอดมินตั้ง */}
-          {!addonGuard.allowed && (
-            <div
-              className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs font-medium text-amber-800"
-              role="alert"
-              data-testid="addon-margin-guard"
-            >
-              ⚖️ {addonGuard.message}
-            </div>
-          )}
-          {addonGuard.allowed && addonSubtotal > 0 && discountGuard.totalDiscount > 0 && (
-            <div className="text-xs text-brand-muted" data-testid="addon-margin-guard-ok">
-              กำไรแอดออนปลอดภัย — ส่วนลดแตะท็อปปิ้ง {addonGuard.allocated.toFixed(2)} บาท (เพดาน {addonGuard.allowance.toFixed(2)} บาท)
-            </div>
-          )}
+          {/* Guardrail/เพดานส่วนลด/กำไรแอดออน = กฎฝั่งร้าน — ซ่อนจากหน้าลูกค้า
+              (เซิร์ฟเวอร์ re-price + validate เองตอนสร้างออเดอร์ · revalidateCouponForSubmit กัน stack ที่ submit) */}
           {/* A3 (2026-10-22): ค่าส่งโซน = ค่าที่แอดมินตั้ง (ไม่ต้องเบลอเป็น "ประมาณการ");
               ถ้า quote พัง/ยังไม่มี ต้องไม่โชว์ค่าเก่าเหมือนคำนวณแล้ว — ระบุ "รอระบบคำนวณ"
               + ติดป้ายยอดโดยประมาณ (server re-derive ตอนสร้างออเดอร์เสมอ) */}
@@ -1527,10 +1489,10 @@ export function CheckoutPage() {
       <button
         onClick={handlePlaceOrder}
         data-testid="place-order"
-        disabled={isProcessing || !selectedRoundId || !discountGuard.allowed || !stackGuard.allowed}
+        disabled={isProcessing || !selectedRoundId}
         className="btn btn-primary w-full text-lg py-4 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {isProcessing ? '⏳ กำลังยืนยัน...' : !stackGuard.allowed ? '⚠️ ใช้คูปองร่วมกับแต้มไม่ได้ — เลือกอย่างใดอย่างหนึ่ง' : !discountGuard.allowed ? '⚠️ ส่วนลดเกินเพดาน 15% — ลดส่วนลดก่อน' : !selectedRoundId ? (fulfillment === 'pickup' ? (rounds.length > 0 ? '⚠️ รอบวันนี้เต็มทุกรอบ' : '⚠️ แอดมินปิดรับออเดอร์วันนี้แล้ว') : (rounds.length > 0 ? '⚠️ ยังไม่มีรอบที่เปิดรับสำหรับวันนี้' : '⚠️ เลือกรอบจัดส่งก่อน')) : `✅ ยืนยันสั่งซื้อ${orderMode === 'PRE_ORDER' ? ' (จองล่วงหน้า)' : ''}`}
+        {isProcessing ? '⏳ กำลังยืนยัน...' : !selectedRoundId ? (fulfillment === 'pickup' ? (rounds.length > 0 ? '⚠️ รอบวันนี้เต็มทุกรอบ' : '⚠️ แอดมินปิดรับออเดอร์วันนี้แล้ว') : (rounds.length > 0 ? '⚠️ ยังไม่มีรอบที่เปิดรับสำหรับวันนี้' : '⚠️ เลือกรอบจัดส่งก่อน')) : `✅ ยืนยันสั่งซื้อ${orderMode === 'PRE_ORDER' ? ' (จองล่วงหน้า)' : ''}`}
       </button>
     </div>
   )

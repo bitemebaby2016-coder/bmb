@@ -78,9 +78,15 @@ export function NotificationCenterPage() {
   const grouped = useMemo(() => {
     const map = new Map<NotificationChannel, NotificationRow[]>()
     for (const c of NOTIFICATION_CHANNELS) map.set(c, [])
-    for (const r of rows) map.get(r.category)?.push(r)
+    // ซ่อนแจ้งสายงาน/ภายใน (แอดมิน/ครัว/ไรเดอร์) จากลูกค้า — defense-in-depth เหนือ RLS (role=null = ลูกค้า/แขก)
+    const isCustomerView = !role || role === 'customer'
+    const internalOnly = new Set(['LOW_STOCK_ALERT', 'DRIVER_ASSIGNED', 'DRIVER_ACCEPTED', 'DRIVER_PICKED_UP', 'ORDER_PICKED_UP'])
+    for (const r of rows) {
+      if (isCustomerView && internalOnly.has(String(r.notification_type || '').toUpperCase())) continue
+      map.get(r.category)?.push(r)
+    }
     return map
-  }, [rows])
+  }, [rows, role])
 
   // --- Web Push transport (separate from the category toggles above) ---
   const [pushBusy, setPushBusy] = useState(false)

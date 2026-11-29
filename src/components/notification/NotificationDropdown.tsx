@@ -22,7 +22,6 @@ const SOUND_KEY = 'bmb:notif-sound'
 
 export function NotificationDropdown() {
   const notifications = useNotificationStore((s) => s.notifications)
-  const unreadCount = useNotificationStore((s) => s.unreadCount)
   const markAllAsReadServer = useNotificationStore((s) => s.markAllAsReadServer)
   const hydrateServerNotifications = useNotificationStore((s) => s.hydrateServerNotifications)
   const markServerAsRead = useNotificationStore((s) => s.markServerAsRead)
@@ -106,6 +105,21 @@ export function NotificationDropdown() {
     if (ok) setOpen(false)
   }
 
+  // แจ้งเตือนสายงาน/ภายใน (แอดมิน/ครัว/ไรเดอร์) — ซ่อนจากลูกค้า (RLS กรอง own rows อยู่แล้ว
+  // แต่ defense-in-depth: ลูกค้าไม่จำเป็นต้องรู้สต็อก/การมอบงานไรเดอร์) · role=null = ลูกค้า/แขก
+  const INTERNAL_ONLY_TYPES = new Set([
+    'LOW_STOCK_ALERT',
+    'DRIVER_ASSIGNED',
+    'DRIVER_ACCEPTED',
+    'DRIVER_PICKED_UP',
+    'ORDER_PICKED_UP',
+  ])
+  const isCustomerView = !role || role === 'customer'
+  const visibleNotifications = isCustomerView
+    ? notifications.filter((n) => !INTERNAL_ONLY_TYPES.has(String(n.type || '').toUpperCase()))
+    : notifications
+  const visibleUnreadCount = visibleNotifications.filter((n) => !n.is_read).length
+
   return (
     <div className="relative">
       {/* Bell Button */}
@@ -114,9 +128,9 @@ export function NotificationDropdown() {
         className="relative w-10 h-10 rounded-full bg-brand-bg hover:bg-brand-warm transition-colors flex items-center justify-center"
       >
         <span className="text-xl">🔔</span>
-        {unreadCount > 0 && (
+        {visibleUnreadCount > 0 && (
           <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-brand-danger text-white text-xs font-bold flex items-center justify-center z-50">
-            {unreadCount > 9 ? '9+' : unreadCount}
+            {visibleUnreadCount > 9 ? '9+' : visibleUnreadCount}
           </span>
         )}
       </button>
@@ -128,7 +142,7 @@ export function NotificationDropdown() {
           <div className="absolute right-0 top-12 w-80 max-h-96 overflow-y-auto bg-brand-surface rounded-xl shadow-2xl border border-brand-border z-50">
             {/* Header */}
             <div className="sticky top-0 bg-brand-surface border-b border-brand-border p-4 flex items-center justify-between gap-2 rounded-t-xl">
-              <h3 className="font-bold text-brand-accent">การแจ้งเตือน ({unreadCount} อันอ่าน)</h3>
+              <h3 className="font-bold text-brand-accent">การแจ้งเตือน ({visibleUnreadCount} อันอ่าน)</h3>
               <div className="flex items-center gap-2">
                 {/* R10 (Owner 2026-10-27): ปุ่มเปิด/ปิดเสียงแจ้งเตือน (จำค่าให้แอดมิน) */}
                 <button
@@ -148,7 +162,7 @@ export function NotificationDropdown() {
 
             {/* Notifications List */}
             <div className="divide-y divide-brand-border-light">
-              {notifications.slice(0, 10).map((n) => (
+              {visibleNotifications.slice(0, 10).map((n) => (
                 <button
                   key={n.id}
                   onClick={() => {
@@ -181,7 +195,7 @@ export function NotificationDropdown() {
                 </button>
               ))}
               
-              {notifications.length === 0 && (
+              {visibleNotifications.length === 0 && (
                 <div className="p-6 text-center text-brand-muted">
                   <p className="text-4xl mb-2">🔔</p>
                   <p>ไม่มีการแจ้งเตือน</p>

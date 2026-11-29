@@ -7,6 +7,18 @@
 
 ---
 
+## R147 — 2026-11-29 — Checkout/Track/Notification UX: ซ่อนเพดานส่วนลด + สถานะตามประเภทออเดอร์ + แจ้งเตือนเฉพาะเจ้าของ (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** ตรวจ UI ฝั่งลูกค้า 3 หัวข้อ — (1) หน้าเช็คเอาท์ **ไม่ต้องแสดงข้อความเพดานส่วนลด** หรือข้อความที่ลูกค้าไม่จำเป็นต้องเห็น (2) หน้าติดตามออเดอร์ **ปรับสถานะตามประเภทออเดอร์** (3) **แจ้งเตือนแจ้งเฉพาะที่ผู้ใช้นั้นต้องรู้** — อ่าน bootstrap/master rules ก่อน (platformConfigBootstrap/platformConfig/orderPolicy/orderVocabulary/cartStore/authStore/notificationStore) · **ห้ามสร้างของใหม่ ปรับของเดิมเท่านั้น**
+- **A (Checkout `src/pages/CheckoutPage.tsx`):** ลบบล็อก guardrail 5 จุดออกจาก Order Summary — `discountGuard` (ส่วนลดรวมเกินเพดาน 15%), ข้อความ "อยู่ในเพดาน X%", `stackGuard` (คูปอง+แต้มซ้อน), `addonGuard` (กำไรแอดออนเกินเพดาน), "กำไรแอดออนปลอดภัย" · ปุ่มยืนยัน `disabled` เหลือ `isProcessing || !selectedRoundId` + เอา text เตือนส่วนลดออกจากปุ่ม (เซิร์ฟเวอร์ re-price เอง + `revalidateCouponForSubmit` กัน stack ที่ submit บรรทัด 701) · เก็บยอดที่ลูกค้าต้องเห็น (สินค้า/ส่วนลดจริง/ค่าส่ง/รวม)
+- **B (Track `src/pages/OrderTrackPage.tsx`):** inline description ทำ mode-aware — `pending`/`preparing`/`dispatched` แยก `PRE_ORDER` (จองแล้ว — รอร้านยืนยันรอบจัดส่ง / จัดทำรอบพรีออเดอร์ / คนส่งกำลังนำส่งรอบพรีออเดอร์) กับ `SAME_DAY` · คง pickup handling เดิม (`isPickup` · ซ่อนสเต็ปจัดส่งใน timeline ตาม `PICKUP_FORWARD_CHAIN`) · ใช้ `mode`+`isPickup` ตัวเดิม ไม่สร้าง component ใหม่
+- **C (Notification `NotificationDropdown.tsx` + `NotificationCenterPage.tsx`):** เพิ่มฟิลเตอร์ซ่อนสายงาน/ภายใน (`LOW_STOCK_ALERT`, `DRIVER_ASSIGNED/ACCEPTED/PICKED_UP`, `ORDER_PICKED_UP`) เมื่อ `role=null|customer` (defense-in-depth เหนือ RLS ที่ `getMyNotifications()` กรอง own rows อยู่แล้ว) · badge จำนวนอ่าน + รายการ + empty state ใช้ `visibleNotifications`/`visibleUnreadCount` ที่กรองแล้ว · role อื่น (แอดมิน/ครัว/ไรเดอร์) เห็นครบ
+- **ห้ามแตะ:** `supabase/functions/*` · migration · approval/review/schedule · RLS/`getMyNotifications` · `orderVocabulary` · `discountGuardrail` lib (ยังใช้ใน CouponBox)
+- **แก้ไข:** `src/pages/CheckoutPage.tsx` · `src/pages/OrderTrackPage.tsx` · `src/components/notification/NotificationDropdown.tsx` · `src/pages/NotificationCenterPage.tsx` (4 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189 ไม่พบ BOM/ต่างดาว) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only — ไม่มี EF/migration/prod DB)
+- **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED · **LIVE_TEST_PENDING (Owner):** `/checkout` ไม่มีข้อความเพดานส่วนลด · `/track/<order>` ป้ายสถานะตรงประเภท (preorder/pickup) · `/notifications` ลูกค้าไม่เห็นแจ้งสายงาน
+
 ## R146 — 2026-11-29 — Floating Ad: เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ (คงกฏหมุนสลับเดิม · client-only)
 
 - **เป้าหมาย (Owner 2026-11-29):** ภาพ AI เจนแบ่งตามประเภทอยู่แล้ว (menu/studio/promo/festival + รูต) → ให้เลือกใส่กฏแสดงโฟลตติ้งได้จาก **ทุกแหล่ง** ไม่ใช่แค่เมนู · **ทำงานตามกฏเดิม** = แสดงทีละ 1 อัน หมุนสลับต่อ user (R142) · ขนาด/ตำแหน่งการ์ดเดิมไม่เปลี่ยน

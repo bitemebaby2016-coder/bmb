@@ -280,17 +280,17 @@ export function OrderTrackPage() {
         {/* Current status — strictly what the server says */}
         <div className="bg-brand-bg p-4 rounded-xl mb-4" data-testid="track-status">
           <h3 className="font-bold text-brand-accent">{getServerStatusLabel(status, mode, isPickup ? 'pickup' : 'delivery')}</h3>
-          {status === 'pending' && <p className="text-sm text-brand-muted">กำลังรอยืนยันคำสั่งซื้อจากร้าน</p>}
-          {status === 'preparing' && <p className="text-sm text-brand-muted">{isPickup ? 'กำลังจัดเตรียมอาหารของคุณที่หน้าร้าน' : 'กำลังจัดเตรียมอาหารของคุณ'}</p>}
+          {status === 'pending' && <p className="text-sm text-brand-muted">{mode === 'PRE_ORDER' ? 'จองแล้ว — รอร้านยืนยันรอบจัดส่ง' : 'กำลังรอยืนยันคำสั่งซื้อจากร้าน'}</p>}
+          {status === 'preparing' && <p className="text-sm text-brand-muted">{mode === 'PRE_ORDER' ? 'จัดทำรอบพรีออเดอร์' : (isPickup ? 'กำลังจัดเตรียมอาหารของคุณที่หน้าร้าน' : 'กำลังจัดเตรียมอาหารของคุณ')}</p>}
           {status === 'ready_for_dispatch' && (
             <p className="text-sm text-brand-muted">
-              {order.delivery_method === 'pickup'
+              {isPickup
                 ? 'อาหารพร้อมแล้ว — มารับที่หน้าร้าน (แสดงรหัสรับอาหาร)'
                 : 'อาหารพร้อมส่ง รอคนส่งรับ'}
             </p>
           )}
           {(status === 'dispatched' || status === 'in_transit' || status === 'arrived') && (
-            <p className="text-sm text-brand-muted">{isPickup ? 'รอรับอาหารที่หน้าร้าน' : 'คนส่งกำลังเดินทาง'}</p>
+            <p className="text-sm text-brand-muted">{isPickup ? 'รอรับอาหารที่หน้าร้าน' : (mode === 'PRE_ORDER' ? 'คนส่งกำลังนำส่งรอบพรีออเดอร์' : 'คนส่งกำลังเดินทาง')}</p>
           )}
           {status === 'delivered' && <p className="text-sm text-brand-muted">{isPickup ? 'รับสินค้าแล้ว! ขอบคุณที่ใช้บริการ' : 'ส่งสำเร็จ! ขอบคุณที่ใช้บริการ'}</p>}
           {status === 'cancelled' && <p className="text-sm text-brand-muted">ออเดอร์นี้ถูกยกเลิกแล้ว</p>}
