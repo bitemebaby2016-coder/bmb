@@ -33,7 +33,7 @@
   - ใหม่ `supabase/migrations/235_tenant_self_register.sql` — RPC `tenant_self_register` (SECURITY DEFINER: สร้าง tenant+default brand อะตอมมิก + reassign profile เป็น admin ของ tenant เฉพาะไม่ใช่ platform owner · ไม่แตะ is_platform)
 - **หมายเหตุ is_platform:** m066 ตั้ง `is_platform=true` ให้ platform owner (`dddf4b57-…`) แล้ว → บน production ถ้า login เป็น owner ค่านี้ = true อยู่แล้ว การแก้ client ทำให้ปุ่มทำงานทันที · หาก admin คนอื่นต้องการสิทธิ์ platform ให้ Owner ตั้ง `UPDATE profiles SET is_platform=true WHERE id=…` ใน DB (ยังไม่ยืนยันฝั่ง DB — LIVE_TEST_PENDING)
 - **Tests (gates 4/4):** tsc 0 · lint OK (664 ไฟล์) · vitest **268 ไฟล์/3,105 tests** 0 fail · build OK (PWA v1.3.0) · เทสใหม่ `contracts_235_tenant_self_register.test.ts` (6) · อัปเดต `authProbeRoles.test.ts` (return shape)
-- **สถานะ:** CODE_CLOSED + PUSHED · **MIGRATION_PENDING (235 ยังไม่ apply prod — Owner)** · **LIVE_TEST_PENDING (Owner):** login admin → `/admin/tenants` ปุ่ม "+ สร้าง Tenant" กดได้ (ถ้า is_platform=true) · ใช้ `/open-store` เปิดร้านใหม่ → เป็น admin ของ tenant นั้น
+- **สถานะ:** CODE_CLOSED + PUSHED · **APPLIED PROD + LEDGER 235/235 (repaired: schema present ยืนยันด้วย RPC probe คืน 42501 permission denied ไม่ใช่ 404; Remote ว่าง = ledger drift → migration repair --status applied 235)** · **LIVE_TEST_PENDING (Owner):** login admin → `/admin/tenants` ปุ่ม "+ สร้าง Tenant" กดได้ (ถ้า is_platform=true) · ใช้ `/open-store` เปิดร้านใหม่ → เป็น admin ของ tenant นั้น
 
 ---
 

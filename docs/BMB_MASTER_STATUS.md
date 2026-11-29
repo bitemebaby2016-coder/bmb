@@ -17,7 +17,7 @@
 - **Root cause ปุ่มเงียบ:** `setPlatformAdminScope` ไม่มี caller → `isAdminScopePlatform` ค้าง false → ปุ่ม disabled เงียบ · `probeProfileRole` อ่านแค่ `role` ไม่มี `is_platform`
 - **แก้:** `authStore` probe คืน `isPlatform` (select `role,is_platform`) · `App.tsx AdminRoute` เรียก `setPlatformAdminScope` · `adminTenantApi.selfRegisterTenant` (RPC 235) · `AdminOnboarding` ใช้ self-register + refreshRole · `AdminTenants` hint ชัดแทนปุ่มเงียบ + ป้ายแท็บ OrgHub ชัด · route `/open-store` (ProtectedRoute) · ใหม่ `235_tenant_self_register.sql`
 - **Tests (gates 4/4):** tsc 0 · lint OK (664) · vitest **268 ไฟล์/3,105 tests** 0 fail · build OK · เทสใหม่ `contracts_235_tenant_self_register.test.ts` (6) · อัปเดต `authProbeRoles.test.ts`
-- **สถานะ:** CODE_CLOSED + PUSHED · **MIGRATION_PENDING (235 ยังไม่ apply — Owner)** · is_platform ฝั่ง DB: m066 ตั้ง owner แล้ว ถ้า login เป็น owner = true อยู่แล้ว (รอยืนยัน) · **LIVE_TEST_PENDING (Owner):** `/admin/tenants` ปุ่มกดได้ + `/open-store` เปิดร้านใหม่เป็น admin tenant นั้น
+- **สถานะ:** CODE_CLOSED + PUSHED · **APPLIED PROD + LEDGER 235/235 (repaired — schema present via RPC probe 42501, Remote ว่าง = drift → migration repair)** · is_platform ฝั่ง DB: m066 ตั้ง owner แล้ว ถ้า login เป็น owner = true อยู่แล้ว (รอยืนยัน) · **LIVE_TEST_PENDING (Owner):** `/admin/tenants` ปุ่มกดได้ + `/open-store` เปิดร้านใหม่เป็น admin tenant นั้น
 
 **R132 2026-11-28 (Order-Mode Notice Popup — Preorder / Same-day หลังกดเพิ่มสินค้า)**
 - **เป้าหมาย:** ทุกช่องทางกดเพิ่มสินค้า (FoodTheater/TalkToBite/HomeProductCard/ProductCard/menu) แสดง modal ข้อมูลครั้งเดียวต่อโหมด เรียกชื่อตามที่ AI ใช้ แล้วหายอัตโนมัติหลังกดยอมรับ 2 ครั้ง/โหมด/ผู้ใช้ (persisted localStorage ไม่รีเซ็ต session ใหม่)
