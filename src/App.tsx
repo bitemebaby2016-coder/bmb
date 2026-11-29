@@ -163,12 +163,14 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false
     if (isInitializing) return
-    if (!isAuthenticated) { setProbeDone(true); setProbeError(false); return }
+    if (!isAuthenticated) { setProbeDone(true); setProbeError(false); useAdminTenantContextStore.getState().setPlatformAdminScope(false); return }
     probeProfileRole().then((probe) => {
       if (cancelled) return
       if (probe.status === 'ok') {
         const r = probe.role
         setStoreRole(r) // 146: sync เข้า store ด้วย — AdminNav ใช้ role นี้ซ่อนเมนูตามสิทธิ์ (per-role nav)
+        // TEN-02: sync is_platform → เปิดสิทธิ์ข้าม tenant (ปุ่ม "+ สร้าง Tenant" ใน AdminTenants)
+        useAdminTenantContextStore.getState().setPlatformAdminScope(probe.isPlatform)
         setProbeError(false)
       } else {
         // A1: "โหลดไม่ได้" ต่างจาก "ไม่มีสิทธิ์" — เก็บ role เดิมไว้ ห้าม Navigate เตะออก
@@ -310,6 +312,10 @@ export default function App() {
         <Route path="/notifications" element={<Suspense fallback={<LoadingSpinner />}><ProtectedRoute><Layout><NotificationCenterPage /></Layout></ProtectedRoute></Suspense>} />
         <Route path="/rewards" element={<Suspense fallback={<LoadingSpinner />}><ProtectedRoute><Layout><RewardsPage /></Layout></ProtectedRoute></Suspense>} />
         <Route path="/viral" element={<Suspense fallback={<LoadingSpinner />}><ProtectedRoute><Layout><ViralPage /></Layout></ProtectedRoute></Suspense>} />
+
+        {/* Multi-tenant self signup (m235) — authenticated user เปิดร้านของตัวเองได้
+            (ผ่าน ProtectedRoute ไม่ใช่ AdminRoute เพราะ role ยังเป็น customer ก่อนเปิดร้าน) */}
+        <Route path="/open-store" element={<Suspense fallback={<LoadingSpinner />}><ProtectedRoute><Layout><AdminOnboarding /></Layout></ProtectedRoute></Suspense>} />
         
         {/* AI Routes — Lazy Loaded */}
         {/* Talk to Bite is the unified AI-Waiter experience. Public route so guests

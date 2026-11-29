@@ -7,6 +7,25 @@
 
 ---
 
+## R139 — 2026-11-29 — Multi-Tenant Self Registration + แก้ "+ สร้าง Tenant เงียบ" (อ่าน is_platform เข้า client)
+
+- **เป้าหมาย (Owner 2026-11-29):** เปิด multi-tenant + ให้ผู้ใช้เปิดร้านตัวเองได้ (self-register) · ปรับของเดิม ไม่สร้างระบบใหม่ · admin ควรมี `is_platform=true`
+- **Root cause "+Tenant เงียบ":** `adminTenantContext.setPlatformAdminScope` มีนิยามแต่ **ไม่มี caller** ทั้งโปรเจกต์ → `isAdminScopePlatform` ค้าง false → ปุ่ม `disabled` ใน `AdminTenants.tsx` → คลิกไม่ขึ้น = "เงียบ" (ไม่ใช่ validation) · `probeProfileRole` (authStore) ดึงแค่ `profiles.role` ไม่ดึง `is_platform`
+- **แก้ (ปรับของเดิม ยกเว้น migration 1 ไฟล์):**
+  - `store/authStore.ts` — `RoleProbe` เพิ่ม `isPlatform`; `probeProfileRole` select `role, is_platform` คืน `{status, role, isPlatform}` (fallback my_role/is_admin → isPlatform=false)
+  - `App.tsx` — `AdminRoute` effect เรียก `useAdminTenantContextStore.getState().setPlatformAdminScope(probe.isPlatform)` (และ reset false เมื่อไม่ล็อกอิน) → ปุ่มทำงานตาม DB จริง (RLS/RPC ยังเป็นประตูจริงอยู่ฝั่ง DB)
+  - `lib/adminTenantApi.ts` — เพิ่ม `selfRegisterTenant(name, slug, color, logoUrl)` เรียก RPC 235 คืน `{tenant, brandId}`
+  - `pages/admin/AdminOnboarding.tsx` — ใช้ `selfRegisterTenant` แทน `createTenant` (รวม flow เดียว: อัปโหลดโลโก้→สร้าง tenant+brand ใน RPC→best-effort เติม `ai_prompt` (ต้องมี m175)→`refreshRole()` เพื่อให้ role ใหม่เข้า /admin ได้) · platform owner ถูก RPC กันไม่ให้ reassign profile
+  - `pages/admin/AdminTenants.tsx` — แทนปุ่ม disabled เงียบด้วย hint "ต้องมีสิทธิ์ platform admin" + ป้าย "องค์กร (Tenant)"
+  - `components/admin/AdminHubs.tsx` — ป้ายแท็บ OrgHub: "องค์กร (Tenant)" / "แบรนด์ (Brand)"
+  - `App.tsx` — route ใหม่ `/open-store` (ProtectedRoute — authenticated เปิดร้านตัวเองได้ ไม่ใช้ AdminRoute เพราะ role ยังเป็น customer)
+  - ใหม่ `supabase/migrations/235_tenant_self_register.sql` — RPC `tenant_self_register` (SECURITY DEFINER: สร้าง tenant+default brand อะตอมมิก + reassign profile เป็น admin ของ tenant เฉพาะไม่ใช่ platform owner · ไม่�แตะ is_platform)
+- **หมายเหตุ is_platform:** m066 ตั้ง `is_platform=true` ให้ platform owner (`dddf4b57-…`) แล้ว → บน production ถ้า login เป็น owner ค่านี้ = true อยู่แล้ว การแก้ client ทำให้ปุ่มทำงานทันที · หาก admin คนอื่นต้องการสิทธิ์ platform ให้ Owner ตั้ง `UPDATE profiles SET is_platform=true WHERE id=…` ใน DB (ยังไม่ยืนยันฝั่ง DB — LIVE_TEST_PENDING)
+- **Tests (gates 4/4):** tsc 0 · lint OK (664 ไฟล์) · vitest **268 ไฟล์/3,105 tests** 0 fail · build OK (PWA v1.3.0) · เทสใหม่ `contracts_235_tenant_self_register.test.ts` (6) · อัปเดต `authProbeRoles.test.ts` (return shape)
+- **สถานะ:** CODE_CLOSED + PUSHED · **MIGRATION_PENDING (235 ยังไม่ apply prod — Owner)** · **LIVE_TEST_PENDING (Owner):** login admin → `/admin/tenants` ปุ่ม "+ สร้าง Tenant" กดได้ (ถ้า is_platform=true) · ใช้ `/open-store` เปิดร้านใหม่ → เป็น admin ของ tenant นั้น
+
+---
+
 ## R132 — 2026-11-28 — Order-Mode Notice Popup (Preorder / Same-day) หลังกดเพิ่มสินค้า
 
 - **เป้าหมาย:** ทุกครั้งที่กด "เพิ่มสินค้า" (ทุกช่องทาง) ให้แสดง modal ข้อมูลครั้งเดียวต่อโหมด โดยเรียกชื่อลูกค้าตามชื่อที่ AI ใช้ แล้วหายไปอัตโนมัติหลังกดยอมรับ 2 ครั้งต่อโหมดต่อผู้ใช้ (persisted ไม่รีเซ็ตเมื่อ session ใหม่)

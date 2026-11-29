@@ -41,19 +41,19 @@ beforeEach(() => {
 })
 
 describe('A1 — probeProfileRole 3 สถานะ (ok+บทบาท / ok+ไม่มีบทบาท / error)', () => {
-  it('ไม่มี session → ok + role null (ไม่ใช่ error — กัน AdminRoute เตะคนออก)', async () => {
-    expect(await probeProfileRole()).toEqual({ status: 'ok', role: null })
+  it('ไม่มี session → ok + role null + isPlatform false (ไม่ใช่ error — กัน AdminRoute เตะคนออก)', async () => {
+    expect(await probeProfileRole()).toEqual({ status: 'ok', role: null, isPlatform: false })
   })
 
-  it('profiles อ่านได้ + มีบทบาท → ok + ชื่อบทบาทจริง (ไม่ map เป็น admin)', async () => {
+  it('profiles อ่านได้ + มีบทบาท → ok + ชื่อบทบาทจริง + isPlatform (ไม่ map เป็น admin)', async () => {
     const { supabase } = await import('@/lib/supabase')
     ;(supabase.auth.getSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       data: { session: { user: { id: 'u-owner' } } },
     })
     ;(supabase.from as ReturnType<typeof vi.fn>).mockReturnValueOnce({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: 'owner' }, error: null }) }) }),
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role: 'owner', is_platform: true }, error: null }) }) }),
     })
-    expect(await probeProfileRole()).toEqual({ status: 'ok', role: 'owner' })
+    expect(await probeProfileRole()).toEqual({ status: 'ok', role: 'owner', isPlatform: true })
   })
 
   it('profiles + rpc ล้มหมด (เน็ตหลุด) → status error ชัดเจน (ไม่ใช่ null เงียบ ๆ)', async () => {

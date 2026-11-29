@@ -5,6 +5,13 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R139 2026-11-29 (Multi-Tenant Self Registration + แก้ "+ สร้าง Tenant เงียบ" — อ่าน is_platform เข้า client)**
+- **เป้าหมาย (Owner):** เปิด multi-tenant + self-register (ผู้ใช้เปิดร้านตัวเอง) · ปรับของเดิมไม่สร้างใหม่ · admin ควร `is_platform=true`
+- **Root cause ปุ่มเงียบ:** `setPlatformAdminScope` ไม่มี caller → `isAdminScopePlatform` ค้าง false → ปุ่ม disabled เงียบ · `probeProfileRole` อ่านแค่ `role` ไม่มี `is_platform`
+- **แก้:** `authStore` probe คืน `isPlatform` (select `role,is_platform`) · `App.tsx AdminRoute` เรียก `setPlatformAdminScope` · `adminTenantApi.selfRegisterTenant` (RPC 235) · `AdminOnboarding` ใช้ self-register + refreshRole · `AdminTenants` hint ชัดแทนปุ่มเงียบ + ป้ายแท็บ OrgHub ชัด · route `/open-store` (ProtectedRoute) · ใหม่ `235_tenant_self_register.sql`
+- **Tests (gates 4/4):** tsc 0 · lint OK (664) · vitest **268 ไฟล์/3,105 tests** 0 fail · build OK · เทสใหม่ `contracts_235_tenant_self_register.test.ts` (6) · อัปเดต `authProbeRoles.test.ts`
+- **สถานะ:** CODE_CLOSED + PUSHED · **MIGRATION_PENDING (235 ยังไม่ apply — Owner)** · is_platform ฝั่ง DB: m066 ตั้ง owner แล้ว ถ้า login เป็น owner = true อยู่แล้ว (รอยืนยัน) · **LIVE_TEST_PENDING (Owner):** `/admin/tenants` ปุ่มกดได้ + `/open-store` เปิดร้านใหม่เป็น admin tenant นั้น
+
 **R132 2026-11-28 (Order-Mode Notice Popup — Preorder / Same-day หลังกดเพิ่มสินค้า)**
 - **เป้าหมาย:** ทุกช่องทางกดเพิ่มสินค้า (FoodTheater/TalkToBite/HomeProductCard/ProductCard/menu) แสดง modal ข้อมูลครั้งเดียวต่อโหมด เรียกชื่อตามที่ AI ใช้ แล้วหายอัตโนมัติหลังกดยอมรับ 2 ครั้ง/โหมด/ผู้ใช้ (persisted localStorage ไม่รีเซ็ต session ใหม่)
 - **แก้:** ใหม่ `src/lib/orderNotice.ts` (pure helpers — event `bmb:order-mode-add`, `NOTICE_MAX=2`, key `bmb:order-notice:v1:<subject>:<mode>`, `shouldShowNotice`/`bumpNoticeCount`/`noticeWho`/`noticeContent`/`emitOrderModeAdd`) · **ยิง event ณ จุดกดเพิ่มลงตะกร้า ก่อน sheet เปิด** (`runOrderBuilder` ก่อน `openBuilder` + direct-add FoodTheater/HomePage.reviewCta/TalkToBite ก่อน `addItem`) · **ถอด dispatch ออกจาก `cartStore.addItem`** (เดิมยิงตอน confirm sheet → เตือนหลังหน้าต่าง = ผิดลำดับ) · ใหม่ `OrderModeNoticeModal.tsx` (overlay z-[60], ดึงชื่อ `hydrateMemoryFromServer`→`customer.name`, ปุ่มเดียว + hint, accept→bump+ปิด) · mount ใน `Layout.tsx` ข้าง `OrderBuilderModal`

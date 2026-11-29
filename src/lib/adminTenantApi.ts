@@ -83,3 +83,33 @@ export async function setTenantStatus(tenantId: string, status: 'active' | 'inac
     return { ok: false, error: msg }
   }
 }
+
+/**
+ * Self-service multi-tenant registration (m235).
+ * Any authenticated user opens their OWN store: creates tenant + default brand
+ * atomically and becomes its admin (platform owner is excluded from reassignment
+ * by the RPC). Returns the new tenant + brand id for follow-up (branch/theme).
+ */
+export async function selfRegisterTenant(
+  name: string,
+  slug: string,
+  color = '#FF5E1E',
+  logoUrl = ''
+): Promise<{ ok: boolean; tenant?: TenantItem; brandId?: string; error?: string }> {
+  try {
+    const { data, error } = await supabase.rpc('tenant_self_register', {
+      p_name: name,
+      p_slug: slug,
+      p_color: color,
+      p_logo_url: logoUrl,
+    })
+    if (error) throw error
+    const row = (data && data.length > 0) ? data[0] as TenantItem & { brand_id?: string } : undefined
+    if (!row) return { ok: false, error: 'EMPTY_RESULT' }
+    return { ok: true, tenant: row, brandId: row.brand_id }
+  } catch (err: any) {
+    const msg = err?.message || 'Failed to self-register tenant'
+    console.error('[selfRegisterTenant] Error:', msg)
+    return { ok: false, error: msg }
+  }
+}

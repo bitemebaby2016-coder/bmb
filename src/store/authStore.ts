@@ -94,29 +94,37 @@ function mapUserToCustomer(user: {
 // หรือ error (query/เน็ตล้มเหลว) เดิมรวมเป็น null เดียว → AdminRoute เตะ
 // admin จริงออกกลางคันตอนเน็ตขัดข้อง
 export type RoleProbe =
-  | { status: 'ok'; role: string | null }
+  | { status: 'ok'; role: string | null; isPlatform: boolean }
   | { status: 'error'; message: string }
 
 export async function probeProfileRole(): Promise<RoleProbe> {
   try {
     const { data: { session } } = await supabase.auth.getSession()
     const uid = session?.user?.id
-    if (!uid) return { status: 'ok', role: null }
+    if (!uid) return { status: 'ok', role: null, isPlatform: false }
     const { data, error } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, is_platform')
       .eq('id', uid)
       .maybeSingle()
-    if (!error) return { status: 'ok', role: (data?.role as string | null) ?? null }
+    if (!error) {
+      return {
+        status: 'ok',
+        role: (data?.role as string | null) ?? null,
+        // TEN-02: platform-admin authority (m066) — อ่านเข้า client เพื่อเปิดสิทธิ์
+        // ข้าม tenant (เช่น ปุ่ม "+ สร้าง Tenant") ตาม RLS/RPC ที่บังคับจริงอยู่ฝั่ง DB
+        isPlatform: (data?.is_platform as boolean | null) ?? false,
+      }
+    }
     // A7 (R21): my_role() คืนชื่อบทบาทจริง — ไม่ map true → 'admin' อีกต่อไป
     try {
       const { data: myRole, error: roleErr } = await supabase.rpc('my_role')
-      if (!roleErr && typeof myRole === 'string' && myRole) return { status: 'ok', role: myRole }
+      if (!roleErr && typeof myRole === 'string' && myRole) return { status: 'ok', role: myRole, isPlatform: false }
     } catch { /* fallthrough */ }
     // fallback สุดท้าย (ยังไม่ deploy 171): is_admin() — รู้แค่ว่า "admin-capable"
     try {
       const { data: isAdmin, error: rpcError } = await supabase.rpc('is_admin')
-      if (!rpcError && isAdmin === true) return { status: 'ok', role: 'admin' }
+      if (!rpcError && isAdmin === true) return { status: 'ok', role: 'admin', isPlatform: false }
     } catch { /* fallthrough */ }
     return { status: 'error', message: 'ROLE_QUERY_FAILED' }
   } catch (e) {

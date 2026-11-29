@@ -71,7 +71,16 @@ export function AdminTenants() {
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between mb-6"><h1 className="text-xl font-bold text-brand-text">จัดการ Tenant</h1><button onClick={()=>setShowForm(true)} className="btn btn-primary" disabled={!isAdminScopePlatform}>+ สร้าง Tenant</button></div>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-xl font-bold text-brand-text">จัดการ Tenant (องค์กร)</h1>
+        {isAdminScopePlatform ? (
+          <button onClick={()=>setShowForm(true)} className="btn btn-primary">+ สร้าง Tenant</button>
+        ) : (
+          <span className="text-xs text-brand-muted px-3 py-1.5 rounded-lg bg-brand-surface border border-brand-border" data-testid="tenants-no-platform-hint">
+            ต้องมีสิทธิ์ platform admin จึงจะสร้าง Tenant ได้
+          </span>
+        )}
+      </div>
       {activeTenantId && <div className="mb-4 p-3 rounded-lg bg-brand-primary/5 border border-brand-primary/20"><span className="text-xs font-semibold text-brand-primary">บริบทที่ใช้งาน:</span>{' '}<span className="text-sm">{tenants.find(x=>x.id===activeTenantId)?.name || activeTenantId}</span></div>}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {tenants.map(t=>(

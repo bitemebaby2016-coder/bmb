@@ -2,10 +2,12 @@
 // Bite Me Baby — Onboarding Wizard (Master Prompt Task 2 · T2-b)
 // ============================================
 // เปิดร้านใหม่ในไม่กี่นาที: ชื่อร้าน → โทนสี/โลโก้ (อัปโหลดลง storage จริง) →
-// Prompt AI ประจำร้าน → สร้าง tenant (RPC tenant_create_admin ตัวเดิม) + brand row
-// (RLS brands_admin_manage ตัวเดิม) — ไม่มี logic สร้างร้านใหม่ซ้ำที่อื่น
+// Prompt AI ประจำร้าน → สร้าง tenant (RPC tenant_self_register ตัวเดียว — ปรับจาก
+// tenant_create_admin เพื่อให้ผู้ใช้เปิดร้านของตัวเองได้ ไม่ใช่ platform-only) +
+// brand row (RLS brands_admin_manage ตัวเดิม) — ไม่มี logic สร้างร้านใหม่ซ้ำที่อื่น
 // ข้อจำกัดตรงไปตรงมา:
-//   * createTenant = platform admin เท่านั้น (RPC 079 กำหนด — ไม่ใช่กฎของหน้านี้)
+//   * tenant_self_register = authenticated ทุกคน (เปิดร้านตัวเอง) · platform owner
+//     จะไม่ถูก reassign profile (RPC กันไว้) — ใช้หน้านี้สร้างร้านให้ผู้เช่าได้
 //   * ai_prompt ต้อง apply migration 175 ก่อน (ยังไม่ apply) — ถ้ายังไม่มีคอลัมน์
 //     หน้านี้จะสร้างร้าน/แบรนด์สำเร็จแล้วแจ้งว่า "prompt รอ apply 175" (ไม่เงียบ)
 //   * ธีม/โดเมน resolve ต่อร้าน = BrandProvider + worker (ดู changelog รอบนี้)
@@ -14,9 +16,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { createTenant } from '@/lib/adminTenantApi'
+import { selfRegisterTenant } from '@/lib/adminTenantApi'
 import { downscaleImageFile } from '@/lib/bmbAdminApi_media'
 import { showToast } from '@/components/ui/ToastContainer'
+import { useAuthStore } from '@/store/authStore'
 
 /** slug จากร้าน (a-z0-9- · ไม่เกิน 40) — pure, export เพื่อให้ test เรียกตรง ๆ */
 export function slugifyStore(input: string): string {
@@ -73,33 +76,32 @@ export function AdminOnboarding() {
     setBusy(true)
     setError('')
     try {
-      const t = await createTenant(name.trim(), finalSlug)
+      // อัปโหลดโลโก้ก่อน (ต้องได้ URL ก่อนส่งเข้า RPC ที่สร้าง brand พร้อมกัน)
+      const logo = await uploadLogo()
+      const t = await selfRegisterTenant(name.trim(), finalSlug, color.trim(), logo)
       if (!t.ok || !t.tenant) {
-        setError(t.error || 'สร้างร้านไม่สำเร็จ — ตรวจชื่อ/slug ว่าซ้ำหรือสิทธิ์ platform admin หรือไม่')
+        setError(t.error || 'สร้างร้านไม่สำเร็จ — ตรวจชื่อ/slug ว่าซ้ำหรือไม่ หรือการเชื่อมต่อ')
         return
       }
-      const logo = await uploadLogo()
-      const baseBrand = {
-        tenant_id: t.tenant.id,
-        name: name.trim(),
-        logo_url: logo,
-        color_scheme: color.trim(),
-      }
       let promptSaved = false
-      const { error: bErr } = await supabase
-        .from('brands')
-        .insert({ ...baseBrand, ai_prompt: aiPrompt.trim() || null })
-      if (bErr) {
-        // m175 ยังไม่ apply = คอลัมน์ ai_prompt ยังไม่มีบน production → สร้างแบรนด์
-        // โดยไม่มี prompt แล้วแจ้งตรง ๆ (ห้ามเงียบ — กติกา No evidence = not done)
-        const { error: bErr2 } = await supabase.from('brands').insert(baseBrand)
-        if (bErr2) throw bErr2
-        showToast('เปิดร้านแล้ว — แต่ prompt AI ยังบันทึกไม่ได้ ต้อง apply migration 175 ก่อน', 'warning')
-      } else {
-        promptSaved = true
+      if (t.brandId) {
+        // brand ถูกสร้างโดย RPC แล้ว — เติม ai_prompt แบบ best-effort (ต้องมี m175)
+        const { error: pErr } = await supabase
+          .from('brands')
+          .update({ ai_prompt: aiPrompt.trim() || null })
+          .eq('id', t.brandId)
+        if (pErr) {
+          // m175 ยังไม่ apply = คอลัมน์ ai_prompt ยังไม่มีบน production → แจ้งตรง ๆ (ห้ามเงียบ)
+          showToast('เปิดร้านแล้ว — แต่ prompt AI ยังบันทึกไม่ได้ ต้อง apply migration 175 ก่อน', 'warning')
+        } else {
+          promptSaved = true
+        }
       }
       setResult({ tenantId: t.tenant.id, promptSaved })
-      showToast('เปิดร้านใหม่สำเร็จ — เลือกสาขา/ธีมร้านต่อได้ที่หน้าองค์กรและแบรนด์', 'success')
+      // role ใน DB เปลี่ยนเป็น admin ของ tenant ใหม่ → sync เข้า store เพื่อให้ลิงก์
+      // ไปหน้า /admin ผ่าน AdminRoute (role เดิม customer จะไม่ผ่านถ้าไม่ refresh)
+      void useAuthStore.getState().refreshRole()
+      showToast('เปิดร้านใหม่สำเร็จ — เพิ่มสาขา/ธีมร้านต่อได้ที่หน้าองค์กรและแบรนด์', 'success')
     } catch (e) {
       setError(String((e as Error)?.message || e).slice(0, 200))
     } finally {
@@ -142,7 +144,7 @@ export function AdminOnboarding() {
     <div className="max-w-xl mx-auto p-4 space-y-4">
       <div className="card">
         <h1 className="text-xl font-bold text-brand-accent mb-1">✨ เปิดร้านใหม่ (Onboarding Wizard)</h1>
-        <p className="text-xs text-brand-muted mb-3">กรอก 3 ขั้นตอน → ระบบสร้างร้าน + แบรนด์ให้เอง (platform admin เท่านั้น)</p>
+        <p className="text-xs text-brand-muted mb-3">กรอก 3 ขั้นตอน → ระบบสร้างร้าน + แบรนด์ให้เอง (ผู้ใช้เปิดร้านของตัวเองได้)</p>
 
         <ol className="flex gap-2 mb-4 text-xs" data-testid="onboarding-steps">
           {STEPS.map((label, i) => (

@@ -159,8 +159,8 @@ export function OrgHub() {
       title="องค์กรและแบรนด์"
       storageKey="bmb-hub-org"
       tabs={[
-        { key: 'tenants', label: 'องค์กร/ร้านค้า', icon: '🏢', render: () => <AdminTenants /> },
-        { key: 'brands', label: 'แบรนด์', icon: '🏳️', render: () => <AdminBrands /> },
+        { key: 'tenants', label: 'องค์กร (Tenant)', icon: '🏢', render: () => <AdminTenants /> },
+        { key: 'brands', label: 'แบรนด์ (Brand)', icon: '🏳️', render: () => <AdminBrands /> },
       ]}
     />
   )
