@@ -17,7 +17,8 @@ import { flashTo } from '@/lib/uiFlash'
 import { PostForm, PostFormImperativeHandle } from './PostForm'
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
-import { extractReferenceIngredients } from '@/lib/imageIngredients'
+import { shouldAutoExtract } from '@/lib/imageIngredients'
+import { useReferenceIngredients } from '@/hooks/useReferenceIngredients'
 import {
   applyBrandWatermark, checkGenQuality, WM_MASCOTS,
   buildStudioPayload, finalizeStudioImage, removeGeneratedByUrl,
@@ -49,10 +50,6 @@ export function ContentTab({ load }: ContentTabProps) {
   const [genSize, setGenSize] = useState('')
   // R143: บทบาทรูปต้นแบบ (auto = ingredients เมื่อมี package, มิฉะนั้น style)
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
-  // R144: วัตถุดิบที่สกัดจากรูปต้นแบบ (แก้ไขได้) + สถานะสกัด
-  const [ingIngredients, setIngIngredients] = useState('')
-  const [ingAppearance, setIngAppearance] = useState('')
-  const [ingBusy, setIngBusy] = useState(false)
   const [wmMascot, setWmMascot] = useState<string>(() => {
     try { return localStorage.getItem('bmb:wm-mascot') || 'auto' } catch { return 'auto' }
   })
@@ -71,6 +68,15 @@ export function ContentTab({ load }: ContentTabProps) {
   const [postSaving, setPostSaving] = useState(false)
   // R141: สถานะ AI เจนข้อความโพสต์ (โพสต์/ประกาศ)
   const [aiPostBusy, setAiPostBusy] = useState(false)
+
+  // R145: auto-extract วัตถุดิบ/ลักษณะอาหารจากรูปต้นแบบ (shared hook — แทน state/ฟังก์ชันซ้ำ)
+  //  enabled เฉพาะ studio/menu + refMode ≠ style + มีรูปอ้างอิง (ผ่าน shouldAutoExtract)
+  const refImageUrl = postImages.length > 0 ? postImages[postImages.length - 1] : undefined
+  const refIng = useReferenceIngredients({
+    imageUrl: refImageUrl,
+    menuName: genSubject.trim() || postTitle.trim() || 'เมนูแนะนำ',
+    enabled: shouldAutoExtract(genKind, genRefMode, refImageUrl),
+  })
 
   // Promotion form fields
   const [promoForm, setPromoForm] = useState({
@@ -284,19 +290,6 @@ export function ContentTab({ load }: ContentTabProps) {
   // ===== Image Generation =====
   // applyBrandWatermark/fetchBitmap/WM_MASCOTS/บีบขนาดอยู่ที่แหล่งเดียว src/lib/aiImageStudio.ts
 
-  // R144: สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน — ผลลัพธ์เข้าช่องแก้ไขได้
-  async function handleExtractIngredients() {
-    const ref = postImages[postImages.length - 1]
-    if (!ref) { showToast('อัปโหลด/แนบรูปต้นแบบก่อน'); return }
-    setIngBusy(true)
-    const r = await extractReferenceIngredients({ imageUrl: ref, menuName: genSubject.trim() || postTitle.trim() || 'เมนูแนะนำ' })
-    setIngBusy(false)
-    if (!r.ok) { showToast(`สกัดวัตถุดิบไม่สำเร็จ (${r.reason || 'error'}) — ใส่เองได้`); return }
-    setIngIngredients(r.ingredients.join(', '))
-    setIngAppearance(r.appearance)
-    showToast('สกัดวัตถุดิบจากรูปต้นแบบแล้ว — ตรวจ/แก้ได้ก่อนสร้าง')
-  }
-
   async function handleGenerateImage() {
     const subject = genSubject.trim() || postTitle.trim()
     if (!subject) { showToast('ใส่โจทย์/หัวข้อ (ช่องภาพ หรือหัวข้อโพสต์) ก่อนสร้างภาพ', 'error'); return }
@@ -328,8 +321,8 @@ export function ContentTab({ load }: ContentTabProps) {
           ...(genKind === 'studio' || genKind === 'menu'
             ? {
               reference_mode: genRefMode,
-              ingredients: ingIngredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
-              appearance: ingAppearance.trim(),
+              ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+              appearance: refIng.appearance.trim(),
             }
             : {}),
           ...(studioPayload ? { menu_name: studioPayload.menu_name, category: studioPayload.category, container_type: studioPayload.container_type, texture_keywords: studioPayload.texture_keywords, package: studioPayload.package, size: studioPayload.size, reference_mode: studioPayload.reference_mode } : {}),
@@ -918,12 +911,12 @@ export function ContentTab({ load }: ContentTabProps) {
         {genKind === 'studio' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="mk-studio-package-size">
             <label className="text-sm block">
-              แพกเกจ (กำหนดเอง)
+              แพกเกจ/ภาชนะ (กำหนดเอง)
               <input
                 className="input w-full mt-1"
                 value={genPackage}
                 onChange={(e) => setGenPackage(e.target.value)}
-                placeholder="เช่น กล่อง 6 ชิ้น / ถุงซิป / ถาด"
+                placeholder="เช่น กล่องพลาสติก PP ฝาปิดสีดำ / ถุงซิป / ถาด"
                 data-testid="mk-studio-package-input"
               />
             </label>
@@ -937,7 +930,7 @@ export function ContentTab({ load }: ContentTabProps) {
                 data-testid="mk-studio-size-input"
               />
             </label>
-            <span className="block text-xs text-brand-muted sm:col-span-2">ระบบจะใส่ "แพกเกจ" และ "ขนาดที่บรรจุ" ที่คุณกำหนดเข้าไปในพรอมป์ภาพเมนูโดยตรง (เว้นว่าง = ไม่ระบุ)</span>
+            <span className="block text-xs text-brand-muted sm:col-span-2">แพกเกจ = ภาชนะบรรจุ (กำหนดเอง) · ลักษณะอาหารบนจาน = สกัดจากรูปอัตโนมัติ (แก้ได้) — ระบบจะใส่ "แพกเกจ" และ "ขนาดที่บรรจุ" ที่คุณกำหนดเข้าไปในพรอมป์ภาพเมนูโดยตรง (เว้นว่าง = ไม่ระบุ)</span>
           </div>
         )}
         {(genKind === 'studio' || genKind === 'menu') && (
@@ -953,14 +946,17 @@ export function ContentTab({ load }: ContentTabProps) {
         )}
         {(genKind === 'studio' || genKind === 'menu') && genRefMode !== 'style' && (
           <div className="mb-4 space-y-2" data-testid="mk-ref-ingredients">
-            <button type="button" className="btn btn-secondary" disabled={postImages.length === 0 || ingBusy} onClick={() => void handleExtractIngredients()} data-testid="mk-ref-ingredients-btn">
-              {ingBusy ? '⏳ กำลังสกัด…' : '🔍 สกัดวัตถุดิบจากรูปต้นแบบ'}
+            <button type="button" className="btn btn-secondary" disabled={postImages.length === 0 || refIng.busy} onClick={() => refIng.reextract()} data-testid="mk-ref-ingredients-btn">
+              {refIng.busy ? '⏳ กำลังสกัด…' : '🔍 สกัดใหม่'}
             </button>
+            {refIng.status === 'loading' && <p className="text-xs text-brand-muted" data-testid="mk-ref-ingredients-status">กำลังสกัด…</p>}
+            {refIng.status === 'ok' && <p className="text-xs text-green-600" data-testid="mk-ref-ingredients-status">สกัดแล้ว — แก้ไขได้</p>}
+            {refIng.status === 'error' && <p className="text-xs text-amber-600" data-testid="mk-ref-ingredients-status">สกัดไม่สำเร็จ ({refIng.reason || 'error'}) — ใส่เองได้</p>}
             <label className="text-sm block">วัตถุดิบจากรูปต้นแบบ (แก้ไขได้)
-              <input className="input w-full mt-1" value={ingIngredients} onChange={(e) => setIngIngredients(e.target.value)} placeholder="ชะอม, ไข่เป็ด, กุ้ง" data-testid="mk-ref-ingredients-input" />
+              <input className="input w-full mt-1" value={refIng.ingredients} onChange={(e) => refIng.setIngredients(e.target.value)} placeholder="ชะอม, ไข่เป็ด, กุ้ง" data-testid="mk-ref-ingredients-input" />
             </label>
-            <label className="text-sm block">ลักษณะจาน (แก้ไขได้)
-              <input className="input w-full mt-1" value={ingAppearance} onChange={(e) => setIngAppearance(e.target.value)} placeholder="ไข่เจียวสีเหลืองในน้ำแกงกะทิข้น" data-testid="mk-ref-appearance-input" />
+            <label className="text-sm block">ลักษณะอาหารบนจาน (แก้ไขได้)
+              <input className="input w-full mt-1" value={refIng.appearance} onChange={(e) => refIng.setAppearance(e.target.value)} placeholder="ไข่เจียวสีเหลืองในน้ำแกงกะทิข้น โรยชะอม" data-testid="mk-ref-appearance-input" />
             </label>
           </div>
         )}

@@ -8,6 +8,11 @@
 
 ---
 
+## R145 — Auto Reference Ingredients (สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+- **Owner test:** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → เลือก kind=studio/menu + แนบรูปเมนู (ทุกเมนู ไม่ใช่แค่ชะอม) → **ต้องเห็นสถานะ "กำลังสกัด…" แล้วเติม ingredients/appearance อัตโนมัติ** → แก้ได้ → ตั้งแพกเกจเอง → สร้างภาพ → ภาพให้วัตถุดิบจากจานจริงในแพกเกจที่ระบุ
+- **ยืนยัน:** ไม่ต้องกดปุ่มสกัดก่อน · package ไม่โดน copy จาก appearance · เปลี่ยน kind=promo/festival หรือ refMode=style = ไม่สกัด (คงค่าเดิม)
+- **Evidence:** `docs/BMB_CHANGELOG.md` R145 · gates 4/4 (vitest 273 ไฟล์) · client-only (ไม่ deploy EF · ไม่มี migration)
+
 ## R144 — Image-Gen สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน — **CODE_CLOSED + DEPLOYED · LIVE_TEST_PENDING**
 - **Owner test:** `/admin/marketing` Studio → แนบรูปเมนู + `reference_mode=ingredients` → กด `🔍 สกัดวัตถุดิบจากรูปต้นแบบ` → ตรวจ/แก้วัตถุดิบ+ลักษณะ → สร้างภาพ → ต้องให้วัตถุดิบจากจานจริง (เช่น ชะอม/ไข่เป็ด/กุ้ง) ในกล่องที่ระบุ
 - **Evidence:** `docs/BMB_CHANGELOG.md` R144 · gates 4/4 (vitest 272/3,144) · deploy ai-proxy + image-gen exit=0

@@ -65,9 +65,11 @@ describe('R144 — image-gen: รับ ingredients/appearance เข้า prom
 })
 
 describe('R144 — UI: ปุ่มสกัด + ช่องแก้ไข ทั้ง 2 หน้า', () => {
-  it('AdminMarketing + ContentTab มี mk-ref-ingredients + เรียก extractReferenceIngredients', () => {
+  it('AdminMarketing + ContentTab มี mk-ref-ingredients + ใช้ useReferenceIngredients (R145)', () => {
     for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('extractReferenceIngredients')
+      // R145: ผ่าน shared hook (ไม่เรียก extractReferenceIngredients โดยตรงในหน้าแล้ว)
+      expect(src).toContain('useReferenceIngredients')
+      expect(src).toContain('shouldAutoExtract')
       expect(src).toContain('mk-ref-ingredients')
       expect(src).toContain('mk-ref-ingredients-btn')
       expect(src).toContain('mk-ref-ingredients-input')

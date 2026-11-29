@@ -5,6 +5,16 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R145 2026-11-29 (Auto Reference Ingredients — สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ · client-only)**
+- **เป้าหมาย (Owner):** มีรูปต้นแบบ + studio/menu (refMode≠style) → สกัดวัตถุดิบ+ลักษณะอาหารบนจานอัตโนมัติ (ไม่ต้องกดปุ่ม) · แพกเกจ/ภาชนะเป็น field แยกผู้ใช้กำหนดเอง (ไม่คัดลอกจาก appearance) · ทุกเมนู generic (ใช้ `menuName` เป็น grounding)
+- **A (helper `imageIngredients.ts`):** `shouldAutoExtract(kind,refMode,imageUrl)` (pure) — studio/menu + refMode≠style + มีรูป = true
+- **B (hook ใหม่ `src/hooks/useReferenceIngredients.ts`):** shared hook แทน state/ฟังก์ชันซ้ำ 2 หน้า — auto-trigger เมื่อ `imageUrl` เปลี่ยน (`lastRef` guard + debounce 400ms + `busy`) · `menuName` grounding ผ่าน ref (เปลี่ยนคนเดียวไม่รี-extract) · fail-closed (error คงค่าเดิม + status/reason) · `reextract()` retry
+- **C (UI `AdminMarketing` + `ContentTab`):** ลบ state `ingIngredients/ingAppearance/ingBusy` + `handleExtractIngredients` → ใช้ hook · ปุ่ม → `🔍 สกัดใหม่` + บรรทัดสถานะ · label/placeholder ใหม่ · package → `แพกเกจ/ภาชนะ (กำหนดเอง)` + help text แยกชัด
+- **ไฟล์:** `imageIngredients.ts`(+shouldAutoExtract) · `useReferenceIngredients.ts`(ใหม่) · `AdminMarketing.tsx` · `ContentTab.tsx` · เทสใหม่ `r145AutoReferenceIngredients.test.ts`(7) · อัปเดต `r144ReferenceIngredients.test.ts`
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (672 · languageSanity 2,189) · vitest 273 ไฟล์ 0 fail · build 0
+- **Deploy:** ไม่มี (client-only — ไม่แตะ `supabase/functions/*`, migration, approval/review/schedule)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → kind=studio/menu + แนบรูปเมนู → เห็นสถานะ "กำลังสกัด…" แล้วเติมอัตโนมัติ → แก้ได้ → ตั้งแพกเกจเอง → สร้างภาพ → ภาพให้วัตถุดิบจากจานจริงในแพกเกจที่ระบุ (ไม่ต้องกดสกัดก่อน · package ไม่โดน copy จาก appearance)
+
 **R144 2026-11-29 (Image-Gen — สกัดวัตถุดิบจากรูปต้นแบบก่อนเจน)**
 - **เป้าหมาย (Owner):** ภาพเจนไม่ตรงรูปต้นแบบ (แกงคั่วชะอมไข่เป็ด ได้ไข่เจียว+กุ้ง) — ต้นเหตุ = โมเดลภาพ images API เป็น text-only ไม่เห็นรูปอ้างอิง
 - **A (aiPolicy):** task `image_ingredients` ACTIVE (vision GLM 5.3 Flash primary / Qwen fallback · 800 tokens · 30s)

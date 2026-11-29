@@ -18,6 +18,16 @@ export interface ReferenceIngredients {
   reason?: string
 }
 
+/**
+ * R145: ควร auto-extract วัตถุดิบจากรูปต้นแบบไหม (pure — ใช้จริงใน useReferenceIngredients)
+ * เฉพาะโหมดเมนู (studio/menu) ที่ refMode ≠ style และมีรูปอ้างอิง (imageUrl ไม่ว่าง)
+ */
+export function shouldAutoExtract(kind: string, refMode: string, imageUrl?: string): boolean {
+  if (kind !== 'studio' && kind !== 'menu') return false
+  if (refMode === 'style') return false
+  return typeof imageUrl === 'string' && imageUrl.trim().length > 0
+}
+
 /** ดึง content จาก ai-proxy response (data.choices[0].message.content) — string หรือ array parts */
 function extractContent(data: unknown): string {
   const d = data as {

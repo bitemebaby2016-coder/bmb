@@ -7,6 +7,17 @@
 
 ---
 
+## R145 — 2026-11-29 — Auto Reference Ingredients: สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** เมื่อมีรูปต้นแบบ + โหมด studio/menu (refMode≠style) → ระบบสกัดวัตถุดิบ+ลักษณะอาหารบนจานอัตโนมัติ จาก vision (ไม่ต้องกดปุ่ม) แล้วเติมลงช่องแก้ไขได้ · **แพกเกจ/ภาชนะเป็น field แยก** ผู้ใช้กำหนดเอง (ไม่คัดลอกจาก appearance ไม่ปนกัน) · ทุกเมนูเป็นแบบ generic (ไม่ใช่แค่ "แกงคั่วชะอมไข่เป็ด") ใช้ `menuName` เป็น grounding · ลดขั้นตอนผู้ใช้
+- **A (helper `imageIngredients.ts`):** เพิ่ม `shouldAutoExtract(kind, refMode, imageUrl)` (pure) — studio/menu + refMode≠style + มีรูป = true (ใช้จริงใน hook)
+- **B (hook ใหม่ `src/hooks/useReferenceIngredients.ts`):** shared hook แทน state/ฟังก์ชันซ้ำใน 2 หน้า — auto-trigger เมื่อ `imageUrl` เปลี่ยน (guard `lastRef` + debounce 400ms + `busy` rate-limit) · `menuName` เป็น grounding อ่านจาก ref (menuName เปลี่ยนคนเดียวไม่รี-extract กันวนลูป) · fail-closed (error คงค่าเดิม + status/reason ไม่ใส่ข้อความปลอม) · `reextract()` สำหรับ retry
+- **C (UI `AdminMarketing` + `ContentTab`):** ลบ state `ingIngredients/ingAppearance/ingBusy` + `handleExtractIngredients` → ใช้ hook · ปุ่มเดิม → `🔍 สกัดใหม่` (`reextract`) + บรรทัดสถานะ (`กำลังสกัด…` / `สกัดแล้ว — แก้ไขได้` / `สกัดไม่สำเร็จ (reason) — ใส่เองได้`) · label/placeholder ใหม่ (`วัตถุดิบจากรูปต้นแบบ (แก้ไขได้)` / `ลักษณะอาหารบนจาน (แก้ไขได้)`) · package → `แพกเกจ/ภาชนะ (กำหนดเอง)` + help text แยกแพกเกจออกจากลักษณะอาหารชัดเจน
+- **ไฟล์:** แก้ `src/lib/imageIngredients.ts`(+shouldAutoExtract) · ใหม่ `src/hooks/useReferenceIngredients.ts` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทสใหม่ `r145AutoReferenceIngredients.test.ts`(7) · อัปเดต `r144ReferenceIngredients.test.ts`(source-contract ใช้ hook)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์** 0 fail · build 0
+- **Deploy:** ไม่มี (client-only — **ไม่แตะ** `supabase/functions/*` (image-gen/ai-proxy/aiPolicy คงเดิม), migration, approval/review/schedule)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → เลือก kind=studio/menu + แนบรูปเมนู (ทุกเมนู ไม่ใช่แค่ชะอม) → **เห็นสถานะ "กำลังสกัด…" แล้วเติม ingredients/appearance อัตโนมัติ** → แก้ได้ → ตั้งแพกเกจเอง → สร้างภาพ → ภาพให้วัตถุดิบจากจานจริงในแพกเกจที่ระบุ (ยืนยัน: ไม่ต้องกดสกัดก่อน · package ไม่โดน copy จาก appearance)
+
 ## R144 — 2026-11-29 — Image-Gen: สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน
 
 - **เป้าหมาย (Owner 2026-11-29):** เจนภาพแล้วไม่ตรงรูปต้นแบบ (แกงคั่วชะอมไข่เป็ด ได้ไข่เจียว+กุ้ง ไม่ใช่วัตถุดิบจากจานจริง) — ต้นเหตุ = โมเดลภาพ (images API) ไม่เคยเห็นรูปอ้างอิง (text-only pass) directive ingredients เป็นแค่ตัวอักษร
