@@ -7,6 +7,20 @@
 
 ---
 
+## R150 — 2026-11-29 — Talk to Bite: รวมแถบเสียง/พิมพ์ + ส่งอัตโนมัติเมื่อหยุดพูด (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** UI ซ้ำซ้อน — เดิม voice mode กับ typing mode แยก 2 view (`showTyping` toggle) และโหมดเสียงไม่มีปุ่ม "ส่ง" → พูดแล้วต้องกด ⌨️ สลับไปโหมดพิมพ์เพื่อกดส่ง · **ปรับของเดิมเท่านั้น ไม่สร้าง component/ไฟล์ใหม่**
+- **ต้นเหตุ:** `TalkToBite.tsx` บาร์แยก `showTyping ? (input+ส่ง) : (ไมค์+⌨️+🔊)` · `onTranscript` เติม `input` แต่ไม่ส่ง · ปุ่มส่งอยู่เฉพาะบล็อก typing
+- **แก้ไข (`src/components/ai/TalkToBite.tsx`):**
+  - **รวมบาร์เป็นชุดเดียว** — ไมค์ + input + ปุ่ม "ส่ง" + 🔊 อยู่ตลอด (ตัด `showTyping` toggle/สถานะออกทั้งหมด) → พูดแล้วกดส่งได้เลย ไม่ต้องสลับโหมด
+  - **ส่งอัตโนมัติเมื่อหยุดพูด** — `toggleMic()` เมื่อแตะหยุดฟังและ `input` ไม่ใช่ค่าว่างและไม่ `typing` จะเรียก `handleSend()` ทันที (handleSend กัน typing + เคลียร์ input หลังส่งอยู่แล้ว = กันส่งซ้ำ)
+  - คง `data-testid` ใช้ได้ (`ttb-mic`/`ttb-input`/`ttb-send`/`ttb-listening-hint`) · คง `try/finally` + time-box ของ `handleSend` (r67) · คง `aiVoice` final-only semantics (ห้ามแตะ)
+- **ห้ามแตะ:** `src/lib/aiVoice.ts` (final-only transcript) · `confirmDraft`/social timeline · migration · `supabase/functions/*`
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED (ใน commit 0517c47 ที่รวม landing mascot) · **LIVE_TEST_PENDING (Owner):** `/talk-to-bite` พูดแล้วหยุด = ส่งอัตโนมัติ · เห็นช่องพิมพ์+ปุ่มส่งตลอดไม่ต้องกด ⌨️ สลับโหมด
+
 ## R149 — 2026-11-29 — Landing (Talk to Bite Home): มาสคอตใหญ่ขึ้น + ปุ่มทางลัดเป็น dropdown + แก้ตัดจอ Firefox (client-only)
 
 - **เป้าหมาย (Owner 2026-11-29):** หน้าแรก `/` (TalkToBiteHomePage → `TalkToBite mode="home"`) — (1) ขยายมาสคอตให้ใหญ่ขึ้น (2) เปลี่ยนข้อความปุ่มหลักเป็น "สั่งอาหารกับ BITE" (3) ซ่อน quick actions 5 ปุ่มไว้ใน dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" เพื่อลดความสูงรวมและกันเนื้อหาถูกตัดใน Firefox
