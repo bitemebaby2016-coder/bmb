@@ -144,7 +144,7 @@ export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landing
   const [voiceReply, setVoiceReply] = useState(true)
   const [greeting, setGreeting] = useState('')
   const [favoriteCats, setFavoriteCats] = useState<string[]>([])
-  const [showTyping, setShowTyping] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
   const micSupported = isSpeechRecognitionSupported()
   const ttsSupported = isSpeechSynthesisSupported()
   const voiceRef = useRef<AIVoiceService | null>(null)
@@ -950,6 +950,10 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     if (listening) {
       service.stopListening()
       setListening(false)
+      // R149: พูดจบแล้วแตะหยุด = ส่งทันที (ไม่ต้องสลับไปแป้นพิมพ์เพื่อกดส่ง)
+      // handleSend กัน typing อยู่แล้ว + เคลียร์ input หลังส่ง (กันส่งซ้ำ)
+      const text = input.trim()
+      if (text && !typing) void handleSend()
     } else if (service.startListening()) {
       setBiteState('LISTENING')
       setListening(true)
@@ -1035,12 +1039,12 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       </div>
 
       {/* Bite alive — mascot pose follows state */}
-      <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-6">
+      <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-6 min-h-[80vh]">
         <MascotBadge
           pose={bitePoseForState(biteState)}
           size="lg"
           alt="Bite"
-          className="animate-float w-36 h-36 md:w-44 md:h-44"
+          className="animate-float w-48 h-48 md:w-56 md:h-56"
           loading="eager"
         />
         <p className="mt-4 text-lg md:text-xl text-brand-text font-medium max-w-md" data-testid="ttb-greeting">
@@ -1053,28 +1057,45 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           className="mt-6 btn btn-primary text-base px-8 py-3 rounded-full gap-2 shadow-lg"
           data-testid="ttb-talk"
         >
-          🎙 คุยกับ Bite ได้เลย
+          🎙 สั่งอาหารกับ BITE
         </button>
         <p className="text-xs text-brand-muted mt-2">แตะแล้วพูด ฟัง → คิด → ตอบเสียง</p>
 
-        {/* Quick actions */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 max-w-sm">
-          <button type="button" onClick={() => openConversation(() => void handleOrderAgain())} data-testid="ttb-again" className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium">
-            🔄 สั่งเหมือนเดิม
+        {/* Quick actions dropdown — hidden behind button to save space */}
+        <div className="mt-4 relative">
+          <button
+            type="button"
+            onClick={() => setQuickOpen(!quickOpen)}
+            className="text-sm text-brand-muted hover:text-brand-accent transition-colors flex items-center gap-1"
+            aria-expanded={quickOpen}
+            data-testid="ttb-quick-toggle"
+          >
+            หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์
+            <span className={`transition-transform ${quickOpen ? 'rotate-180' : ''}`}>▾</span>
           </button>
-          <button type="button" onClick={() => openConversation(() => void handleRecommend())} data-testid="ttb-recommend" className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium">
-            ✨ แนะนำให้หน่อย
-          </button>
-          <button type="button" onClick={() => openConversation(() => void showMenu())} data-testid="ttb-menu" className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium">
-            🍽️ เมนูทั้งหมด
-          </button>
-          <button type="button" onClick={() => openConversation(() => void handleBestSellers())} data-testid="ttb-bestsell" className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium">
-            🔥 ขายดีวันนี้
-          </button>
-          {customer && (
-            <button type="button" onClick={() => openConversation(() => void handleFavorites())} data-testid="ttb-fav" className="px-4 py-1.5 text-brand-primary border border-brand-primary bg-brand-bg rounded-full text-sm font-medium">
-              ❤️ ของโปรด
-            </button>
+          {quickOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setQuickOpen(false)} />
+              <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 z-50 bg-brand-surface rounded-xl shadow-lg border border-brand-border p-2 flex flex-col gap-1.5 min-w-[200px]">
+                <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void handleOrderAgain()) }} className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-again">
+                  🔄 สั่งเหมือนเดิม
+                </button>
+                <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void handleRecommend()) }} className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-recommend">
+                  ✨ แนะนำให้หน่อย
+                </button>
+                <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void showMenu()) }} className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-menu">
+                  🍽️ เมนูทั้งหมด
+                </button>
+                <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void handleBestSellers()) }} className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-bestsell">
+                  🔥 ขายดีวันนี้
+                </button>
+                {customer && (
+                  <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void handleFavorites()) }} className="px-4 py-1.5 text-brand-primary border border-brand-primary bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-fav">
+                    ❤️ ของโปรด
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -1291,74 +1312,56 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
         ))}
       </div>
 
-      {/* Input + voice — Bite Voice Bar is first-class; typing is a fallback */}
+      {/* Input + voice — R149: unified bar (ไมค์ + input + ส่ง อยู่ชุดเดียว ไม่ต้องสลับโหมด) */}
       <div className="border-t border-brand-border bg-white shrink-0">
-        {showTyping ? (
-          <div className="flex items-center gap-2 px-4 py-3">
-            <button type="button" onClick={() => setShowTyping(false)} className="text-brand-muted px-1 text-xl" aria-label="กลับไปโหมดเสียง" data-testid="ttb-back-voice">
-              🎙
-            </button>
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder="พิมพ์ข้อความ แล้วกดส่ง…"
-              disabled={typing}
-              className="input flex-1"
-              data-testid="ttb-input"
-            />
+        <div className="flex items-center gap-2 px-4 py-3">
+          {micSupported && (
             <button
               type="button"
-              onClick={handleSend}
-              disabled={!input.trim() || typing}
-              className="btn btn-primary shrink-0"
-              data-testid="ttb-send"
+              onClick={toggleMic}
+              className={`shrink-0 rounded-full h-11 w-11 flex items-center justify-center text-lg transition-colors ${
+                listening
+                  ? 'btn btn-primary shadow-lg'
+                  : 'bg-brand-bg text-brand-accent border border-brand-border hover:bg-brand-primary-dark hover:text-white'
+              }`}
+              aria-label={listening ? 'หยุดฟัง' : 'พูดกับ Bite'}
+              title={listening ? 'หยุดฟัง (ส่งทันที)' : 'พูดกับ Bite'}
+              data-testid="ttb-mic"
             >
-              ส่ง
+              {listening ? '●' : '🎙'}
             </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 px-4 py-4">
-            {micSupported ? (
-              <button
-                type="button"
-                onClick={toggleMic}
-                className={`flex-1 rounded-full py-3 px-5 text-base gap-2 transition-colors ${
-                  listening
-                    ? 'btn btn-primary shadow-lg'
-                    : 'bg-brand-bg text-brand-accent border border-brand-border hover:bg-brand-primary-dark hover:text-white'
-                }`}
-                data-testid="ttb-mic"
-              >
-                {listening ? '● ● ● กำลังฟัง… แตะเพื่อหยุด' : '🎙 คุยกับ Bite ได้เลย'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowTyping(true)}
-                className="flex-1 rounded-full py-3 px-5 bg-brand-bg text-brand-accent border border-brand-border"
-                data-testid="ttb-typing"
-              >
-                พิมพ์ข้อความ…
-              </button>
-            )}
-            <button type="button" onClick={() => setShowTyping(true)} className="btn btn-outline shrink-0" aria-label="โหมดพิมพ์" data-testid="ttb-typing">
-              ⌨️
+          )}
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+            placeholder={listening ? 'กำลังฟัง... พูดได้เลย' : 'พิมพ์ข้อความ แล้วกดส่ง…'}
+            disabled={typing}
+            className="input flex-1"
+            data-testid="ttb-input"
+          />
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={!input.trim() || typing}
+            className="btn btn-primary shrink-0"
+            data-testid="ttb-send"
+          >
+            ส่ง
+          </button>
+          {ttsSupported && (
+            <button
+              type="button"
+              onClick={toggleVoiceReply}
+              className={voiceReply ? 'btn btn-primary shrink-0' : 'btn btn-outline shrink-0'}
+              aria-label={voiceReply ? 'ปิดเสียงตอบ' : 'เปิดเสียงตอบ'}
+              title={voiceReply ? 'ปิดเสียงตอบ' : 'เปิดเสียงตอบ'}
+            >
+              {voiceReply ? '🔊' : '🔇'}
             </button>
-            {ttsSupported && (
-              <button
-                type="button"
-                onClick={toggleVoiceReply}
-                className={voiceReply ? 'btn btn-primary shrink-0' : 'btn btn-outline shrink-0'}
-                aria-label={voiceReply ? 'ปิดเสียงตอบ' : 'เปิดเสียงตอบ'}
-                title={voiceReply ? 'ปิดเสียงตอบ' : 'เปิดเสียงตอบ'}
-              >
-                {voiceReply ? '🔊' : '🔇'}
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
         {listening && micSupported && (
           <p className="px-5 pb-3 -mt-1 text-xs text-brand-muted truncate" data-testid="ttb-listening-hint">
             {input || 'กำลังฟัง... พูดได้เลยครับ'}

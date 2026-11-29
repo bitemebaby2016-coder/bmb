@@ -7,6 +7,21 @@
 
 ---
 
+## R149 — 2026-11-29 — Landing (Talk to Bite Home): มาสคอตใหญ่ขึ้น + ปุ่มทางลัดเป็น dropdown + แก้ตัดจอ Firefox (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** หน้าแรก `/` (TalkToBiteHomePage → `TalkToBite mode="home"`) — (1) ขยายมาสคอตให้ใหญ่ขึ้น (2) เปลี่ยนข้อความปุ่มหลักเป็น "สั่งอาหารกับ BITE" (3) ซ่อน quick actions 5 ปุ่มไว้ใน dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" เพื่อลดความสูงรวมและกันเนื้อหาถูกตัดใน Firefox
+- **ต้นเหตุ (ตัดจอ Firefox):** เนื้อหารวมเกิน viewport (Firefox คำนวณ viewport/แถบเครื่องมือต่างจาก Opera) + quick actions 5 ปุ่มกินพื้นที่แนวตั้ง
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):**
+  - มาสคอต `className` `w-36 h-36 md:w-44 md:h-44` → `w-48 h-48 md:w-56 md:h-56` (192px/224px)
+  - ปุ่มหลัก `🎙 คุยกับ Bite ได้เลย` → `🎙 สั่งอาหารกับ BITE` (คง `data-testid="ttb-talk"`)
+  - Quick actions 5 ปุ่ม (สั่งเหมือนเดิม/แนะนำให้หน่อย/เมนูทั้งหมด/ขายดีวันนี้/ของโปรด) ย้ายเข้า dropdown ใหม่ปุ่ม `ttb-quick-toggle` "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" (คง testid เดิมทุกปุ่ม + คง `openConversation(...)` เดิม · ปิด dropdown เมื่อกด · `aria-expanded`)
+  - เพิ่ม state `quickOpen` · container หลัก `flex-1 ... px-6 py-6` → `... min-h-[80vh]` (กันเนื้อหาถูกตัด)
+- **ห้ามแตะ:** `MascotBadge.tsx` · `MascotWrapper.tsx` · `.mascot-badge--lg` (index.css) · migration · `supabase/functions/*` · conversation view (ปุ่มไมค์ในแชทคงข้อความเดิม)
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/` มาสคอตใหญ่ขึ้น · ปุ่ม "สั่งอาหารกับ BITE" · dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" เปิดแล้วเลือก 5 ปุ่มได้ · Firefox ไม่ตัดจอ
+
 ## R148 — 2026-11-29 — Order Timeline: แก้ล้นขอบมือถือ + ย่อ/เลื่อนแนวนอน (client-only)
 
 - **เป้าหมาย (Owner 2026-11-29):** หน้า `/track` ล้นขอบมือถือ (iPhone 16 393px / Samsung 360px) — เดิม `OrderTimeline` render 8 ขั้นในแถวเดียว (`flex justify-between`) ไอคอน `w-12 h-12` + ป้าย `text-xs` ไม่มี clamp → ป้ายทับกัน อ่านไม่ออก (รูป PO-20261130-472 โซ่จัดส่ง 7–8 ขั้นเบียด) · **ต้องคงสถานะ/จำนวนขั้น/ป้าย/testid ไว้ครบ** (orderVocabulary = single source of truth · test ล็อก)
