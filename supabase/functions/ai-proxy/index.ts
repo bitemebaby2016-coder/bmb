@@ -254,29 +254,55 @@ const OCR_PROMPT =
   'Rules: NEVER guess an unclear number — use null and set confidence < 0.6 for that field. ' +
   'confidence is per-field (0..1). Do not invent line items. If the image is not a purchase document, return {"error":"not_a_purchase_document"}.'
 
-interface OcrPayload {
+// ============================================
+// R141: AI เจนข้อความโพสต์การตลาด (Studio) — vision เดียวกับ OCR (อ่านภาพเมนูจริง)
+// โทน Bite + กติกาโพสต์ขายอาหาร + ห้ามแต่งราคา/สต็อก + ห้ามเขียน URL เอง (ระบบแนบลิงก์/QR)
+// ใส่ CTA (ทักแชท/สั่งเว็บ biteme-baby.com/shop) + แฮชแท็ก · structured JSON · temperature ~0.7
+// ============================================
+const MARKETING_POST_PROMPT =
+  'You are Bite (Bite), the friendly MALE Thai waiter mascot of Bite Me Baby restaurant. ' +
+  'Write a mouth-watering Thai food-selling social post based on the REAL menu image and the given context. ' +
+  'Return ONLY a JSON object. Schema: {"title":string,"body":string,"tags":string[]}. ' +
+  'Rules: ' +
+  '1) Describe ONLY what is actually visible in the image + the provided context — never invent menu items, prices, or stock. ' +
+  '2) NEVER invent or state any price, discount, or availability — the system owns real prices/stock. ' +
+  '3) NEVER write any URL or link yourself — the system automatically appends the shop link/QR. ' +
+  '4) End with a friendly CTA inviting the reader to chat or order via the website biteme-baby.com/shop. ' +
+  '5) Always end sentences with "ครับ" (never "ค่ะ"/"คะ"), playful and warm, brand name exactly "Bite Me Baby". ' +
+  '6) tags = 3-6 short Thai hashtags WITHOUT the leading # (e.g. ["ของกินเด็ด","ร้านอร่อย"]). ' +
+  'Write in Thai. Do not add any text outside the JSON object.'
+
+interface VisionExtractOptions {
   imageBase64?: string
   mimeType?: string
+  /** Text prompt sent alongside the image (OCR_PROMPT / MARKETING_POST_PROMPT). */
+  systemPrompt: string
+  /** Optional extra user text (e.g. R141 marketing context). Omitted = byte-identical OCR. */
+  userText?: string
+  /** response_format json_object (true for OCR + marketing). */
+  json?: boolean
+  /** Sampling temperature (OCR = 0 deterministic; marketing ~0.7 creative). */
+  temperature?: number
+  /** When false, image is optional (R141 text-only path). Default true = OCR requires image. */
+  requireImage?: boolean
 }
 
-async function ocrExtract(
+async function visionExtract(
   req: Request,
   apiKey: string,
   policy: { primary: string; fallback: string; maxTokens: number; timeoutMs: number },
   task: string,
   callerKey: string,
-  p: OcrPayload
+  p: VisionExtractOptions
 ): Promise<Response> {
   const b64 = (p.imageBase64 || '').replace(/^data:[^,]+,/, '').replace(/\s/g, '')
-  if (!b64 || b64.length < 256) return json({ error: 'imageBase64 required' }, 400)
+  const hasImage = !!b64 && b64.length >= 256
+  if (!hasImage && p.requireImage !== false) return json({ error: 'imageBase64 required' }, 400)
   const mime = (p.mimeType || 'image/jpeg').toLowerCase()
-  const messages = [{
-    role: 'user',
-    content: [
-      { type: 'text', text: OCR_PROMPT },
-      { type: 'image_url', image_url: { url: `data:${mime};base64,${b64}` } },
-    ],
-  }]
+  const parts: Array<Record<string, unknown>> = [{ type: 'text', text: p.systemPrompt }]
+  if (p.userText) parts.push({ type: 'text', text: p.userText })
+  if (hasImage) parts.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${b64}` } })
+  const messages = [{ role: 'user', content: parts }]
   const call = (model: string): Promise<Response> =>
     fetchWithTimeout(OPENROUTER_URL, {
       method: 'POST',
@@ -290,9 +316,9 @@ async function ocrExtract(
         model,
         messages,
         max_tokens: Math.min(policy.maxTokens, 2000),
-        temperature: 0,
+        temperature: p.temperature ?? 0,
         reasoning: REASONING_OFF,
-        response_format: { type: 'json_object' },
+        ...(p.json ? { response_format: { type: 'json_object' } } : {}),
       }),
     }, policy.timeoutMs)
 
@@ -302,7 +328,7 @@ async function ocrExtract(
     const primaryRes = await call(modelUsed)
     attempts++
     if (!primaryRes.ok) {
-      console.error(`ai-proxy: ocr primary ${modelUsed} failed (${primaryRes.status}) — fallback ${policy.fallback}`)
+      console.error(`ai-proxy: vision primary ${modelUsed} failed (${primaryRes.status}) — fallback ${policy.fallback}`)
       if (policy.fallback !== modelUsed) {
         modelUsed = policy.fallback
         const fb = await call(modelUsed)
@@ -328,7 +354,7 @@ async function ocrExtract(
       console.log(JSON.stringify({ event: 'ai_usage', caller: callerKey, task, model: modelUsed, status: 'timeout', attempts }))
       return json({ error: 'upstream timeout', timeout_ms: policy.timeoutMs }, 504)
     }
-    console.error('ai-proxy ocr exception:', String(err).slice(0, 200))
+    console.error('ai-proxy vision exception:', String(err).slice(0, 200))
     return json({ error: 'upstream error' }, 502)
   }
 }
@@ -382,7 +408,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const apiKey = Deno.env.get('BMB_OPENROUTER_API_KEY') || Deno.env.get('OPENROUTER_API_KEY') || ''
   if (!apiKey) return json({ error: 'AI proxy not configured (OPENROUTER_API_KEY missing)' }, 500)
 
-  let payload: { messages?: ChatMessage[]; model?: string; model_id?: string; provider?: string; endpoint?: string; task?: string; maxTokens?: number; stream?: boolean; mode?: 'transcribe'; audioBase64?: string; mimeType?: string; imageBase64?: string }
+  let payload: { messages?: ChatMessage[]; model?: string; model_id?: string; provider?: string; endpoint?: string; task?: string; maxTokens?: number; stream?: boolean; mode?: 'transcribe'; audioBase64?: string; mimeType?: string; imageBase64?: string; context?: string }
   try {
     payload = await req.json()
   } catch {
@@ -426,13 +452,32 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const messages: ChatMessage[] = Array.isArray(payload.messages) ? payload.messages : []
-  if (messages.length === 0 && resolved.task !== 'ocr_extract') return json({ error: 'no messages' }, 400)
+  // ocr_extract + marketing_post_draft carry their prompt server-side (no client messages needed).
+  if (messages.length === 0 && resolved.task !== 'ocr_extract' && resolved.task !== 'marketing_post_draft') return json({ error: 'no messages' }, 400)
 
   // OCR vision path (task ocr_extract): image in, structured JSON out.
   if (resolved.task === 'ocr_extract') {
-    return ocrExtract(req, apiKey, policy, resolved.task, callerKey, {
+    return visionExtract(req, apiKey, policy, resolved.task, callerKey, {
       imageBase64: payload.imageBase64,
       mimeType: payload.mimeType,
+      systemPrompt: OCR_PROMPT,
+      json: true,
+      temperature: 0,
+    })
+  }
+
+  // R141: AI เจนข้อความโพสต์การตลาด (Studio) — vision เดียวกับ OCR แต่ prompt/temperature ต่างกัน.
+  // อ่านภาพเมนูจริง + context (ชื่อเมนู/รายละเอียด/ข้อมูลเมนู) → structured JSON {title,body,tags}.
+  // รูปไม่บังคับ (ไม่มีรูป = เจนจาก context ล้วน) · ห้ามแต่งราคา/สต็อก/URL ตาม prompt.
+  if (resolved.task === 'marketing_post_draft') {
+    return visionExtract(req, apiKey, policy, resolved.task, callerKey, {
+      imageBase64: payload.imageBase64,
+      mimeType: payload.mimeType,
+      systemPrompt: MARKETING_POST_PROMPT,
+      userText: typeof payload.context === 'string' ? payload.context : '',
+      json: true,
+      temperature: 0.7,
+      requireImage: false,
     })
   }
 

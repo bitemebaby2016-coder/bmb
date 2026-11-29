@@ -19,6 +19,9 @@ export interface PostFormProps {
   contentType: 'post' | 'promotion' | 'banner' | 'announcement'; setContentType: (v: 'post' | 'promotion' | 'banner' | 'announcement') => void
   images: string[]; setImages: (v: string[]) => void
   saving: boolean; onSubmit: () => void
+  // R141: AI เจนข้อความโพสต์ — มี onAiGenerate = โชว์ปุ่ม "✨ เอไอเจนข้อความโพสต์"
+  onAiGenerate?: () => void
+  aiBusy?: boolean
   // For imperative calls from parent tabs
   setGenSubject?: (v: string) => void
 }
@@ -50,6 +53,11 @@ export const PostForm = forwardRef<PostFormImperativeHandle, PostFormProps>((pro
         </select>
       </label>
       {props.images.length > 0 && <p className="text-xs text-brand-muted">แนบรูปแล้ว {props.images.length} รูป</p>}
+      {props.onAiGenerate && (
+        <button className="btn btn-outline" type="button" disabled={props.aiBusy} onClick={props.onAiGenerate} data-testid="mk-ai-post-text">
+          {props.aiBusy ? '⏳ เอไอกำลังเจน…' : '✨ เอไอเจนข้อความโพสต์'}
+        </button>
+      )}
       <button className="btn btn-primary" disabled={props.saving} onClick={props.onSubmit} data-testid="mk-create-post">
         {props.saving ? '⏳…' : '📨 สร้างโพสต์ (รอคนอนุมัติ)'}
       </button>

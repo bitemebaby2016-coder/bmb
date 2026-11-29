@@ -5,6 +5,13 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R141 2026-11-29 (AI เจนข้อความโพสต์ Studio — จากภาพ + ชื่อเมนู + รายละเอียด)**
+- **เป้าหมาย (Owner):** ปุ่ม "✨ เอไอเจนข้อความโพสต์" ในแท็บสร้างโพสต์ อ่านรูป+ชื่อเมนู+รายละเอียด → เจนหัวข้อ+เนื้อหา+CTA+แฮชแท็ก เติมฟอร์ม (แก้ต่อได้) → `createMarketingPost` เดิม · ใช้ร่วมทั้ง `/admin/marketing` + `/admin/marketing-promotions`
+- **แก้ (ปรับของเดิม ไม่แตะ createMarketingPost/approval):** A) `aiPolicy` task `marketing_post_draft` ACTIVE (vision GLM 5.3 Flash/Qwen · 1200 · 30s · ไม่ block proxy) · B) `ai-proxy` ยก `ocrExtract`→`visionExtract` (ocr คงเดิม) + `MARKETING_POST_PROMPT` (ห้ามแต่งราคา/สต็อก/URL + CTA biteme-baby.com/shop) + สาขา task (รูปไม่บังคับ·context·temp 0.7·json) · C) helper ใหม่ `src/lib/marketingPostText.ts` (fail-closed + grounding ราคา/สต็อก) · D) ปุ่ม `mk-ai-post-text` ใน shared/inline PostForm + ContentTab
+- **ไฟล์:** `aiPolicy.ts` · `ai-proxy/index.ts` · ใหม่ `marketingPostText.ts` · `PostForm.tsx` · `AdminMarketing.tsx` · `ContentTab.tsx` · เทสใหม่ `r141AiPostText.test.ts` (15) · **Deploy** `ai-proxy` exit=0 (Management API)
+- **Tests (gates 4/4):** tsc 0 · lint OK (666) · vitest **269 ไฟล์/3,120 tests** 0 fail · build 0
+- **สถานะ:** CODE_CLOSED + DEPLOYED + PUSHED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` + `/admin/marketing-promotions` → แนบรูป/กรอกชื่อเมนู → กด AI เจนข้อความ → แก้ได้ → สร้างโพสต์เข้าคิวอนุมัติเหมือนเดิม
+
 **R140 2026-11-29 (IMG Studio — แก้ "สองแพกเกจ/สองสินค้าในรูปเดียว")**
 - **เป้าหมาย (Owner):** เจน Studio แล้วได้สินค้า/แพกเกจสองอันในรูปเดียว — ต้องแก้พรอมป์ที่ค่าขัดกัน + reference เป็นสินค้าที่สอง
 - **แก้ (เฉพาะ studio):** A) ถ้ามี `package` → แทน `container_type` auto ด้วย `แพกเกจ/ภาชนะ: {package}` (เหลือคำสั่งเดียว) · B) `singleProductRule` (1 ชิ้น/1 ชุด ห้ามซ้ำ/สองแพกเกจ) · C) reference = สไตล์/มุมกล้องเท่านั้น ไม่คงสินค้าเดิม

@@ -7,6 +7,19 @@
 
 ---
 
+## R141 — 2026-11-29 — AI เจนข้อความโพสต์ (Studio) จากภาพ + ชื่อเมนู + รายละเอียด
+
+- **เป้าหมาย (Owner 2026-11-29):** ในแท็บ "✍️ สร้างโพสต์ (ส่งเข้ากล่องอนุมัติ)" ให้มีปุ่ม **"✨ เอไอเจนข้อความโพสต์"** อ่าน **รูปที่แนบ/เลือก + ชื่อเมนู + รายละเอียด** แล้วเจน **หัวข้อ + เนื้อหาโพสต์ขาย + CTA (ทักแชท/สั่งเว็บ QR) + แฮชแท็ก** มาเติมในฟอร์ม (แก้ต่อได้) ก่อนกดปุ่มเดิม "📨 สร้างโพสต์ (รอคนอนุมัติ)" → `createMarketingPost` → `content_approvals` (กล่องอนุมัติเดิม)
+- **ใช้ร่วมทั้ง 2 หน้าเดิม (ห้ามสร้างระบบใหม่):** `/admin/marketing` (AdminMarketing — inline PostForm) + `/admin/marketing-promotions` (ContentTab — ฟอร์มโพสต์ inline) · ปุ่มเดียวกัน `mk-ai-post-text`
+- **A (aiPolicy):** เพิ่ม task `marketing_post_draft` (ACTIVE · vision primary `z-ai/glm-5.3-flash` / fallback `qwen/qwen3.7-flash` · maxTokens 1200 · 30s) · **ไม่อยู่ใน `PROXY_BLOCKED_TASKS`** (client เรียกเองได้)
+- **B (ai-proxy):** ยก `ocrExtract` → `visionExtract` (คงพฤติกรรม ocr ไว้เหมือนเดิม: prompt/json_object/temp 0/timeout/fallback) + เพิ่ม `MARKETING_POST_PROMPT` (ห้ามแต่งราคา/สต็อก + ห้ามเขียน URL เอง + CTA `biteme-baby.com/shop` + แฮชแท็ก) + สาขา `marketing_post_draft` (รูปไม่บังคับ · `context` ใน payload · temp 0.7 · json_object)
+- **C (helper ใหม่ shared):** `src/lib/marketingPostText.ts` — `generateMarketingPostText` (เลือกรูป `/ai-generated/` ก่อน → base64 บีดถ้าใหญ่ → ai-proxy → parse `{title,body,tags}` **fail-closed**) + `buildMenuContextFromCatalog` (grounding ราคา/สต็อกจริง) + `pickPostDraftImage`/`parsePostDraftContent`
+- **D (UI):** shared `PostForm` + inline `PostForm` (AdminMarketing) + ContentTab — props `onAiGenerate`/`aiBusy` + ปุ่ม `mk-ai-post-text` · wire `handleAiPostText` ทั้งสองหน้า (subject=`genSubject||title`, note=`[genNote,genExtra]`, menuContext จาก catalog) → `setTitle/setBodyText` (AdminMarketing) · `setPostTitle/setPostBody` (ContentTab) · **ห้ามแตะ** `createMarketingPost`/approval/review/schedule
+- **ไฟล์:** แก้ `supabase/functions/_shared/aiPolicy.ts` · `supabase/functions/ai-proxy/index.ts` · ใหม่ `src/lib/marketingPostText.ts` · `src/components/admin/PostForm.tsx` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทสใหม่ `r141AiPostText.test.ts` (15)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (666 ไฟล์ · languageSanity 2,180 ไม่พบ BOM/ต่างดาว) · vitest **269 ไฟล์/3,120 tests** 0 fail · build 0
+- **Deploy:** `supabase functions deploy ai-proxy` (project ivkdfognyiwjcmrhcnwz · Management API) exit=0 — `image-gen` ไม่ต้อง deploy
+- **สถานะ:** CODE_CLOSED + DEPLOYED + PUSHED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) และ `/admin/marketing-promotions` (Content) → แนบรูปเมนู/กรอกชื่อเมนู+รายละเอียด → กด "✨ เอไอเจนข้อความโพสต์" → ได้หัวข้อ+เนื้อหา+CTA+tags → แก้ได้ → "สร้างโพสต์ (รอคนอนุมัติ)" → เข้าคิวอนุมัติเหมือนเดิม
+
 ## R140 — 2026-11-29 — IMG Studio: แก้ "สองแพกเกจ/สองสินค้าในรูปเดียว" (package แทน container + กฎหนึ่งชุด + reference=สไตล์)
 
 - **เป้าหมาย (Owner 2026-11-29):** เจน Studio แล้วได้สินค้า/แพกเกจสองอันในรูปเดียว — ต้นเหตุคือพรอมป์มีค่าขัดกัน (`ภาชนะ` auto + `แพกเกจ` ผู้ใช้) และ `reference` กลายเป็นสินค้าที่สอง

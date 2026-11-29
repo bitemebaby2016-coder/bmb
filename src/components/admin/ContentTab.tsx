@@ -16,6 +16,7 @@ import { type Product } from '@/types'
 import { flashTo } from '@/lib/uiFlash'
 import { PostForm, PostFormImperativeHandle } from './PostForm'
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
+import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import {
   applyBrandWatermark, checkGenQuality, WM_MASCOTS,
   buildStudioPayload, finalizeStudioImage, removeGeneratedByUrl,
@@ -61,6 +62,8 @@ export function ContentTab({ load }: ContentTabProps) {
   const [postBody, setPostBody] = useState('')
   const [postImages, setPostImages] = useState<string[]>([])
   const [postSaving, setPostSaving] = useState(false)
+  // R141: สถานะ AI เจนข้อความโพสต์ (โพสต์/ประกาศ)
+  const [aiPostBusy, setAiPostBusy] = useState(false)
 
   // Promotion form fields
   const [promoForm, setPromoForm] = useState({
@@ -560,6 +563,32 @@ export function ContentTab({ load }: ContentTabProps) {
     }
   }
 
+  // R141: AI เจนข้อความโพสต์ — อ่านรูปในชุด + ชื่อเมนู/รายละเอียด + ข้อมูลเมนูจริง → เติมหัวข้อ/เนื้อหา (แก้ต่อได้)
+  // fail-closed: error/timeout → toast + คงค่าเดิม · ใช้ร่วมกับ /admin/marketing (AdminMarketing)
+  async function handleAiPostText() {
+    const subject = genSubject.trim() || postTitle.trim()
+    const note = [genNote.trim(), genExtra.trim()].filter(Boolean).join(' · ')
+    const menuContext = buildMenuContextFromCatalog(
+      catalogProducts.map((p) => ({ name: p.name, price: p.price, is_available: p.is_available })),
+    )
+    setAiPostBusy(true)
+    try {
+      const r = await generateMarketingPostText({ images: postImages, subject, note, menuContext })
+      if (r.ok) {
+        if (r.title) setPostTitle(r.title)
+        if (r.body) setPostBody(r.body)
+        const tagNote = r.tags && r.tags.length > 0 ? ` · แฮชแท็ก ${r.tags.length} ตัว` : ''
+        showToast(`เอไอเจนข้อความโพสต์แล้ว${tagNote} — แก้ต่อได้ก่อนกด "สร้างและส่งตรวจ"`, 'success')
+      } else {
+        showToast('เอไอเจนข้อความไม่สำเร็จ — ลองใหม่ หรือพิมพ์เองได้ (ค่าเดิมยังอยู่ครบ)', 'error')
+      }
+    } catch {
+      showToast('เอไอเจนข้อความไม่สำเร็จ — ลองใหม่ หรือพิมพ์เองได้ (ค่าเดิมยังอยู่ครบ)', 'error')
+    } finally {
+      setAiPostBusy(false)
+    }
+  }
+
   async function handleSubmitPost() {
     if (!postTitle.trim()) { showToast('ใส่หัวข้อโพสต์ก่อน', 'error'); return }
     setPostSaving(true)
@@ -963,6 +992,9 @@ export function ContentTab({ load }: ContentTabProps) {
             <label className="text-sm">เนื้อหาโพสต์
               <textarea className="input w-full mt-1 h-24" value={postBody} onChange={(e) => setPostBody(e.target.value)} placeholder="รายละเอียดโพสต์..." />
             </label>
+            <button className="btn btn-outline" type="button" disabled={aiPostBusy} onClick={() => void handleAiPostText()} data-testid="mk-ai-post-text">
+              {aiPostBusy ? '⏳ เอไอกำลังเจน…' : '✨ เอไอเจนข้อความโพสต์'}
+            </button>
           </div>
         )}
 

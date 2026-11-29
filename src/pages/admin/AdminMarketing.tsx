@@ -31,6 +31,7 @@ import {
 } from '@/lib/aiImageStudio'
 import { getProducts, getCategories } from '@/lib/bmbAdminApi_products'
 import { buildHeadingGroups } from '@/lib/catalogStructure'
+import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import type { Product, ProductCategory } from '@/types'
 
 type Tab = 'overview' | 'planner' | 'studio' | 'approval' | 'schedule' | 'rules' | 'analytics' | 'floating_ad'
@@ -85,6 +86,8 @@ export function AdminMarketing() {
   const [contentType, setContentType] = useState<'post' | 'promotion' | 'banner' | 'announcement'>('post')
   const [images, setImages] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  // R141: สถานะ AI เจนข้อความโพสต์ (Studio/Planner) — ปุ่ม "✨ เอไอเจนข้อความโพสต์"
+  const [aiPostBusy, setAiPostBusy] = useState(false)
   // R38 (Owner 2026-10-31): "AI Studio ให้มีปุ่ม browse ไฟล์รูปเมนู ที่จะใช้สร้างโพสได้ด้วย
   // — เอาเมนูที่ browse มาทำร่วมกับการเจนภาพมาร์เกตติ้งต่างๆ" (แนบเข้าชุด images เดียวกัน)
   const [browseBusy, setBrowseBusy] = useState(false)
@@ -247,6 +250,33 @@ export function AdminMarketing() {
       flashTo('mk-approval-list')
     } else {
       showToast('สร้างโพสต์ไม่สำเร็จ: ' + (r.error || 'ERR_SUBMIT_FAILED'), 'error')
+    }
+  }
+
+  // R141: AI เจนข้อความโพสต์ — อ่านรูปในชุด + ชื่อเมนู/รายละเอียด + ข้อมูลเมนูจริง → เติมหัวข้อ/เนื้อหา (แก้ต่อได้)
+  // fail-closed: error/timeout → toast + คงค่าเดิม (ผู้ใช้พิมพ์เองได้) · ห้ามแตกครึ่งทาง
+  async function handleAiPostText() {
+    const subject = genSubject.trim() || title.trim()
+    const note = [genNote.trim(), genExtra.trim()].filter(Boolean).join(' · ')
+    const menuContext = buildMenuContextFromCatalog(
+      catalog.map((p) => ({ name: p.name, price: p.price, is_available: p.is_available })),
+    )
+    setAiPostBusy(true)
+    try {
+      const r = await generateMarketingPostText({ images, subject, note, menuContext })
+      if (r.ok) {
+        if (r.title) setTitle(r.title)
+        if (r.body) setBodyText(r.body)
+        const tagNote = r.tags && r.tags.length > 0 ? ` · แฮชแท็ก ${r.tags.length} ตัว` : ''
+        showToast(`เอไอเจนข้อความโพสต์แล้ว${tagNote} — แก้ต่อได้ก่อนกด "สร้างโพสต์"`, 'success')
+        flashTo('mk-studio-merged')
+      } else {
+        showToast('เอไอเจนข้อความไม่สำเร็จ — ลองใหม่ หรือพิมพ์เองได้ (ค่าเดิมยังอยู่ครบ)', 'error')
+      }
+    } catch {
+      showToast('เอไอเจนข้อความไม่สำเร็จ — ลองใหม่ หรือพิมพ์เองได้ (ค่าเดิมยังอยู่ครบ)', 'error')
+    } finally {
+      setAiPostBusy(false)
     }
   }
 
@@ -729,7 +759,7 @@ export function AdminMarketing() {
               </div>
             )}
           </div>
-          <PostForm title={title} setTitle={setTitle} bodyText={bodyText} setBodyText={setBodyText} contentType={contentType} setContentType={setContentType} images={images} setImages={setImages} saving={saving} onSubmit={() => void handleCreatePost()} />
+          <PostForm title={title} setTitle={setTitle} bodyText={bodyText} setBodyText={setBodyText} contentType={contentType} setContentType={setContentType} images={images} setImages={setImages} saving={saving} onAiGenerate={() => void handleAiPostText()} aiBusy={aiPostBusy} onSubmit={() => void handleCreatePost()} />
         </div>
       )}
 
@@ -1006,7 +1036,7 @@ export function AdminMarketing() {
                   <button type="button" className="btn btn-outline text-xs" onClick={cancelEditPost}>ยกเลิกการแก้ไข</button>
                 </div>
               )}
-              <PostForm title={title} setTitle={setTitle} bodyText={bodyText} setBodyText={setBodyText} contentType={contentType} setContentType={setContentType} images={images} setImages={setImages} saving={saving} submitLabel={editingPostId ? '💾 บันทึกแก้ไข (ยังรออนุมัติ)' : undefined} onSubmit={() => void (editingPostId ? handleSaveEditPost() : handleCreatePost())} />
+              <PostForm title={title} setTitle={setTitle} bodyText={bodyText} setBodyText={setBodyText} contentType={contentType} setContentType={setContentType} images={images} setImages={setImages} saving={saving} submitLabel={editingPostId ? '💾 บันทึกแก้ไข (ยังรออนุมัติ)' : undefined} onAiGenerate={() => void handleAiPostText()} aiBusy={aiPostBusy} onSubmit={() => void (editingPostId ? handleSaveEditPost() : handleCreatePost())} />
             </div>
           </div>
         </div>
@@ -1234,6 +1264,9 @@ function PostForm(props: {
   saving: boolean; onSubmit: () => void
   /** R93: ปุ่มโหมดแก้ไข (บันทึกแก้ไขโพสต์ที่รออนุมัติ) — ไม่ส่ง = ปุ่มสร้างใหม่ */
   submitLabel?: string
+  /** R141: AI เจนข้อความโพสต์ — มี onAiGenerate = โชว์ปุ่ม "✨ เอไอเจนข้อความโพสต์" */
+  onAiGenerate?: () => void
+  aiBusy?: boolean
 }) {
   return (
     <div className="card space-y-3">
@@ -1253,6 +1286,11 @@ function PostForm(props: {
         </select>
       </label>
       {props.images.length > 0 && <p className="text-xs text-brand-muted font-medium">แนบรูปแล้ว {props.images.length}/{MAX_POST_IMAGES} รูป</p>}
+      {props.onAiGenerate && (
+        <button className="btn btn-outline" type="button" disabled={props.aiBusy} onClick={props.onAiGenerate} data-testid="mk-ai-post-text">
+          {props.aiBusy ? '⏳ เอไอกำลังเจน…' : '✨ เอไอเจนข้อความโพสต์'}
+        </button>
+      )}
       <button className="btn btn-primary" disabled={props.saving} onClick={props.onSubmit} data-testid="mk-create-post">
         {props.submitLabel ?? (props.saving ? '⏳…' : '📨 สร้างโพสต์ (รอคนอนุมัติ)')}
       </button>
