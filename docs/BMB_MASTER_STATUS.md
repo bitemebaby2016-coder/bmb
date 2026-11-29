@@ -5,6 +5,14 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R142 2026-11-29 (Floating Ad — ทีละ 1 อัน หมุนสลับ 3 อันต่อ user + การ์ดแนวตั้งกลางจอ ขนาดตามรูปจริง)**
+- **เป้าหมาย (Owner):** Floating Ad 3 อัน → แสดงครั้งละ 1 อัน สลับหมุนทุกล็อกอิน/โหลดหน้า (วน 3 อัน) · การ์ดแนวตั้งกลางจอ ไม่เต็มจอ (เว้นขอบข้าง ~10%) · รูปตามสัดส่วนจริงไม่ครอป
+- **ต้นเหตุ "แก้ขนาดแล้วไม่เปลี่ยน":** ขนาดตรึงใน CSS `index.css` (`.flad-card` width + `.flad-media` 190×124 + `object-fit:cover`) ไม่ใช่ระบบเจนรูป
+- **แก้:** `FloatingAdBanners.tsx` เพิ่ม rotation counter `localStorage` key ต่อ user (`bmb_floating_ad_rot:<userId|guest>`) อ่าน+เลื่อน +1 ตอน mount → เรนเดอร์การ์ดเดียว `visible[tick % length]` (คง dismiss session เดิม) · `index.css` `.flad-card` แนวตั้ง `width:min(90vw,460px); max-height:88vh; overflow-y:auto` · `.flad-media width:100%;height:auto;object-fit:contain` (ไม่ครอป) · ถอด media query 150×98 เดิม
+- **ไฟล์:** `src/components/home/FloatingAdBanners.tsx` · `src/index.css` · เทสใหม่ `r142FloatingAdRotation.test.ts` (7)
+- **Tests (gates 4/4):** tsc 0 · lint OK (667) · vitest ใหม่ 7/7 + regression 30/30 · build 0
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/shop` เห็น 1 อันแนวตั้งกลางจอ → รีเฟรชสลับ 3 อัน → กดปิดหายจนจบ session
+
 **R141 2026-11-29 (AI เจนข้อความโพสต์ Studio — จากภาพ + ชื่อเมนู + รายละเอียด)**
 - **เป้าหมาย (Owner):** ปุ่ม "✨ เอไอเจนข้อความโพสต์" ในแท็บสร้างโพสต์ อ่านรูป+ชื่อเมนู+รายละเอียด → เจนหัวข้อ+เนื้อหา+CTA+แฮชแท็ก เติมฟอร์ม (แก้ต่อได้) → `createMarketingPost` เดิม · ใช้ร่วมทั้ง `/admin/marketing` + `/admin/marketing-promotions`
 - **แก้ (ปรับของเดิม ไม่แตะ createMarketingPost/approval):** A) `aiPolicy` task `marketing_post_draft` ACTIVE (vision GLM 5.3 Flash/Qwen · 1200 · 30s · ไม่ block proxy) · B) `ai-proxy` ยก `ocrExtract`→`visionExtract` (ocr คงเดิม) + `MARKETING_POST_PROMPT` (ห้ามแต่งราคา/สต็อก/URL + CTA biteme-baby.com/shop) + สาขา task (รูปไม่บังคับ·context·temp 0.7·json) · C) helper ใหม่ `src/lib/marketingPostText.ts` (fail-closed + grounding ราคา/สต็อก) · D) ปุ่ม `mk-ai-post-text` ใน shared/inline PostForm + ContentTab

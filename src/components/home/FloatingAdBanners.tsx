@@ -4,15 +4,47 @@
 // - รับ promos มาจาก parent (HomePage) ที่ resolve ด้วย floatingAdResolver แล้ว
 // - component นี้เป็น pure presentation + session dismissal เท่านั้น
 //   (การเลือก/กรอง/จำกัดจำนวนทำที่ resolver ที่เดียว — ใช้ต้นทางเดียวกันกับ preview ด้วย)
+// R142 (Owner 2026-11-29): แสดง "ทีละ 1 อัน" หมุนสลับการ์ดต่อผู้ใช้ (localStorage counter
+//   keyed per user) ทุกครั้งที่ mount (โหลด/รีเฟรชหน้า /shop) + การ์ดแนวตั้งกลางจอ
+//   ไม่เต็มจอ (เว้นขอบข้าง ~10%) · รูป object-fit:contain ไม่ครอป (ขนาดตามรูปจริง)
 // ============================================
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DEFAULT_SITE_COPY } from '@/lib/homePopular'
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
+import { useAuthStore } from '@/store/authStore'
 import type { FloatingAdSourceType } from '@/types'
 
 const DEFAULT_AD_NOTICE = DEFAULT_SITE_COPY.adNotice
+
+// R142: คีย์เก็บตัวเลขหมุนการ์ดต่อ user (localStorage = คงอยู่ข้ามล็อกอิน/ปิดเบราว์เซอร์)
+const ROTATION_KEY_BASE = 'bmb_floating_ad_rot'
+
+/** R142 — คีย์ rotation แยกตาม user id (ถ้าไม่มี session = guest) */
+export function rotationKey(userId?: string | null): string {
+  return `${ROTATION_KEY_BASE}:${userId || 'guest'}`
+}
+
+/** R142 — อ่านค่าตัวเลขหมุนล่าสุด (กันค่าเสีย/ไม่เป็นตัวเลข) */
+export function readRotationTick(key: string): number {
+  try {
+    const raw = localStorage.getItem(key)
+    const n = raw ? parseInt(raw, 10) : 0
+    return Number.isFinite(n) && n >= 0 ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+/** R142 — บันทึกค่าหมุน +1 กลับ localStorage (fail-safe ถ้า localStorage ถูกบล็อก) */
+export function bumpRotationTick(key: string, next: number): void {
+  try {
+    localStorage.setItem(key, String(next))
+  } catch {
+    /* localStorage ถูกบล็อก = หมุนตามค่าที่อ่านได้ครั้งเดียวพอ */
+  }
+}
 
 export interface FloatingBannerPromo {
   id: string
@@ -76,6 +108,13 @@ export function pickVisibleBannerPromos(
 ): FloatingBannerPromo[] {
   return [...(promos || [])]
     .filter((p) => p.id && !dismissed.has(p.id) && !isDismissed(p.id))
+}
+
+/** R142 — pure: เลือกดัชนีการ์ดที่จะแสดงจากค่าหมุน (ทีละอัน) */
+export function pickRotationIndex(tick: number, length: number): number {
+  if (length <= 0) return -1
+  const t = Number.isFinite(tick) && tick >= 0 ? Math.trunc(tick) : 0
+  return t % length
 }
 
 const BADGE_LABELS: Record<FloatingAdSourceType, string> = {
@@ -193,6 +232,15 @@ export function FloatingAdBanners({
 }) {
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set())
   const [mascotsLoaded, setMascotsLoaded] = useState(false)
+  // R142: user id สำหรับ key counter หมุนการ์ด (guest ถ้าไม่มี session)
+  const customerId = useAuthStore((s) => s.customer?.id ?? null)
+  // R142: อ่านค่าหมุนครั้งเดียวตอน mount แล้วเลื่อน +1 (หมุนทุกครั้งที่โหลด/ล็อกอิน)
+  const [rotationTick] = useState<number>(() => {
+    const key = rotationKey(customerId)
+    const t = readRotationTick(key)
+    bumpRotationTick(key, t + 1)
+    return t
+  })
 
   // โหลด mascot overrides จาก Admin (bucket Bite_Mascot)
   useEffect(() => {
@@ -234,44 +282,45 @@ export function FloatingAdBanners({
   }, [])
 
   const visible = pickVisibleBannerPromos(promos, dismissedIds)
-  const visibleKey = visible.map((p) => p.id).join(',')
+  // R142: เลือกการ์ดเดียวที่จะแสดงตามค่าหมุน (ทีละอัน)
+  const showIndex = pickRotationIndex(rotationTick, visible.length)
+  const shown = showIndex >= 0 ? visible[showIndex] : undefined
+  const shownKey = shown?.id ?? ''
 
   function dismiss(id: string) {
     try { sessionStorage.setItem(dismissKey(id), '1') } catch { /* ignore */ }
     setDismissedIds((prev) => new Set(prev).add(id))
   }
 
-  // D03/keyboard: Esc dismisses the currently visible banners
+  // D03/keyboard: Esc dismisses the currently shown banner
   useEffect(() => {
-    if (!visibleKey) return
+    if (!shownKey) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      visibleKey.split(',').filter(Boolean).forEach((id) => dismiss(id))
+      dismiss(shownKey)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [visibleKey])
+  }, [shownKey])
 
   // mascotsLoaded ใช้แค่บังคับ re-render หลังโหลด overrides (คงพฤติกรรมเดิม)
   void mascotsLoaded
 
-  if (visible.length === 0) return null
+  if (!shown) return null
 
   return (
     <div className="flad-overlay" role="dialog" aria-modal="true" aria-label="โปรโมชั่น" data-testid="floating-ad-banners">
-      <div className="flad-backdrop" onClick={() => visible.forEach((p) => dismiss(p.id))} />
+      <div className="flad-backdrop" onClick={() => dismiss(shown.id)} />
 
       <div className="flad-stack">
-        {visible.map((promo, pos) => (
-          <FloatingAdCard
-            key={promo.id}
-            promo={promo}
-            pos={pos}
-            notice={notice}
-            albumImgs={albumImgs}
-            onClose={() => dismiss(promo.id)}
-          />
-        ))}
+        <FloatingAdCard
+          key={shown.id}
+          promo={shown}
+          pos={showIndex}
+          notice={notice}
+          albumImgs={albumImgs}
+          onClose={() => dismiss(shown.id)}
+        />
       </div>
     </div>
   )

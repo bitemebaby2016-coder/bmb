@@ -7,6 +7,17 @@
 
 ---
 
+## R142 — 2026-11-29 — Floating Ad: แสดงทีละ 1 อัน หมุนสลับ 3 อันต่อ user + การ์ดแนวตั้งกลางจอ (ขนาดตามรูปจริง)
+
+- **เป้าหมาย (Owner 2026-11-29):** Floating Ad มี 3 อัน → แสดง **ครั้งละ 1 อัน** สลับหมุนทุกครั้งที่ล็อกอิน/โหลดหน้า (วนกลับอันแรกเมื่อครบ) · ขนาด/ตำแหน่ง = **การ์ดแนวตั้งกลางจอ ไม่เต็มจอ** (เว้นขอบข้าง ~10%) · รูปแสดงตามสัดส่วนจริงไม่ครอป
+- **ต้นเหตุ "แก้ขนาดแล้วไม่เปลี่ยน":** ขนาดถูกตรึงใน CSS `index.css` (`.flad-card width:min(78vw,640px)` · `.flad-media 190x124` + `object-fit:cover`) **ไม่ใช่** ระบบเจนรูป — เปลี่ยนไฟล์รูปจึงไม่ช่วย ต้องแก้ CSS
+- **A (component `FloatingAdBanners.tsx`):** เพิ่ม rotation counter ใน `localStorage` key ต่อ user (`bmb_floating_ad_rot:<userId|guest>`) อ่านค่า + เลื่อน +1 ตอน mount (lazy useState) · เปลี่ยนจาก render ทุกการ์ดซ้อนกัน → **เรนเดอร์การ์ดเดียว** `visible[tick % length]` · คง `pickVisibleBannerPromos` (กรอง dismissed session) + ปุ่มปิด/backdrop/Esc · export helpers ใหม่ `rotationKey`/`readRotationTick`/`bumpRotationTick`/`pickRotationIndex` (pure)
+- **B (CSS `index.css`):** `.flad-card` → แนวตั้ง `flex-direction:column; width:min(90vw,460px); max-height:88vh; overflow-y:auto; padding:0` · `.flad-media` → `width:100%; height:auto; max-height:min(52vh,360px); border-radius:12px 12px 0 0` + `img object-fit:contain` (ไม่ครอป ขนาดตามรูป) · `.flad-body` padding 12/16 · `.flad-stack align-items:center` · ถอด media query เดิม `.flad-media{width:150;height:98}` ทิ้ง
+- **แก้เดิม (ห้ามแตะ):** `floatingAdResolver.ts` (ยังคืนการ์ดทั้งหมดตาม maxCount) · `HomePage.tsx` (ส่ง promos เหมือนเดิม) · `FloatingAdTab` preview (ใช้การ์ดเดียวกัน)
+- **ไฟล์:** แก้ `src/components/home/FloatingAdBanners.tsx` · `src/index.css` · เทสใหม่ `src/__tests__/r142FloatingAdRotation.test.ts` (7)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (667 ไฟล์) · vitest ใหม่ 7/7 + regression flad (r58/r61/themeCss/floatingAdResolver) 30/30 · build 0 (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** เปิด `/shop` → เห็นโฆษณาลอย 1 อันแนวตั้งกลางจอ (เว้นขอบจอ) → รีเฟรช/โหลดใหม่ → สลับไปอันถัดไป วน 3 อัน → กดปิด = หายจนจบ session
+
 ## R141 — 2026-11-29 — AI เจนข้อความโพสต์ (Studio) จากภาพ + ชื่อเมนู + รายละเอียด
 
 - **เป้าหมาย (Owner 2026-11-29):** ในแท็บ "✍️ สร้างโพสต์ (ส่งเข้ากล่องอนุมัติ)" ให้มีปุ่ม **"✨ เอไอเจนข้อความโพสต์"** อ่าน **รูปที่แนบ/เลือก + ชื่อเมนู + รายละเอียด** แล้วเจน **หัวข้อ + เนื้อหาโพสต์ขาย + CTA (ทักแชท/สั่งเว็บ QR) + แฮชแท็ก** มาเติมในฟอร์ม (แก้ต่อได้) ก่อนกดปุ่มเดิม "📨 สร้างโพสต์ (รอคนอนุมัติ)" → `createMarketingPost` → `content_approvals` (กล่องอนุมัติเดิม)

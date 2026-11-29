@@ -1224,6 +1224,7 @@ html[data-theme='graphite'] .review-album-close:hover {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 12px;
   width: min(640px, calc(100vw - 32px));
   pointer-events: none;
@@ -1231,31 +1232,34 @@ html[data-theme='graphite'] .review-album-close:hover {
 .flad-stack > .flad-card { pointer-events: auto; }
 .flad-card {
   position: relative;
-  /* R50 (Owner): การ์ดโฟลตติ้ง = 70-80% ของหน้าจอทุกอัน */
-  width: min(78vw, 640px);
+  /* R142 (Owner 2026-11-29): การ์ดแนวตั้ง กลางจอ ไม่เต็มจอ (เว้นขอบข้าง ~10%) */
+  width: min(90vw, 460px);
+  max-height: 88vh;
+  overflow-y: auto;
   border-radius: 18px;
-  overflow: hidden;
   /* R95 (Owner 2026-11-12): พื้นหลังต้องไม่โปร่ง — ข้อความต้องอ่านได้ */
   background: #fff;
   border: 1px solid rgba(255, 94, 30, 0.4);
   box-shadow: 0 14px 28px rgba(255, 94, 30, 0.25);
   animation: fladIn 0.35s ease-out;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px 14px 14px;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
 }
 .flad-media {
-  width: 190px;
-  height: 124px;
-  border-radius: 12px;
+  /* R142 (Owner 2026-11-29): รูปเต็มความกว้างการ์ด สูงตามสัดส่วนจริง (ไม่ครอป) */
+  width: 100%;
+  height: auto;
+  max-height: min(52vh, 360px);
+  border-radius: 12px 12px 0 0;
   overflow: hidden;
   flex-shrink: 0;
   position: relative; /* anchor มาสคอตประกอบบนรูป (R55) */
   /* R94 (Owner 2026-11-12): ปล่อยโปร่ง — รูปไดคัท (PNGโปร่ง) ไม่มีกรอบแปลก ๆ */
   background: transparent;
 }
-.flad-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.flad-media img { width: 100%; height: auto; object-fit: contain; display: block; }
 /* มาสคอตน้อง Bite ในช่องสื่อ fallback — ไม่ทับโลโก้/gradient ทั้งช่อง */
 .flad-media .flad-fallback-mascot {
   width: 78%;
@@ -1280,7 +1284,7 @@ html[data-theme='graphite'] .review-album-close:hover {
 .flad-media img.flad-mascot-pos-1 { left: 4px; bottom: 0; right: auto; top: auto; }
 .flad-media img.flad-mascot-pos-2 { right: 4px; top: 4px; bottom: auto; left: auto; }
 .flad-media img.flad-mascot-pos-3 { left: 4px; top: 4px; bottom: auto; right: auto; }
-.flad-body { flex: 1; min-width: 0; }
+.flad-body { flex: 1; min-width: 0; padding: 12px 16px 14px; }
 .flad-title {
   font-weight: 800;
   font-size: 16px;
@@ -1332,9 +1336,8 @@ html[data-theme='dark'] .flad-close:hover, html[data-theme='graphite'] .flad-clo
   from { opacity: 0; transform: translateY(18px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-@media (max-width: 480px) {
-  .flad-media { width: 150px; height: 98px; }
-}
+/* R142 (Owner 2026-11-29): ถอด override เดิม `.flad-media { width:150px; height:98px }`
+   แล้ว — การ์ดแนวตั้งใช้ width:100% + height:auto (สูงตามรูปจริง) ทุกขนาดจอ */
 /* ข้อความเตือนใต้แคมเปญ (อักษรเตือนด้านล่าง) */
 .flad-notice {
   margin-top: 6px;
