@@ -86,22 +86,26 @@ export function OrderTimeline({ status, mode = 'SAME_DAY', fulfillment = 'delive
   if (activeIdx === -1) activeIdx = chain.length - 1
   return (
     <div className="mb-6" data-testid="order-timeline">
-      <div className="flex items-center justify-between relative">
-        <div className="absolute top-6 left-0 right-0 h-1 bg-brand-border z-0"></div>
-        <div
-          className="absolute top-6 left-0 h-1 w-full bg-brand-primary z-0 origin-left transition-transform duration-500"
-          style={{ transform: `scaleX(${Math.min(100, (activeIdx / (chain.length - 1)) * 100) / 100})` }}
-        ></div>
-        {chain.map((step, index) => (
-          <div key={step} className="relative z-10 flex flex-col items-center">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${index <= activeIdx ? 'bg-brand-primary text-white' : 'bg-brand-border text-brand-muted'}`}>
-              {STEP_ICONS[step]}
+      {/* R148: มือถือแคบ (360–393px) เดิม 8 ขั้นเบียดกันจนล้นขอบ — เลื่อนแนวนอนได้
+          (overflow-x-auto + min-w-max) + ย่อขนาดไอคอน/ตัวอักษรบนจอเล็ก (sm: ขยายคืน) */}
+      <div className="overflow-x-auto pb-1 -mx-1 px-1">
+        <div className="flex items-center justify-between relative min-w-max">
+          <div className="absolute top-4 sm:top-6 left-0 right-0 h-1 bg-brand-border z-0"></div>
+          <div
+            className="absolute top-4 sm:top-6 left-0 h-1 w-full bg-brand-primary z-0 origin-left transition-transform duration-500"
+            style={{ transform: `scaleX(${Math.min(100, (activeIdx / (chain.length - 1)) * 100) / 100})` }}
+          ></div>
+          {chain.map((step, index) => (
+            <div key={step} className="relative z-10 flex flex-col items-center px-0.5">
+              <div className={`w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-lg sm:text-xl ${index <= activeIdx ? 'bg-brand-primary text-white' : 'bg-brand-border text-brand-muted'}`}>
+                {STEP_ICONS[step]}
+              </div>
+              <span data-testid="order-timeline-step" className={`text-[10px] sm:text-xs mt-1.5 sm:mt-2 text-center max-w-[64px] sm:max-w-none break-words ${index <= activeIdx ? 'text-brand-primary font-bold' : 'text-brand-muted'}`}>
+                {getServerStatusLabel(step, mode, fulfillment)}
+              </span>
             </div>
-            <span data-testid="order-timeline-step" className={`text-xs mt-2 text-center ${index <= activeIdx ? 'text-brand-primary font-bold' : 'text-brand-muted'}`}>
-              {getServerStatusLabel(step, mode, fulfillment)}
-            </span>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   )

@@ -7,6 +7,18 @@
 
 ---
 
+## R148 — 2026-11-29 — Order Timeline: แก้ล้นขอบมือถือ + ย่อ/เลื่อนแนวนอน (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** หน้า `/track` ล้นขอบมือถือ (iPhone 16 393px / Samsung 360px) — เดิม `OrderTimeline` render 8 ขั้นในแถวเดียว (`flex justify-between`) ไอคอน `w-12 h-12` + ป้าย `text-xs` ไม่มี clamp → ป้ายทับกัน อ่านไม่ออก (รูป PO-20261130-472 โซ่จัดส่ง 7–8 ขั้นเบียด) · **ต้องคงสถานะ/จำนวนขั้น/ป้าย/testid ไว้ครบ** (orderVocabulary = single source of truth · test ล็อก)
+- **ต้นเหตุ:** `OrderTimeline.tsx` flex row ไม่มี overflow handling + ไอคอน/ตัวอักษรใหญ่เกินจอแคบ
+- **แก้ไข (`src/components/customer/OrderTimeline.tsx`):** ครอบ inner ด้วย `overflow-x-auto` + inner `min-w-max` (จอแคบเลื่อนแนวนอนได้ ไม่ล้น viewport) · ไอคอน `w-9 h-9 sm:w-12 sm:h-12` + `text-lg sm:text-xl` · ป้าย `text-[10px] sm:text-xs` + `max-w-[64px] sm:max-w-none break-words` · เส้นเชื่อม `top-4 sm:top-6` · **คง** `data-testid="order-timeline"`/`order-timeline-step` · จำนวนขั้น (delivery 8 / pickup 4) · `getServerStatusLabel(step, mode, fulfillment)` · `arrived: '📍'` · comment `SERVER_STATUS_LABEL_TH` ครบ (r46/orderTimeline/statusTruthMatrix ผ่าน)
+- **ป้ายสถานะ:** คงเดิมทุกอย่าง — `orderVocabulary` แยก mode (SAME_DAY/PRE_ORDER) + fulfillment (delivery/pickup) อยู่แล้ว (preorder "จองแล้ว (รอยืนยัน)"/"จัดทำรอบพรีออเดอร์" · pickup "พร้อมรับที่ร้าน"/"รับสินค้าแล้ว") · ฝั่งไรเดอร์ `STATUS_LABEL` (assigned/accepted/picked_up/in_transit/arrived/delivered) ล็อกโดย r13/r46 เดิม ไม่ต้องแก้
+- **ห้ามแตะ:** `orderVocabulary` · `RiderPwaPage` STATUS_LABEL · migration · `supabase/functions/*`
+- **แก้ไข:** `src/components/customer/OrderTimeline.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED · **LIVE_TEST_PENDING (Owner):** `/track/<order>` บนมือถือเล็ก (360–393px) ไทม์ไลน์ไม่ล้นขอบ เลื่อนแนวนอนได้ อ่านครบทุกขั้น
+
 ## R147 — 2026-11-29 — Checkout/Track/Notification UX: ซ่อนเพดานส่วนลด + สถานะตามประเภทออเดอร์ + แจ้งเตือนเฉพาะเจ้าของ (client-only)
 
 - **เป้าหมาย (Owner 2026-11-29):** ตรวจ UI ฝั่งลูกค้า 3 หัวข้อ — (1) หน้าเช็คเอาท์ **ไม่ต้องแสดงข้อความเพดานส่วนลด** หรือข้อความที่ลูกค้าไม่จำเป็นต้องเห็น (2) หน้าติดตามออเดอร์ **ปรับสถานะตามประเภทออเดอร์** (3) **แจ้งเตือนแจ้งเฉพาะที่ผู้ใช้นั้นต้องรู้** — อ่าน bootstrap/master rules ก่อน (platformConfigBootstrap/platformConfig/orderPolicy/orderVocabulary/cartStore/authStore/notificationStore) · **ห้ามสร้างของใหม่ ปรับของเดิมเท่านั้น**
