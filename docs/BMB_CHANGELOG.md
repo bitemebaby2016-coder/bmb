@@ -7,6 +7,22 @@
 
 ---
 
+## R146 — 2026-11-29 — Floating Ad: เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ (คงกฏหมุนสลับเดิม · client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** ภาพ AI เจนแบ่งตามประเภทอยู่แล้ว (menu/studio/promo/festival + รูต) → ให้เลือกใส่กฏแสดงโฟลตติ้งได้จาก **ทุกแหล่ง** ไม่ใช่แค่เมนู · **ทำงานตามกฏเดิม** = แสดงทีละ 1 อัน หมุนสลับต่อ user (R142) · ขนาด/ตำแหน่งการ์ดเดิมไม่เปลี่ยน
+- **ต้นเหตุ:** `FloatingAdTab` เติม pool `menu` จาก `ai-generated/menu/` เท่านั้น และ `FloatingAdSourceType` ไม่มี `ai` → ภาพ studio/promo/festival/รูต เลือกใส่การ์ดไม่ได้เลย (ทั้งที่มีในอัลบั้ม)
+- **A (types `src/types/index.ts`):** `FloatingAdSourceType` เพิ่ม `'ai'` · `FloatingAdConfig.sources.ai?: FloatingAdSourceConfig` (optional — config เก่าที่ไม่มีค่านี้ = ใช้ default)
+- **B (settings `src/lib/bmbAdminApi_settings.ts`):** `DEFAULT_FLOATING_AD_CONFIG` + `migrateLegacyFloatingAd` + `getFloatingAdConfig` + `setFloatingAdConfig` เพิ่ม `ai { enabled, maxItems }` (อ่าน/เขียน `business_settings.floating_ad_config`)
+- **C (resolver `src/lib/floatingAdResolver.ts`):** `FloatingAdCatalog.ai?: {id,name,url}[]` · สาขา `item.type === 'ai'` (หาไฟล์ใน `catalog.ai` · ไม่มีไฟล์ = ข้าม · ไม่ fallback รูปอื่น) · `prefixOf('ai') = 'ai'` (id `ai-<path>`) · `aiHref()` = path เป็น `/menu/` หรือ `/studio/` → `/menu` มิฉะนั้น `/promotions`
+- **D (แอดมิน `src/components/admin/FloatingAdTab.tsx`):** `toSourceItemAi()` (id = path จริง กันชนข้ามหมวด · meta บอกหมวด) · pool `ai` = `listAiAlbumFiles()` ทุกหมวด (media lib ตัด `_disabled` อยู่แล้ว) · การ์ดตั้งค่าแหล่ง `ai` (เปิด/ปิด + จำนวนสูงสุด) · **แก้ bug เดิม** `updateSourceConfig` ที่ map `menu`/`ai` → `products` ผิดหมวด (toggle เดิมไม่ตรงหมวด) · "รายการว่าง" ครบ 5 แหล่ง (promotion/post/product/menu/ai) · preview ใช้ `previewHref()` ตามโฟลเดอร์
+- **E (หน้าแรก `src/pages/HomePage.tsx`):** state `floatingAiImages` โหลดจาก `listAiAlbumFiles()` ครั้งเดียวกับภาพเมนู (id = path) → ส่งเข้า `catalog.ai` ของ resolver
+- **F (การ์ด `src/components/home/FloatingAdBanners.tsx`):** `BADGE_LABELS.ai = 'ภาพ AI'` · `BADGE_COLORS.ai = 'bg-gray-500 text-white'` · `sourceTypeOf` จำแนะ prefix `ai-`
+- **ห้ามแตะ (คงกฏเดิม):** กลไกหมุนสลับ R142 (`bmb_floating_ad_rot:<userId|guest>` · ทีละ 1 อัน) · ขนาด/ตำแหน่งการ์ดใน `index.css` · `floating_ad_image` (มาสคอตเดี่ยวใน AdminMarketing) · approval/review/schedule · `supabase/functions/*` · migration
+- **ไฟล์:** แก้ `src/types/index.ts` · `src/lib/bmbAdminApi_settings.ts` · `src/lib/floatingAdResolver.ts` · `src/components/admin/FloatingAdTab.tsx` · `src/components/home/FloatingAdBanners.tsx` · `src/pages/HomePage.tsx` · เทส `src/__tests__/floatingAdResolver.test.ts` (+5)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189 ไม่พบ BOM/ต่างดาว) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only — ไม่แตะ EF/migration/prod DB)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/admin` → Floating Ad → "รายการว่าง" มี 🖼️ ภาพ AI เจน (ทุกหมวด) → เพิ่มหลายใบ → บันทึก → `/shop` เห็น 1 อันแนวตั้งกลางจอ → รีเฟรช = สลับอันถัดไป → กดปิด = หายจนจบ session
+
 ## R145 — 2026-11-29 — Auto Reference Ingredients: สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ (client-only)
 
 - **เป้าหมาย (Owner 2026-11-29):** เมื่อมีรูปต้นแบบ + โหมด studio/menu (refMode≠style) → ระบบสกัดวัตถุดิบ+ลักษณะอาหารบนจานอัตโนมัติ จาก vision (ไม่ต้องกดปุ่ม) แล้วเติมลงช่องแก้ไขได้ · **แพกเกจ/ภาชนะเป็น field แยก** ผู้ใช้กำหนดเอง (ไม่คัดลอกจาก appearance ไม่ปนกัน) · ทุกเมนูเป็นแบบ generic (ไม่ใช่แค่ "แกงคั่วชะอมไข่เป็ด") ใช้ `menuName` เป็น grounding · ลดขั้นตอนผู้ใช้

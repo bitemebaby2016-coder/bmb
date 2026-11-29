@@ -71,6 +71,47 @@ function toSourceItemMenu(f: { name: string; url: string }): SourceItem {
   }
 }
 
+const AI_KIND_LABEL: Record<string, string> = {
+  menu: 'เมนู',
+  studio: 'สตูดิโอ',
+  promo: 'โปรโมช',
+  festival: 'เทศกาล',
+  legacy: 'รุ่นก่อน',
+}
+
+/** R143: ภาพ AI เจนทุกหมวด → SourceItem (id = path จริง เพื่อไม่ชนกันข้ามหมวด) */
+function toSourceItemAi(f: { name: string; url: string; path: string }): SourceItem {
+  const parts = String(f.path || '').split('/')
+  const kind = parts.length >= 3 ? parts[1] : 'legacy'
+  return {
+    id: f.path,
+    title: f.name,
+    description: '',
+    image: f.url,
+    type: 'ai',
+    meta: `ภาพ AI · ${AI_KIND_LABEL[kind] || kind}`,
+  }
+}
+
+/** แปลง source type → คีย์ใน config.sources (menu ไม่มีการ์ดตั้งค่าแยก = ใช้ products เป็นค่าเริ่มต้น) */
+function sourceKeyOf(source: FloatingAdSourceType): keyof FloatingAdConfig['sources'] {
+  if (source === 'promotion') return 'promotions'
+  if (source === 'post') return 'posts'
+  if (source === 'product') return 'products'
+  if (source === 'ai') return 'ai'
+  return 'products'
+}
+
+/** R143: href ปลายทางของการ์ดพรีวิว — รูปเมนู/สตูดิโอ → เมนู, ที่เหลือ → โปรโมชั่น */
+function previewHref(item: FloatingAdItem): string {
+  if (item.type === 'product' || item.type === 'menu') return '/menu'
+  if (item.type === 'ai') {
+    const id = String(item.id || '')
+    return id.includes('/menu/') || id.includes('/studio/') ? '/menu' : '/promotions'
+  }
+  return '/promotions'
+}
+
 export function FloatingAdTab({ load }: FloatingAdTabProps) {
   const [config, setConfig] = useState<FloatingAdConfig>({
     enabled: true,
@@ -79,6 +120,7 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
       promotions: { enabled: true, maxItems: 3 },
       posts: { enabled: true, maxItems: 3 },
       products: { enabled: true, maxItems: 3 },
+      ai: { enabled: true, maxItems: 3 },
     },
   })
   const [available, setAvailable] = useState<Record<FloatingAdSourceType, SourceItem[]>>({
@@ -86,6 +128,7 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     post: [],
     product: [],
     menu: [],
+    ai: [],
   })
   const [editingItem, setEditingItem] = useState<FloatingAdItem | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -96,7 +139,7 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     void (async () => {
       setIsLoading(true)
       try {
-        const [cfg, promos, posts, products, menuFiles] = await Promise.all([
+        const [cfg, promos, posts, products, aiFiles] = await Promise.all([
           getFloatingAdConfig(),
           getPromotionsAdmin(),
           listMarketingPosts(),
@@ -108,7 +151,9 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
           promotion: promos.filter((p) => p.is_banner && p.is_active !== false && p.banner_image).map(toSourceItem),
           post: posts.filter((p) => p.is_floating_ad && p.status === 'published').map(toSourceItemPost),
           product: products.filter((p) => p.is_floating_ad && p.is_available && !p.archived).map(toSourceItemProduct),
-          menu: menuFiles.filter((f) => f.path.startsWith('ai-generated/menu/')).map(toSourceItemMenu),
+          menu: aiFiles.filter((f) => f.path.startsWith('ai-generated/menu/')).map(toSourceItemMenu),
+          // R143: ภาพที่ AI เจนทุกหมวด (menu/studio/promo/festival + รูต) เลือกใส่การ์ดได้ทุกใบ
+          ai: aiFiles.map(toSourceItemAi),
         })
       } catch (e) {
         console.error('[FloatingAdTab] Load error:', e)
@@ -158,14 +203,11 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
   }, [])
 
   const updateSourceConfig = useCallback((source: FloatingAdSourceType, field: keyof FloatingAdSourceConfig, value: boolean | number) => {
-    const sourceKey = source === 'promotion' ? 'promotions' : source === 'post' ? 'posts' : 'products'
-    setConfig((prev) => ({
-      ...prev,
-      sources: {
-        ...prev.sources,
-        [sourceKey]: { ...prev.sources[sourceKey as keyof typeof prev.sources], [field]: value },
-      },
-    }))
+    setConfig((prev) => {
+      const key = sourceKeyOf(source)
+      const current = prev.sources[key] ?? { enabled: true, maxItems: 3 }
+      return { ...prev, sources: { ...prev.sources, [key]: { ...current, [field]: value } } }
+    })
   }, [])
 
   const addItem = useCallback((sourceItem: SourceItem) => {
@@ -234,20 +276,20 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
   if (isLoading) return <div className="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลโฆษณาลอย…</div>
 
   const displayItems = getDisplayItems()
-  const typeLabels: Record<FloatingAdSourceType, string> = { promotion: 'โปรโมชั่น', post: 'กิจกรรม', product: 'เมนูแนะนำ', menu: 'ภาพเมนู AI' }
-  const typeIcons: Record<FloatingAdSourceType, string> = { promotion: '🎁', post: '📝', product: '🍽️', menu: '🍳' }
+  const typeLabels: Record<FloatingAdSourceType, string> = { promotion: 'โปรโมชั่น', post: 'กิจกรรม', product: 'เมนูแนะนำ', menu: 'ภาพเมนู AI', ai: 'ภาพ AI เจน' }
+  const typeIcons: Record<FloatingAdSourceType, string> = { promotion: '🎁', post: '📝', product: '🍽️', menu: '🍳', ai: '🖼️' }
 
   // Preview ใช้การ์ดจริงตัวเดียวกับ overlay (FloatingAdCard) — ไม่เรนเดอร์ HTML เองอีก
   const previewPromos: FloatingBannerPromo[] = displayItems
     .filter((i) => i.enabled)
     .slice(0, config.maxCount)
     .map((item) => ({
-      id: `${item.type === 'promotion' ? 'promo' : item.type === 'product' ? 'prod' : item.type === 'menu' ? 'menu' : 'post'}-${item.id}`,
+      id: `${item.type === 'promotion' ? 'promo' : item.type === 'product' ? 'prod' : item.type === 'menu' ? 'menu' : item.type === 'ai' ? 'ai' : 'post'}-${item.id}`,
       title: item.title ?? item.sourceItem?.title ?? 'Untitled',
       description: item.description ?? item.sourceItem?.description ?? '',
       image: item.image ?? item.sourceItem?.image ?? '',
       sourceType: item.type,
-      href: item.type === 'product' || item.type === 'menu' ? '/menu' : '/promotions',
+      href: previewHref(item),
     }))
 
   return (
@@ -291,10 +333,10 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
           </div>
 
           {/* Source configs */}
-          <div className="grid gap-4 md:grid-cols-3">
-            {(['promotion', 'post', 'product'] as FloatingAdSourceType[]).map((source) => {
-              const sourceKey = source === 'promotion' ? 'promotions' : source === 'post' ? 'posts' : 'products'
-              const sourceCfg = config.sources[sourceKey as keyof typeof config.sources]
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {(['promotion', 'post', 'product', 'ai'] as FloatingAdSourceType[]).map((source) => {
+              const sourceKey = sourceKeyOf(source)
+              const sourceCfg = config.sources[sourceKey] ?? { enabled: true, maxItems: 3 }
               return (
                 <div key={source} className="card p-4 border-brand-border">
                   <div className="flex items-center gap-2 mb-3">
@@ -433,8 +475,8 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
         {/* Available Pool */}
         <div className="pt-4 border-t border-brand-border">
           <h4 className="font-medium text-brand-text mb-3">รายการว่าง (เพิ่มเข้าไปได้)</h4>
-          <div className="grid gap-4 md:grid-cols-3">
-            {(['promotion', 'post', 'product', 'menu'] as FloatingAdSourceType[]).map((source) => {
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {(['promotion', 'post', 'product', 'menu', 'ai'] as FloatingAdSourceType[]).map((source) => {
               const pool = getAvailablePool(source)
               return (
                 <div key={source} className="card p-3 max-h-80 overflow-y-auto">

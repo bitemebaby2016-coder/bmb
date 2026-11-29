@@ -122,17 +122,27 @@ const BADGE_LABELS: Record<FloatingAdSourceType, string> = {
   post: 'กิจกรรม',
   product: 'เมนูแนะนำ',
   menu: 'เมนูแนะนำ',
+  ai: 'ภาพ AI',
 }
 const BADGE_COLORS: Record<FloatingAdSourceType, string> = {
   promotion: 'bg-brand-primary text-white',
   product: 'bg-red-500 text-white',
   post: 'bg-amber-500 text-white',
   menu: 'bg-emerald-500 text-white',
+  ai: 'bg-gray-500 text-white',
 }
 
 function sourceTypeOf(promo: FloatingBannerPromo): FloatingAdSourceType {
   if (promo.sourceType) return promo.sourceType
-  return promo.id.startsWith('promo-') ? 'promotion' : promo.id.startsWith('prod-') ? 'product' : promo.id.startsWith('menu-') ? 'menu' : 'post'
+  return promo.id.startsWith('promo-')
+    ? 'promotion'
+    : promo.id.startsWith('prod-')
+      ? 'product'
+      : promo.id.startsWith('menu-')
+        ? 'menu'
+        : promo.id.startsWith('ai-')
+          ? 'ai'
+          : 'post'
 }
 
 export interface FloatingAdCardProps {

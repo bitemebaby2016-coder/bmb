@@ -17,6 +17,7 @@ function cfg(over: Partial<FloatingAdConfig> = {}): FloatingAdConfig {
       promotions: { enabled: true, maxItems: 3 },
       posts: { enabled: true, maxItems: 3 },
       products: { enabled: true, maxItems: 3 },
+      ai: { enabled: true, maxItems: 3 },
     },
     items: [],
     ...over,
@@ -135,5 +136,55 @@ describe('resolveFloatingAdCards — canonical = config.items', () => {
       dismissed: new Set(['promo-p1']),
     })
     expect(out.map((c) => c.id)).toEqual(['prod-pr1'])
+  })
+
+  it('menu: ยังทำงานเดิม (ดู catalog.menu เท่านั้น — backward compatible)', () => {
+    const out = resolveFloatingAdCards({
+      config: cfg({ items: [{ id: 'm1.webp', type: 'menu', order: 0, enabled: true }] }),
+      catalog: { ...emptyCatalog, menu: [{ id: 'm1.webp', name: 'm1.webp', url: 'menu-img' }] },
+      todayKey: TODAY,
+    })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ id: 'menu-m1.webp', sourceType: 'menu', image: 'menu-img', href: '/menu' })
+  })
+
+  it('ai: การ์ดภาพ AI เจนทุกหมวด (catalog.ai) แสดงได้ · href ตามโฟลเดอร์', () => {
+    const ai = [
+      { id: 'ai-generated/menu/m1.webp', name: 'm1.webp', url: 'ai-menu' },
+      { id: 'ai-generated/promo/p1.webp', name: 'p1.webp', url: 'ai-promo' },
+      { id: 'ai-generated/festival/f1.webp', name: 'f1.webp', url: 'ai-fest' },
+      { id: 'ai-generated/legacy.webp', name: 'legacy.webp', url: 'ai-legacy' },
+    ]
+    const out = resolveFloatingAdCards({
+      config: cfg({ maxCount: 4, items: [
+        { id: 'ai-generated/menu/m1.webp', type: 'ai' as const, order: 0, enabled: true },
+        { id: 'ai-generated/promo/p1.webp', type: 'ai' as const, order: 1, enabled: true },
+        { id: 'ai-generated/festival/f1.webp', type: 'ai' as const, order: 2, enabled: true },
+        { id: 'ai-generated/legacy.webp', type: 'ai' as const, order: 3, enabled: true },
+      ] }),
+      catalog: { ...emptyCatalog, ai },
+      todayKey: TODAY,
+    })
+    expect(out.map((c) => c.sourceType)).toEqual(['ai', 'ai', 'ai', 'ai'])
+    expect(out.map((c) => c.href)).toEqual(['/menu', '/promotions', '/promotions', '/promotions'])
+    expect(out[0].image).toBe('ai-menu')
+  })
+
+  it('ai: override title/description/image จาก item ได้เหมือนแหล่งอื่น', () => {
+    const out = resolveFloatingAdCards({
+      config: cfg({ items: [{ id: 'ai-generated/promo/p1.webp', type: 'ai', order: 0, enabled: true, title: 'ภาพที่เลือกเอง', description: 'คำอธิบาย', image: 'override-img' }] }),
+      catalog: { ...emptyCatalog, ai: [{ id: 'ai-generated/promo/p1.webp', name: 'p1.webp', url: 'ai-promo' }] },
+      todayKey: TODAY,
+    })
+    expect(out[0]).toMatchObject({ sourceType: 'ai', title: 'ภาพที่เลือกเอง', description: 'คำอธิบาย', image: 'override-img' })
+  })
+
+  it('ai: ไม่มีไฟล์ใน catalog.ai = ไม่มีการ์ด (ไม่ fallback รูปอื่น)', () => {
+    const out = resolveFloatingAdCards({
+      config: cfg({ items: [{ id: 'ai-generated/promo/x.webp', type: 'ai', order: 0, enabled: true }] }),
+      catalog: { ...emptyCatalog, ai: [] },
+      todayKey: TODAY,
+    })
+    expect(out).toEqual([])
   })
 })

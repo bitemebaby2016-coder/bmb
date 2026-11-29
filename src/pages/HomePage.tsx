@@ -105,6 +105,7 @@ export function HomePage() {
       promotions: { enabled: true, maxItems: 3 },
       posts: { enabled: true, maxItems: 3 },
       products: { enabled: true, maxItems: 3 },
+      ai: { enabled: true, maxItems: 3 },
     },
   })
   const [approvedFloatAdImages, setApprovedFloatAdImages] = useState<Set<string>>(new Set())
@@ -113,6 +114,8 @@ export function HomePage() {
   const [floatingPosts, setFloatingPosts] = useState<any[]>([])
   // IMG: ภาพเมนู AI (ai-generated/menu/) สำหรับการ์ด floating ประเภท menu
   const [floatingMenuImages, setFloatingMenuImages] = useState<Array<{ id: string; name: string; url: string }>>([])
+  // R143: ภาพ AI เจนทุกหมวด (menu/studio/promo/festival + รูต) สำหรับการ์ดประเภท ai
+  const [floatingAiImages, setFloatingAiImages] = useState<Array<{ id: string; name: string; url: string }>>([])
   // R21 Phase 3: โหลดล้มเหลว ≠ ร้านไม่มีเมนู + key สำหรับกด "ลองใหม่"
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -168,6 +171,8 @@ const [rows, cats, rounds, promos] = await Promise.all([
                   .filter((f) => f.path.startsWith('ai-generated/menu/'))
                   .map((f) => ({ id: f.name, name: f.name, url: f.url })),
               )
+              // R143: ทุกหมวด (menu/studio/promo/festival + รูต) — id = path จริง (ไม่ชนกันข้ามหมวด)
+              setFloatingAiImages(files.map((f) => ({ id: f.path, name: f.name, url: f.url })))
             } catch { /* zero-fake — ไม่ขวางหน้า */ }
           } catch { /* zero-fake — ไม่ขวางหน้า */ }
         })()
@@ -269,7 +274,7 @@ const [rows, cats, rounds, promos] = await Promise.all([
   // เป็นเพียง "คลังวัตถุดิบ" สำหรับกดเพิ่มในแอดมิน — resolver เดียวตัดสิน eligibility/override/maxCount
   const mergedBannerPromos = resolveFloatingAdCards({
     config: floatingAdConfig,
-    catalog: { promotions: promoRows || [], products: floatingProducts, posts: floatingPosts, menu: floatingMenuImages },
+    catalog: { promotions: promoRows || [], products: floatingProducts, posts: floatingPosts, menu: floatingMenuImages, ai: floatingAiImages },
     todayKey,
     approvedImages: approvedFloatAdImages,
   })

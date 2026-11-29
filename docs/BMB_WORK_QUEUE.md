@@ -8,6 +8,11 @@
 
 ---
 
+## R146 — Floating Ad เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ (คงกฏหมุนสลับเดิม) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+- **Owner test:** `/admin` → Floating Ad → "รายการว่าง" ต้องมี 🖼️ **ภาพ AI เจน** (menu/studio/promo/festival/รูต) → กดเพิ่มหลายใบ → **บันทึกการตั้งค่าทั้งหมด** → `/shop` เห็นโฆษณาลอย 1 อันแนวตั้งกลางจอ → รีเฟรช/โหลดใหม่ = สลับอันถัดไป (หมุนวน) → กดปิด = หายจนจบ session
+- **ยืนยัน:** การ์ดประเภท "ภาพ AI" มี badge สีเทา · ลิงก์ปลายทาง: รูปเมนู/สตูดิโอ → `/menu`, โปร/เทศกาล/รูต → `/promotions` · ภาพที่ `_disabled` ไม่ขึ้น · การ์ดเมนูเดิม (`menu`) ยังใช้ได้ (backward compatible) · หมุนสลับต่อ user เหมือนเดิม (R142)
+- **Evidence:** `docs/BMB_CHANGELOG.md` R146 · gates 4/4 (vitest 273 ไฟล์/3,155) · client-only (ไม่ deploy EF · ไม่มี migration)
+
 ## R145 — Auto Reference Ingredients (สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 - **Owner test:** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → เลือก kind=studio/menu + แนบรูปเมนู (ทุกเมนู ไม่ใช่แค่ชะอม) → **ต้องเห็นสถานะ "กำลังสกัด…" แล้วเติม ingredients/appearance อัตโนมัติ** → แก้ได้ → ตั้งแพกเกจเอง → สร้างภาพ → ภาพให้วัตถุดิบจากจานจริงในแพกเกจที่ระบุ
 - **ยืนยัน:** ไม่ต้องกดปุ่มสกัดก่อน · package ไม่โดน copy จาก appearance · เปลี่ยน kind=promo/festival หรือ refMode=style = ไม่สกัด (คงค่าเดิม)

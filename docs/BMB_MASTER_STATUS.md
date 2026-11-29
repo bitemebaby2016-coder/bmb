@@ -5,6 +5,20 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R146 2026-11-29 (Floating Ad — เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ + คงกฏหมุนสลับเดิม · client-only)**
+- **เป้าหมาย (Owner):** ภาพ AI เจนแบ่งตามประเภทอยู่แล้ว (menu/studio/promo/festival + รูต) → ให้เลือกใส่ "กฏแสดงโฟลตติ้ง" ได้จาก **ทุกแหล่ง** ไม่ใช่แค่เมนู โดยทำงานตามกฏเดิม (แสดงทีละ 1 อัน หมุนสลับต่อ user — R142)
+- **ต้นเหตุ:** `FloatingAdTab` เติม pool `menu` จาก `ai-generated/menu/` เท่านั้น + `FloatingAdSourceType` ไม่มี `ai` → ภาพ studio/promo/festival/รูต เลือกใส่การ์ดไม่ได้เลย
+- **A (types):** `FloatingAdSourceType` + `'ai'` · `FloatingAdConfig.sources.ai?: FloatingAdSourceConfig` (optional — config เก่าที่ไม่มีค่านี้ = default)
+- **B (settings):** `bmbAdminApi_settings.ts` เพิ่ม `ai {enabled,maxItems}` ใน default/legacy migration/อ่าน/เขียน `floating_ad_config`
+- **C (resolver):** `FloatingAdCatalog.ai?` + สาขา `item.type === 'ai'` (หาไฟล์ใน catalog.ai · ไม่มีไฟล์ = ข้าม ไม่ fallback) · `prefixOf('ai')='ai'` (id `ai-<path>`) · `aiHref()` = `/menu/`หรือ`/studio/` → `/menu` มิฉะนั้น `/promotions`
+- **D (แอดมิน `FloatingAdTab`):** คลัง "🖼️ ภาพ AI เจน" จาก `listAiAlbumFiles()` ทุกหมวด (ตัด `_disabled`) · การ์ดตั้งค่าแหล่ง `ai` · **แก้ bug เดิม** `updateSourceConfig` ที่ map menu/ai → `products` ผิดหมวด · "รายการว่าง" ครบ 5 แหล่ง · preview href ตามโฟลเดอร์
+- **E (หน้าแรก):** `HomePage` โหลด `floatingAiImages` ทุกหมวด (id = path) เข้า `catalog.ai`
+- **F (การ์ด):** `FloatingAdBanners` badge `ภาพ AI` (เทา) + `sourceTypeOf` จำแนะ prefix `ai-`
+- **ไฟล์:** `types/index.ts` · `bmbAdminApi_settings.ts` · `floatingAdResolver.ts` · `FloatingAdTab.tsx` · `FloatingAdBanners.tsx` · `HomePage.tsx` · เทส `floatingAdResolver.test.ts` (+5)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (672 · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only — ไม่แตะ `supabase/functions/*`, migration, approval/review/schedule)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/admin` → Floating Ad → "รายการว่าง" มี 🖼️ ภาพ AI เจน (ทุกหมวด) → กดเพิ่มหลายใบ → บันทึก → `/shop` เห็น 1 อันแนวตั้งกลางจอ → รีเฟรช = สลับอันถัดไป → กดปิด = หายจนจบ session
+
 **R145 2026-11-29 (Auto Reference Ingredients — สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ · client-only)**
 - **เป้าหมาย (Owner):** มีรูปต้นแบบ + studio/menu (refMode≠style) → สกัดวัตถุดิบ+ลักษณะอาหารบนจานอัตโนมัติ (ไม่ต้องกดปุ่ม) · แพกเกจ/ภาชนะเป็น field แยกผู้ใช้กำหนดเอง (ไม่คัดลอกจาก appearance) · ทุกเมนู generic (ใช้ `menuName` เป็น grounding)
 - **A (helper `imageIngredients.ts`):** `shouldAutoExtract(kind,refMode,imageUrl)` (pure) — studio/menu + refMode≠style + มีรูป = true

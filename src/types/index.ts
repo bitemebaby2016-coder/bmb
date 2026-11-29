@@ -1372,7 +1372,9 @@ export interface HomepageConfig {
 }
 
 /** Floating Ad configuration (admin-configurable overlay cards on /shop) */
-export type FloatingAdSourceType = 'promotion' | 'post' | 'product' | 'menu'
+// R143 (Owner 2026-11-29): + 'ai' = ภาพที่ AI เจนทุกหมวด (ai-generated/menu|studio|promo|festival + รูต)
+// เลือกใส่การ์ดได้จาก "ทุกแหล่ง" ผ่าน FloatingAdTab (เหมือน promotion/post/product/menu)
+export type FloatingAdSourceType = 'promotion' | 'post' | 'product' | 'menu' | 'ai'
 
 export interface FloatingAdSourceConfig {
   enabled: boolean
@@ -1397,6 +1399,8 @@ export interface FloatingAdConfig {
     promotions: FloatingAdSourceConfig
     posts: FloatingAdSourceConfig
     products: FloatingAdSourceConfig
+    /** R143: คลังภาพ AI เจนทุกหมวด (optional — config เก่าที่ไม่มีค่านี้ = ใช้ default) */
+    ai?: FloatingAdSourceConfig
   }
   items?: FloatingAdItem[]
 }

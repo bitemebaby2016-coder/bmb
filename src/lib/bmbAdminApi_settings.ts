@@ -36,6 +36,7 @@ const DEFAULT_FLOATING_AD_CONFIG: FloatingAdConfig = {
     promotions: { enabled: true, maxItems: 3 },
     posts: { enabled: true, maxItems: 3 },
     products: { enabled: true, maxItems: 3 },
+    ai: { enabled: true, maxItems: 3 },
   },
 }
 
@@ -50,6 +51,7 @@ function migrateLegacyFloatingAd(settings: Record<string, any>): FloatingAdConfi
     promotions: { enabled: legacySources.includes('floating_promotions'), maxItems: 3 },
     posts: { enabled: legacySources.includes('floating_posts'), maxItems: 3 },
     products: { enabled: legacySources.includes('floating_products'), maxItems: 3 },
+    ai: { enabled: true, maxItems: 3 },
   }
 
   return {
@@ -86,6 +88,7 @@ export async function getFloatingAdConfig(): Promise<FloatingAdConfig> {
         promotions: cfg.sources?.promotions ?? { enabled: true, maxItems: 3 },
         posts: cfg.sources?.posts ?? { enabled: true, maxItems: 3 },
         products: cfg.sources?.products ?? { enabled: true, maxItems: 3 },
+        ai: cfg.sources?.ai ?? { enabled: true, maxItems: 3 },
       },
       items: cfg.items,
     }
@@ -103,6 +106,7 @@ export async function setFloatingAdConfig(config: FloatingAdConfig): Promise<boo
       promotions: config.sources?.promotions ?? { enabled: true, maxItems: 3 },
       posts: config.sources?.posts ?? { enabled: true, maxItems: 3 },
       products: config.sources?.products ?? { enabled: true, maxItems: 3 },
+      ai: config.sources?.ai ?? { enabled: true, maxItems: 3 },
     },
     items: config.items?.map((item, idx) => ({ ...item, order: idx })) ?? [],
   }

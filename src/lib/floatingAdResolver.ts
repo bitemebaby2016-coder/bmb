@@ -18,6 +18,8 @@ export interface FloatingAdCatalog {
   posts: MarketingPostRow[]
   /** ภาพเมนู AI (ai-generated/menu/) สำหรับการ์ด floating ประเภท menu */
   menu?: Array<{ id: string; name: string; url: string }>
+  /** R143: ภาพ AI เจนทุกหมวด (ai-generated/<kind>/ + รูต) สำหรับการ์ดประเภท ai */
+  ai?: Array<{ id: string; name: string; url: string }>
 }
 
 export interface ResolvedFloatingAd {
@@ -44,7 +46,21 @@ export interface ResolveFloatingAdArgs {
 }
 
 function prefixOf(type: FloatingAdSourceType): string {
-  return type === 'promotion' ? 'promo' : type === 'product' ? 'prod' : type === 'menu' ? 'menu' : 'post'
+  return type === 'promotion'
+    ? 'promo'
+    : type === 'product'
+      ? 'prod'
+      : type === 'menu'
+        ? 'menu'
+        : type === 'ai'
+          ? 'ai'
+          : 'post'
+}
+
+/** R143: ลิงก์ปลายทางของการ์ดภาพ AI — รูปเมนู/สตูดิโอ → เมนู, ที่เหลือ (โปร/เทศกาล/รูต) → โปรโมชั่น */
+function aiHref(idOrPath: string): string {
+  const p = String(idOrPath || '')
+  return p.includes('/menu/') || p.includes('/studio/') ? '/menu' : '/promotions'
 }
 
 function inDateRange(start?: string | null, end?: string | null, todayKey?: string): boolean {
@@ -118,6 +134,21 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
         description: item.description ?? '',
         image: item.image ?? m.url,
         href: '/menu',
+      })
+      continue
+    }
+
+    // R143 — การ์ดภาพ AI เจนทุกหมวด (ai-generated/<kind>/ + รูต) ไม่มี eligibility นอกจากมีไฟล์จริง
+    if (item.type === 'ai') {
+      const a = (catalog.ai ?? []).find((r) => String(r.id) === String(item.id))
+      if (!a) continue
+      out.push({
+        id,
+        sourceType: 'ai',
+        title: item.title ?? String(a.name || 'ภาพ AI'),
+        description: item.description ?? '',
+        image: item.image ?? a.url,
+        href: aiHref(String(item.id)),
       })
       continue
     }
