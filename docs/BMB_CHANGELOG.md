@@ -7,6 +7,19 @@
 
 ---
 
+## R144 — 2026-11-29 — Image-Gen: สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน
+
+- **เป้าหมาย (Owner 2026-11-29):** เจนภาพแล้วไม่ตรงรูปต้นแบบ (แกงคั่วชะอมไข่เป็ด ได้ไข่เจียว+กุ้ง ไม่ใช่วัตถุดิบจากจานจริง) — ต้นเหตุ = โมเดลภาพ (images API) ไม่เคยเห็นรูปอ้างอิง (text-only pass) directive ingredients เป็นแค่ตัวอักษร
+- **A (aiPolicy):** task `image_ingredients` ACTIVE (vision primary `z-ai/glm-5.3-flash` / fallback `qwen/qwen3.7-flash` · maxTokens 800 · 30s · ไม่อยู่ `PROXY_BLOCKED_TASKS`)
+- **B (ai-proxy):** `IMAGE_INGREDIENTS_PROMPT` (สกัดวัตถุดิบจริง + ลักษณะจาน → JSON `{ingredients[],appearance}` · ห้ามแต่งของที่ไม่เห็น) + สาขา `image_ingredients` (requireImage, temp 0, json_object)
+- **C (client helper ใหม่ `src/lib/imageIngredients.ts`):** `extractReferenceIngredients({imageUrl,menuName})` + `parseIngredientsContent` (fail-closed) — ใช้ `urlToBase64` shared จาก `marketingPostText`
+- **D (image-gen):** รับ `ingredients?: string[]` + `appearance?: string` → บล็อก `วัตถุดิบจากรูปต้นแบบ: … · ลักษณะ: …` ใน studio/menu prompt (ก่อน ref clause)
+- **E (UI `AdminMarketing` + `ContentTab`):** ปุ่ม `🔍 สกัดวัตถุดิบจากรูปต้นแบบ` (`mk-ref-ingredients-btn`) + ช่องแก้ไข `วัตถุดิบ`/`ลักษณะ` (`mk-ref-ingredients-input`/`mk-ref-appearance-input`) แสดงเมื่อ studio/menu + mode ≠ style · ส่ง `ingredients`/`appearance` เข้า image-gen
+- **ไฟล์:** `aiPolicy.ts` · `ai-proxy/index.ts` · `src/lib/imageIngredients.ts`(ใหม่) · `src/lib/marketingPostText.ts`(export urlToBase64) · `image-gen/index.ts` · `AdminMarketing.tsx` · `ContentTab.tsx` · เทสใหม่ `r144ReferenceIngredients.test.ts`(7)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (670 ไฟล์) · vitest **272 ไฟล์/3,144 tests** 0 fail · build 0
+- **Deploy:** `ai-proxy` exit=0 + `image-gen` exit=0 (Management API)
+- **สถานะ:** CODE_CLOSED + DEPLOYED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` Studio → แนบรูปเมนู + `reference_mode=ingredients` → กด `สกัดวัตถุดิบ` → ตรวจ/แก้วัตถุดิบ → สร้างภาพ → ต้องให้วัตถุดิบจากจานจริงในกล่องที่ระบุ
+
 ## R143 — 2026-11-29 — Image-Gen: prompt แยกตามประเภทภาพ + ห้ามโทนพาสเทล + reference=วัตถุดิบ + รายละเอียดไม่ขัดกัน
 
 - **เป้าหมาย (Owner 2026-11-29):** ภาพเจนไม่ตรงเมนู/แพกเกจ (เช่น แกงคั่วชะอมไข่เป็ด ออกมาเป็นของทอดในกล่องครีม ไม่มีฝาดำ) — ต้องแก้ที่ต้นเหตุ = พรอมป์ส่งต่อโมเดล ไม่ใช่แก้ภาพ

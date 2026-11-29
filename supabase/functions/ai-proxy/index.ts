@@ -272,6 +272,21 @@ const MARKETING_POST_PROMPT =
   '6) tags = 3-6 short Thai hashtags WITHOUT the leading # (e.g. ["ของกินเด็ด","ร้านอร่อย"]). ' +
   'Write in Thai. Do not add any text outside the JSON object.'
 
+// R144: สกัดวัตถุดิบ/ลักษณะจานจากรูปต้นแบบ (vision) → structured JSON.
+// ใช้ก่อนสร้างภาพเมนู เพื่อให้โมเดลภาพ "รู้ว่าในจานมีอะไรจริง" จากรูปอ้างอิง.
+// temperature 0 (deterministic) · ห้ามแต่งของที่ไม่เห็นในภาพ.
+// ============================================
+const IMAGE_INGREDIENTS_PROMPT =
+  'You are a Thai food vision analyst for the Bite Me Baby restaurant image studio. ' +
+  'Look at the reference dish photo and identify the actual ingredients and appearance. ' +
+  'Return ONLY a JSON object. Schema: {"ingredients":string[],"appearance":string}. ' +
+  'Rules: ' +
+  '1) ingredients = 3-10 short Thai ingredient names that are ACTUALLY visible in the photo (e.g. "ชะอม","ไข่เป็ด","กุ้ง","น้ำแกงคั่ว"). ' +
+  '2) appearance = one short Thai sentence describing color, sauce, texture and garnish actually seen (e.g. "ไข่เจียวสีเหลืองอมน้ำตาลในน้ำแกงกะทิข้น โรยชะอม"). ' +
+  '3) NEVER invent ingredients that are not visible. If unsure, list fewer. ' +
+  '4) Do not include packaging, brand, price, or any text — only food ingredients/appearance. ' +
+  'Write in Thai. Do not add any text outside the JSON object.'
+
 interface VisionExtractOptions {
   imageBase64?: string
   mimeType?: string
@@ -452,8 +467,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const messages: ChatMessage[] = Array.isArray(payload.messages) ? payload.messages : []
-  // ocr_extract + marketing_post_draft carry their prompt server-side (no client messages needed).
-  if (messages.length === 0 && resolved.task !== 'ocr_extract' && resolved.task !== 'marketing_post_draft') return json({ error: 'no messages' }, 400)
+  // ocr_extract + marketing_post_draft + image_ingredients carry their prompt server-side (no client messages needed).
+  if (messages.length === 0 && resolved.task !== 'ocr_extract' && resolved.task !== 'marketing_post_draft' && resolved.task !== 'image_ingredients') return json({ error: 'no messages' }, 400)
 
   // OCR vision path (task ocr_extract): image in, structured JSON out.
   if (resolved.task === 'ocr_extract') {
@@ -478,6 +493,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
       json: true,
       temperature: 0.7,
       requireImage: false,
+    })
+  }
+
+  // R144: สกัดวัตถุดิบจากรูปต้นแบบ — vision เดียวกับ OCR แต่ prompt/temperature ต่างกัน.
+  // รูปอ้างอิงเข้า + context (ชื่อเมนู) → structured JSON {ingredients[],appearance}.
+  if (resolved.task === 'image_ingredients') {
+    return visionExtract(req, apiKey, policy, resolved.task, callerKey, {
+      imageBase64: payload.imageBase64,
+      mimeType: payload.mimeType,
+      systemPrompt: IMAGE_INGREDIENTS_PROMPT,
+      userText: typeof payload.context === 'string' ? payload.context : '',
+      json: true,
+      temperature: 0,
+      requireImage: true,
     })
   }
 

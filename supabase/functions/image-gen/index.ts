@@ -61,6 +61,9 @@ export interface PromptCtx {
   size: string
   referenceMode: ReferenceMode
   hasReference: boolean
+  /** R144: วัตถุดิบ/ลักษณะที่สกัดจากรูปต้นแบบ (ว่าง = ไม่มี) */
+  ingredients: string[]
+  appearance: string
 }
 
 /** studio: ภาพเมนูอาหารสตูดิโอสมจริง — มุม/แสงคงที่ทุกรูป, พื้นขาว, 1 สินค้า 1 แพกเกจ */
@@ -69,17 +72,24 @@ function studioPrompt(c: PromptCtx): string {
     ? ` · แพกเกจ/ภาชนะ: ${c.packageName} (ใช้ภาชนะนี้เพียงคำสั่งเดียว — ห้ามใช้ภาชนะอื่นซ้ำ)`
     : ''
   const size = c.size ? ` · ขนาดที่บรรจุ: ${c.size}` : ''
+  // R144: บล็อกวัตถุดิบจากรูปต้นแบบ (ถ้ามี) — เป็นข้อมูลหลักก่อน ref clause
+  const ing = c.ingredients.length || c.appearance
+    ? ` · วัตถุดิบจากรูปต้นแบบ: ${c.ingredients.join(', ') || '-'}${c.appearance ? ` · ลักษณะ: ${c.appearance}` : ''}`
+    : ''
   const ref = c.hasReference
     ? (c.referenceMode === 'ingredients'
       ? ` · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นแหล่งวัตถุดิบ/หัวข้ออาหารเท่านั้น — คงวัตถุดิบอาหารจากภาพอ้างอิง แต่เปลี่ยนแพกเกจเป็น ${c.packageName || 'แพกเกจที่ระบุ'} · ห้ามคงภาชนะ/พื้นหลังจากภาพอ้างอิง · ไม่ต้องคงสินค้าเดิม`
       : ` · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นต้นแบบสไตล์/มุมกล้อง/การจัดจานเท่านั้น (style/layout reference) — สร้างสินค้าใหม่ชิ้นเดียวตาม subject ไม่ต้องคงสินค้าเดิมในภาพอ้างอิง`)
     : ''
-  return `ภาพเมนูอาหาร "${c.subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุมกล้อง 45 องศา แสงสตูดิโอ 45 องศา แสงนุ่ม พื้นหลังสีขาวล้วน #FFFFFF รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${c.note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${c.note}` : ''}${pkg}${size}${ref}`
+  return `ภาพเมนูอาหาร "${c.subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุมกล้อง 45 องศา แสงสตูดิโอ 45 องศา แสงนุ่ม พื้นหลังสีขาวล้วน #FFFFFF รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${c.note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${c.note}` : ''}${ing}${pkg}${size}${ref}`
 }
 
 /** menu: ภาพเมนู/อาหารแนะนำ (ผูกกับ Floating Ad) — มุม 45 แสงธรรมชาติ 4:3 */
 function menuPrompt(c: PromptCtx): string {
-  return `ภาพเมนูอาหาร "${c.subject}" สำหรับร้าน Bite Me Baby — ภาพเมนูน่ากิน มุม 45 องศา แสงธรรมชาตินุ่ม พื้นหลังสะอาด จาน/ชามเด่นชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 4:3 เต็มกรอบ ไม่เว้นขอบเยอะ ไม่ต้องมีภาพตัวอย่างก็สร้างได้ — ใช้รายละเอียดต่อไปนี้เป็นข้อมูลหลักในการรังสรรค์ภาพ: ชื่อเมนู "${c.subject}"${c.note ? ` · รายละเอียด/เนื้อหาที่ต้องใช้ประกอบ: ${c.note}` : ''} · ถ้ามีภาพเมนูตัวอย่างแนบมาให้ใช้เป็นต้นแบบไดคัท/จัดวางให้เห็นเมนูชัดเจนตรงกับต้นแบบ`
+  const ing = c.ingredients.length || c.appearance
+    ? ` · วัตถุดิบจากรูปต้นแบบ: ${c.ingredients.join(', ') || '-'}${c.appearance ? ` · ลักษณะ: ${c.appearance}` : ''}`
+    : ''
+  return `ภาพเมนูอาหาร "${c.subject}" สำหรับร้าน Bite Me Baby — ภาพเมนูน่ากิน มุม 45 องศา แสงธรรมชาตินุ่ม พื้นหลังสะอาด จาน/ชามเด่นชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 4:3 เต็มกรอบ ไม่เว้นขอบเยอะ ไม่ต้องมีภาพตัวอย่างก็สร้างได้ — ใช้รายละเอียดต่อไปนี้เป็นข้อมูลหลักในการรังสรรค์ภาพ: ชื่อเมนู "${c.subject}"${c.note ? ` · รายละเอียด/เนื้อหาที่ต้องใช้ประกอบ: ${c.note}` : ''}${ing} · ถ้ามีภาพเมนูตัวอย่างแนบมาให้ใช้เป็นต้นแบบไดคัท/จัดวางให้เห็นเมนูชัดเจนตรงกับต้นแบบ`
 }
 
 /** promo: ป้ายโปรโมต/โค้ดลด — ส่วนลดต้องอ้างอิงจาก note เท่านั้น */
@@ -188,6 +198,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     kind?: string; style?: string; subject?: string; note?: string; reference_image_url?: string;
     menu_name?: string; category?: string; container_type?: string; texture_keywords?: unknown;
     package?: string; size?: string; reference_mode?: string;
+    ingredients?: unknown; appearance?: string;
   }
   try {
     body = await req.json()
@@ -207,6 +218,11 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   const menuName = String(body.menu_name || '').trim() || subject
   const packageName = String(body.package || '').trim()
   const size = String(body.size || '').trim()
+  // R144: วัตถุดิบที่สกัดจากรูปต้นแบบ (vision) — ส่งเข้า prompt เป็นข้อมูลหลัก
+  const ingredients = Array.isArray(body.ingredients)
+    ? body.ingredients.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 12)
+    : []
+  const appearance = String(body.appearance || '').trim()
   const refUrl = String(body.reference_image_url || '').trim()
   // R143: reference_mode — auto = ingredients เมื่อมี package (ใช้วัตถุดิบจากรูปต้นแบบ), มิฉะนั้น style
   const rawRefMode = String(body.reference_mode || 'auto').trim()
@@ -243,6 +259,8 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     size,
     referenceMode: effectiveReferenceMode,
     hasReference: !!refUrl,
+    ingredients,
+    appearance,
   }
   const userPrompt = KIND_PRESETS[kind](ctx) + ' — ' + STYLE_MODIFIERS[style]
   // กฎเหล็กแยกเป็น system prompt (เฉพาะภาพเมนู = บังคับ Geometry Lock; ทุกภาพ = ห้ามเจนโลโก้)

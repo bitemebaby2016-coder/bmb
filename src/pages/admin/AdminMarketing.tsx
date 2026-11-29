@@ -24,6 +24,7 @@ import { getBusinessSettings, setBusinessSetting, getFloatingAdConfig, setFloati
 import { FloatingAdTab } from '@/components/admin/FloatingAdTab'
 import { compressToWebLimits, PRODUCT_IMAGE_MAX_SIDE, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_BYTES } from '@/lib/bmbAdminApi_media'
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
+import { extractReferenceIngredients } from '@/lib/imageIngredients'
 import {
   applyBrandWatermark, checkGenQuality, WM_MASCOTS,
   buildStudioPayload, finalizeStudioImage, removeGeneratedByUrl,
@@ -103,6 +104,10 @@ export function AdminMarketing() {
   const [genSize, setGenSize] = useState('')
   // R143: บทบาทรูปต้นแบบ (auto = ingredients เมื่อมี package, มิฉะนั้น style)
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
+  // R144: วัตถุดิบที่สกัดจากรูปต้นแบบ (แก้ไขได้) + สถานะสกัด
+  const [ingIngredients, setIngIngredients] = useState('')
+  const [ingAppearance, setIngAppearance] = useState('')
+  const [ingBusy, setIngBusy] = useState(false)
   // R47 (Owner): มาสคอตสำหรับลายน้ำทุกภาพเจน — เลือกอัตโนมัติตามประเภทภาพ (auto)
   // หรือเลือกเองแล้ว "จำไว้ใช้ทุกครั้ง" (localStorage bmb:wm-mascot)
   const [wmMascot, setWmMascot] = useState<string>(() => {
@@ -503,6 +508,19 @@ export function AdminMarketing() {
     }
   }
 
+  // R144: สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน — ผลลัพธ์เข้าช่องแก้ไขได้
+  async function handleExtractIngredients() {
+    const ref = images[images.length - 1]
+    if (!ref) { showToast('อัปโหลด/แนบรูปต้นแบบก่อน'); return }
+    setIngBusy(true)
+    const r = await extractReferenceIngredients({ imageUrl: ref, menuName: genSubject.trim() || 'เมนูแนะนำ' })
+    setIngBusy(false)
+    if (!r.ok) { showToast(`สกัดวัตถุดิบไม่สำเร็จ (${r.reason || 'error'}) — ใส่เองได้`); return }
+    setIngIngredients(r.ingredients.join(', '))
+    setIngAppearance(r.appearance)
+    showToast('สกัดวัตถุดิบจากรูปต้นแบบแล้ว — ตรวจ/แก้ได้ก่อนสร้าง')
+  }
+
   async function handleGenerateImage() {
     // R39 (Owner: "ใช้พร้อมอัตโนมัติคิดคอนเท้นเองตามโจทย์ที่ตั้งในรายละเอียดเนื้อหาและรูป"):
     // subject = ช่องโจทย์ภาพ → fallback หัวข้อโพสต์ · note = โน้ต + เนื้อหาโพสต์ (160 ตัว)
@@ -527,7 +545,13 @@ export function AdminMarketing() {
       const { data, error } = await supabase.functions.invoke('image-gen', {
         body: {
           kind: genKind, style: genStyle, subject, note, reference_image_url: reference,
-          ...(genKind === 'studio' || genKind === 'menu' ? { reference_mode: genRefMode } : {}),
+          ...(genKind === 'studio' || genKind === 'menu'
+            ? {
+              reference_mode: genRefMode,
+              ingredients: ingIngredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+              appearance: ingAppearance.trim(),
+            }
+            : {}),
           ...(studioPayload ? { menu_name: studioPayload.menu_name, category: studioPayload.category, container_type: studioPayload.container_type, texture_keywords: studioPayload.texture_keywords, package: studioPayload.package, size: studioPayload.size, reference_mode: studioPayload.reference_mode } : {}),
         },
       })
@@ -847,6 +871,19 @@ export function AdminMarketing() {
                 </select>
                 <span className="block text-xs text-brand-muted mt-1">ingredients = เอาวัตถุดิบ/หัวข้ออาหารจากรูปต้นแบบ มาใส่แพกเกจที่ระบุ · style = ใช้รูปต้นแบบเป็นสไตล์/มุมกล้องเท่านั้น</span>
               </label>
+            )}
+            {(genKind === 'studio' || genKind === 'menu') && genRefMode !== 'style' && (
+              <div className="mt-3 space-y-2" data-testid="mk-ref-ingredients">
+                <button type="button" className="btn btn-secondary" disabled={images.length === 0 || ingBusy} onClick={() => void handleExtractIngredients()} data-testid="mk-ref-ingredients-btn">
+                  {ingBusy ? '⏳ กำลังสกัด…' : '🔍 สกัดวัตถุดิบจากรูปต้นแบบ'}
+                </button>
+                <label className="text-sm block">วัตถุดิบจากรูปต้นแบบ (แก้ไขได้)
+                  <input className="input w-full mt-1" value={ingIngredients} onChange={(e) => setIngIngredients(e.target.value)} placeholder="ชะอม, ไข่เป็ด, กุ้ง" data-testid="mk-ref-ingredients-input" />
+                </label>
+                <label className="text-sm block">ลักษณะจาน (แก้ไขได้)
+                  <input className="input w-full mt-1" value={ingAppearance} onChange={(e) => setIngAppearance(e.target.value)} placeholder="ไข่เจียวสีเหลืองในน้ำแกงกะทิข้น" data-testid="mk-ref-appearance-input" />
+                </label>
+              </div>
             )}
             <div className="flex flex-wrap gap-2 mt-3">
               <button className="btn btn-primary" disabled={genBusy} onClick={() => void handleGenerateImage()} data-testid="mk-generate-image">

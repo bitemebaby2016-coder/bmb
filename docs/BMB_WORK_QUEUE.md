@@ -8,6 +8,10 @@
 
 ---
 
+## R144 — Image-Gen สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน — **CODE_CLOSED + DEPLOYED · LIVE_TEST_PENDING**
+- **Owner test:** `/admin/marketing` Studio → แนบรูปเมนู + `reference_mode=ingredients` → กด `🔍 สกัดวัตถุดิบจากรูปต้นแบบ` → ตรวจ/แก้วัตถุดิบ+ลักษณะ → สร้างภาพ → ต้องให้วัตถุดิบจากจานจริง (เช่น ชะอม/ไข่เป็ด/กุ้ง) ในกล่องที่ระบุ
+- **Evidence:** `docs/BMB_CHANGELOG.md` R144 · gates 4/4 (vitest 272/3,144) · deploy ai-proxy + image-gen exit=0
+
 ## R143 — Image-Gen prompt แยกประเภท + reference_mode + ห้ามโทนพาสเทล — **CODE_CLOSED + DEPLOYED · LIVE_TEST_PENDING**
 - **Owner test:** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → `แกงคั่วชะอมไข่เป็ด` + แพกเกจ `กล่องพลาสติกPP สีเหลี่ยม ฝาปิดสีดำ` + ขนาด `750 ml` + แนบรูปเมนู → ตรวจว่าภาพให้วัตถุดิบแกงชะอม/ไข่เป็ดในกล่อง PP ฝาดำ พื้นขาวสตูดิโอ มุม 45° หนึ่งสินค้าหนึ่งชุด · เปิด "ดูพรอมป์ที่ส่งไป" ได้ · ตั้งค่า `reference_mode` ได้ (auto/ingredients/style)
 - **Evidence:** `docs/BMB_CHANGELOG.md` R143 · gates 4/4 (vitest 271/3,137) · deploy image-gen exit=0 · probe NEW_DEPLOYED · smoke status 200 promptOk=true cleanup DELETED

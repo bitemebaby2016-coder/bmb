@@ -5,6 +5,18 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R144 2026-11-29 (Image-Gen — สกัดวัตถุดิบจากรูปต้นแบบก่อนเจน)**
+- **เป้าหมาย (Owner):** ภาพเจนไม่ตรงรูปต้นแบบ (แกงคั่วชะอมไข่เป็ด ได้ไข่เจียว+กุ้ง) — ต้นเหตุ = โมเดลภาพ images API เป็น text-only ไม่เห็นรูปอ้างอิง
+- **A (aiPolicy):** task `image_ingredients` ACTIVE (vision GLM 5.3 Flash primary / Qwen fallback · 800 tokens · 30s)
+- **B (ai-proxy):** `IMAGE_INGREDIENTS_PROMPT` + สาขา `image_ingredients` → JSON `{ingredients[],appearance}` (ห้ามแต่งของที่ไม่เห็น)
+- **C (helper ใหม่ `src/lib/imageIngredients.ts`):** `extractReferenceIngredients` + `parseIngredientsContent` fail-closed
+- **D (image-gen):** รับ `ingredients`/`appearance` → บล็อก `วัตถุดิบจากรูปต้นแบบ` ใน studio/menu prompt
+- **E (UI):** ปุ่มสกัด + ช่องแก้ไข (`mk-ref-ingredients*`) ทั้ง `AdminMarketing` + `ContentTab`
+- **ไฟล์:** `aiPolicy.ts` · `ai-proxy/index.ts` · `imageIngredients.ts`(ใหม่) · `marketingPostText.ts` · `image-gen/index.ts` · `AdminMarketing.tsx` · `ContentTab.tsx` · เทส `r144ReferenceIngredients.test.ts`(7)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (670) · vitest 272/3,144 0 fail · build 0
+- **Deploy:** `ai-proxy` exit=0 + `image-gen` exit=0
+- **สถานะ:** CODE_CLOSED + DEPLOYED · **LIVE_TEST_PENDING (Owner):** แนบรูปเมนู + `reference_mode=ingredients` → กด `สกัดวัตถุดิบ` → แก้ได้ → สร้างภาพ → ต้องให้วัตถุดิบจากจานจริงในกล่องที่ระบุ
+
 **R143 2026-11-29 (Image-Gen — prompt แยกตามประเภทภาพ + ห้ามโทนพาสเทล + reference=วัตถุดิบ + รายละเอียดไม่ขัดกัน)**
 - **เป้าหมาย (Owner):** ภาพเจนไม่ตรงเมนู/แพกเกจ (แกงคั่วชะอมไข่เป็ด ออกมาเป็นของทอดในกล่องครีม ไม่มีฝาดำ) — แก้ที่ต้นเหตุ = พรอมป์ส่งต่อโมเดล
 - **A (EF `image-gen`):** `KIND_PRESETS` แยก 4 ประเภท (`menu`/`promo`/`festival`/`studio`) แต่ละแบบดึงรายละเอียดจริงจากข้อมูลที่มี · studio ลบ `โทนพาสเทล` (คงมุม 45° · แสงสตูดิโอ 45° · พื้นขาว #FFFFFF · 100mm macro) · เพิ่ม `reference_mode: auto|ingredients|style` (auto = ingredients เมื่อมี package) · package แทน container (คำสั่งเดียว) · `singleProductRule` แยกตาม reference_mode

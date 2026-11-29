@@ -56,6 +56,9 @@ export type AiTask =
   // ใช้ร่วมกันทั้ง /admin/marketing (AdminMarketing) และ /admin/marketing-promotions (ContentTab).
   // vision (อ่านภาพเมนูจริง) + structured JSON — เรียกเองฝั่ง client ผ่าน ai-proxy (ไม่ต้องมี worker).
   | 'marketing_post_draft'
+  // R144: สกัดวัตถุดิบ/ลักษณะจานจากรูปต้นแบบ (vision) ก่อนสร้างภาพเมนู —
+  // ใช้เฉพาะภาพอ้างอิงที่แนบใน Studio/Menu แล้วส่งผลลัพธ์เข้า image-gen.
+  | 'image_ingredients'
   // G5: RESERVED / POLICY-DEFINED — no social execution in G5 (D5-05)
   | 'social_comment_classify'
   | 'social_reply_draft'
@@ -90,6 +93,9 @@ export const TASK_POLICY: Record<AiTask, AiTaskPolicy> = {
   // R141: AI เจนข้อความโพสต์การตลาด — vision เช่นเดียวกับ OCR (GLM 5.3 Flash primary, Qwen fallback),
   // structured JSON, temperature ~0.7 (สร้างสรรค์) · ACTIVE + ไม่อยู่ใน PROXY_BLOCKED_TASKS (client เรียกเองได้).
   marketing_post_draft: { primary: MODEL_OCR_PRIMARY, fallback: MODEL_OCR_FALLBACK, maxTokens: 1200, timeoutMs: 30_000, status: 'ACTIVE' },
+  // R144: สกัดวัตถุดิบจากรูปต้นแบบ — vision เช่นเดียวกับ OCR (GLM 5.3 Flash primary, Qwen fallback),
+  // structured JSON, temperature 0 (deterministic) · ACTIVE + ไม่อยู่ PROXY_BLOCKED_TASKS (client เรียกเองได้).
+  image_ingredients: { primary: MODEL_OCR_PRIMARY, fallback: MODEL_OCR_FALLBACK, maxTokens: 800, timeoutMs: 30_000, status: 'ACTIVE' },
   social_comment_classify: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 1500, timeoutMs: 30_000, status: 'RESERVED' },
   social_reply_draft: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 1800, timeoutMs: 30_000, status: 'RESERVED' },
   social_post_draft: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 2200, timeoutMs: 60_000, status: 'ACTIVE' },

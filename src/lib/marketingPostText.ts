@@ -61,7 +61,7 @@ export function buildMenuContextFromCatalog(items: MenuContextItem[]): string {
 }
 
 /** fetch รูป → File → (บีดถ้าใหญ่) → base64 สำหรับส่ง vision */
-async function urlToBase64(url: string): Promise<{ base64: string; mimeType: string } | null> {
+export async function urlToBase64(url: string): Promise<{ base64: string; mimeType: string } | null> {
   try {
     const res = await fetch(url)
     if (!res.ok) return null
