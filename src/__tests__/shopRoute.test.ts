@@ -6,7 +6,7 @@
 // React Router warned (console) even though the page block rendered HomePage.
 // This test locks BOTH halves of the contract:
 //   1) source: /shop registered in the SEO block AND the page block,
-//      page block maps /shop -> HomePage (FoodTheater), / -> TalkToBiteHomePage
+//      page block maps /shop -> HomePage (FoodTheater), / -> HomePage (F-A1 storefront)
 //   2) runtime: rendering <App/> at /shop in jsdom mounts the FoodTheater stage
 //      and emits ZERO "No routes matched location" messages.
 // ============================================
@@ -52,10 +52,13 @@ describe('/shop route contract — source (regression for the production warning
     expect(page).toMatch(/path="\/shop"[\s\S]{0,240}HomePage/)
   })
 
-  it('preserves the intended contract: / -> TalkToBiteHomePage, no duplicate /shop', () => {
+  it('preserves the intended contract: / -> HomePage (progressive storefront), full AI at /talk-to-bite, no duplicate /shop', () => {
     const source = readAppSource()
     const page = pageBlock(source)
-    expect(page).toMatch(/path="\/"[\s\S]{0,240}TalkToBiteHomePage/)
+    // F-A1 (Owner 2026-11-30): landing is the storefront (HomePage) with the
+    // inline Theater preview — NOT the full-screen AI. Full AI lives at /talk-to-bite.
+    expect(page).toMatch(/path="\/"[\s\S]{0,240}HomePage/)
+    expect(page).toContain('path="/talk-to-bite"')
     const pageShopRoutes = page.match(/path="\/shop"/g) || []
     expect(pageShopRoutes.length).toBe(1)
     const seoShopRoutes = seoBlock(source).match(/path="\/shop"/g) || []

@@ -7,6 +7,17 @@
 
 ---
 
+## R155 — 2026-11-30 — Dual Workstream (Storefront UX + BITE foundation) + migration 239
+
+- **เป้าหมาย (Owner):** ปิดงาน Master Plan 2 ด้านที่ปลอดภัยต่อร้านที่เปิดอยู่ (แอดมินรอทดสอบไลฟ์)
+- **F-TEN2 (บล็อก):** migration 239 ใหม่ `CREATE OR REPLACE` `tenant_create_admin`(079)+`tenant_self_register`(235) เติม `#variable_conflict use_column` → แก้ runtime `column reference "id" is ambiguous` (ห้ามแก้ 235/079) + `contracts_239`(6)
+- **F-PAY:** `CheckoutPage` ซ่อนตัวเลือกบัตรเมื่อ `!isOmiseConfigured()` → เหลือ QR PromptPay เท่านั้น (โค้ดบัตรอยู่ครบ)
+- **F-A1:** `/` จาก full-screen AI → หน้าร้าน `HomePage` (Theater inline preview + CTA `/talk-to-bite`) · ลบ lazy import `TalkToBiteHomePage` · อัปเดต `shopRoute.test.ts`
+- **F-A3:** คอมโพเนนต์ใหม่ `CategoryBannerNav` (ภาพเมนู `product.image_url` + gradient) บน HomePage + `categoryBannerNav`(2)
+- **ตรวจ:** tsc 0 · lint OK · vitest 280/3,213 ผ่าน · build OK · REPLAY ไม่ได้รัน (harness container ไม่ตรง + manifest ไม่มี 239)
+- **เลื่อน:** F-TEN1 (tenant scoping — เสี่ยง live) · F-B2 (context parity) · F-B3 (PSID — Owner เลื่อน)
+- **PENDING Owner apply:** 239 + LIVE_TEST สร้าง tenant/Cry Me Baby
+
 ## R154 — 2026-11-30 — Add-on Library (Relational, Option A) + Click-to-Toggle UX (มี migration 238)
 
 - **เป้าหมาย (Owner):** เปลี่ยนการ “พิมพ์แอดออนในแต่ละเมนู” ให้เป็น **คลังแอดออนกลางของ tenant** (`addon_groups`/`addons`/`product_addon_groups`) + ให้แอดมินกดชิปผูกแอดออน/อัพเซลเข้าเมนู · `products.addons` (JSON) ยังเป็น snapshot ราคาจริงตอนขาย (237) → ไม่กระทบราคา/ออเดอร์

@@ -1,5 +1,7 @@
 // ============================================
-// Bite Me Baby — Home Page "/shop" (UI v5 + Food Theater stage)
+// Bite Me Baby — Home Page "/" + "/shop" (UI v5 + Food Theater stage)
+// F-A1 (Owner 2026-11-30): "/" now renders this storefront (progressive Theater
+// preview) instead of the full-screen AI. Full-screen AI lives at "/talk-to-bite".
 // Information Architecture (shorter + scan-able):
 //   [1 Bite Food Theater (AI waiter stage × menu theater)] -> [2 Store/Delivery Status]
 //   -> [2b Search + heading chips] -> [3 เมนูยอดนิยม (admin-curated spotlight)]
@@ -8,7 +10,7 @@
 // + FloatingCart. No low-stock dashboard, no long vertical grids.
 // Business flows preserved: add-to-cart (cartStore), pre-order (createPreOrder),
 // review deep-link (cart/checkout by mode).
-// The full-screen Bite landing lives at "/" (TalkToBiteHomePage) — no duplicate here.
+// The full-screen Bite experience lives at "/talk-to-bite" (TalkToBitePage).
 // ============================================
 
 import { Link, useNavigate } from 'react-router-dom'
@@ -41,6 +43,7 @@ import { emitOrderModeAdd } from '@/lib/orderNotice'
 import { deriveOrderMode } from '@/lib/talkToBite'
 import { getProductScheduleMap, type ProductScheduleMap } from '@/lib/productSchedule'
 import { headingChips } from '@/lib/catalogStructure'
+import { CategoryBannerNav } from '@/components/home/CategoryBannerNav'
 import {
   DEFAULT_HOME_POPULAR,
   DEFAULT_SITE_COPY,
@@ -494,6 +497,11 @@ const [rows, cats, rounds, promos] = await Promise.all([
             />
           </div>
         </div>
+        <CategoryBannerNav
+          categories={chips}
+          products={products}
+          onSelect={(id) => { setHomeTab('category'); scrollToSection(`home-cat-${id}`) }}
+        />
         <div className="category-chips flex gap-2 overflow-x-auto pb-2 mt-3" role="group" aria-label="แท็บลิงก์หมวดหมู่เมนู">
             {/* Feature B (Owner 2026-10-25): แท็บแนวนอน = ลิงก์ smooth-scroll ตามลำดับที่กำหนด */}
             <button

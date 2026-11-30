@@ -432,6 +432,17 @@ Origin: Synced
 
 ---
 
+### R155 — 2026-11-30 (Dual Workstream: Storefront UX + BITE foundation)
+| Action | Evidence |
+|--------|----------|
+| F-TEN2 fix | migration 239 `#variable_conflict use_column` → แก้ ambiguous id ใน tenant_create_admin/tenant_self_register + contracts_239(6) |
+| F-PAY | Checkout ซ่อนบัตรเมื่อ !isOmiseConfigured → QR เท่านั้น |
+| F-A1 | `/` → HomePage (progressive theater), full AI ยังอยู่ที่ /talk-to-bite |
+| F-A3 | CategoryBannerNav (ภาพเมนู+gradient) + categoryBannerNav(2) |
+| Gates | tsc 0 · lint OK · vitest 280/3,213 · build OK |
+| Deferred | F-TEN1 (tenant scoping), F-B2 (context parity), F-B3 (PSID) |
+| Pending | Owner apply 239 + LIVE_TEST สร้าง tenant/Cry Me Baby |
+
 ## 7. NEXT ACTIONS (After This Session)
 
 ### 7.1 Immediate (This Session Completion)
@@ -490,6 +501,6 @@ Origin: Synced
 
 ---
 
-*Last Updated: 2026-11-29 (R146 — Floating Ad เลือกภาพ AI เจนทุกหมวดใส่การ์ดได้)*
+*Last Updated: 2026-11-30 (R155 — Dual Workstream: F-TEN2/F-PAY/F-A1/F-A3 + migration 239)*
 *Protocol Version: 1.0 (from user directive 2026-11-24)*
 *Supersedes: AI_WORK_STATE.md (legacy operational ledger)*

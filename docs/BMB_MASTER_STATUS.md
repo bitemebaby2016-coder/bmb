@@ -5,6 +5,18 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R155 2026-11-30 (Dual Workstream — Storefront UX + BITE foundation ส่วนที่ปลอดภัยต่อ live)**
+- **เป้าหมาย (Owner):** ปิดงานตาม Master Plan 2 ด้าน (UI/UX + BITE) เท่าที่ปลอดภัยต่อร้านที่เปิดอยู่ — แอดมินรอทดสอบบนไลฟ์
+- **ทำเสร็จ (atomic, gates ผ่าน):**
+  - **F-TEN2 (บล็อกสำคัญ):** migration 239 ใหม่ `CREATE OR REPLACE` แก้ `tenant_create_admin` (079) + `tenant_self_register` (235) ให้มี `#variable_conflict use_column` → ยกเลิก runtime error `column reference "id" is ambiguous` (ห้ามแก้ 235/079 ที่ apply แล้ว) + เทส source-contract `contracts_239`(6)
+  - **F-PAY:** `CheckoutPage` ซ่อนตัวเลือกบัตรเครดิตเมื่อ `isOmiseConfigured()=false` (โค้ดบัตรยังอยู่) → เหลือ QR PromptPay เท่านั้นตามระบบจริง (Omise สำรองรออนุมัติ, ไม่มี Bank Transfer)
+  - **F-A1:** `/` เปลี่ยนจาก full-screen AI (`TalkToBiteHomePage`) → เป็นหน้าร้าน `HomePage` (Theater เป็น inline preview + CTA ไป `/talk-to-bite` เต็มจอ) · ลบ lazy import ที่ไม่ใช้ · อัปเดต `shopRoute.test.ts`
+  - **F-A3:** คอมโพเนนต์ใหม่ `CategoryBannerNav` (ภาพเมนูจริง `product.image_url` + gradient + icon) บน HomePage + เทส `categoryBannerNav`(2)
+- **ตรวจ:** tsc 0 · lint OK (685 ไฟล์/2208 language) · vitest **280 ไฟล์/3,213 tests ผ่าน** (จาก 278/3,205) · build OK
+- **เลื่อนออก (บันทึกเหตุผล):** F-TEN1 (tenant scoping ของ public reads — เสี่ยงต่อร้านที่กำลังเปิด ต้องรอ brand routing + Cry Me Baby มีอยู่จริง) · F-B2 (context parity — กระทบคำตอบ AI สด) · F-B3 (PSID — Owner เลื่อน)
+- **REPLAY:** ไม่ได้รัน (harness `supabase/replay/replay.ps1` ชี้ container `...ivkdfognyiwjcmrhcnwz` ไม่ตรงกับ container ที่รันอยู่ `...selfprint-v3-react` + manifest ไม่มี 239) — ใช้ vitest source-contract แทน (NO EVIDENCE=NOT DONE)
+- **PENDING Owner apply:** migration 239 (หลังกด apply แล้วทดสอบสร้าง tenant/Cry Me Baby บนไลฟ์)
+
 **R154 2026-11-30 (Add-on Library แบบ relational + ชิปผูกแอดออนเข้าเมนู — migration 238 ใหม่)**
 - **เป้าหมาย (Owner):** แอดออนอยู่ใน “คลังแอดออนกลาง” ของ tenant (`addon_groups`/`addons`/`product_addon_groups`) · แอดมินกดชิปผูก/ถอดแอดออนเข้าเมนู · `products.addons` (JSON) ยังเป็น snapshot ราคาจริงตอนขาย (237) เขียนผ่าน compose เท่านั้น · ไม่กระทบราคา/ออเดอร์
 - **แก้ไข:** migration 238 (เพิ่มคอลัมน์ group/option/link + index, idempotent) · ไฟล์ใหม่ `addonCompose.ts` (pure mapping) · `bmbAdminApi_addonLibrary.ts` (CRUD+link+recompose+import idempotent) · `ProductAddonChips.tsx` · types (`AddonGroup`/`AddonOption`/`ProductAddonLink`) · แก้ `AddonUpsellManager` (โซน A=คลัง+ชิป+นำเข้า) · `AdminProducts` (ถอด inline AddonsEditor เหลือ summary + ชิปการ์ด) · เทส `r154AddonCompose`(9)+`r154AddonLibrary`(7)

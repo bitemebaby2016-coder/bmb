@@ -21,6 +21,7 @@ import { SubmitKeyRing, describeOrderSubmitError } from '@/lib/orderSubmitKey'
 import { reverseGeocode } from '@/lib/googleMaps'
 import { uploadAddressPhoto, attachAddressPhoto } from '@/lib/addressPhoto'
 import { createPaymentIntent, getPaymentIntents } from '@/lib/paymentGateway'
+import { isOmiseConfigured } from '@/lib/omise'
 import { writeAuditLog } from '@/lib/auditLog'
 import { useLocationStore, isTrustedSource, deliveryPointStatus } from '@/store/locationStore'
 // P2 (Owner OD-2 option A) — Guest Checkout: ยืนยันเบอร์ด้วย OTP แล้วออก session
@@ -1422,13 +1423,15 @@ export function CheckoutPage() {
               <div className="text-sm text-brand-muted">โอนแล้วใส่เลขธุรกรรม — แอดมินตรวจสอบและยืนยันการชำระเงิน</div>
             </div>
           </label>
-          <label className="flex items-center gap-3 p-3 rounded-lg border-2 border-brand-border cursor-pointer hover:border-brand-primary transition-colors">
-            <input type="radio" name="payment" value="credit_card" checked={paymentMethod === 'credit_card'} onChange={(e) => setPaymentMethod(e.target.value as any)} className="w-5 h-5" />
-            <div>
-              <div className="font-medium">บัตรเครดิต/เดบิต</div>
-              <div className="text-sm text-brand-muted">ปลอดภัยผ่าน 3D Secure — ตัดเงินหลังจากยืนยันสั่งซื้อ</div>
-            </div>
-          </label>
+          {isOmiseConfigured() && (
+            <label className="flex items-center gap-3 p-3 rounded-lg border-2 border-brand-border cursor-pointer hover:border-brand-primary transition-colors">
+              <input type="radio" name="payment" value="credit_card" checked={paymentMethod === 'credit_card'} onChange={(e) => setPaymentMethod(e.target.value as any)} className="w-5 h-5" />
+              <div>
+                <div className="font-medium">บัตรเครดิต/เดบิต</div>
+                <div className="text-sm text-brand-muted">ปลอดภัยผ่าน 3D Secure — ตัดเงินหลังจากยืนยันสั่งซื้อ</div>
+              </div>
+            </label>
+          )}
           {codEnabled && (
             <label className="flex items-center gap-3 p-3 rounded-lg border-2 border-brand-border cursor-pointer hover:border-brand-primary transition-colors" data-testid="pay-cod">
               <input type="radio" name="payment" value="cash_on_delivery" checked={paymentMethod === 'cash_on_delivery'} onChange={(e) => setPaymentMethod(e.target.value as any)} className="w-5 h-5" />
