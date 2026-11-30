@@ -15,7 +15,7 @@ import { useCartStore } from '@/store/cartStore'
 import { useOrderBuilderStore } from '@/store/orderBuilderStore'
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { normalizeAddonMarginPolicy, sortAddonsByMargin, effectiveAddonPrice } from '@/lib/addonMarginGuard'
-// R152: allowlist ท็อปปิ้งที่โผล่แผง cross-sell (ว่าง = ใช้สวิตช์ cross_sell เดิม)
+// R152: allowlist แอดออนที่โผล่แผง cross-sell (ว่าง = ใช้สวิตช์ cross_sell เดิม)
 import { UPSELL_CONFIG_KEY, DEFAULT_UPSELL_CONFIG, parseUpsellConfig, crossSellDecision, type UpsellConfig } from '@/lib/upsellConfig'
 import { showToast } from '@/components/ui/ToastContainer'
 import type { Product } from '@/types'
@@ -140,7 +140,7 @@ export function AddonCrossSellStrip() {
           </button>
         ))}
       </div>
-      <p className="text-[11px] text-brand-primary mt-1">แตะชื่อเพื่อเพิ่มท็อปปิ้งนั้นลงตะกร้าได้ทันที →</p>
+      <p className="text-[11px] text-brand-primary mt-1">แตะชื่อเพื่อเพิ่มแอดออนนั้นลงตะกร้าได้ทันที →</p>
     </div>
   )
 }

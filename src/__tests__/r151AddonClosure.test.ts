@@ -1,5 +1,5 @@
 // ============================================
-// Bite Me Baby — R151 Add-on / Topping / Upsell closure
+// Bite Me Baby — R151 Add-on / Upsell closure
 // ล็อกพฤติกรรมราคา (promo + option_prices + คูณจำนวน) · ข้อความครัว · ORDER LIST 4 บรรทัด ·
 // JSON ที่แอดมินตั้ง (option_prices/is_active/cross_sell) · cross-sell เรียงตามกำไรจริง
 // ============================================
@@ -86,7 +86,7 @@ describe('R151-2 · ราคาบรรทัดคูณจำนวนสิ
   })
 })
 
-describe('R151-3 · ครัวอ่านท็อปปิ้งได้จริง (ไม่ใช่ [object Object])', () => {
+describe('R151-3 · ครัวอ่านแอดออนได้จริง (ไม่ใช่ [object Object])', () => {
   it('kitchenItemLines แสดงชื่อกลุ่ม + ตัวเลือก + โน้ต', () => {
     const o = {
       order_number: 'X1',
@@ -142,7 +142,7 @@ describe('R151-4 · ORDER LIST พิมพ์รายละเอียด add
 describe('R151-5 · JSON ที่แอดมินตั้ง (เพิ่ม/ลบ/ปิด/ราคาต่อตัวเลือก) ไม่มีฮาร์ดโค้ด', () => {
   it('option_prices เฉพาะตัวเลือกที่มีจริง + is_active/cross_sell=false + max_len', () => {
     const d = emptyAddonGroup()
-    d.name = 'ท็อปปิ้ง'
+    d.name = 'แอดออน'
     d.type = 'checkbox'
     d.options = ['ปกติ', 'ชีสเพิ่ม']
     d.option_prices = { ปกติ: 0, ชีสเพิ่ม: 15, ตัวเลือกที่ลบแล้ว: 99 }
@@ -152,7 +152,7 @@ describe('R151-5 · JSON ที่แอดมินตั้ง (เพิ่�
     expect(json[0].option_prices).toEqual({ ชีสเพิ่ม: 15 })
     expect(json[0].is_active).toBe(false)
     expect(json[0].cross_sell).toBe(false)
-    expect(json[0].name).toBe('ท็อปปิ้ง')
+    expect(json[0].name).toBe('แอดออน')
   })
 
   it('toAddonDrafts อ่านค่าที่บันทึกแล้วกลับเข้าฟอร์มได้ครบ', () => {
@@ -182,7 +182,7 @@ describe('R151-6 · cross-sell เรียงตามกำไรจริง 
   })
 })
 
-describe('R151-7 · cart persistence คง addOns ไว้ (ท็อปปิ้งไม่หายหลัง reload)', () => {
+describe('R151-7 · cart persistence คง addOns ไว้ (แอดออนไม่หายหลัง reload)', () => {
   it('serializeCartObject เก็บ addOns + notice', () => {
     const p = product([addon({ id: 'a', name: 'ชีสเพิ่ม' })])
     const s = serializeCartObject({

@@ -11,7 +11,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useCallback } from 'react'
 import { getOrder, hydrateOrderItems, cancelOrder, type OrderForm } from '@/lib/bmbAdminApi_orders'
 import { getServerStatusLabel } from '@/lib/orderVocabulary'
-// R151: ลูกค้าเห็นท็อปปิ้งที่เลือกในหน้าติดตาม (อ่านจาก snapshot — ไม่ต้องพึ่งแคตตาล็อก)
+// R151: ลูกค้าเห็นแอดออนที่เลือกในหน้าติดตาม (อ่านจาก snapshot — ไม่ต้องพึ่งแคตตาล็อก)
 import { addOnLinesFromChoices } from '@/lib/addonDisplay'
 import { getPaymentIntents } from '@/lib/paymentGateway'
 import { trackOrderByPhone, getSavedTrackPhone } from '@/lib/trackingApi'

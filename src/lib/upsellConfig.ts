@@ -7,7 +7,7 @@
 //   - mode='auto'   = ใช้สินค้าที่ available ทั้งหมด (สินค้าใหม่โผล่อัตโนมัติ ไม่ต้องแก้)
 //   - mode='manual' = ใช้รายการ productIds ที่แอดมินเลือก (มี disabledIds สำหรับปิดชั่วคราว)
 //   - perProduct    = ผูกรายคู่ "เมนูหลัก → สินค้าที่แนะนำ" (ถ้าไม่มีคู่นี้ = ใช้ค่ากลาง)
-//   - crossSellAddonIds = allowlist ท็อปปิ้งที่โผล่แผง cross-sell (ว่าง = ใช้สวิตช์ cross_sell เดิม)
+//   - crossSellAddonIds = allowlist แอดออนที่โผล่แผง cross-sell (ว่าง = ใช้สวิตช์ cross_sell เดิม)
 // pure = ไม่ fetch ตัวเอง · อ่านค่าไม่พัง = default (พฤติกรรมเดิม) · ออเดอร์เก่าไม่กระทบ
 // ============================================
 
@@ -31,7 +31,7 @@ export interface UpsellConfig {
   disabledIds: string[]
   /** เมนูหลัก → สินค้าที่แนะนำ (ไม่มีคู่ = ใช้ค่ากลาง) */
   perProduct: Record<string, string[]>
-  /** allowlist ท็อปปิ้งสำหรับแผง cross-sell (ว่าง = fallback สวิตช์ cross_sell ต่อ addon) */
+  /** allowlist แอดออนสำหรับแผง cross-sell (ว่าง = fallback สวิตช์ cross_sell ต่อ addon) */
   crossSellAddonIds: string[]
 }
 
@@ -123,7 +123,7 @@ export function resolveUpsellProducts(
 }
 
 /**
- * cross-sell: คืน true/false = บังคับให้/ไม่ให้โชว์ท็อปปิ้งตัวนี้
+ * cross-sell: คืน true/false = บังคับให้/ไม่ให้โชว์แอดออนตัวนี้
  * คืน null = ไม่มีกฎกลาง → ใช้สวิตช์ cross_sell ต่อ addon เดิม (backward compatible)
  */
 export function crossSellDecision(cfg: UpsellConfig, addonId: string): boolean | null {
@@ -131,7 +131,7 @@ export function crossSellDecision(cfg: UpsellConfig, addonId: string): boolean |
   return cfg.crossSellAddonIds.includes(addonId)
 }
 
-/** รวมท็อปปิ้งทั้งหมดในร้าน (สำหรับตัวเลือก allowlist cross-sell ในหน้าแอดมิน) */
+/** รวมแอดออนทั้งหมดในร้าน (สำหรับตัวเลือก allowlist cross-sell ในหน้าแอดมิน) */
 export function collectAddonGroups(products: Product[]): Array<{ addon: ProductAddon; productId: string; productName: string }> {
   const out: Array<{ addon: ProductAddon; productId: string; productName: string }> = []
   for (const p of products || []) {

@@ -1,5 +1,5 @@
 // ============================================
-// Bite Me Baby — OrderBuilderModal (upsell / add-on / topping sheet)
+// Bite Me Baby — OrderBuilderModal (upsell / add-on sheet)
 // Rendered globally by Layout. Style: bottom sheet on mobile, centered on desktop.
 // R151: ราคาใช้ helper เดียวกับตะกร้า/เช็คเอาท์ (promo_price + option_prices) ·
 //       โชว์เฉพาะกลุ่มที่แอดมินเปิด (is_active) · รองรับ preselect จากแผง cross-sell ·
@@ -181,10 +181,10 @@ export function OrderBuilderModal() {
         </div>
 
         <div className="ob-body">
-          {/* Add-ons / toppings */}
+          {/* Add-ons */}
           {addonsForSale.length > 0 && (
             <section className="ob-section">
-              <h4 className="ob-section-title">➕ ท็อปปิ้ง / ตัวเลือกเพิ่มเติม</h4>
+              <h4 className="ob-section-title">➕ แอดออน / ตัวเลือกเพิ่มเติม</h4>
               <p className="text-[11px] text-brand-muted -mt-1 mb-1">เรียงตามกำไรสูงสุดจากที่ร้านตั้งค่าไว้</p>
               {addonsForSale.map((addon) => (
                 <div key={addon.id} className="ob-addon" data-testid="ob-addon">

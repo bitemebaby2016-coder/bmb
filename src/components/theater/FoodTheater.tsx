@@ -8,7 +8,7 @@
 //   - picks        → pickTheaterStage / getDailyTheaterPicks (pure helpers, real catalog)
 //   - reason chip  → recommendReason  (real memory/cart/product signals)
 //   - quick add    → canonical cartStore.addItem (mode + isolation)
-//   - customize    → OrderBuilder (existing detail/toppings surface)
+//   - customize    → OrderBuilder (existing detail/add-ons surface)
 //   - pose/state   → bitePoseForState + useBiteAIStore (visual only)
 // Carousel = native CSS scroll-snap (touch swipe on mobile) + buttons + dots,
 // same accessibility pattern as HorizontalCarousel. No new dependencies.

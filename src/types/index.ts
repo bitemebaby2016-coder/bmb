@@ -35,7 +35,7 @@ export interface Product {
   stock?: number;                 // migration 012 — display stock (not authoritative capacity)
   rating?: number;                // migration 012 — display rating (1–5)
   review_count?: number;          // migration 012 — display review count
-  addons?: ProductAddon[];        // migration 016 — add-ons / toppings (server-priced)
+  addons?: ProductAddon[];        // migration 016 — add-ons (server-priced)
   archived?: boolean;             // migration 055 — soft archive (CAT-D04=B); archived → server rejects orders
   // ✅ migration 170 (Owner 2026-10-29): ต้นทุนต่อหน่วยสำหรับ Gross Margin / Net Profit
   cogs?: number;                  // ต้นทุนวัตถุดิบ/หน่วย (แอดมินกรอกเอง)

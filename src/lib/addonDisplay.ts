@@ -1,6 +1,6 @@
 // ============================================
 // Bite Me Baby — Add-on display helpers
-// Renders the customer's add-on/topping choices stored in cart customizations
+// Renders the customer's add-on choices stored in cart customizations
 // and order_items.customizations as readable lines:
 //   e.g. "➕ Extra cheese (Normal, Extra cheese)  +฿15"
 // R151: ราคาที่แสดง = ราคาที่คิดเงินจริง (promo_price ถ้ามี · option_prices ทับราคากลุ่ม)

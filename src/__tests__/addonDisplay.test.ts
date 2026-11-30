@@ -1,5 +1,5 @@
 // ============================================
-// addonDisplay — readable add-on/topping lines for cart & order pages
+// addonDisplay — readable add-on lines for cart & order pages
 // ============================================
 import { describe, it, expect } from 'vitest'
 import {

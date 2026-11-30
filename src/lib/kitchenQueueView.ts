@@ -133,7 +133,7 @@ export interface KitchenItemLine {
   specialRequest: string
 }
 
-// R151: อ่านท็อปปิ้งจาก snapshot จริง (order_items.customizations.addOns) —
+// R151: อ่านแอดออนจาก snapshot จริง (order_items.customizations.addOns) —
 // เดิมวน Object.entries แล้ว val.join() ทำให้ได้ "addOns: [object Object]" ครัวอ่านไม่ได้
 const flattenAddonChoices = (customizations?: Record<string, any> | null): string => {
   if (!customizations || typeof customizations !== 'object') return ''

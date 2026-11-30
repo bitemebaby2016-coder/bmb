@@ -149,7 +149,7 @@ export function MenuHub() {
       storageKey="bmb-hub-menu"
       tabs={[
         { key: 'products', label: 'เมนู/สินค้า', icon: '🍽️', render: () => <AdminProducts /> },
-        { key: 'addons', label: '🧁 แอดออน & อัพเซล', icon: '🧁', render: () => <AddonUpsellManager /> },
+        { key: 'addons', label: '➕ แอดออน & อัพเซล', icon: '➕', render: () => <AddonUpsellManager /> },
         { key: 'schedule', label: 'ตารางเมนูรอบพิเศษ', icon: '📅', render: () => <AdminMenuSchedule /> },
       ]}
     />

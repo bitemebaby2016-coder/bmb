@@ -31,7 +31,7 @@ const SCHEMA_VERSION = 1
 export interface StoredCartItem {
   productId: string
   quantity: number
-  /** R151: คง addOns (nested) + notice + addOnTotal ไว้ใน localStorage (เดิมดรอป addOns = ท็อปปิ้งหายหลัง reload) */
+  /** R151: คง addOns (nested) + notice + addOnTotal ไว้ใน localStorage (เดิมดรอป addOns = แอดออนหายหลัง reload) */
   customizations?: Record<string, unknown>
   /** M1 (2D-1): optional per-line mode — absent in legacy v1 carts (falls back
       to StoredCart.order_mode at restore). No migration: field is optional. */

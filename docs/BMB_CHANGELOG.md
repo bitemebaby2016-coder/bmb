@@ -31,6 +31,19 @@
 - **Deploy:** ไม่มี (client-only)
 - **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/` ไม่มีปุ่มดูเมนูทั้งหมดส่วนล่าง (เหลือเข้าสู่ร้าน→) · dropdown เลื่อนได้บนเดสก์ท็อป · ไม่เคยล็อกอิน=เข้าสู่ระบบ+เข้าสู่ร้าน · ล็อกอินแล้ว=เข้าสู่ร้านอย่างเดียว · ไรเดอร์เหมือนเดิม
 
+## R153 — 2026-11-30 — คำว่า “แอดออน” ทั้งระบบ + ไอคอน ➕ (ไม่ใช้ 🧁) + ปุ่มคืนค่าเริ่มต้น (ตัดฮาร์ดโค้ด)
+
+- **เป้าหมาย (Owner 2026-11-30):** ใช้คำว่า “แอดออน” แทน “ท็อปปิ้ง” ทั้งหมด (สับสน) · เอาอีโมจิเค้ก 🧁 ออก ใช้ไอคอนที่ไม่จำกัดขนมหวาน · งานห้ามมีฮาร์ดโค้ด · อธิบายวิธีแก้รายการที่โค้ดเคยทำไว้ก่อน (ตอบ: แก้ได้ที่โซน A ทั้งหมด เพราะข้อมูลอยู่ `products.addons`)
+- **ที่มาของข้อมูลเดิม:** `016_addons_and_banner.sql` seed แอดออนใน `products.addons` (4 เมนู) + รายการที่แอดมินเคยกรอกในฟอร์มเดิม = ข้อมูลใน DB ไม่ใช่โค้ด → แก้/ลบ/เพิ่มได้ในแท็บโดยไม่รัน SQL; ตาราง `addon_groups/addons/product_addon_groups` (m067) เป็นโครงสร้างเก่าที่ UI ไม่ใช้
+- **A (คำ):** “ท็อปปิ้ง” → “แอดออน” ทั้ง src (UI + คอมเมนต์ + เทส) · “toppings” ในป้าย/คอมเมนต์ → “แอดออน/add-ons” · คงคีย์ข้อมูลใน DB/JSON (`addons`, `customizations.topping`) ไว้เป็นชื่อทางเทคนิค
+- **B (ไอคอน):** 🧁 → **➕** 9 แห่ง (แท็บ MenuHub, หัวข้อโซน A, หัวข้อ AddonsEditor, ป้ายการ์ดเมนู, คอมเมนต์, เทส) · ป้ายแท็บ “➕ แอดออน & อัพเซล”
+- **C (ตัดฮาร์ดโค้ด):** เพิ่มปุ่ม **“↺ คืนค่าเริ่มต้น”** โซนอัพเซล (`data-testid="upsell-reset"`) อ่านค่าจาก `parseUpsellConfig(null)` ใน lib เท่านั้น (ไม่มีค่าตายตัวใน UI) · ค่าหัวข้อ/โหมด/รายการทั้งหมดมาจาก `business_settings.upsell_config`
+- **ไฟล์:** แก้ `AdminHubs.tsx` · `AddonUpsellManager.tsx` · `AddonsEditor.tsx` · `AdminProducts.tsx` · `OrderBuilderModal.tsx` · `AddonCrossSellStrip.tsx` · `HomePage.tsx` · `MenuPage.tsx` · `AddonMarginPolicyCard.tsx` · `CheckoutPage.tsx` · `OrderTrackPage.tsx` · `cartPersistence.ts` · `upsellConfig.ts` · `kitchenQueueView.ts` · `stickerForm.ts` · `orderEntry.ts` · `bmbAdminApi_orders.ts` · `addonDisplay.ts` · `types/index.ts` · เทส `r152AddonUpsellTab.test.ts` (เพิ่ม 1 เทส) + `r151AddonClosure.test.ts`
+- **ประตู (gates 4/4):** tsc 0 · lint OK (677 ไฟล์ · languageSanity 2,198) · vitest **276 ไฟล์/3,189 tests** 0 fail · build 0 (PWA v1.3.0) · **ไม่มี migration ใหม่** · ledger ยืนยัน 237/237
+- **สถานะ:** CODE_CLOSED + GATES PASS · APPLIED PROD (client-only) · **LIVE_TEST_PENDING (Owner):** เปิดแท็บ “➕ แอดออน & อัพเซล” เห็นคำเป็น “แอดออน” ทั้งหมด/ไอคอน ➕ · กด “คืนค่าเริ่มต้น” แล้วบันทึก · การ์ดเมนูป้าย “+N แอดออน”
+
+---
+
 ## R152 — 2026-11-30 — แท็บ "🧁 แอดออน & อัพเซล" รวมจัดการ + อัพเซลที่แอดมินคุมได้ + deep-link ลิงก์จริง
 
 - **เป้าหมาย (Owner 2026-11-30):** ทางเข้าปรับแอดออน/อัพเซลต้องง่ายกว่าเดิม (ไม่ต้องขุดในฟอร์มเมนูทีละอัน) · แอดมินเปลี่ยนหัวข้อ/เพิ่ม-แก้-ลบรายการได้เอง · ลิงก์ต้องใช้งานได้จริงทั้งสินค้าปัจจุบันและสินค้าที่จะเพิ่มในอนาคต · ปรับจากของเดิม ห้ามสร้างใหม่

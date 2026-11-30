@@ -54,7 +54,7 @@ export function AddonMarginPolicyCard() {
     <div className="card mb-6 bg-brand-bg" data-testid="addon-margin-policy-card">
       <h3 className="text-lg font-bold text-brand-accent mb-1">⚖️ กฎกำไรแอดออน (Add-on Margin Rules)</h3>
       <p className="text-xs text-brand-muted mb-3">
-        แอดมินตั้งเอง — เพดานส่วนลดรวมใช้แทนค่าตายตัว 15% เดิม · ราคาโปรโมชัน/ต้นทุนแอดออน = กรอกที่กลุ่ม Toppings ในฟอร์มเมนู · ทุกการเปลี่ยนแปลงบันทึก Audit Trail
+        แอดมินตั้งเอง — เพดานส่วนลดรวมใช้แทนค่าตายตัว 15% เดิม · ราคาโปรโมชัน/ต้นทุนแอดออน = กรอกที่กลุ่มแอดออนในแท็บนี้ · ทุกการเปลี่ยนแปลงบันทึก Audit Trail
       </p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
         <div className="flex items-center gap-3">

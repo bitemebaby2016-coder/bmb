@@ -44,7 +44,7 @@ export function AdminProducts() {
   // R21 Phase 3: โหลดล้มเหลว ≠ ไม่มีเมนู
   const [loadError, setLoadError] = useState('')
 
-  // R152: deep-link จากแท็บ "🧁 แอดออน & อัพเซล" → เปิดการ์ดเมนูนั้นให้ทันที
+  // R152: deep-link จากแท็บ "➕ แอดออน & อัพเซล" → เปิดการ์ดเมนูนั้นให้ทันที
   // (/admin/products?tab=products&edit=<productId>) — อ้างด้วย id จริง รองรับสินค้าใหม่
   const [searchParams] = useSearchParams()
   const editParam = searchParams.get('edit') || ''
@@ -530,7 +530,7 @@ async function handleDeleteProduct(id: string) {
                 <p className="text-xs text-brand-muted mt-1">No image yet — pick a file above or paste an image URL</p>
               )}
             </div>
-{/* ── Add-ons / Toppings editor (products.addons) ── */}
+              {/* ── Add-ons editor (products.addons) ── */}
             <div className="md:col-span-2">
               <AddonsEditor value={addons} onChange={setAddons} />
             </div>
@@ -751,7 +751,7 @@ async function handleDeleteProduct(id: string) {
             </div>
             <div className="text-brand-primary font-bold text-xl mb-2">฿{product.price}</div>
             {Array.isArray(product.addons) && product.addons.length > 0 && (
-              <span className="badge badge-info text-xs mb-1 inline-block">🧁 +{product.addons.length} toppings</span>
+              <span className="badge badge-info text-xs mb-1 inline-block">+{product.addons.length} แอดออน</span>
             )}
               {/* FIX (Owner report 2026-10-25 "ผูกสินค้ายังมั่ว"): label หมวดต้องอ่านจาก
                   แหล่งเดียวกับแท็บ (adminCats) — เดิมดึงจาก getCategories (customer: active-only)

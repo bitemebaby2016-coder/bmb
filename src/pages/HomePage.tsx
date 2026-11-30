@@ -303,9 +303,9 @@ const [rows, cats, rounds, promos] = await Promise.all([
         type: 'info',
       }),
       onAdded: (result) => {
-        // Grab / 7-Eleven style upsell: toppings + recommended companions.
+        // Grab / 7-Eleven style upsell: add-ons + recommended companions.
         const extras = [
-          result.addOns.length > 0 ? 'เพิ่มท็อปปิ้งแล้ว' : '',
+          result.addOns.length > 0 ? 'เพิ่มแอดออนแล้ว' : '',
           result.recommended.length > 0 ? `แนะนำเพิ่มอีก ${result.recommended.length} อย่าง` : '',
         ].filter(Boolean).join(' · ')
         showToast(`เพิ่ม ${result.product.name} ลงตะกร้าแล้ว${extras ? ' — ' + extras : ''}`, 'success')

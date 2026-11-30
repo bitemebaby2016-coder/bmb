@@ -1,5 +1,5 @@
 // ============================================
-// Bite Me Baby — R152 แท็บ "🧁 แอดออน & อัพเซล"
+// Bite Me Baby — R152 แท็บ "➕ แอดออน & อัพเซล"
 // ล็อกพฤติกรรม: config parse/normalize · auto/manual/perProduct · disabled · max ·
 // cross-sell allowlist · ออเดอร์/หน้าร้านอ่านค่าเดียวกัน · deep-link ?edit= · สิทธิ์อ่านอย่างเดียว
 // ============================================
@@ -118,9 +118,9 @@ describe('R152-3 · cross-sell allowlist (ว่าง = fallback เดิม)'
 })
 
 describe('R152-4 · source contract (แท็บเดียว + deep-link + อ่านค่าเดียวกัน)', () => {
-  it('MenuHub มีแท็บ addons ป้าย 🧁 แอดออน & อัพเซล', () => {
+  it('MenuHub มีแท็บ addons ป้าย ➕ แอดออน & อัพเซล', () => {
     expect(hubsSrc).toContain("key: 'addons'")
-    expect(hubsSrc).toContain('🧁 แอดออน & อัพเซล')
+    expect(hubsSrc).toContain('➕ แอดออน & อัพเซล')
     expect(hubsSrc).toContain('<AddonUpsellManager />')
   })
 
@@ -138,6 +138,16 @@ describe('R152-4 · source contract (แท็บเดียว + deep-link + �
     expect(managerSrc).toContain('data-testid="upsell-save"')
     expect(managerSrc).toContain('data-testid="addon-upsell-readonly"')
     expect(managerSrc).toContain('/admin/products?tab=products&edit=')
+  })
+
+  it('R153: ใช้คำว่าแอดออน + ไอคอน ➕ เท่านั้น (ไม่มีท็อปปิ้ง/🧁 ในหน้า UI)', () => {
+    const ui = [hubsSrc, managerSrc, modalSrc, stripSrc, productsSrc]
+    for (const src of ui) {
+      expect(src).not.toContain('ท็อปปิ้ง')
+      expect(src).not.toContain('🧁')
+    }
+    expect(hubsSrc).toContain('➕ แอดออน & อัพเซล')
+    expect(managerSrc).toContain('data-testid="upsell-reset"')
   })
 
   it('ฝั่งลูกค้า: OrderBuilder ใช้หัวข้อ config + Cross-sell ใช้ allowlist', () => {

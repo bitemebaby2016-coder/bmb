@@ -201,8 +201,8 @@ export function MenuPage() {
         type: 'info',
       }),
       onAdded: (result) => {
-        // Grab / 7-Eleven style upsell: toppings + recommended companions.
-        showToast('Added: ' + result.product.name + (result.addOns.length > 0 ? ' (+toppings)' : '') + (result.recommended.length > 0 ? ' +' + result.recommended.length + ' recommended' : ''), 'success')
+        // Grab / 7-Eleven style upsell: add-ons + recommended companions.
+        showToast('Added: ' + result.product.name + (result.addOns.length > 0 ? ' (+แอดออน)' : '') + (result.recommended.length > 0 ? ' +' + result.recommended.length + ' recommended' : ''), 'success')
       },
     })
   }

@@ -1,7 +1,7 @@
 // ============================================
-// Bite Me Baby — Admin Add-ons / Toppings Editor
+// Bite Me Baby — Admin Add-ons Editor
 // Visual form builder for products.addons (gated by the browser):
-//   - add / remove topping groups (radio / checkbox / text),
+//   - add / remove add-on groups (radio / checkbox / text),
 //   - set name, price (+฿), max selections, option list,
 //   - R151: ราคาต่อตัวเลือก (option_prices) · เปิด/ปิดกลุ่ม (is_active) ·
 //           เลือกโชว์ cross-sell (cross_sell) · เพดาน note (max_len)
@@ -176,7 +176,7 @@ export function AddonsEditor({ value, onChange }: Props) {
     onChange(next)
   }
 
-  // R152: เตือนข้อมูลที่จะทำให้ท็อปปิ้งใช้งานไม่ได้/หายเงียบตอนบันทึก
+  // R152: เตือนข้อมูลที่จะทำให้แอดออนใช้งานไม่ได้/หายเงียบตอนบันทึก
   const warnings: string[] = []
   {
     const seenNames = new Set<string>()
@@ -209,7 +209,7 @@ export function AddonsEditor({ value, onChange }: Props) {
         </div>
       )}
       <div className="flex items-center justify-between mb-2">
-        <h4 className="font-bold text-brand-accent">🧁 ท็อปปิ้ง / ตัวเลือกเพิ่มเติม</h4>
+        <h4 className="font-bold text-brand-accent">➕ แอดออน / ตัวเลือกเพิ่มเติม</h4>
         <button
           type="button"
           onClick={() => onChange([...value, emptyAddonGroup()])}
@@ -220,11 +220,11 @@ export function AddonsEditor({ value, onChange }: Props) {
         </button>
       </div>
       <p className="text-xs text-brand-muted mb-3">
-        กลุ่มตัวเลือก (ท็อปปิ้ง) ที่ลูกค้าเลือกได้หน้าร้าน — เพิ่ม/แก้/ลบ/ปิดขาย/ตั้งราคาต่อตัวเลือกได้เอง
+        กลุ่มตัวเลือก (แอดออน) ที่ลูกค้าเลือกได้หน้าร้าน — เพิ่ม/แก้/ลบ/ปิดขาย/ตั้งราคาต่อตัวเลือกได้เอง
         ระบบบันทึกเป็น JSON อัตโนมัติโดยไม่ต้องพิมพ์โค้ดเลย
       </p>
       {value.length === 0 && (
-        <p className="text-sm text-brand-muted italic">ยังไม่มีท็อปปิ้ง — กด "เพิ่มกลุ่ม" เพื่อเริ่ม</p>
+        <p className="text-sm text-brand-muted italic">ยังไม่มีแอดออน — กด "เพิ่มกลุ่ม" เพื่อเริ่ม</p>
       )}
 
       <div className="space-y-3" data-testid="addon-groups">

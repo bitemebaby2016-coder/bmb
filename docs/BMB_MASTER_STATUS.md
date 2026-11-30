@@ -5,6 +5,14 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R153 2026-11-30 (คำว่า “แอดออน” ทั้งระบบ + ไอคอน ➕ แทน 🧁 + ปุ่มคืนค่าเริ่มต้น — ไม่มี migration)**
+- **เป้าหมาย (Owner):** ใช้ “แอดออน” แทน “ท็อปปิ้ง” ทั้งหมด · เอาอีโมจิเค้กออก ใช้ไอคอนที่ไม่จำกัดขนมหวาน · ห้ามฮาร์ดโค้ด · อธิบายการแก้รายการที่โค้ดเคยทำไว้ (ข้อมูลอยู่ `products.addons` แก้ได้ในโซน A)
+- **แก้:** “ท็อปปิ้ง”→“แอดออน” ทั้ง src (UI/คอมเมนต์/เทส) · “toppings” ป้าย/คอมเมนต์→“แอดออน/add-ons” · 🧁→➕ 9 แห่ง · ป้ายแท็บ “➕ แอดออน & อัพเซล” · เพิ่มปุ่ม “↺ คืนค่าเริ่มต้น” (`upsell-reset`) อ่านจาก `parseUpsellConfig(null)` · คงคีย์ข้อมูล DB (`addons`, `customizations.topping`) เป็นชื่อทางเทคนิค
+- **ไฟล์:** แก้ 19 ไฟล์ src + เทส `r152AddonUpsellTab.test.ts` (เพิ่ม 1) · `r151AddonClosure.test.ts` · เอกสาร 4 เล่ม
+- **ประตู (gates 4/4):** tsc 0 · lint OK (677 · sanity 2,198) · vitest **276 ไฟล์/3,189 tests** 0 fail · build 0 (PWA v1.3.0) · **ไม่มี migration ใหม่** · ledger 237/237
+- **Deploy:** client-only
+- **สถานะ:** CODE_CLOSED + GATES PASS · APPLIED PROD (client) · **LIVE_TEST_PENDING (Owner):** แท็บ/หัวข้อ/ป้ายการ์ดเป็น “แอดออน” + ไอคอน ➕ · ปุ่มคืนค่าเริ่มต้นใช้งานได้
+
 **R152 2026-11-30 (แท็บ "🧁 แอดออน & อัพเซล" รวมจัดการ + อัพเซลที่แอดมินคุมได้ + deep-link ลิงก์จริง · ไม่มี migration ใหม่)**
 - **เป้าหมาย (Owner):** ทางเข้าปรับแอดออน/อัพเซลง่ายกว่าเดิม (ไม่ขุดในฟอร์มเมนูทีละอัน) · แอดมินเปลี่ยนหัวข้อ/เพิ่ม-แก้-ลบเองได้ · ลิงก์ทำงานจริงทั้งสินค้าเดิมและสินค้าใหม่ · ปรับของเดิม ห้ามสร้างใหม่
 - **แก้:** A) MenuHub เพิ่มแท็บ `addons` “🧁 แอดออน & อัพเซล” (HubShell เดิม) B) `AddonUpsellManager` รวม `AddonsEditor`+`AddonMarginPolicyCard` เดิม + บันทึก `updateProduct({addons})` + audit C) โซนอัพเซลอ่าน/เขียน `business_settings.upsell_config` (auto/manual · perProduct · disabledIds · maxItems · crossSellAddonIds) D) `OrderBuilderModal`/`AddonCrossSellStrip` ใช้ค่าเดียวกัน (`resolveUpsellProducts`/`crossSellDecision`) E) `AdminProducts` อ่าน `?edit=<id>` เปิดการ์ดเมนูอัตโนมัติ F) โหมดอ่านอย่างเดียวตาม role + validation ใน `AddonsEditor`

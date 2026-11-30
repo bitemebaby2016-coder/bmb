@@ -130,7 +130,7 @@ export interface OrderForm {
 
 /**
  * Hydrate OrderForm rows with their order_items children (including the
- * add-on/topping snapshot stored in order_items.customizations by migration 016).
+ * add-on snapshot stored in order_items.customizations by migration 016).
  * Keeps the existing OrderForm.items contract used across Admin/Orders pages.
  */
 export async function hydrateOrderItems(orders: OrderForm[]): Promise<OrderForm[]> {

@@ -107,7 +107,7 @@ export function CheckoutPage() {
   // ห้ามรวมกันเกิน ampPolicy.maxDiscountPct% ของ "ยอดรวมสินค้า" — pure check ต่อ render (ตัวเลขจิ๋ว ไม่ต้อง memo)
   const discountGuard = evaluateDiscountGuardrail(subtotal, { coupon: discount }, ampPolicy.maxDiscountPct)
   // R49 — Margin Protection Guard: ส่วนลด pro-rata ที่แตะยอดแอดออน ห้ามเกินเพดานที่แอดมินตั้ง
-  // (กันคูปองท้ายบิลกัดกำไรท็อปปิ้งจนติดลบ — cost=0 ใช้เพดาน % · กรอก cost ที่ AddonsEditor = floor คุมซ้ำ)
+  // (กันคูปองท้ายบิลกัดกำไรแอดออนจนติดลบ — cost=0 ใช้เพดาน % · กรอก cost ที่ AddonsEditor = floor คุมซ้ำ)
   // R151: ยอดแอดออน = ราคาบรรทัดจริง (คูณจำนวน) + ต้นทุนจริงจาก addon.cost × จำนวนที่เลือก × qty
   const addonSubtotal = items.reduce((sum, i) => sum + addOnLineTotalFor(i), 0)
   const addonCostTotal = items.reduce((sum, i) => {

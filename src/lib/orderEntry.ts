@@ -4,7 +4,7 @@
 // Owner directive 2026-10-26: "ระบบสั่งของพรีออเดอร์กับเซมเดย์ มีหลายเส้นทางจนมั่วกันเอง"
 //
 // ก่อนหน้านี้ HomePage กับ MenuPage ต่างเก็บสำเนาของ flow เดียวกันคนละชุด:
-//   order builder (topping/upsell) -> addItem -> gate AddToCartResult -> route
+//   order builder (add-on/upsell) -> addItem -> gate AddToCartResult -> route
 // ทำให้แก้ guard ทีเดียวต้องแก้ 2 ที่ (และเคยมีเคส "toast ว่าเพิ่มแล้วทั้งที่ไม่ได้เพิ่ม")
 // ไฟล์นี้คือ implementation เดียวที่ทุก surface ของร้านใช้ร่วมกัน:
 //   HomePage (popular / section cards / FoodTheater / review CTA)
@@ -64,7 +64,7 @@ export interface OrderEntryOptions {
 /**
  * เส้นทางสั่งซื้อเดียวของ storefront — ปุ่ม "สั่งเลย / จองล่วงหน้า" ทุกปุ่มต้องผ่านฟังก์ชันนี้
  *
- * Flow: หาสินค้า -> order builder (topping/upsell) -> addItem(mode)
+ * Flow: หาสินค้า -> order builder (add-on/upsell) -> addItem(mode)
  *       -> gate 'added' (คืนทันทีถ้าไม่สำเร็จ) -> เพิ่ม recommended -> toast สำเร็จ
  *       -> คงอยู่หน้าเดิมทั้งสองโหมด (Owner 2026-10-27: "อย่าเพิ่งส่งไปเช็คเอาท์ ให้มีปุ่ม
  *          เพิ่มรายการอาหารอื่น ๆ ใส่ตะกร้าด้วยได้") — ลูกค้าเพิ่มเมนูอื่น/สั่งทันทีเข้ารอบ

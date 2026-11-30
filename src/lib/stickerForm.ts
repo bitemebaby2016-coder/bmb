@@ -228,7 +228,7 @@ export function collectOrderNotices(o: PrintOrderData): string {
 }
 
 /**
- * R151: สรุปท็อปปิ้ง/ตัวเลือกที่เลือกในแต่ละรายการ (จาก snapshot order_items.customizations.addOns)
+ * R151: สรุปแอดออน/ตัวเลือกที่เลือกในแต่ละรายการ (จาก snapshot order_items.customizations.addOns)
  * อยู่ในรูป `[ชื่อกลุ่ม ตัวเลือก/ตัวเลือก (โน้ต)]` — ตัวอักษรยาวถูกตัดตามกติกา 4 บรรทัด
  * (packStickerLines) เดิม · ไม่มี addOns = '' (ไม่กระทบบรรทัดเดิม)
  */
@@ -257,7 +257,7 @@ export function addonSummaryForPrint(customizations?: Record<string, any> | null
 export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.now()): StickerFormFields {
   const { date, time } = dateParts(at)
   const mode = (o.order_mode || '').trim().toUpperCase()
-  // R151: ORDER LIST = ชื่อ + จำนวน + ท็อปปิ้ง/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
+  // R151: ORDER LIST = ชื่อ + จำนวน + แอดออน/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
   //   เนื้อหาต่อยาวจน 4 บรรทัด (24 ตัว/บรรทัด) แล้วตัดด้วย '…' ตามกติกาเดิม
   const segs = o.items.slice(0, 8).map(
     (it) => `${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`,

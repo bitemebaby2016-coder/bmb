@@ -1,5 +1,5 @@
 // ============================================
-// Bite Me Baby — R152: แท็บ "🧁 แอดออน & อัพเซล" (จัดการรวมใน MenuHub)
+// Bite Me Baby — R152: แท็บ "➕ แอดออน & อัพเซล" (จัดการรวมใน MenuHub)
 // ============================================
 // ปรับจากของเดิมทั้งหมด (ไม่สร้างระบบใหม่):
 //   โซน A = AddonsEditor + AddonMarginPolicyCard เดิม (ย้ายจากฟอร์มเมนูมาไว้ที่เดียว)
@@ -40,7 +40,7 @@ export function AddonUpsellManager() {
   const [loading, setLoading] = useState(true)
   const [savingCfg, setSavingCfg] = useState(false)
 
-  // ── โซน A: เลือกเมนูเพื่อแก้ท็อปปิ้ง ──
+  // ── โซน A: เลือกเมนูเพื่อแก้แอดออน ──
   const [pickId, setPickId] = useState('')
   const [addons, setAddons] = useState<AddonDraft[]>([])
   const [savingAddon, setSavingAddon] = useState(false)
@@ -98,16 +98,16 @@ export function AddonUpsellManager() {
     setSavingAddon(true)
     const ok = await updateProduct(selected.id, { addons: addonDraftsToJson(addons) })
     setSavingAddon(false)
-    if (!ok) { showToast('บันทึกท็อปปิ้งไม่สำเร็จ — ตรวจสิทธิ์/เชื่อมต่อแล้วลองใหม่', 'error'); return }
+    if (!ok) { showToast('บันทึกแอดออนไม่สำเร็จ — ตรวจสิทธิ์/เชื่อมต่อแล้วลองใหม่', 'error'); return }
     writeAuditLog({
       action: 'product_update',
       entity_type: 'product',
       entity_id: selected.id,
-      description: `อัปเดตท็อปปิ้ง (แท็บแอดออน): ${selected.name}`,
+      description: `อัปเดตแอดออน (แท็บแอดออน): ${selected.name}`,
       metadata: { addons: addonDraftsToJson(addons) },
     })
     setProducts((prev) => prev.map((p) => (p.id === selected.id ? { ...p, addons: addonDraftsToJson(addons) as Product['addons'] } : p)))
-    showToast('บันทึกท็อปปิ้งแล้ว — หน้าร้านรอบโหลดถัดไปเห็นทันที', 'success')
+    showToast('บันทึกแอดออนแล้ว — หน้าร้านรอบโหลดถัดไปเห็นทันที', 'success')
   }
 
   function toggleDisabled(id: string) {
@@ -155,6 +155,12 @@ export function AddonUpsellManager() {
     showToast('💾 บันทึกอัพเซลแล้ว — มีผลกับหน้าร้านรอบโหลดถัดไป', 'success')
   }
 
+  // R153: คืนค่าเริ่มต้นจาก lib (ไม่ใช่ค่าตายตัวในโค้ด) — แอดมินอยากเริ่มใหม่ได้เอง
+  function resetConfig() {
+    setCfg(parseUpsellConfig(null))
+    showToast('↺ คืนค่าเริ่มต้นแล้ว — กดบันทึกเพื่อใช้จริง', 'info')
+  }
+
   if (loading) return <div className="text-sm text-brand-muted" data-testid="addon-upsell-loading">กำลังโหลด…</div>
 
   const pairList = pairMain ? (cfg.perProduct[pairMain] ?? []) : cfg.productIds
@@ -163,24 +169,24 @@ export function AddonUpsellManager() {
     <div className="space-y-6" data-testid="addon-upsell-tab">
       {!canManage && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800" data-testid="addon-upsell-readonly">
-          โหมดอ่านอย่างเดียว — บัญชีนี้แก้ไขท็อปปิ้ง/อัพเซลไม่ได้ (ติดต่อผู้ดูแลร้าน)
+          โหมดอ่านอย่างเดียว — บัญชีนี้แก้ไขแอดออน/อัพเซลไม่ได้ (ติดต่อผู้ดูแลร้าน)
         </div>
       )}
 
-      {/* ───────── โซน A: แอดออน/ท็อปปิ้ง ───────── */}
+      {/* ───────── โซน A: แอดออน/แอดออน ───────── */}
       <section className="card bg-brand-bg" data-testid="addon-zone">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <h2 className="text-lg font-bold text-brand-accent">🧁 แอดออน / ท็อปปิ้ง (ต่อเมนู)</h2>
+          <h2 className="text-lg font-bold text-brand-accent">➕ แอดออน / แอดออน (ต่อเมนู)</h2>
           <Link to="/menu" target="_blank" className="btn btn-outline text-xs">ดูหน้าลูกค้า ↗</Link>
         </div>
         <p className="text-xs text-brand-muted mb-3">
-          เลือกเมนู → เพิ่ม/แก้/ลบกลุ่มท็อปปิ้ง ตั้งราคา/โปร/ต้นทุน/น้ำหนักกำไร/ราคาต่อตัวเลือก หรือเปิด-ปิดได้เอง
+          เลือกเมนู → เพิ่ม/แก้/ลบกลุ่มแอดออน ตั้งราคา/โปร/ต้นทุน/น้ำหนักกำไร/ราคาต่อตัวเลือก หรือเปิด-ปิดได้เอง
           การเปลี่ยนแปลงมีผลกับหน้าร้านรอบโหลดถัดไป (ออเดอร์เก่าใช้ราคาที่บันทึกไว้แล้ว)
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-brand-accent mb-1">เลือกเมนูที่จะตั้งท็อปปิ้ง</label>
+            <label className="block text-xs font-medium text-brand-accent mb-1">เลือกเมนูที่จะตั้งแอดออน</label>
             <select
               className="input"
               data-testid="addon-manager-product-select"
@@ -192,7 +198,7 @@ export function AddonUpsellManager() {
                 <optgroup key={g.label} label={g.label}>
                   {g.items.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · ฿{p.price} · ท็อปปิ้ง {Array.isArray(p.addons) ? p.addons.length : 0} กลุ่ม
+                      {p.name} · ฿{p.price} · แอดออน {Array.isArray(p.addons) ? p.addons.length : 0} กลุ่ม
                     </option>
                   ))}
                 </optgroup>
@@ -209,7 +215,7 @@ export function AddonUpsellManager() {
                 ✏️ ไปที่การ์ดเมนูนี้
               </Link>
             ) : (
-              <span className="text-xs text-brand-muted">เลือกเมนูก่อน เพื่อดู/แก้ท็อปปิ้ง</span>
+              <span className="text-xs text-brand-muted">เลือกเมนูก่อน เพื่อดู/แก้แอดออน</span>
             )}
           </div>
         </div>
@@ -225,7 +231,7 @@ export function AddonUpsellManager() {
                 disabled={savingAddon || !canManage}
                 onClick={() => void saveAddons()}
               >
-                {savingAddon ? 'กำลังบันทึก…' : '💾 บันทึกท็อปปิ้งเมนูนี้'}
+                {savingAddon ? 'กำลังบันทึก…' : '💾 บันทึกแอดออนเมนูนี้'}
               </button>
               <button type="button" className="btn btn-outline text-sm" onClick={() => chooseProduct(pickId)}>
                 ↺ คืนค่าเดิม
@@ -233,7 +239,7 @@ export function AddonUpsellManager() {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-brand-muted italic">ยังไม่มีท็อปปิ้งในเมนูที่เลือก — เลือกเมนูอื่นหรือเพิ่มใหม่ได้เลย</p>
+          <p className="text-sm text-brand-muted italic">ยังไม่มีแอดออนในเมนูที่เลือก — เลือกเมนูอื่นหรือเพิ่มใหม่ได้เลย</p>
         )}
       </section>
 
@@ -389,10 +395,10 @@ export function AddonUpsellManager() {
           {/* cross-sell allowlist */}
           <div className="rounded-xl border border-brand-border bg-white p-3 mb-3">
             <label className="block text-xs font-medium text-brand-accent mb-1">
-              ท็อปปิ้งที่โชว์ในแผง Cross-sell (ว่าง = ใช้สวิตช์เดิมของแต่ละกลุ่ม)
+              แอดออนที่โชว์ในแผง Cross-sell (ว่าง = ใช้สวิตช์เดิมของแต่ละกลุ่ม)
             </label>
             {addonGroups.length === 0 ? (
-              <p className="text-xs text-brand-muted">ยังไม่มีท็อปปิ้งในร้าน — เพิ่มที่โซน A ก่อน</p>
+              <p className="text-xs text-brand-muted">ยังไม่มีแอดออนในร้าน — เพิ่มที่โซน A ก่อน</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {addonGroups.map(({ addon, productId, productName }) => {
@@ -423,15 +429,26 @@ export function AddonUpsellManager() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary text-sm"
-            data-testid="upsell-save"
-            disabled={savingCfg || !canManage}
-            onClick={() => void saveConfig()}
-          >
-            {savingCfg ? 'กำลังบันทึก…' : '💾 บันทึกค่าอัพเซล'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-primary text-sm"
+              data-testid="upsell-save"
+              disabled={savingCfg || !canManage}
+              onClick={() => void saveConfig()}
+            >
+              {savingCfg ? 'กำลังบันทึก…' : '💾 บันทึกค่าอัพเซล'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline text-sm"
+              data-testid="upsell-reset"
+              disabled={!canManage}
+              onClick={resetConfig}
+            >
+              ↺ คืนค่าเริ่มต้น
+            </button>
+          </div>
         </div>
       </section>
     </div>
