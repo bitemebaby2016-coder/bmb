@@ -32,7 +32,7 @@ function textOps(ops: StickerOp[]) {
 }
 
 describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเท่ากัน (baseline Δ30 คงที่ทุกแถว)', () => {
-  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (16 baseline · ใต้ brand = 15 บรรทัด)', () => {
+  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (18 baseline · ใต้ brand = 17 บรรทัด)', () => {
     // 8 รายการสั้น = ORDER LIST เต็ม 4 แถว → ทุกแถวมี op ให้นับ (แถวว่างไม่มี text op)
     const full: PrintOrderData = {
       ...order,
@@ -44,7 +44,8 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
         .filter((t) => t.text !== 'SCAN FOR MORE' && t.text !== 'Thank You for love !')
         .map((t) => t.y),
     )].sort((a, b) => a - b)
-    expect(ys.length).toBe(16) // brand + 15 บรรทัดก่อน QR
+    // R74: เพิ่มบรรทัดสถานะรอบ (+1) และ NOTICE 2 บรรทัด (+1) จาก 16 → 18
+    expect(ys.length).toBe(18) // brand + 17 บรรทัดก่อน QR
     for (let i = 1; i < ys.length; i++) {
       expect(ys[i] - ys[i - 1], `บรรทัดที่ ${i} (${ys[i - 1]} → ${ys[i]})`).toBe(30)
     }
@@ -120,18 +121,25 @@ describe('R73 ③ — NOTICE พิมพ์ข้อมูลจากลิง
 
   it('stickerFormFields + PNG (stickerPng) + HTML (buildBmbStickerHtml) = ชุด NOTICE เดียวกัน', async () => {
     const merged = 'รับช้อนส้อม · ขอผักเยอะ ๆ · ไม่เผ็ด · แยกช้อน'
-    expect(stickerFormFields(order).notice).toBe(merged)
-    const ops = stickerDrawList(order)
-    expect(textOps(ops).map((t) => t.text)).toContain(merged)
+    const f = stickerFormFields(order)
+    expect(f.notice).toBe(merged)
+    // R74: NOTICE แบ่ง 2 บรรทัดด้วย splitNoticeLines — ต่อเนื่องกลับได้ = merged (ไม่ตัดเมื่อพอดี 2 บรรทัด)
+    expect(f.noticeLines.join('')).toBe(merged)
+    expect(f.noticeLines.length).toBeLessThanOrEqual(2)
+    // PNG วาดค่าทั้ง 2 บรรทัดตรงกับ noticeLines
+    const pngTexts = textOps(stickerDrawList(order)).map((t) => t.text)
+    for (const ln of f.noticeLines) expect(pngTexts).toContain(ln)
+    // HTML เรนเดอร์ค่าทั้ง 2 บรรทัดตรงกับ noticeLines
     const html = await buildBmbStickerHtml(order)
-    expect(html).toContain(merged)
+    for (const ln of f.noticeLines) expect(html).toContain(ln)
   })
 
   it('source contract: ทุกเส้นทางพิมพ์จริงเติมโน้ตแชตลูกค้าก่อน render (withCustomerChatNotes)', () => {
     expect(printSrc).toMatch(/const payload = await withCustomerChatNotes\(buildPrintOrderData\(order\)\)/)
     expect((printSrc.match(/withCustomerChatNotes/g) || []).length).toBeGreaterThanOrEqual(4)
     expect(queueSrc).toContain('fetchCustomerChatNotes')
-    // จุดแปลงเดียวของ NOTICE = collectOrderNotices (HTML + PNG ใช้ร่วมกัน)
-    expect(formSrc).toContain('notice: collectOrderNotices(o)')
+    // จุดแปลงเดียวของ NOTICE = collectOrderNotices (HTML + PNG ใช้ร่วมกัน) + R74 แบ่ง 2 บรรทัดด้วย splitNoticeLines
+    expect(formSrc).toContain('const notice = collectOrderNotices(o)')
+    expect(formSrc).toContain('noticeLines: splitNoticeLines(notice)')
   })
 })

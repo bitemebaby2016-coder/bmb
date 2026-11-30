@@ -60,7 +60,9 @@ describe('R31/R32 — wiring (source contracts)', () => {
   it('AdminOrders: รับออเดอร์ → autoPrintStickerRoll + import ครบ', async () => {
     const src = (await import('@/pages/admin/AdminOrders?raw')).default as string
     expect(src).toMatch(/void autoPrintStickerRoll\(orderNumber\)/)
-    expect(src).toContain('stickerRollForOrder(buildPrintOrderData(full))')
+    // R74: payload จับคู่สถานะรอบก่อน buildPrintOrderData แล้วส่งเข้า stickerRollForOrder
+    expect(src).toContain('buildPrintOrderData({ ...full, delivery_shift: shift })')
+    expect(src).toContain('stickerRollForOrder(payload)')
     // R33: offset จาก settings ถูกส่งเข้า printStickerRoll (ทุกใบเลื่อนเท่ากัน) · R34: faceH ด้วย
     expect(src).toContain('printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })')
     expect(src).toContain('describeStickerRollError')

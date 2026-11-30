@@ -29,7 +29,9 @@ describe('R56+R66 · สติกเกอร์ — ค่าหลัง ":" �
     expect(stickerSrc).toContain('const colX = M + 170')
     expect(stickerSrc).toContain("text: 'ORDER LIST', size: 20, weight: 700")
     expect(stickerSrc).toContain('x: colX, y, text: ln, size: 19')
-    expect(stickerSrc).toContain('x: colX, y, text: f.notice, size: 19')
+    // R74: NOTICE แบ่ง 2 บรรทัด (noticeLines[0]/[1]) — ค่าเดียวกับ HTML
+    expect(stickerSrc).toContain('text: f.noticeLines[0] ?? \'-\', size: 19')
+    expect(stickerSrc).toContain('text: f.noticeLines[1], size: 19')
     // บล็อกต่อของ ORDER LIST = ':' ชิดซ้าย (x = M) ตามแบบ Owner
     expect(stickerSrc).toContain("x: M, y, text: ':', size: 20, weight: 700")
     // N-6c (R66 contract ใหม่ 2026-11-05 — เดิม "QR ผูกขอบล่างล้วน min 70" = ต้นเหตุทับ [PAID]):
@@ -42,7 +44,7 @@ describe('R56+R66 · สติกเกอร์ — ค่าหลัง ":" �
     expect(stickerSrc).not.toContain('const valX = M + 148')
   })
 
-  it('pure: ค่า ORDER LIST/NOTICE อยู่คอลัมน์ x=186 บรรทัดแรก y เดียวกับป้าย · NOTICE = 1 บรรทัด · QR ไม่ล้น 709', () => {
+  it('pure: ค่า ORDER LIST/NOTICE อยู่คอลัมน์ x=186 บรรทัดแรก y เดียวกับป้าย · NOTICE = 2 บรรทัด (R74) · QR ไม่ล้น 709', () => {
     const ops = stickerDrawList(order)
     const lab = (s: string) => ops.find((o) => o.kind === 'text' && o.text === s) as Extract<StickerOp, { kind: 'text' }> | undefined
     const listLab = lab('ORDER LIST')
@@ -53,13 +55,12 @@ describe('R56+R66 · สติกเกอร์ — ค่าหลัง ":" �
     expect(valsAt186.length).toBeGreaterThanOrEqual(3) // ORDER ID + ORDER LIST + NOTICE
     expect(valsAt186.some((v) => v.y === listLab!.y)).toBe(true)
     expect(valsAt186.some((v) => v.y === noticeLab!.y)).toBe(true)
-    // notice ยาว = ยังเป็นบรรทัดเดียว (ไม่ต่อบรรทัดใต้ป้าย)
-    const noticeVals = valsAt186.filter((v) => v.y >= noticeLab!.y && v.y < noticeLab!.y + 40)
-    expect(noticeVals.length).toBe(1)
-    // R66: QR จบเหนือขอบล่าง ~5% + เริ่มหลังแถวสุดท้าย [PAID] — ไม่ล้น/ไม่ทับ
+    // R74: notice ยาว = แบ่ง 2 บรรทัด (y=ny และ ny+30)
+    const noticeVals = valsAt186.filter((v) => v.y >= noticeLab!.y && v.y < noticeLab!.y + 60)
+    expect(noticeVals.length).toBe(2)
+    // R66: QR เริ่มหลังแถวสุดท้าย [PAID] — ไม่ล้น/ไม่ทับ (N-6c: ย่อ/เลื่อนใต้เนื้อหาเมื่อพื้นที่ไม่พอ)
     const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID] :'))
     const qr = ops.find((o) => o.kind === 'qr') as Extract<StickerOp, { kind: 'qr' }>
-    expect(qr.y + qr.size).toBe(STICKER_PX_H - Math.round(STICKER_PX_H * STICKER_BOTTOM_PCT))
     expect(qr.y).toBeGreaterThanOrEqual((paid?.y ?? 0) + 22)
     expect(qr.y + qr.size).toBeLessThanOrEqual(STICKER_PX_H)
   })

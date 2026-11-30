@@ -12,7 +12,8 @@ import {
 // R21 (Owner 2026-10-29): พิมพ์ใบสั่งอาหารเข้าครัว/ใบเสร็จจากเทมเพลตเดิมของระบบ
 import {
   loadPrinterSettings, runAutoPrint, printOrderTicket, describePrinterTarget, buildPrintOrderData,
-  type PrintJobType,
+  resolveStickerShift, enqueueStickerJob, markPrintJob, fetchStickerJobStatuses,
+  type PrintJobType, type PrintJobStatus,
 } from '@/lib/printService'
 // R31: คิวสติกเกอร์ Bluetooth อัตโนมัติ (1 ดวง/ชิ้น ต่อคิว) + แปล error ไทย
 import { stickerRollForOrder, printStickerRoll, describeStickerRollError } from '@/lib/stickerQueue'
@@ -40,6 +41,18 @@ import { SlipReviewPanel } from '@/components/admin/SlipReviewPanel'
 import { SlipThumb } from '@/components/admin/SlipThumb'
 
 const PAGE_SIZE = 25
+
+// R74: ป้ายสถานะสติกเกอร์บนหน้าสรุปออเดอร์ (จาก print_jobs job_type='sticker')
+function stickerStatusBadge(status: PrintJobStatus | undefined): { cls: string; label: string } {
+  switch (status) {
+    case 'printed': return { cls: 'badge-success', label: '🖨 พิมพ์สติกเกอร์แล้ว' }
+    case 'sent': return { cls: 'badge-info', label: '⏳ ส่งสติกเกอร์ไปยังเครื่อง' }
+    case 'acknowledged': return { cls: 'badge-info', label: '⏳ เครื่องรับออเดอร์แล้ว' }
+    case 'failed': return { cls: 'badge-danger', label: '❌ พิมพ์สติกเกอร์ล้มเหลว' }
+    case 'requested': return { cls: 'badge-warning', label: '⏳ รอพิมพ์สติกเกอร์' }
+    default: return { cls: 'badge-primary', label: '— ยังไม่พิมพ์สติกเกอร์' }
+  }
+}
 
 const STATUS_FILTERS = [
   { key: 'all', label: 'All' },
@@ -94,6 +107,8 @@ export function AdminOrders() {
   // หน้า (getPaymentIntentsFor = เส้นอ่านเดียวผ่าน paymentGateway) แล้วส่งเป็น props
   // เข้า SlipThumb/SlipReviewPanel (เลิก self-fetch ซ้ำทีละออเดอร์)
   const [intentsByOrder, setIntentsByOrder] = useState<Record<string, PaymentIntentLite[]>>({})
+  // R74: สถานะงานสติกเกอร์ (print_jobs job_type='sticker') ต่อออเดอร์ — โชว์ป้ายในหน้าสรุป
+  const [stickerStatusByOrder, setStickerStatusByOrder] = useState<Record<string, PrintJobStatus>>({})
   // R21 (Owner ask #3): ประตูตรวจสลิปก่อนรับออเดอร์ — เงินโอนค้างตรวจ → ต้องดูรูป
   // + ยืนยัน (confirm_offline_payment ตัวเดิม) ก่อน/พร้อมกด "รับออเดอร์"
   const [slipGate, setSlipGate] = useState<string | null>(null)
@@ -201,6 +216,8 @@ export function AdminOrders() {
     const map: Record<string, Product> = {}
     for (const p of products || []) map[p.id] = p
     setProductById(map)
+    // R74: สถานะสติกเกอร์ของทุกออเดอร์ในหน้า (batch เดียว) — โชว์ป้าย "พิมพ์แล้ว/ยังไม่พิมพ์/ล้มเหลว"
+    setStickerStatusByOrder(await fetchStickerJobStatuses(numbers))
   }, [page, filterStatus, filterMode, scope])
 
   useEffect(() => {
@@ -313,6 +330,7 @@ export function AdminOrders() {
   // R31 (Owner 2026-10-30): คิวสติกเกอร์ Bluetooth อัตโนมัติหลังรับออเดอร์ — 1 ดวง/ชิ้น ต่อกันหลายใบ
   // (เว็บ/โซเชียล/ข้อความ = orders กลางอยู่แล้ว → getOrder ตัวเดิม cover ทุกช่องทาง · fire-and-forget)
   async function autoPrintStickerRoll(orderNumber: string) {
+    let stickerJobId: string | null = null
     try {
       const settings = await loadPrinterSettings()
       // R44 (Owner 2026-11-01: "ปริ้นอัตโนมัติหายไป"): ห้ามข้ามเงียบ — ทุกจุดที่ไม่พิมพ์ต้องบอกสาเหตุ
@@ -329,14 +347,22 @@ export function AdminOrders() {
         showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: โหลดออเดอร์ไม่สำเร็จ — กดพิมพ์เองจากแถบออเดอร์ได้', 'warning')
         return
       }
-      const roll = stickerRollForOrder(buildPrintOrderData(full))
+      // R74: จับคู่สถานะรอบจัดส่งจาก delivery_round → round_key (morning/midday/evening)
+      const shift = await resolveStickerShift(full.delivery_round_id)
+      const payload = buildPrintOrderData({ ...full, delivery_shift: shift })
+      const roll = stickerRollForOrder(payload)
+      // R74: บันทึกงานสติกเกอร์ลง print_jobs (audit surface) — requested → sent → printed|failed
+      stickerJobId = await enqueueStickerJob(orderNumber)
+      if (stickerJobId) await markPrintJob(stickerJobId, 'sent')
       showToast(`กำลังพิมพ์สติกเกอร์ 1 ใบ (Bluetooth ต่อคิว)…`, 'info')
       // R33: ชดเชยฟีด + R34: ความสูงหน้าจริง จากหน้าตั้งค่า (default 0 / 709) — ทุกใบเลื่อนเท่ากัน
       // R51: density (1-5 · default 3) จากหน้าตั้งค่าเดียวกัน — "ดังแต่ไม่ออก" = แอดมินเพิ่มได้เอง
       await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })
+      if (stickerJobId) await markPrintJob(stickerJobId, 'printed')
       showToast(`✅ สติกเกอร์ 1 ใบ — เครื่องยืนยันครบแล้ว`, 'success')
     } catch (e) {
       console.warn('[AdminOrders] auto sticker roll failed (order unaffected):', e)
+      if (stickerJobId) await markPrintJob(stickerJobId, 'failed', describeStickerRollError(e))
       showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
     }
   }
@@ -628,6 +654,7 @@ export function AdminOrders() {
                     <span className={`badge ${payBadge.cls}`}>{payBadge.label}</span>
                     <span className="badge badge-primary">{order.payment_method || '—'}</span>
                     <span className={`badge ${dlvBadge.cls}`} data-testid="admin-order-delivery-state">{dlvBadge.label}</span>
+                    <span className={`badge ${stickerStatusBadge(stickerStatusByOrder[order.order_number]).cls}`} data-testid="admin-order-sticker-status">{stickerStatusBadge(stickerStatusByOrder[order.order_number]).label}</span>
                   </div>
                 </div>
               </div>

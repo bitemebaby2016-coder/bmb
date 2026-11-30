@@ -58,29 +58,34 @@ describe('stickerDrawList — layout บนผืน 472×709 (40×60 @300dpi)',
     expect(t).toContain('น้ำชา x2 (ไม่หวาน)')
     expect(t).toContain('BMB-20261030-0042')
   })
-  it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดตามวัด — วงกลมใหญ่ขึ้นตาม) · paid = 20 · ระยะบรรทัดไม่ทับกัน', () => {
+it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดตามวัด — วงกลมใหญ่ขึ้นตาม) · paid = 20 · ระยะบรรทัดไม่ทับกัน', () => {
     const ops = stickerDrawList(order)
     const find = (needle: string) => ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.includes(needle))
     const mode = find('Pre-Order')
     const svc = find('ทานที่ร้าน')
+    const shift = find('รอบเช้า')
     const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID]'))
     expect(mode).toBeTruthy()
     expect(svc).toBeTruthy()
+    expect(shift).toBeTruthy()
     expect(paid).toBeTruthy()
     // เท่ากัน (Owner: svc = หัวข้อ) + ใหญ่สุดที่ row ยาวสุด (svc) ยังพอดี 440px (วัด 432.83 @26 · @27 = 449.48 ล้น — e2e/r59_sticker_fit.json)
     expect(mode!.size).toBe(26)
     expect(svc!.size).toBe(26)
+    expect(shift!.size).toBe(26)
     // [PAID] ใหญ่สุดที่พอดี (421.52 @20 · @21 = 442.6 ล้น)
     expect(paid!.size).toBe(20)
-    // ระยะ mode→svc / svc→บรรทัดถัดไป ต้อง ≥ ขนาดฟอนต์ (ไม่งั้นหัวแถวชนท้ายแถว)
+    // ระยะ mode→svc / svc→shift / shift→บรรทัดถัดไป ต้อง ≥ ขนาดฟอนต์ (ไม่งั้นหัวแถวชนท้ายแถว)
     expect(svc!.y - mode!.y).toBeGreaterThanOrEqual(26)
+    expect(shift!.y - svc!.y).toBeGreaterThanOrEqual(26)
     const orderId = find('ORDER ID')
     expect(orderId).toBeTruthy()
-    expect(orderId!.y - svc!.y).toBeGreaterThanOrEqual(26)
-    // R66: ช่องไฟระหว่างบรรทัดเท่ากัน = ROW คงที่ 30px ทุกแถวข้อความ (ยกเว้นหัวแบรนด์)
+    expect(orderId!.y - shift!.y).toBeGreaterThanOrEqual(26)
+    // R66/R74: ช่องไฟระหว่างบรรทัดเท่ากัน = ROW คงที่ 30px ทุกแถวข้อความ (ยกเว้นหัวแบรนด์)
     expect(mode!.y - find('Date :')!.y).toBe(30)
     expect(svc!.y - mode!.y).toBe(30)
-    expect(orderId!.y - svc!.y).toBe(30)
+    expect(shift!.y - svc!.y).toBe(30) // R74: บรรทัดสถานะรอบอยู่ระหว่าง svc กับ ORDER ID
+    expect(orderId!.y - shift!.y).toBe(30)
   })
 
   it('R66: เนื้อหาเกิน 4 บรรทัด = ตัด … · ทุกพิกัดอยู่ในขอบ (ไม่ล้นใบ)', () => {
@@ -158,15 +163,17 @@ describe('R34 — clampFaceHeight / หน้า = ความสูงหน�
     expect(stickerPageHeight(0, 500)).toBe(640) // clamp ขอบล่าง
   })
 
-  it('R56/R41/R66 offset=60: เนื้อบนเลื่อนลง 60 · QR ผูกขอบล่างหน้า (face−5%−qrSize · ย่อเอง 70..150) · ไม่เลย face · bg = face', () => {
+  it('R56/R41/R66 offset=60: เนื้อบนเลื่อนลง 60 · QR อยู่ใต้เนื้อหาและไม่ล้นขอบล่าง (N-6c) · bg = face', () => {
     const ops = stickerDrawList(order, 60, 709)
     const qr = ops.find((o) => o.kind === 'qr')
     const head = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === 'BITE ME BABY')
+    const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID]'))
     // หัวเลื่อนลง 60 (y = 16+30+60)
     expect(head?.y).toBe(16 + 30 + 60)
-    // R66: QR จบเหนือขอบล่าง ~5% (bottomReserve) + ย่อขนาดเองให้พอดีใต้เนื้อหา
-    expect(qr && qr.kind === 'qr' ? qr.y + qr.size : -1).toBe(709 - Math.round(709 * STICKER_BOTTOM_PCT))
-    expect(qr && qr.kind === 'qr' ? qr.size : -1).toBeGreaterThanOrEqual(70) // min 70: กันทับเนื้อหาเมื่อ offset ใหญ่
+    // R74: เนื้อหาเพิ่ม 2 บรรทัด + offset 60 → QR ย่อ/เลื่อนตาม N-6c: อยู่ใต้ [PAID] และไม่ล้นขอบล่าง
+    expect(qr && qr.kind === 'qr' ? qr.y : -1).toBeGreaterThanOrEqual((paid?.y ?? 0))
+    expect(qr && qr.kind === 'qr' ? qr.y + qr.size : 9999).toBeLessThanOrEqual(709)
+    expect(qr && qr.kind === 'qr' ? qr.size : -1).toBeGreaterThanOrEqual(55) // QR_MIN_SCANNABLE
     expect(qr && qr.kind === 'qr' ? qr.size : -1).toBeLessThanOrEqual(150)
     const bg = ops[0]
     expect(bg.kind === 'rect' && bg.h).toBe(709)
@@ -179,13 +186,13 @@ describe('R34 — clampFaceHeight / หน้า = ความสูงหน�
     }
   })
 
-  it('stickerDrawList faceH=660: QR ผูกขอบล่าง 660−5% (ย่อให้พอดีใต้เนื้อหา) · ทุก op ≤ หน้า · bg = 660', () => {
+it('stickerDrawList faceH=660: QR อยู่ใต้เนื้อหาและไม่ล้น 660 (N-6c) · ทุก op ≤ หน้า · bg = 660', () => {
     const ops = stickerDrawList(order, 0, 660)
     const qr = ops.find((o) => o.kind === 'qr')
     const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID] :'))
-    expect(qr && qr.kind === 'qr' ? qr.y + qr.size : -1).toBe(660 - Math.round(660 * STICKER_BOTTOM_PCT))
-    // QR ไม่ทับเนื้อหา (เริ่มหลังแถว [PAID] + ระยะห่าง)
+    // R74: เนื้อหาเพิ่ม 2 บรรทัด → QR ย่อ/เลื่อนตาม N-6c ให้อยู่ใต้ [PAID] และไม่ล้นขอบล่าง 660
     expect(qr && qr.kind === 'qr' ? qr.y : -1).toBeGreaterThanOrEqual((paid?.y ?? 0) + 22)
+    expect(qr && qr.kind === 'qr' ? qr.y + qr.size : 9999).toBeLessThanOrEqual(660)
     const bg = ops[0]
     expect(bg.kind === 'rect' && bg.h).toBe(660)
     for (const op of ops) {
@@ -208,11 +215,11 @@ describe('R34 — clampFaceHeight / หน้า = ความสูงหน�
 })
 
 describe('R33 — stickerDrawList(offset) ทุก op เลื่อนเท่ากัน · bg = เต็มหน้าใหม่', () => {
-  it('R41/R56/R66 offset +80 = เนื้อบนลง 80px (text/lines) · QR ผูกขอบล่างหน้า −5% (ไม่ดันเกินขอบ) · bg = 709 คงที่', () => {
+  it('R41/R56/R66 offset +40 = เนื้อบนลง 40px (text/lines) · QR ผูกขอบล่างหน้า −5% (ไม่ดันเกินขอบ) · bg = 709 คงที่', () => {
     const base = stickerDrawList(order)
-    const moved = stickerDrawList(order, 80)
+    const moved = stickerDrawList(order, 40)
     expect(moved).toHaveLength(base.length)
-    // bg = element แรก — R41: เท่า face เดิม 709 (ไม่ grow 789)
+    // bg = element แรก — R41: เท่า face เดิม 709 (ไม่ grow 749)
     const bg = moved[0]
     expect(bg.kind).toBe('rect')
     expect(bg.kind === 'rect' && bg.h).toBe(709)
@@ -235,15 +242,15 @@ describe('R33 — stickerDrawList(offset) ทุก op เลื่อนเท�
       const b = moved[i]
       expect(b.kind).toBe(a.kind)
       if (i < qrIdx) {
-        // เนื้อหาส่วนบน = เลื่อน +80 ทุกตัว
+        // เนื้อหาส่วนบน = เลื่อน +40 ทุกตัว
         if (a.kind === 'line' && b.kind === 'line') {
-          expect(b.y1).toBe(a.y1 + 80)
-          expect(b.y2).toBe(a.y2 + 80)
+          expect(b.y1).toBe(a.y1 + 40)
+          expect(b.y2).toBe(a.y2 + 40)
         } else if (a.kind === 'text' && b.kind === 'text') {
-          expect(b.y).toBe(a.y + 80)
+          expect(b.y).toBe(a.y + 40)
         }
       } else if (i > qrIdx && b.kind === 'text') {
-        // ข้อความในบล็อก QR ผูกกับ qrY+qrSize ของใบตัวเอง (ขนาด QR ย่อได้ → ห้ามเป็น +80 ตรง ๆ)
+        // ข้อความในบล็อก QR ผูกกับ qrY+qrSize ของใบตัวเอง (ขนาด QR ย่อได้ → ห้ามเป็น +40 ตรง ๆ)
         const mq = movedQr.kind === 'qr' ? movedQr : null
         expect(!!mq && b.y >= mq.y && b.y <= mq.y + mq.size).toBe(true)
       }
@@ -253,9 +260,9 @@ describe('R33 — stickerDrawList(offset) ทุก op เลื่อนเท�
             : b.y
       expect(yEnd).toBeLessThanOrEqual(709)
     }
-    // หัวเรื่อง baseline เดิม 46 → 126 (ไม่ติดเพดาน)
+    // หัวเรื่อง baseline เดิม 46 → 86 (ไม่ติดเพดาน)
     const head = moved.find((o) => o.kind === 'text' && o.text === 'BITE ME BABY')
-    expect(head && head.kind === 'text' ? head.y : 0).toBe(126)
+    expect(head && head.kind === 'text' ? head.y : 0).toBe(86)
   })
 
   it('offset −40 = ทุก op ขึ้น 40px · หัวเรื่องไม่ติดหลังคา (46−40=6 ≥ 0)', () => {
@@ -356,13 +363,16 @@ describe('R56+R66 — ORDER LIST/NOTICE หลัง ":" คอลัมน์�
     expect(noticeVals.some((v) => v.y === noticeY)).toBe(true)
   })
 
-  it('notice ยาว = ยังเป็นบรรทัดเดียว (ไม่ต่อบรรทัด) · QR จบเหนือขอบล่าง ~5% ไม่ล้น', () => {
+  it('notice ยาว = แบ่ง 2 บรรทัด (R74 · ยาวเกินตัด …) · QR จบเหนือขอบล่าง ~5% ไม่ล้น', () => {
     const long: PrintOrderData = { ...order, special_instructions: 'ไม่ใส่ถุง ขอซอสเพิ่ม แยกห่อ ขอบคุณครับ ไม่เอาช้อนส้อม' }
     const ops = stickerDrawList(long)
     const noticeLab = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === 'NOTICE')
     const ny = noticeLab?.y ?? -1
-    const noticeVals = ops.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170 && o.y >= ny && o.y < ny + 40)
-    expect(noticeVals.length).toBe(1)
+    // R74: NOTICE ได้ 2 บรรทัด (บรรทัดแรก y=ny · บรรทัดสอง y=ny+30)
+    const noticeVals = ops.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170 && o.y >= ny && o.y < ny + 60)
+    expect(noticeVals.length).toBe(2)
+    expect(noticeVals.some((v) => v.y === ny)).toBe(true)
+    expect(noticeVals.some((v) => v.y === ny + 30)).toBe(true)
     const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID] :'))
     const qr = ops.find((o) => o.kind === 'qr')
     // QR เริ่มหลังแถวสุดท้าย ([PAID]) และจบเหนือขอบล่าง ~5% — ไม่ล้น

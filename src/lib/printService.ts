@@ -31,14 +31,17 @@ import {
   stickerFormFields,
   STICKER_SERVICE_LABELS,
   STICKER_PAID_OPTIONS,
+  STICKER_SHIFT_LABELS,
+  STICKER_SHIFT_KEYS,
   type StickerServiceKey,
   type StickerPaidKey,
+  type StickerShiftKey,
 } from './stickerForm'
 // N-6/N-9 (Owner 2026-11-05): Bluetooth ตรง (Niimbot) — เส้นทางพิมพ์สติกเกอร์ที่ออกจริง
 import { niimbotSupported, niimbotPrintSticker } from './niimbotBt'
 import { renderStickerPng } from './stickerPng'
 
-export type PrintJobType = 'receipt' | 'kitchen_ticket'
+export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
 
 // R23: กัน print ซ้ำ — ถ้ามี dialog เปิดอยู่ ข้ามคำสั่งใหม่ (ไม่ setTimeout ซ้ำ)
@@ -76,6 +79,10 @@ export interface PrintOrderData {
   /** R73: ข้อความแชตจากลูกค้า (order_messages · เติมตอนพิมพ์โดย withCustomerChatNotes)
    *  → รวมเข้าช่อง NOTICE (collectOrderNotices) — ทั้ง HTML และ PNG */
   customerMessages?: string | null
+  /** รอบจัดส่งของออเดอร์ (delivery_rounds.id) — ใช้จับคู่สถานะรอบบนสติกเกอร์ */
+  delivery_round_id?: string | null
+  /** R74: สถานะรอบจัดส่ง (morning/midday/evening) — เส้นทางพิมพ์จับคู่จาก round_key ให้แล้ว */
+  delivery_shift?: StickerShiftKey | null
 }
 
 export interface PrinterSettings {
@@ -326,6 +333,7 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const markMode = (on: boolean) => (on ? CIRCLE_ON : CIRCLE_OFF)
   const markSvc = (k: StickerServiceKey) => (f.service === k ? CIRCLE_ON : CIRCLE_OFF)
   const markPaid = (k: StickerPaidKey) => (f.paid === k ? CIRCLE_ON : CIRCLE_OFF)
+  const markShift = (k: StickerShiftKey) => (f.shift === k ? CIRCLE_ON : CIRCLE_OFF)
   // R66 (Owner): ORDER LIST = block คงที่ 4 แถว (ป้าย + เว้นว่าง 3) — เนื้อหาไหลต่อเนื่อง
   //   จาก packStickerLines (ไม่ใช่ 1 รายการ 1 บรรทัด) · แถวว่าง = olblank (ยืด/หดดูดพื้นที่ว่างเอง
   //   → ไม่แย่ง QR และไม่ให้ bottom เยอะเกินไป)
@@ -341,6 +349,17 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
     }
   }
   const orderList = olRows.join('')
+  // R74 (Owner): NOTICE พิมพ์ 2 บรรทัด (ยาวเกินตัด) — แถวแรกมีป้าย NOTICE ที่เหลือ ":"
+  const noticeRows: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const ln = f.noticeLines[i] ?? ''
+    if (i === 0) {
+      noticeRows.push(`<div class="f col"><b>NOTICE<i>:</i></b><span>${escapeHtml(ln) || '&nbsp;'}</span></div>`)
+    } else {
+      noticeRows.push(`<div class="f col cont"><b>:</b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
+    }
+  }
+  const notice = noticeRows.join('')
   const qrBlock = qrImg
     ? `<img src="${qrImg}" alt="QR">`
     : `<div class="ph">${STICKER_QR_URL.replace('https://', '')}</div>`
@@ -362,6 +381,8 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
      = 9px (วัดจริง e2e/r59_sticker_fit.json: svc@9 = 142.98/145px · combined mode+svc9+paid7 = scrollH 221 = 221 ไม่ล้น · @10 ล้น) */
   .opts.mode { font-size: 9px; }
   .opts.svc { font-size: 9px; }
+  /* R74: แถวสถานะรอบจัดส่ง = เท่ากับ mode/svc (ใหญ่สุดเท่าที่พอดี) */
+  .opts.shift { font-size: 9px; }
   .f { display: flex; margin: .4px 0; font-size: 7.5px; flex: 0 0 auto; }
   .f b { font-weight: 700; }
   /* คอลัมน์ป้าย 15.5mm — ป้ายชิดซ้าย ':' ชิดขวา (colon ตรงแนวทุกแถว) ค่าเริ่มหลังป้าย */
@@ -397,9 +418,10 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   <div class="dtrow"><span><b>Date :</b> ${escapeHtml(f.date)}</span><span><b>TIME :</b> ${escapeHtml(f.time)}</span></div>
   <div class="opts mode"><span>${markMode(f.modePreOrder)} Pre-Order</span><span>${markMode(f.modeSameDay)} Same Day</span></div>
   <div class="opts svc"><span>${markSvc('dine_in')} ${STICKER_SERVICE_LABELS.dine_in}</span><span>${markSvc('takeaway')} ${STICKER_SERVICE_LABELS.takeaway}</span><span>${markSvc('pickup')} ${STICKER_SERVICE_LABELS.pickup}</span></div>
+  <div class="opts shift"><span>${markShift('morning')} ${STICKER_SHIFT_LABELS.morning}</span><span>${markShift('midday')} ${STICKER_SHIFT_LABELS.midday}</span><span>${markShift('evening')} ${STICKER_SHIFT_LABELS.evening}</span></div>
   <div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>
   ${orderList}
-  <div class="f col"><b>NOTICE<i>:</i></b><span>${escapeHtml(f.notice)}</span></div>
+  ${notice}
   <hr class="rule">
   <div class="sec">[ DELIVERY / CUSTOMER ]</div>
   <div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div>
@@ -533,6 +555,62 @@ export async function markPrintJob(jobId: string, status: PrintJobStatus, error?
     return false
   }
   return true
+}
+
+/**
+ * R74: จับคู่ delivery_round_id → สถานะรอบ (morning/midday/evening) สำหรับช่องบนสติกเกอร์
+ * อ่าน delivery_rounds.round_key ผ่าน getRoundsByIds (dynamic import เลี่ยง circular) ·
+ * ไม่มี/ผิดพลาด/คีย์ไม่รู้จัก = null (ไม่ติ๊กวงกลมไหน) — การพิมพ์เดินหน้าต่อเสมอ
+ */
+export async function resolveStickerShift(deliveryRoundId?: string | null): Promise<StickerShiftKey | null> {
+  if (!deliveryRoundId) return null
+  try {
+    const { getRoundsByIds } = await import('./bmbAdminApi_orders')
+    const rounds = await getRoundsByIds([deliveryRoundId])
+    const key = String((rounds?.[0] as { round_key?: string } | undefined)?.round_key || '').trim().toLowerCase()
+    return (['morning', 'midday', 'evening'].includes(key) ? key : null) as StickerShiftKey | null
+  } catch (e) {
+    console.warn('[resolveStickerShift] round lookup failed (sticker continues):', e)
+    return null
+  }
+}
+
+/** R74: enqueue งานสติกเกอร์เข้า print_jobs (idempotent) — คืน job id หรือ null (พิมพ์ต่อได้เสมอ) */
+export async function enqueueStickerJob(orderNumber: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('enqueue_print_job', {
+      p_order_number: orderNumber,
+      p_job_type: 'sticker',
+    })
+    if (!error) return ((data as { id?: string } | null)?.id ?? null)
+    console.warn('[enqueueStickerJob] enqueue failed (printing continues):', error)
+  } catch (e) {
+    console.warn('[enqueueStickerJob] enqueue threw (printing continues):', e)
+  }
+  return null
+}
+
+/**
+ * R74: อ่านสถานะงานสติกเกอร์ของหลายออเดอร์ครั้งเดียว (batch) สำหรับหน้าสรุปออเดอร์
+ * คืน map order_number → status (ไม่มีแถว = ไม่มีใน map = "ยังไม่พิมพ์") · ล้มเหลว = map ว่าง
+ */
+export async function fetchStickerJobStatuses(orderNumbers: string[]): Promise<Record<string, PrintJobStatus>> {
+  const map: Record<string, PrintJobStatus> = {}
+  if (!orderNumbers || orderNumbers.length === 0) return map
+  try {
+    const { data, error } = await supabase
+      .from('print_jobs')
+      .select('order_number,status')
+      .eq('job_type', 'sticker')
+      .in('order_number', orderNumbers)
+    if (error || !data) return map
+    for (const r of data as Array<{ order_number: string; status: PrintJobStatus }>) {
+      map[r.order_number] = r.status
+    }
+  } catch (e) {
+    console.warn('[fetchStickerJobStatuses] read failed (badges hidden):', e)
+  }
+  return map
 }
 /**
  * R73 (Owner 2026-11-05: "Notice ต้องพิมพ์จากลิงก์จริงของลูกค้ามาปริ้นด้วย"):
@@ -750,6 +828,10 @@ export interface PrintableOrder {
   order_mode?: string | null
   scheduled_date?: string | null
   special_instructions?: string | null
+  /** รอบจัดส่ง (จับคู่สถานะรอบบนสติกเกอร์) */
+  delivery_round_id?: string | null
+  /** R74: สถานะรอบจัดส่ง (morning/midday/evening) — เส้นทางพิมพ์จับคู่จาก round_key ให้แล้ว */
+  delivery_shift?: StickerShiftKey | null
 }
 
 /**
@@ -785,6 +867,8 @@ export function buildPrintOrderData(order: PrintableOrder): PrintOrderData {
     order_mode: order.order_mode ?? undefined,
     scheduled_date: order.scheduled_date ?? null,
     special_instructions: order.special_instructions ?? null,
+    delivery_round_id: order.delivery_round_id ?? null,
+    delivery_shift: order.delivery_shift ?? null,
   }
 }
 

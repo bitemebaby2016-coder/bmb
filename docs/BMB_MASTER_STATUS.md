@@ -5,6 +5,14 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R74 2026-11-29 (Sticker — บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป · มี migration 236)**
+- **เป้าหมาย (Owner):** ① เพิ่มบรรทัด `○ รอบเช้า ○ กลางวัน ○ รอบเย็น` (ติ๊ก ● ตรงรอบจริง) ใต้ service ② NOTICE 2 บรรทัด (ยาวเกินตัด) ③ รับออเดอร์หลายใดพร้อมกัน rồi สั่งพิมพ์ไม่เอ๋อ/ค้าง ④ หน้าสรุปออเดอร์โชว์ว่าออเดอร์ไหนพิมพ์สติกเกอร์แล้ว (แบบ B = +2 บรรทัด · QR ~94px)
+- **แก้:** A) `stickerForm.ts` shift field + `detectStickerShift` + `splitNoticeLines` (NOTICE 2 บรรทัด) B) `stickerPng.ts` วาดบรรทัดรอบ + NOTICE 2 บรรทัด C) `printService.ts` HTML shift row + NOTICE 2 บรรทัด + `PrintJobType 'sticker'` + helper `resolveStickerShift`/`enqueueStickerJob`/`fetchStickerJobStatuses` D) `stickerQueue.ts` คิวเรียงตัว (promise chain) แก้ BLE ชน/ค้าง E) `AdminOrders`/`AdminPos` จับคู่รอบ→shift + enqueue print_jobs sticker (sent/printed/failed) + ป้ายสถานะในการ์ด F) migration 236 ขยาย `print_jobs.job_type` รับ `sticker`
+- **ไฟล์:** `stickerForm.ts` · `stickerPng.ts` · `printService.ts` · `stickerQueue.ts` · `AdminOrders.tsx` · `AdminPos.tsx` · `236_print_jobs_sticker_type.sql` · เทสใหม่ `r74StickerShiftStatus.test.ts` (7) · อัปเดต 7 ไฟล์เทสเดิม
+- **ประตู (gates 4/4):** tsc 0 · lint OK (673 · languageSanity 2,191) · vitest **274 ไฟล์/3,162 tests** 0 fail · build 0
+- **Deploy:** migration 236 = **PENDING APPLY (Owner)** · client-only (ไม่ deploy EF)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** รับออเดอร์มีรอบ → สติกเกอร์ติ๊กรอบถูก + NOTICE 2 บรรทัด · พิมพ์หลายใดต่อเนื่องไม่ค้าง · `/admin/orders` ป้าย "พิมพ์สติกเกอร์แล้ว"
+
 **R146 2026-11-29 (Floating Ad — เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ + คงกฏหมุนสลับเดิม · client-only)**
 - **เป้าหมาย (Owner):** ภาพ AI เจนแบ่งตามประเภทอยู่แล้ว (menu/studio/promo/festival + รูต) → ให้เลือกใส่ "กฏแสดงโฟลตติ้ง" ได้จาก **ทุกแหล่ง** ไม่ใช่แค่เมนู โดยทำงานตามกฏเดิม (แสดงทีละ 1 อัน หมุนสลับต่อ user — R142)
 - **ต้นเหตุ:** `FloatingAdTab` เติม pool `menu` จาก `ai-generated/menu/` เท่านั้น + `FloatingAdSourceType` ไม่มี `ai` → ภาพ studio/promo/festival/รูต เลือกใส่การ์ดไม่ได้เลย

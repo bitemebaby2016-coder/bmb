@@ -47,6 +47,15 @@ export const STICKER_PAID_OPTIONS = [
 ] as const
 export type StickerPaidKey = (typeof STICKER_PAID_OPTIONS)[number]['key']
 
+/** ช่องสถานะรอบจัดส่ง 3 รอบ — ติ๊ก ● อันที่ตรงกับ delivery_round จริงของออเดอร์ (แบบ Owner) */
+export const STICKER_SHIFT_LABELS = {
+  morning: 'รอบเช้า',
+  midday: 'รอบกลางวัน',
+  evening: 'รอบเย็น',
+} as const
+export type StickerShiftKey = keyof typeof STICKER_SHIFT_LABELS
+export const STICKER_SHIFT_KEYS: readonly StickerShiftKey[] = ['morning', 'midday', 'evening']
+
 /**
  * payment_method จริง (enum DB: promptpay_qr | credit_card | cash_on_delivery · TS type มี bank_transfer)
  * → ช่องในแบบฟอร์ม · Owner: "ต้องใส่ข้อมูลให้ครบทุกอัน" ⇒ ทุกค่าต้องมีช่อง = ใบเสร็จติ๊กครบเสมอ
@@ -67,6 +76,9 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
  */
 const ORDER_LIST_PER_LINE = 24
 const ORDER_LIST_MAX_LINES = 4
+/** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
+const NOTICE_PER_LINE = 28
+const NOTICE_MAX_LINES = 2
 
 export interface StickerFormFields {
   date: string
@@ -79,6 +91,8 @@ export interface StickerFormFields {
   /** ค่าช่อง ORDER LIST — 1..4 บรรทัด (ว่าง = ['-']) · แถวแรกหลัง "ORDER LIST :" ที่เหลือหลัง ":" */
   orderListLines: string[]
   notice: string
+  /** R74: ค่าช่อง NOTICE แบ่งเป็น 1..2 บรรทัด (ยาวเกินตัดด้วย '…') — HTML/PNG ใช้ชุดเดียวกัน */
+  noticeLines: string[]
   /** "ชื่อลูกค้า (0812345678)" */
   attn: string
   add: string
@@ -86,6 +100,8 @@ export interface StickerFormFields {
   totalNet: string
   /** วิธีชำระที่ตรงกับ 1 ใน 3 ช่อง — null = ไม่อยู่ในช่องแบบ (เช่น credit_card) */
   paid: StickerPaidKey | null
+  /** รอบจัดส่งที่ตรงกับ 1 ใน 3 ช่อง — null = ไม่มี/ไม่รู้จักรอบ (ไม่ติ๊กวงกลมไหน) */
+  shift: StickerShiftKey | null
 }
 /**
  * Date/TIME บนใบ = "เวลาปัจจุบัน ณ ตอนพิมพ์ใบเสร็จ" (Owner: "POS เวลารอบส่งไม่มีนะ ใช้เป็นดีฟอลต์
@@ -128,6 +144,28 @@ export function packStickerLines(
 }
 
 /**
+ * R74 (Owner): แบ่งข้อความ NOTICE เป็น 1..maxLines บรรทัด (ยาวเกินตัดด้วย '…')
+ * เป็น pure helper แชร์ระหว่าง HTML (printService) และ PNG (stickerPng) ⇒ สองทางตรงกัน
+ */
+export function splitNoticeLines(
+  text: string,
+  perLine = NOTICE_PER_LINE,
+  maxLines = NOTICE_MAX_LINES,
+): string[] {
+  const t = String(text ?? '').trim()
+  if (!t || t === '-') return ['-']
+  const lines: string[] = []
+  let rest = t
+  while (rest.length > 0 && lines.length < maxLines) {
+    if (rest.length <= perLine) { lines.push(rest); rest = ''; break }
+    lines.push(rest.slice(0, perLine))
+    rest = rest.slice(perLine)
+  }
+  if (rest.length > 0 && lines.length) lines[lines.length - 1] += ' …'
+  return lines.length ? lines : ['-']
+}
+
+/**
  * หมวดบริการของออเดอร์ → ตำแหน่งที่ต้องติ๊ก ●
  *  1) หัว special_instructions ขึ้นต้นด้วยป้าย POS (POS แนบเอง เช่น "ทานที่ร้าน โต๊ะ 3")
  *  2) delivery_method = 'pickup' → รับที่ร้าน
@@ -151,6 +189,16 @@ export function detectStickerService(o: PrintOrderData): StickerServiceKey | nul
 export function detectStickerPaid(o: PrintOrderData): StickerPaidKey | null {
   const m = (o.payment_method || '').trim().toLowerCase()
   return PAID_METHOD_TO_OPTION[m] ?? null
+}
+
+/**
+ * รอบจัดส่งจริงของออเดอร์ → ช่องสถานะรอบ (รอบเช้า/กลางวัน/เย็น)
+ * อ่านจาก `delivery_shift` ที่เส้นทางพิมพ์จับคู่จาก delivery_rounds.round_key ให้แล้ว
+ * (pure — ไม่ยิง network) · ค่าที่ไม่รู้จัก/ไม่มีรอบ = null (ไม่ติ๊กวงกลมไหน)
+ */
+export function detectStickerShift(o: PrintOrderData): StickerShiftKey | null {
+  const s = String(o.delivery_shift || '').trim().toLowerCase() as StickerShiftKey
+  return STICKER_SHIFT_KEYS.includes(s) ? s : null
 }
 
 /**
@@ -193,6 +241,9 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
   const name = (o.customer_name || '').trim()
   const phone = (o.customer_phone || '').trim()
   const total = Number(o.total_amount ?? 0)
+  // R73: ช่อง NOTICE = ข้อความลูกค้าทุกแหล่งจากลิงก์จริง (ไม่ใช่แค่ special_instructions —
+  // เดิมออเดอร์ลูกค้า NOTICE ว่างเสมอเพราะโน้ตรายเมนู/แชตไม่เคยไหลเข้าช่องนี้)
+  const notice = collectOrderNotices(o)
   return {
     date,
     time,
@@ -201,14 +252,15 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
     service: detectStickerService(o),
     orderId: o.order_number || '-',
     orderListLines: packStickerLines(segs),
-    // R73: ช่อง NOTICE = ข้อความลูกค้าทุกแหล่งจากลิงก์จริง (ไม่ใช่แค่ special_instructions —
-    // เดิมออเดอร์ลูกค้า NOTICE ว่างเสมอเพราะโน้ตรายเมนู/แชตไม่เคยไหลเข้าช่องนี้)
-    notice: collectOrderNotices(o),
+    notice,
+    // R74: NOTICE แบ่ง 2 บรรทัด (ยาวเกินตัด) — ใช้ชุดเดียวกันทั้ง HTML/PNG
+    noticeLines: splitNoticeLines(notice),
     attn: name || phone ? `${name || '-'}${phone ? ` (${phone})` : ''}` : '-',
     add: (o.delivery_address || '').trim() || '-',
     totalNet: Number.isFinite(total)
       ? total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : '0.00',
     paid: detectStickerPaid(o),
+    shift: detectStickerShift(o),
   }
 }

@@ -7,7 +7,21 @@
 
 ---
 
-## R150 — 2026-11-29 — Talk to Bite: รวมแถบเสียง/พิมพ์ + ส่งอัตโนมัติเมื่อหยุดพูด (client-only)
+## R74 — 2026-11-29 — สติกเกอร์: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป (มี migration 236)
+
+- **เป้าหมาย (Owner 2026-11-29):** ① เพิ่มบรรทัดสถานะรอบจัดส่ง `○ รอบเช้า ○ กลางวัน ○ รอบเย็น` (ติ๊ก ● ตรงรอบจริง) ใต้บรรทัด service ② NOTICE พิมพ์ 2 บรรทัด (ยาวเกินตัด) ③ รับออเดอร์หลายใดพร้อมกันแล้วสั่งพิมพ์ต้องไม่เอ๋อ/ค้าง ④ หน้าสรุปออเดอร์โชว์สถานะ "พิมพ์สติกเกอร์ไปแล้ว" (แบบ B = +2 บรรทัด, QR เหลือ ~94px)
+- **A (stickerForm.ts):** `STICKER_SHIFT_LABELS`/`StickerShiftKey`/`STICKER_SHIFT_KEYS` · `StickerFormFields.shift` + `noticeLines` · `detectStickerShift` (อ่าน `delivery_shift`) · `splitNoticeLines` (perLine 28 · max 2 · เกินตัด …) · `stickerFormFields` เติม shift + noticeLines
+- **B (stickerPng.ts):** วาดบรรทัดสถานะรอบ (26px เท่าหัวข้อ) ใต้ service · NOTICE 2 บรรทัด (`noticeLines[0]/[1]`) · QR คำนวณพื้นที่อัตโนมัติ (N-6c)
+- **C (printService.ts):** `PrintOrderData`/`PrintableOrder` + `delivery_round_id`/`delivery_shift` · `buildPrintOrderData` map · `buildBmbStickerHtml` เพิ่ม `.opts.shift` + NOTICE 2 บรรทัด · `PrintJobType` + `'sticker'` · helper `resolveStickerShift`/`enqueueStickerJob`/`fetchStickerJobStatuses`
+- **D (stickerQueue.ts — แก้เอ๋อ/ค้าง):** `printStickerRoll` เข้าคิวเรียงตัว (in-memory promise chain) — BLE GATT ตัวเดียวใช้ทีละงาน ไม่ชนเมื่อรับออเดอร์หลายใด · งานล้มไม่บล็อกงานถัดไป
+- **E (AdminOrders.tsx / AdminPos.tsx):** จับคู่รอบ→shift ก่อนเรนเดอร์ · enqueue print_jobs `sticker` → `sent`/`printed`/`failed` (honesty) · ป้ายสถานะสติกเกอร์ในการ์ดออเดอร์ (`admin-order-sticker-status`)
+- **F (migration 236_print_jobs_sticker_type.sql):** ขยาย `print_jobs.job_type` CHECK เป็น `('receipt','kitchen_ticket','sticker')` + `enqueue_print_job` รับ `sticker` (idempotent id `pj-<order>-sticker`) — คง RLS/grants/mark_print_job เดิม
+- **ไฟล์:** `stickerForm.ts` · `stickerPng.ts` · `printService.ts` · `stickerQueue.ts` · `AdminOrders.tsx` · `AdminPos.tsx` · `236_print_jobs_sticker_type.sql` · เทสใหม่ `r74StickerShiftStatus.test.ts` (7) · อัปเดต `bmbSticker`/`stickerPng`/`r73StickerLayoutNotice`/`stickerQueueR31`/`printTemplates`/`r35Contracts`/`r41Contracts`
+- **ประตู (gates 4/4):** tsc 0 · lint OK (673 · languageSanity 2,191) · vitest **274 ไฟล์/3,162 tests** 0 fail · build 0
+- **Deploy:** migration 236 = **PENDING APPLY (Owner)** (ไฟล์พร้อม · ยังไม่ apply ลง prod) · client-only จึงไม่ต้อง deploy EF
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** รับออเดอร์ที่มีรอบ → สติกเกอร์โชว์ติ๊กรอบถูก + NOTICE 2 บรรทัด · รับ/พิมพ์หลายใดต่อเนื่อง = พิมพ์ทีละใบไม่ค้าง · `/admin/orders` ป้าย "พิมพ์สติกเกอร์แล้ว" โชว์ถูกออเดอร์
+
+---
 
 - **เป้าหมาย (Owner 2026-11-29):** UI ซ้ำซ้อน — เดิม voice mode กับ typing mode แยก 2 view (`showTyping` toggle) และโหมดเสียงไม่มีปุ่ม "ส่ง" → พูดแล้วต้องกด ⌨️ สลับไปโหมดพิมพ์เพื่อกดส่ง · **ปรับของเดิมเท่านั้น ไม่สร้าง component/ไฟล์ใหม่**
 - **ต้นเหตุ:** `TalkToBite.tsx` บาร์แยก `showTyping ? (input+ส่ง) : (ไมค์+⌨️+🔊)` · `onTranscript` เติม `input` แต่ไม่ส่ง · ปุ่มส่งอยู่เฉพาะบล็อก typing
@@ -20,6 +34,18 @@
 - **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
 - **Deploy:** ไม่มี (client-only)
 - **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED (ใน commit 0517c47 ที่รวม landing mascot) · **LIVE_TEST_PENDING (Owner):** `/talk-to-bite` พูดแล้วหยุด = ส่งอัตโนมัติ · เห็นช่องพิมพ์+ปุ่มส่งตลอดไม่ต้องกด ⌨️ สลับโหมด
+
+## R150 — 2026-11-29 — Landing มาสคอตปลดล็อกขนาด + จัดระยะพอดีจอ mobile-first (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** มาสคอตหน้าแรก `/` ไม่ขยายใหญ่ตามที่ตั้งไว้ (สัดส่วนโดยรวมไม่เปลี่ยน) — ต้องปลดล็อกขนาดที่ถูกล็อกด้วย CSS แล้วจัดระยะ/ข้อความให้พอดีพื้นที่แนวตั้งทุกอุปกรณ์ แบบ mobile-first
+- **ต้นเหตุ:** `.mascot-badge--lg { width:104px; height:104px }` (index.css อยู่นอก `@layer`) ชนะ utility Tailwind (`w-48`) ตาม cascade layers → className ไม่มีผลบนมาสคอต · `min-h-[80vh]` บังคับความสูงเกินใน wrapper `overflow-hidden` (บรรทัด 1391) ทำให้ด้านล่างถูกตัด
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):**
+  - ปลดล็อกขนาด: `size="lg"` → `size="fluid"` (ถอด class ล็อก 104px ให้ className ควบคุมเอง) · className `w-44 h-44 sm:w-48 sm:h-48 md:w-56 md:h-56` (mobile-first 176→192→224px)
+  - จัดระยะแนวตั้ง: content `py-6 min-h-[80vh]` → `py-4` (ลบ min-h ที่ดันให้ล้น) · greeting `mt-4`→`mt-3` · CTA `mt-6`→`mt-4` · subtext `mt-2`→`mt-1.5` · dropdown `mt-4`→`mt-3` · bottom `pb-8`→`pb-6`
+- **ห้ามแตะ:** `.mascot-badge--lg` (index.css — ใช้ร่วม 10 จุด ห้ามเปลี่ยนแบบ global) · `MascotBadge.tsx` · migration · `supabase/functions/*` · conversation view
+- **ผล (gates ของงานนี้):** tsc 0 · lint OK · build 0 · vitest ไม่มีไฟล์เทสอ้าง `ttb-*` (งานนี้ไม่มีเทส) · **หมายเหตุ:** full suite มี 12 fail จาก sticker work stream คู่ขนาน (ยังไม่ commit — ไม่ใช่ของงานนี้ · committed tree = เขียว)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS (งาน landing) · **LIVE_TEST_PENDING (Owner):** `/` มาสคอตใหญ่ขึ้นจริง (176–224px) · ข้อความ/ปุ่ม/ระยะพอดีจอ ไม่ตัดทุกอุปกรณ์
 
 ## R149 — 2026-11-29 — Landing (Talk to Bite Home): มาสคอตใหญ่ขึ้น + ปุ่มทางลัดเป็น dropdown + แก้ตัดจอ Firefox (client-only)
 

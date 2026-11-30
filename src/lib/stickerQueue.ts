@@ -27,8 +27,22 @@ export interface StickerPrintOpts {
   density?: number
 }
 
+/** R74 (Owner: "รับออเดอร์หลายใดพร้อมกันแล้วสั่งปริ้นต้องอย่าให้เอ๋อ/ค้าง"):
+ *  คิวพิมพ์แบบเรียงตัวเดียว (in-memory mutex) — printStickerRoll ทุกครั้งไปเข้า chain เดียว
+ *  ทำให้ BLE GATT connection ตัวเดียว (lib singleton ใน niimbotBt) ถูกใช้ทีละงาน ไม่ชนกัน
+ *  งานเดิมค้าง = งานถัดไปรอ (ไม่ยิงทับ) · งานล้มเหลว = ไม่บล็อกงานถัดไป (catch แล้วปล่อย chain) */
+let printChain: Promise<void> = Promise.resolve()
+
 /** render ทุกใบเป็น PNG แล้วยิงต่อคิวด้วย printBatch (job เดียว หลายหน้า) — resolve = เครื่องยืนยันครบ */
-export async function printStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpts): Promise<void> {
+export function printStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpts): Promise<void> {
+  // เรียงงานพิมพ์ทั้งหมดผ่าน chain เดียว — กันการชนกันของ BLE ตอนรับออเดอร์หลายใดพร้อมกัน
+  const run = printChain.then(() => doPrintStickerRoll(roll, opts))
+  // ไม่ว่าจะสำเร็จ/ล้มเหลว ให้ปล่อย chain ให้งานถัดไปทำต่อ (ผู้เรียกได้รับ reject ตามเดิม)
+  printChain = run.then(() => {}, () => {})
+  return run
+}
+
+async function doPrintStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpts): Promise<void> {
   if (!niimbotSupported()) {
     throw new Error('อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — เปิดหน้าแอดมินด้วย Chrome/Edge (https) เท่านั้น')
   }

@@ -10,6 +10,8 @@ import {
   STICKER_SERVICE_LABELS,
   STICKER_SERVICE_KEYS,
   STICKER_PAID_OPTIONS,
+  STICKER_SHIFT_LABELS,
+  STICKER_SHIFT_KEYS,
 } from './stickerForm'
 
 /** วงกลมติ๊ก/ไม่ติ๊ก — ● = อันที่ตรงกับออเดอร์นี้ (แบบ Owner วาดทุกช่องเป็น ○ ไว้ก่อน) */
@@ -114,6 +116,10 @@ export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_
   const svcTxt = STICKER_SERVICE_KEYS.map((k) => `${mark(f.service === k)} ${STICKER_SERVICE_LABELS[k]}`).join('   ')
   ops.push({ kind: 'text', x: cx, y, text: svcTxt, size: 26, align: 'center' })
   y += ROW
+  // R74 (Owner): สถานะรอบจัดส่ง — ติ๊ก ● ตรงรอบจริง (ไม่มีรอบ = ไม่ติ๊ก) · 26 เท่าหัวข้อ
+  const shiftTxt = STICKER_SHIFT_KEYS.map((k) => `${mark(f.shift === k)} ${STICKER_SHIFT_LABELS[k]}`).join('   ')
+  ops.push({ kind: 'text', x: cx, y, text: shiftTxt, size: 26, align: 'center' })
+  y += ROW
   // ORDER ID : …
   ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 20, weight: 700 })
   ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
@@ -132,10 +138,13 @@ export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_
     if (ln) ops.push({ kind: 'text', x: colX, y, text: ln, size: 19 })
     y += ROW
   }
-  // NOTICE : …
+  // NOTICE : … — R74: พิมพ์ 2 บรรทัด (ยาวเกินตัด) · แถวแรกมีป้าย NOTICE ที่เหลือ ":"
   ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: 20, weight: 700 })
   ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: colX, y, text: f.notice, size: 19 })
+  ops.push({ kind: 'text', x: colX, y, text: f.noticeLines[0] ?? '-', size: 19 })
+  y += ROW
+  ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
+  if (f.noticeLines[1]) ops.push({ kind: 'text', x: colX, y, text: f.noticeLines[1], size: 19 })
   y += ROW
   // เส้นคั่น 2 — R73: กลางช่องว่างก่อน [ DELIVERY / CUSTOMER ] (size 21)
   //   (เดิม y−15 = ตกลงกลางตัวอักษรแถวถัดไป = ทับคำว่า delivery)

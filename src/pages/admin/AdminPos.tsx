@@ -26,6 +26,7 @@ import type { OrderForm } from '@/lib/bmbAdminApi_orders'
 import {
   buildReceiptHtml, buildKitchenTicketHtml, printHtmlInHiddenFrame,
   fetchPrintJobs, markPrintJob, loadPrinterSettings, runAutoPrintPair,
+  resolveStickerShift, enqueueStickerJob,
   PrintOrderData, PrintJobRow,
 } from '@/lib/printService'
 // N-9 (Owner 2026-11-05): สติกเกอร์ Bluetooth อัตโนมัติหลังขาย POS (เส้นทางเดียวกับหน้าออเดอร์)
@@ -252,14 +253,24 @@ export function AdminPos() {
       // (เส้นทางเดียวกับปุ่ม "รับออเดอร์" ที่หน้าออเดอร์ · สวิตช์ autoPrintStickers ปิด = ข้ามพร้อมบอกสาเหตุ)
       if (settings.autoPrintStickers) {
         if (niimbotSupported()) {
-          const roll = stickerRollForOrder(printData)
+          // R74: จับคู่สถานะรอบจัดส่ง + บันทึกงานสติกเกอร์ลง print_jobs (audit surface)
+          const shift = await resolveStickerShift((result as { delivery_round_id?: string | null }).delivery_round_id ?? null)
+          const roll = stickerRollForOrder({ ...printData, delivery_shift: shift })
+          const stickerJobId = await enqueueStickerJob(result.order_number)
+          if (stickerJobId) await markPrintJob(stickerJobId, 'sent')
           void printStickerRoll(roll, {
             offsetY: settings.stickerOffsetYPx ?? 0,
             faceH: settings.stickerFaceHPx ?? 709,
             density: settings.stickerDensity ?? 3,
           })
-            .then(() => showToast(`✅ สติกเกอร์ ${roll.length} ใบ (Bluetooth) — เครื่องยืนยันครบแล้ว`, 'success'))
-            .catch((e) => showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning'))
+            .then(async () => {
+              if (stickerJobId) await markPrintJob(stickerJobId, 'printed')
+              showToast(`✅ สติกเกอร์ ${roll.length} ใบ (Bluetooth) — เครื่องยืนยันครบแล้ว`, 'success')
+            })
+            .catch(async (e) => {
+              if (stickerJobId) await markPrintJob(stickerJobId, 'failed', describeStickerRollError(e))
+              showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
+            })
         } else {
           showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — เปิดด้วย Chrome/Edge (https)', 'warning')
         }

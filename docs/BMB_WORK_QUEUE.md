@@ -8,6 +8,12 @@
 
 ---
 
+## R74 — Sticker: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING · migration 236 PENDING APPLY**
+- **Owner test:** ① รับออเดอร์ที่มีรอบจัดส่ง → สติกเกอร์ต้องติ๊ก ● ตรงรอบ (รอบเช้า/กลางวัน/เย็น) และ NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด …) ② รับออเดอร์/พิมพ์หลายใดต่อเนื่องพร้อมกัน → สติกเกอร์พิมพ์ทีละใบ ไม่ค้าง/ไม่เอ๋อ (คิวเรียงตัว) ③ `/admin/orders` การ์ดออเดอร์โชว์ป้าย "🖨 พิมพ์สติกเกอร์แล้ว / ⏳ ส่งไปยังเครื่อง / ❌ ล้มเหลว / — ยังไม่พิมพ์"
+- **ยืนยัน:** QR เหลือพื้นที่ ~94px (จาก 150) ยังสแกนได้ · POS ออเดอร์ pickup ไม่มีรอบ = ไม่ติ๊กรอบ · สถานะสติกเกอร์บันทึกใน `print_jobs` (job_type='sticker') แบบถาวร ข้ามเครื่อง
+- **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
+- **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
+
 ## R146 — Floating Ad เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ (คงกฏหมุนสลับเดิม) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 - **Owner test:** `/admin` → Floating Ad → "รายการว่าง" ต้องมี 🖼️ **ภาพ AI เจน** (menu/studio/promo/festival/รูต) → กดเพิ่มหลายใบ → **บันทึกการตั้งค่าทั้งหมด** → `/shop` เห็นโฆษณาลอย 1 อันแนวตั้งกลางจอ → รีเฟรช/โหลดใหม่ = สลับอันถัดไป (หมุนวน) → กดปิด = หายจนจบ session
 - **ยืนยัน:** การ์ดประเภท "ภาพ AI" มี badge สีเทา · ลิงก์ปลายทาง: รูปเมนู/สตูดิโอ → `/menu`, โปร/เทศกาล/รูต → `/promotions` · ภาพที่ `_disabled` ไม่ขึ้น · การ์ดเมนูเดิม (`menu`) ยังใช้ได้ (backward compatible) · หมุนสลับต่อ user เหมือนเดิม (R142)

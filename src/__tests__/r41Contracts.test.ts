@@ -39,7 +39,7 @@ describe('R41-1 · m178 = time-based ย้ายเข้า DB (ไม่พ�
       expect(stickerPageHeight(off, 640)).toBe(640)
       expect(clampFaceHeight(stickerPageHeight(off, 9999))).toBe(760)
     }
-    const ops = stickerDrawList({ order_number: 'T', items: [], total_amount: 0 }, 62, 709)
+    const ops = stickerDrawList({ order_number: 'T', items: [], total_amount: 0 }, 40, 709)
     const bg = ops[0]
     expect(bg.kind === 'rect' && bg.h).toBe(709) // bg = หน้าคงที่ — ไม่มีแถบเติบโตตาม offset
     for (const op of ops) {
