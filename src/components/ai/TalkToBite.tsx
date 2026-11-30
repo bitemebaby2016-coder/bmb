@@ -1076,7 +1076,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           {quickOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setQuickOpen(false)} />
-              <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 z-50 bg-brand-surface rounded-xl shadow-lg border border-brand-border p-2 flex flex-col gap-1.5 min-w-[200px]">
+              <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 z-50 bg-brand-surface rounded-xl shadow-lg border border-brand-border p-2 flex flex-col gap-1.5 min-w-[200px] max-h-[85vh] overflow-y-auto">
                 <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void handleOrderAgain()) }} className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-again">
                   🔄 สั่งเหมือนเดิม
                 </button>
@@ -1104,12 +1104,6 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           (เดิม "เข้าสู่ร้าน" เป็นลิงก์ตัวหนังสือจาง และไม่มีปุ่มล็อกอิน/ปุ่มไรเดอร์เลย)
           ปุ่มไรเดอร์แสดงเฉพาะบัญชีที่เซิร์ฟเวอร์ยืนยันแล้ว (useRiderIdentity) */}
       <div className="px-6 pb-6 pt-2 flex flex-wrap items-center justify-center gap-3">
-        <div className="relative inline-block">
-          <MascotBadge pose="pointing" size="sm" alt="Bite the mascot pointing at the order menu button" className="mascot-point-cta" loading="eager" />
-          <button type="button" onClick={() => navigate('/menu')} className="btn btn-outline px-6 py-2.5 rounded-full text-sm font-medium" data-testid="home-menu-cta">
-            🍽️ ดูเมนูทั้งหมด
-          </button>
-        </div>
         <button type="button" onClick={() => navigate('/shop')} className="btn btn-primary px-6 py-2.5 rounded-full text-sm font-medium shadow" data-testid="ttb-enter-store">
           🛍️ เข้าสู่ร้าน →
         </button>

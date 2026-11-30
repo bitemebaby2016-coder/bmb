@@ -140,11 +140,6 @@ describe('R67-T3 SEO — ทุกหน้ามี meta + /track ใช้ dyn
 })
 
 describe('R67-T1 E2E Matrix — selectors ตรง UI ปัจจุบัน (source contract)', () => {
-  it('UI คืนสัญญา home-menu-cta (docs: "testid kept for E2E") บนปุ่มดูเมนู', () => {
-    expect(talkSrc).toContain('data-testid="home-menu-cta"')
-    expect(talkSrc).toMatch(/home-menu-cta/)
-  })
-
   it('E2E ใช้ fulfillment-delivery (provider-option ถูกถอดตาม audit) — ไม่มี selector ตายค้าง', () => {
     expect(e2eSrc).toContain('fulfillment-delivery')
     expect(e2eSrc).not.toContain('provider-option')
