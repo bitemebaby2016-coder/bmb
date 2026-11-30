@@ -1039,30 +1039,30 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       </div>
 
       {/* Bite alive — mascot pose follows state */}
-      <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-6 min-h-[80vh]">
+      <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-4">
         <MascotBadge
           pose={bitePoseForState(biteState)}
-          size="lg"
+          size="fluid"
           alt="Bite"
-          className="animate-float w-48 h-48 md:w-56 md:h-56"
+          className="animate-float w-44 h-44 sm:w-48 sm:h-48 md:w-56 md:h-56"
           loading="eager"
         />
-        <p className="mt-4 text-lg md:text-xl text-brand-text font-medium max-w-md" data-testid="ttb-greeting">
+        <p className="mt-3 text-lg md:text-xl text-brand-text font-medium max-w-md" data-testid="ttb-greeting">
           “{liveGreeting}”
         </p>
 
         <button
           type="button"
           onClick={() => openConversation(micSupported ? startListen : undefined)}
-          className="mt-6 btn btn-primary text-base px-8 py-3 rounded-full gap-2 shadow-lg"
+          className="mt-4 btn btn-primary text-base px-8 py-3 rounded-full gap-2 shadow-lg"
           data-testid="ttb-talk"
         >
           🎙 สั่งอาหารกับ BITE
         </button>
-        <p className="text-xs text-brand-muted mt-2">แตะแล้วพูด ฟัง → คิด → ตอบเสียง</p>
+        <p className="text-xs text-brand-muted mt-1.5">แตะแล้วพูด ฟัง → คิด → ตอบเสียง</p>
 
         {/* Quick actions dropdown — hidden behind button to save space */}
-        <div className="mt-4 relative">
+        <div className="mt-3 relative">
           <button
             type="button"
             onClick={() => setQuickOpen(!quickOpen)}
@@ -1103,7 +1103,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       {/* into the store + login + rider entry — Owner 2026-10-20: ปุ่มต้องเห็นชัดจากหน้าแรก
           (เดิม "เข้าสู่ร้าน" เป็นลิงก์ตัวหนังสือจาง และไม่มีปุ่มล็อกอิน/ปุ่มไรเดอร์เลย)
           ปุ่มไรเดอร์แสดงเฉพาะบัญชีที่เซิร์ฟเวอร์ยืนยันแล้ว (useRiderIdentity) */}
-      <div className="px-6 pb-8 pt-2 flex flex-wrap items-center justify-center gap-3">
+      <div className="px-6 pb-6 pt-2 flex flex-wrap items-center justify-center gap-3">
         <div className="relative inline-block">
           <MascotBadge pose="pointing" size="sm" alt="Bite the mascot pointing at the order menu button" className="mascot-point-cta" loading="eager" />
           <button type="button" onClick={() => navigate('/menu')} className="btn btn-outline px-6 py-2.5 rounded-full text-sm font-medium" data-testid="home-menu-cta">
