@@ -7,6 +7,13 @@
 
 ---
 
+## R156 — 2026-11-30 — Fix tenant_create_admin "query has no destination for result data" (migration 240)
+
+- **เป้าหมาย (Owner):** หลัง apply 239 สร้าง tenant ขึ้น `query has no destination for result data`
+- **สาเหตุ:** `tenant_create_admin` จบ bare `INSERT ... RETURNING` (ไม่มี destination ใน PL/pgSQL)
+- **แก้ไข:** migration 240 `CREATE OR REPLACE` ใช้ `RETURN QUERY INSERT ... RETURNING ...` (คง use_column + สิทธิ์เดิม) + `contracts_240`(5)
+- **ตรวจ:** tsc 0 · lint OK · vitest 281/3,218 · build OK · PENDING Owner apply 240
+
 ## R155 — 2026-11-30 — Dual Workstream (Storefront UX + BITE foundation) + migration 239
 
 - **เป้าหมาย (Owner):** ปิดงาน Master Plan 2 ด้านที่ปลอดภัยต่อร้านที่เปิดอยู่ (แอดมินรอทดสอบไลฟ์)

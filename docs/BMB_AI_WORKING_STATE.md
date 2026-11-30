@@ -432,6 +432,13 @@ Origin: Synced
 
 ---
 
+### R156 — 2026-11-30 (แก้ defect สร้าง tenant ต่อ — migration 240)
+| Action | Evidence |
+|--------|----------|
+| Fix | `tenant_create_admin` → `RETURN QUERY INSERT ... RETURNING` แก้ `query has no destination for result data` + contracts_240(5) |
+| Gates | tsc 0 · lint OK · vitest 281/3,218 · build OK |
+| Pending | Owner apply 240 + LIVE_TEST สร้าง tenant/Cry Me Baby |
+
 ### R155 — 2026-11-30 (Dual Workstream: Storefront UX + BITE foundation)
 | Action | Evidence |
 |--------|----------|
@@ -501,6 +508,6 @@ Origin: Synced
 
 ---
 
-*Last Updated: 2026-11-30 (R155 — Dual Workstream: F-TEN2/F-PAY/F-A1/F-A3 + migration 239)*
+*Last Updated: 2026-11-30 (R156 — Fix tenant_create_admin RETURN QUERY + migration 240)*
 *Protocol Version: 1.0 (from user directive 2026-11-24)*
 *Supersedes: AI_WORK_STATE.md (legacy operational ledger)*

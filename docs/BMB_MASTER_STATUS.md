@@ -5,6 +5,13 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R156 2026-11-30 (แก้ต่อ defect สร้าง tenant — migration 240)**
+- **เป้าหมาย (Owner):** หลัง apply 239 แล้ว สร้าง tenant ขึ้น `query has no destination for result data`
+- **สาเหตุ:** `tenant_create_admin` จบด้วย `INSERT ... RETURNING ...` แบบ bare ใน PL/pgSQL (ไม่มี destination) — 239 แก้ ambiguous id ก่อน จึงโผล่ต่อ
+- **แก้ไข:** migration 240 ใหม่ `CREATE OR REPLACE tenant_create_admin` ใช้ `RETURN QUERY INSERT ... RETURNING ...` (คง `#variable_conflict use_column` + สิทธิ์เดิม) + เทส `contracts_240`(5) — ห้ามแก้ 079/239 ที่ apply แล้ว
+- **ตรวจ:** tsc 0 · lint OK · vitest 281/3,218 ผ่าน · build OK
+- **PENDING Owner apply:** migration 240 แล้วทดสอบสร้าง tenant/Cry Me Baby บนไลฟ์
+
 **R155 2026-11-30 (Dual Workstream — Storefront UX + BITE foundation ส่วนที่ปลอดภัยต่อ live)**
 - **เป้าหมาย (Owner):** ปิดงานตาม Master Plan 2 ด้าน (UI/UX + BITE) เท่าที่ปลอดภัยต่อร้านที่เปิดอยู่ — แอดมินรอทดสอบบนไลฟ์
 - **ทำเสร็จ (atomic, gates ผ่าน):**
