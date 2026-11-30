@@ -6,11 +6,13 @@
 
 
 **R158 2026-11-30 (Phase 1 diagnostic — เผย error จริงของ tenant list)**
-- **หลักฐาน (Owner console):** `[createTenant] Error: CONFLICT: Slug already exists.` → create ทำงานปกติ, slug มีอยู่แล้ว (crymebaby ถูกสร้างแล้ว) = ไม่ใช่บั๊ก
-- **ปัญหา list ว่าง:** `listTenants` เคยกลืน error คืน `[]` เงียบ → เพิ่ม `listTenantsStrict()` (โยน error จริง) + `AdminTenants.loadAll` โชว์ข้อความจริงบน `LoadErrorBanner`
-- **เป้าหมาย:** ให้ดึง error จริงของ `tenant_list_admin` ขึ้นหน้าจอก่อนตัดสิน migration 242 (ตามที่ห้ามเดา)
-- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 ผ่าน · build OK
-- **PENDING Owner:** reload หน้า /admin/tenants แล้วส่งข้อความ “โหลดรายการ tenants ไม่สำเร็จ: …” (บรรทัด error จริง) เพื่อรวมแก้ใน 242
+- **สาเหตุจริง (แก้แล้ว):** `AdminTenants` **ไม่มี `useEffect` เรียก `loadAll()` ตอน mount** → `loading` ค้าง `true` → หน้าจอว่างสนิท ไม่เคยเรียก `tenant_list_admin` เลย → list ว่างตั้งแต่ R157 ไม่เกี่ยวกับ migration 242
+- **หลักฐาน:** git diff `AdminTenants.tsx` มีแค่ `loadAll` ฟังก์ชัน แต่ไม่มี `useEffect(() => { void loadAll() }, [])` (ต่างจาก `AdminBrands` บรรทัด 69-71 ที่แก้ไว้แล้ว)
+- **แก้ไข:** import `useEffect` + เสริม `useEffect(() => { void loadAll() }, [])` หลังฟังก์ชัน `loadAll()` ใน `src/pages/admin/AdminTenants.tsx`
+- **แยกกับ migration 242:** `listTenantsStrict()` + `LoadErrorBanner` (มีใน R158 แล้ว) เอาไว้วินิจฉัย error จริงจาก RPC ส่วน `tenant_list_admin` ที่ยังไม่ bypass RLS → **ต้อง apply migration 242** ให้ `tenant_list_admin` เป็น `SECURITY DEFINER OWNER TO postgres` (เหมือน `tenant_create_admin`) + ขยาย role ให้ `owner` มองเห็นได้
+- **ตรวจ:** tsc 0 · lint OK · vitest **284/3,232 ผ่าน** · build OK
+- **PENDING Owner:** apply migration 242 บน production DB (supabase/migrations/242_tenant_rpc_canonical_repair.sql) · hard reload `/admin/tenants` → list ควรขึ้น `crymebaby`, `bmb` · ปุ่มแก้ไข/สลับสถานะทำงานได้
+- **PENDING Owner:** รัน `scripts/create_tenant_owner.sql` · ตั้ง `VITE_FEATURE_BRAND_ROUTING=true` ในโฮสติ้ง (R157)
 
 **R157 2026-11-30 (Tenant UX + default brand + crymebaby owner + brand routing flag)**
 - **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB เสมอ + มี default brand อัตโนมัติ (ยังไม่เผยแพร่) + บัญชีเจ้าของ crymebaby + เปิด brand routing ทดสอบ

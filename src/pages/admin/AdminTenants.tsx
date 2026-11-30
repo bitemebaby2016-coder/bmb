@@ -1,6 +1,6 @@
 // ============================================
 // Bite Me Baby — Admin Tenants Management (TEN-06)
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { listTenantsStrict, createTenant, updateTenant, setTenantStatus } from '@/lib/adminTenantApi'
 import type { TenantItem } from '@/lib/adminTenantContext'
 import { useAdminTenantContextStore } from '@/lib/adminTenantContext'
@@ -35,6 +35,9 @@ export function AdminTenants() {
       setLoadError('โหลดรายการ tenants ไม่สำเร็จ: ' + msg)
     } finally{ setLoading(false) }
   }
+
+  // โหลดรายการ tenant ตอน mount (เดิมขาด useEffect → loading ค้าง true → หน้าจอว่าง)
+  useEffect(() => { void loadAll() }, [])
 
    
   async function handleSubmit(e: React.FormEvent<any>): Promise<void> {
@@ -75,7 +78,7 @@ export function AdminTenants() {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold text-brand-text">จัดการ Tenant (องค์กร)</h1>
+        <h1 className="text-xl font-bold text-brand-text">จัดการผู้เช่า (Tenant)</h1>
         {isAdminScopePlatform ? (
           <button onClick={()=>setShowForm(true)} className="btn btn-primary">+ สร้าง Tenant</button>
         ) : (

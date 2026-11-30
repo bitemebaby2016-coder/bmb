@@ -7,12 +7,13 @@
 
 ---
 
-## R158 — 2026-11-30 — Phase 1 diagnostic: surface real tenant-list error
+## R158 — 2026-11-30 — Fix: AdminTenants list ว่างเปล่า (ขาด useEffect) + ยืนยัน migration 242
 
-- **หลักฐาน:** Owner console `[createTenant] Error: CONFLICT: Slug already exists.` → create ปกติ (slug ซ้ำ)
-- **แก้:** เพิ่ม `listTenantsStrict()` (ดึง error จริงจาก `tenant_list_admin`) + `AdminTenants.loadAll` โชว์ข้อความจริงบน LoadErrorBanner (ยกเลิกการกลืนเงียบของ `listTenants`)
-- **เป้าหมาย:** เก็บ error จริงก่อนตัดสิน migration 242 (ห้ามเดา)
-- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 · build OK · PENDING Owner reload + ส่ง error จริง
+- **สาเหตุจริง:** `AdminTenants` ไม่มี `useEffect` เรียก `loadAll()` ตอน mount → `loading` ค้าง `true` ตลอด → หน้าจอว่างเปล่า ไม่เคยไปเรียก `tenant_list_admin` เลย (ปัญหาตั้งแต่ R157, ต่างจาก `AdminBrands` ที่แก้ไว้แล้ว)
+- **แก้:** ใน `src/pages/admin/AdminTenants.tsx` เพิ่ม `import { useEffect } from 'react'` + `useEffect(() => { void loadAll() }, [])` หลังฟังก์ชัน `loadAll()` · ต่างจาก `listTenantsStrict()`/`LoadErrorBanner` (R158 แล้ว) ที่เอาไว้วินิจฉัย error จริง
+- **แยกกับ migration 242:** `tenant_list_admin` ที่ยังไม่ bypass RLS → ต้อง apply `supabase/migrations/242_tenant_rpc_canonical_repair.sql` เพื่อให้ list ขึ้น `crymebaby`, `bmb` + ปุ่มแก้ไข/สลับสถานะ (แก้ ambiguous `id` + role broaden)
+- **ตรวจ:** tsc 0 · lint OK · vitest **284/3,232 ผ่าน** · build OK
+- **สถานะ:** CODE_CLOSED + GATES PASS · **PENDING Owner:** apply migration 242 + รัน `scripts/create_tenant_owner.sql` + hard reload ไลฟ์
 
 ## R157 — 2026-11-30 — Tenant UX (stay on BMB) + default brand + crymebaby owner + brand flag
 
