@@ -11,7 +11,8 @@ import { slugifyCategory, blankCategoryForm } from '@/lib/adminUi'
 import { customerVisibilityIssue, CUSTOMER_VISIBILITY_LABEL } from '@/lib/catalogStructure'
 // R21 Phase 3: โหลดเมนูไม่สำเร็จต้องฟ้อง (ห้ามโชว์หน้าเปล่าเหมือนไม่มีเมนู)
 import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
-import { AddonsEditor, toAddonDrafts, addonDraftsToJson, type AddonDraft } from '@/components/admin/AddonsEditor'
+import { toAddonDrafts, type AddonDraft } from '@/components/admin/AddonsEditor'
+import { ProductAddonChips } from '@/components/admin/ProductAddonChips'
 import { AddonMarginPolicyCard } from '@/components/admin/AddonMarginPolicyCard'
 import { writeAuditLog } from '@/lib/auditLog'
 import type { Product, ProductCategory } from '@/types'
@@ -169,7 +170,7 @@ export function AdminProducts() {
     // P0 2026-10-14: ต้องเช็คผลลัพธ์ก่อน — createProduct คืน null เมื่อบันทึกล้ม
     // (RLS is_tenant_admin / validation / เครือข่าย) — ห้ามปิดฟอร์ม + toast สำเร็จ
     // ทั้งที่ไม่มีอะไรเข้าฐานข้อมูล (สาเหตุหลักที่แอดมินเข้าใจว่าบันทึกแล้วแต่เมนูไม่เปลี่ยน)
-    const created = await createProduct({ ...formData, addons: addonDraftsToJson(addons) })
+    const created = await createProduct({ ...formData })
     if (!created) {
       showToast('บันทึกเมนูไม่สำเร็จ — ยังไม่มีข้อมูลเข้าฐานข้อมูล (ตรวจสิทธิ์แอดมิน/การเชื่อมต่อ แล้วลองใหม่)', 'error')
       return
@@ -180,7 +181,7 @@ export function AdminProducts() {
     setShowAddForm(false)
     showToast('เพิ่มเมนูสำเร็จ!', 'success')
     // R49: ทุกการเปลี่ยนราคา/ส่วนลดแอดออน (ผ่าน save เมนู) = audit trail ของแอดมิน
-    writeAuditLog({ action: 'product_create', entity_type: 'product', entity_id: created.id, description: `เพิ่มเมนูพร้อมตั้ง add-on: ${formData.name}`, metadata: { addons: addonDraftsToJson(addons) } })
+    writeAuditLog({ action: 'product_create', entity_type: 'product', entity_id: created.id, description: `เพิ่มเมนู: ${formData.name}`, metadata: { price: formData.price } })
   }
 
   function handleEditProduct(product: Product) {
@@ -209,7 +210,7 @@ setFormData({
     
     // P0 2026-10-14: เช็คผลลัพธ์เหมือน handleAddProduct — updateProduct คืน null
     // เมื่อ write ล้ม → ห้าม toast สำเร็จ/ปิดฟอร์มทั้งที่ไม่บันทึก
-    const updated = await updateProduct(editingProduct.id, { ...formData, addons: addonDraftsToJson(addons) })
+    const updated = await updateProduct(editingProduct.id, { ...formData })
     if (!updated) {
       showToast('อัปเดตเมนูไม่สำเร็จ — ยังไม่มีการเปลี่ยนแปลงในฐานข้อมูล (ตรวจสิทธิ์แอดมิน/การเชื่อมต่อ แล้วลองใหม่)', 'error')
       return
@@ -220,7 +221,7 @@ setFormData({
     setShowAddForm(false)
     showToast('อัปเดตเมนูสำเร็จ!', 'success')
     // R49: แก้ราคา/โปรโมชัน/ต้นทุนแอดออน = บันทึก Admin Audit Trail ทุกครั้ง (ไฟล์เดิม auditLog)
-    writeAuditLog({ action: 'product_update', entity_type: 'product', entity_id: editingProduct.id, description: `อัปเดตเมนู/แอดออน: ${formData.name}`, metadata: { addons: addonDraftsToJson(addons), price: formData.price } })
+    writeAuditLog({ action: 'product_update', entity_type: 'product', entity_id: editingProduct.id, description: `อัปเดตเมนู: ${formData.name}`, metadata: { price: formData.price } })
   }
 
   // ── Archive / Restore (CAT-01, migration 055 — CAT-D04=B: hard delete is NOT the normal mechanism) ──
@@ -530,9 +531,18 @@ async function handleDeleteProduct(id: string) {
                 <p className="text-xs text-brand-muted mt-1">No image yet — pick a file above or paste an image URL</p>
               )}
             </div>
-              {/* ── Add-ons editor (products.addons) ── */}
+{/* ── R154: แอดออนอ่านอย่างเดียว (จัดการที่คลัง + ชิปบนการ์ด) ── */}
             <div className="md:col-span-2">
-              <AddonsEditor value={addons} onChange={setAddons} />
+              <label className="block text-xs font-medium text-brand-accent mb-1">แอดออนที่ผูกกับเมนูนี้</label>
+              {addons.length === 0 ? (
+                <p className="text-xs text-brand-muted italic">ยังไม่มีแอดออน — กด “➕ จิ้มแอดออน” ที่การ์ดเมนู หรือจัดการที่แท็บ “➕ แอดออน & อัพเซล”</p>
+              ) : (
+                <ul className="text-xs text-brand-muted list-disc pl-4 space-y-0.5">
+                  {addons.map((a) => (
+                    <li key={a.id}>{a.name} · ฿{a.price}{a.is_active === false ? ' (ปิด)' : ''}</li>
+                  ))}
+                </ul>
+              )}
             </div>
             
             <div className="flex flex-wrap items-center gap-4">
@@ -753,6 +763,9 @@ async function handleDeleteProduct(id: string) {
             {Array.isArray(product.addons) && product.addons.length > 0 && (
               <span className="badge badge-info text-xs mb-1 inline-block">+{product.addons.length} แอดออน</span>
             )}
+            <div className="mb-1">
+              <ProductAddonChips productId={product.id} productName={product.name} />
+            </div>
               {/* FIX (Owner report 2026-10-25 "ผูกสินค้ายังมั่ว"): label หมวดต้องอ่านจาก
                   แหล่งเดียวกับแท็บ (adminCats) — เดิมดึงจาก getCategories (customer: active-only)
                   → หมวดปิด/ไม่ตรง scope ทำให้ชื่อหมวดใต้การ์ดว่าง/ผิด */}

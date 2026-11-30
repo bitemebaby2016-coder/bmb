@@ -7,6 +7,18 @@
 
 ---
 
+## R154 — 2026-11-30 — Add-on Library (Relational, Option A) + Click-to-Toggle UX (มี migration 238)
+
+- **เป้าหมาย (Owner):** เปลี่ยนการ “พิมพ์แอดออนในแต่ละเมนู” ให้เป็น **คลังแอดออนกลางของ tenant** (`addon_groups`/`addons`/`product_addon_groups`) + ให้แอดมินกดชิปผูกแอดออน/อัพเซลเข้าเมนู · `products.addons` (JSON) ยังเป็น snapshot ราคาจริงตอนขาย (237) → ไม่กระทบราคา/ออเดอร์
+- **การตัดสินใจ:** authoring = relational library · runtime pricing = `products.addons` (write-through ผ่าน compose เท่านั้น) · schema ขยายใน migration 238 ใหม่ (ห้ามแตะ 067/070/071/158/237) · ทุกแถวมี `tenant_id` (`resolveAdminTenantId`) · เขียน = admin/tenant_admin · import JSON เดิม = idempotent (dedupe ตามชื่อกลุ่มต่อ tenant)
+- **Migration 238 (`238_addon_library_relational.sql`):** เพิ่มคอลัมน์ `addon_groups` (type/price/max_selections/promo_price/cost/margin_weight/cross_sell/max_len) · `addons` (promo_price/cost/margin_weight) · `product_addon_groups` (sort_order/is_active) · backfill tenant_id + SET NOT NULL · index 2 ตัว · idempotent (IF NOT EXISTS) · **APPLIED บน fresh replay 001→238 ALL GREEN** · **ยังไม่ apply prod (MIGRATION_PENDING — รอ Owner อนุมัติ + backup)**
+- **โค้ดใหม่:** `src/lib/addonCompose.ts` (`composeProductAddons` pure — mapping library→JSON) · `src/lib/bmbAdminApi_addonLibrary.ts` (list/create/update/softDelete group·option·link + `recomposeProductAddons` + `importAddonsFromProducts` idempotent ใช้ tenant+audit) · `src/components/admin/ProductAddonChips.tsx` (ชิปการ์ดเมนู) · types เพิ่ม `AddonGroup`/`AddonOption`/`ProductAddonLink`
+- **แก้:** `AddonUpsellManager.tsx` โซน A = คลัง+ชิปผูกเมนู+ปุ่มนำเข้า (คง testid เดิมครบ, โซน B คงเดิม) · `AdminProducts.tsx` ถอด inline `AddonsEditor` ออกจากฟอร์มเมนู (เหลือ summary อ่านอย่างเดียว) + การ์ดใส่ `ProductAddonChips` · create/update เมนูไม่พก addons จาก JSON อีก (คลังเป็นเจ้าของ)
+- **ไฟล์:** ใหม่ 4 (`238_addon_library_relational.sql` · `addonCompose.ts` · `bmbAdminApi_addonLibrary.ts` · `ProductAddonChips.tsx`) + แก้ `types/index.ts` · `AddonUpsellManager.tsx` · `AdminProducts.tsx` + เทสใหม่ `r154AddonCompose.test.ts` (9) · `r154AddonLibrary.test.ts` (7)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (brandNameGuard 682 · languageSanity 2,204) · vitest **278 ไฟล์/3,205 tests** 0 fail · build 0 (PWA v1.3.0) · **fresh replay 001→238 ALL GREEN** (migrations=238 + phase1/phase2/wp2/wp4/wp6/wp7wp8/ocr233 contracts PASS) · คอลัมน์ใหม่ 13 ตัวยืนยันใน replay DB
+- **Deploy:** migration 238 = **PENDING APPLY (Owner)** · client-only (ไม่ deploy EF)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (238)** · **LIVE_TEST_PENDING (Owner):** `/admin/products` การ์ด “➕ จิ้มแอดออน” ผูก/ถอดได้ · แท็บ “➕ แอดออน & อัพเซล” → คลัง สร้าง/แก้/ทำซ้ำ/ลบ + นำเข้าจาก products.addons · ราคาหน้าร้านตรงกับ 237 snapshot · kitchen/inventory อ่านอย่างเดียว
+
 ## R153 — 2026-11-30 — Landing dropdown: เปิดขึ้นบนแทนลงล่าง + scroll ไม่โดนตัด (debug follow-up, client-only)
 
 - **เป้าหมาย (Owner 2026-11-30):** dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" ยังเลื่อนไม่ได้/เห็นไม่หมด — เปิดลงล่างแล้วถูกต้นเหตุ `overflow-hidden` (บรรทัด 1385) ตัด panel ที่ล้นขอบล่าง

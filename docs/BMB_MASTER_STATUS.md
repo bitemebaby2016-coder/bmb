@@ -5,6 +5,12 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R154 2026-11-30 (Add-on Library แบบ relational + ชิปผูกแอดออนเข้าเมนู — migration 238 ใหม่)**
+- **เป้าหมาย (Owner):** แอดออนอยู่ใน “คลังแอดออนกลาง” ของ tenant (`addon_groups`/`addons`/`product_addon_groups`) · แอดมินกดชิปผูก/ถอดแอดออนเข้าเมนู · `products.addons` (JSON) ยังเป็น snapshot ราคาจริงตอนขาย (237) เขียนผ่าน compose เท่านั้น · ไม่กระทบราคา/ออเดอร์
+- **แก้ไข:** migration 238 (เพิ่มคอลัมน์ group/option/link + index, idempotent) · ไฟล์ใหม่ `addonCompose.ts` (pure mapping) · `bmbAdminApi_addonLibrary.ts` (CRUD+link+recompose+import idempotent) · `ProductAddonChips.tsx` · types (`AddonGroup`/`AddonOption`/`ProductAddonLink`) · แก้ `AddonUpsellManager` (โซน A=คลัง+ชิป+นำเข้า) · `AdminProducts` (ถอด inline AddonsEditor เหลือ summary + ชิปการ์ด) · เทส `r154AddonCompose`(9)+`r154AddonLibrary`(7)
+- **ผล (gates 4/4):** tsc 0 · lint OK (682/2,204) · vitest **278 ไฟล์/3,205 tests** 0 fail · build 0 · **fresh replay 001→238 ALL GREEN** (migrations=238 + contracts ครบ) · คอลัมน์ใหม่ 13 ตัวยืนยันใน replay DB
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (238 — ยังไม่ apply prod รอ Owner)** · **LIVE_TEST_PENDING (Owner)**
+
 **R153 2026-11-30 (คำว่า “แอดออน” ทั้งระบบ + ไอคอน ➕ แทน 🧁 + ปุ่มคืนค่าเริ่มต้น — ไม่มี migration)**
 - **เป้าหมาย (Owner):** ใช้ “แอดออน” แทน “ท็อปปิ้ง” ทั้งหมด · เอาอีโมจิเค้กออก ใช้ไอคอนที่ไม่จำกัดขนมหวาน · ห้ามฮาร์ดโค้ด · อธิบายการแก้รายการที่โค้ดเคยทำไว้ (ข้อมูลอยู่ `products.addons` แก้ได้ในโซน A)
 - **แก้:** “ท็อปปิ้ง”→“แอดออน” ทั้ง src (UI/คอมเมนต์/เทส) · “toppings” ป้าย/คอมเมนต์→“แอดออน/add-ons” · 🧁→➕ 9 แห่ง · ป้ายแท็บ “➕ แอดออน & อัพเซล” · เพิ่มปุ่ม “↺ คืนค่าเริ่มต้น” (`upsell-reset`) อ่านจาก `parseUpsellConfig(null)` · คงคีย์ข้อมูล DB (`addons`, `customizations.topping`) เป็นชื่อทางเทคนิค

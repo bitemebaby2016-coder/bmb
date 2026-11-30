@@ -98,6 +98,61 @@ export interface ProductAddon {
   margin_weight?: number;
 }
 
+// ============================================
+// R154: Add-on Library (Relational, Option A)
+// แหล่งกว้าง (authoring) = ตาราง addon_groups/addons/product_addon_groups
+// แหล่งราคารันไทม์ = products.addons (JSON snapshot ที่ compose เขียนเท่านั้น)
+// ============================================
+
+/** R154: ตัวเลือกในกลุ่มแอดออน (library) — price เป็นราคาต่อตัวเลือก (ทับราคากลุ่มเมื่อ compose) */
+export interface AddonOption {
+  id: string;
+  addon_group_id: string;
+  tenant_id: string;
+  name: string;
+  price: number;
+  promo_price?: number;
+  cost?: number;
+  margin_weight?: number;
+  sort_order: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** R154: กลุ่มแอดออนในคลัง (library) — canonical ของ id/name/price/type + ค่าที่ compose ไปใส่ JSON */
+export interface AddonGroup {
+  id: string;
+  tenant_id: string;
+  name: string;
+  type: 'radio' | 'checkbox' | 'text';
+  price: number;
+  max_selections: number;
+  promo_price?: number;
+  cost?: number;
+  margin_weight?: number;
+  cross_sell?: boolean;
+  max_len?: number;
+  sort_order: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** R154: ลิงก์เมนู↔กลุ่มแอดออน (library) — max_selection > 0 = override ค่ากลุ่ม, -1 = ใช้ค่ากลุ่ม */
+export interface ProductAddonLink {
+  product_id: string;
+  addon_group_id: string;
+  tenant_id: string;
+  is_required?: boolean;
+  min_selection?: number;
+  max_selection: number;
+  sort_order: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
 /** R151: รูป customizations ของ order_items จริง (ราคาที่แสดง = display · ราคาคิดเงิน server คิดใหม่) */
 export interface OrderItemCustomizations {
   addOns?: Array<{ addonId?: string; addonName?: string; selections?: string[]; note?: string }>;

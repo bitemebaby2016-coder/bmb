@@ -8,6 +8,11 @@
 
 ---
 
+## R154 — Add-on Library (relational) + ชิปผูกแอดออนเข้าเมนู — **CODE_CLOSED + GATES PASS · MIGRATION_PENDING · LIVE_TEST_PENDING**
+- **Owner test:** ① `/admin/products` การ์ด “➕ จิ้มแอดออน” → popover ชิปกลุ่มจากคลัง กดผูก/ถอดได้ (มี ✓ เมื่อผูก) ② แท็บ “➕ แอดออน & อัพเซล” → เลือกเมนู → ชิปกลุ่มจากคลัง + “สร้างกลุ่มใหม่ในคลัง” + “นำเข้าจาก products.addons” ③ ส่วน “คลังแอดออน” สร้าง/แก้/ทำซ้ำ/ลบ (ลบแบบ soft เมื่อมีลิงก์) ④ หลังผูก/แก้กลุ่ม ราคาหน้าร้าน (OrderBuilder/Cross-sell) ตรงกับ products.addons ที่ compose เขียน (237 snapshot) ⑤ kitchen/inventory = อ่านอย่างเดียว (ชิป/บันทึกปิด)
+- **ต้องทำ:** migration 238 **ยังไม่ apply prod** (รอ Owner อนุมัติ + backup) · apply แล้วกด “นำเข้าจาก products.addons” ครั้งเดียวเพื่อย้าย JSON เดิมเข้าคลัง
+- **Evidence:** `docs/BMB_CHANGELOG.md` R154 · gates 4/4 (vitest 278 ไฟล์/3,205) · fresh replay 001→238 ALL GREEN · เทส `r154AddonCompose.test.ts` (9) · `r154AddonLibrary.test.ts` (7)
+
 ## R153 — คำว่า “แอดออน” + ไอคอน ➕ + ปุ่มคืนค่าเริ่มต้น — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 - **Owner test:** ① เปิด `/admin/products` → แท็บ “➕ แอดออน & อัพเซล” ทุกข้อความเป็น “แอดออน” ไม่มี “ท็อปปิ้ง/🧁” ② การ์ดเมนูป้าย “+N แอดออน” ③ โซนอัพเซล → “↺ คืนค่าเริ่มต้น” → ค่ากลับเป็นค่าเริ่มต้น (ยังไม่บันทึกจนกดบันทึก) ④ หน้าร้าน/ตะกร้า/ครัวใช้คำ “แอดออน” เช่นกัน ⑤ แก้รายการที่โค้ด seed ไว้ได้ที่โซน A ตามปกติ
 - **ต้องทำ:** ไม่มี migration ใหม่ · ledger 237/237 ยืนยันแล้ว

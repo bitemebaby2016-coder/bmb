@@ -1,24 +1,36 @@
 // ============================================
-// Bite Me Baby — R152: แท็บ "➕ แอดออน & อัพเซล" (จัดการรวมใน MenuHub)
+// Bite Me Baby — R152/R154: แท็บ "➕ แอดออน & อัพเซล" (จัดการรวมใน MenuHub)
 // ============================================
-// ปรับจากของเดิมทั้งหมด (ไม่สร้างระบบใหม่):
-//   โซน A = AddonsEditor + AddonMarginPolicyCard เดิม (ย้ายจากฟอร์มเมนูมาไว้ที่เดียว)
-//   โซน B = รูปแบบจัดการจาก HomePopularManager เดิม (business_settings + ตัวเลือกสินค้าตามหมวด)
-//   ลิงก์จริง = อ้าง product.id + deep-link ไปการ์ดเมนู (/admin/products?tab=products&edit=<id>)
-//   สินค้าใหม่ในอนาคต = โหมด auto อ่าน catalog สด (ไม่ต้องแก้โค้ด/ลิงก์)
-//   สิทธิ์ = เขียนได้เฉพาะแอดมิน/เจ้าขององค์กร (อ่านอย่างเดียวสำหรับ kitchen/inventory)
+// โซน A (R154) = คลังแอดออน (relational) + ชิปผูกเมนู (กดผูก/ถอด) + นำเข้าจาก JSON เดิม
+//   ข้อมูลแอดออนอยู่ addon_groups/addons/product_addon_groups (แก้ได้ที่โซน A ทั้งหมด)
+//   products.addons (JSON) เป็น snapshot ราคาจริงที่ compose เขียนอัตโนมัติ (ห้ามแก้เอง)
+// โซน B = อัพเซล (business_settings.upsell_config) — ของเดิมจาก R152 คงเดิม
+// สิทธิ์ = เขียนได้เฉพาะแอดมิน/เจ้าขององค์กร (อ่านอย่างเดียวสำหรับ kitchen/inventory)
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getProducts, updateProduct } from '@/lib/bmbAdminApi_products'
+import { getProducts } from '@/lib/bmbAdminApi_products'
 import { getCategoriesAdmin } from '@/lib/bmbAdminApi_products'
 import { getBusinessSettings, setBusinessSetting } from '@/lib/bmbAdminApi_settings'
 import { writeAuditLog } from '@/lib/auditLog'
 import { showToast } from '@/components/ui/ToastContainer'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
-import { AddonsEditor, toAddonDrafts, addonDraftsToJson, type AddonDraft } from '@/components/admin/AddonsEditor'
+import { AddonsEditor, emptyAddonGroup, type AddonDraft } from '@/components/admin/AddonsEditor'
 import { AddonMarginPolicyCard } from '@/components/admin/AddonMarginPolicyCard'
+import {
+  listAddonLibrary,
+  createGroup,
+  updateGroup,
+  softDeleteGroup,
+  createOption,
+  updateOption,
+  deleteOption,
+  linkGroup,
+  unlinkGroup,
+  importAddonsFromProducts,
+  type AddonLibrary,
+} from '@/lib/bmbAdminApi_addonLibrary'
 import { useAuthStore } from '@/store/authStore'
 import {
   UPSELL_CONFIG_KEY,
@@ -27,11 +39,40 @@ import {
   collectAddonGroups,
   type UpsellConfig,
 } from '@/lib/upsellConfig'
-import type { Product, ProductCategory } from '@/types'
+import type { Product, ProductCategory, AddonGroup } from '@/types'
+
+function num(v: unknown, def = 0): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : def
+}
+
+/** แปลงกลุ่มคลัง + ตัวเลือก เป็น AddonDraft เดียว (สำหรับโหลดเข้า AddonsEditor) */
+function groupToDraft(group: AddonGroup, lib: AddonLibrary): AddonDraft {
+  const opts = lib.options
+    .filter((o) => String(o.addon_group_id) === String(group.id))
+    .sort((a, b) => num(a.sort_order) - num(b.sort_order))
+  const optionPrices: Record<string, number> = {}
+  for (const o of opts) if (num(o.price) > 0) optionPrices[String(o.name)] = num(o.price)
+  return {
+    id: group.id,
+    name: group.name,
+    price: num(group.price),
+    type: group.type,
+    options: opts.map((o) => String(o.name)),
+    max_selections: Math.max(1, num(group.max_selections, 1)),
+    promo_price: num(group.promo_price),
+    cost: num(group.cost),
+    margin_weight: num(group.margin_weight),
+    option_prices: optionPrices,
+    is_active: group.is_active !== false,
+    cross_sell: group.cross_sell !== false,
+    max_len: num(group.max_len),
+  }
+}
 
 export function AddonUpsellManager() {
   const role = useAuthStore((s) => s.role)
-  // RLS เขียน products ได้เฉพาะ is_tenant_admin (m071) — ให้ตรงกับ role ที่มีอำนาจจริง
+  // RLS เขียน products/addon_* ได้เฉพาะ is_tenant_admin (m071)
   const canManage = role === 'admin' || role === 'tenant_admin'
 
   const [products, setProducts] = useState<Product[]>([])
@@ -40,10 +81,14 @@ export function AddonUpsellManager() {
   const [loading, setLoading] = useState(true)
   const [savingCfg, setSavingCfg] = useState(false)
 
-  // ── โซน A: เลือกเมนูเพื่อแก้แอดออน ──
+  // ── โซน A: คลังแอดออน + ชิปผูกเมนู ──
+  const [lib, setLib] = useState<AddonLibrary>({ groups: [], options: [], links: [] })
   const [pickId, setPickId] = useState('')
-  const [addons, setAddons] = useState<AddonDraft[]>([])
-  const [savingAddon, setSavingAddon] = useState(false)
+  const [busy, setBusy] = useState(false)
+  // การแก้กลุ่มในคลัง (null = กำลังไม่แก้)
+  const [editGroupId, setEditGroupId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState<AddonDraft | null>(null)
+  const [savingGroup, setSavingGroup] = useState(false)
 
   // ── โซน B: ตัวเลือกสินค้าอัพเซล ──
   const [pickerId, setPickerId] = useState('')
@@ -53,15 +98,17 @@ export function AddonUpsellManager() {
   useEffect(() => {
     let alive = true
     void (async () => {
-      const [prods, allCats, settings] = await Promise.all([
+      const [prods, allCats, settings, library] = await Promise.all([
         getProducts().catch(() => [] as Product[]),
         getCategoriesAdmin().catch(() => [] as ProductCategory[]),
         getBusinessSettings().catch(() => ({}) as Record<string, unknown>),
+        listAddonLibrary().catch(() => ({ groups: [], options: [], links: [] } as AddonLibrary)),
       ])
       if (!alive) return
       setProducts(prods)
       setCats(allCats)
       setCfg(parseUpsellConfig(settings?.[UPSELL_CONFIG_KEY]))
+      setLib(library)
       setLoading(false)
     })()
     return () => { alive = false }
@@ -86,28 +133,145 @@ export function AddonUpsellManager() {
   const addonGroups = useMemo(() => collectAddonGroups(products), [products])
   const selected = byId.get(pickId) ?? null
 
-  function chooseProduct(id: string) {
-    setPickId(id)
-    const p = byId.get(id)
-    setAddons(p ? toAddonDrafts(p.addons) : [])
+  const linkedIds = useMemo(
+    () => new Set(lib.links.filter((l) => String(l.product_id) === String(pickId)).map((l) => String(l.addon_group_id))),
+    [lib.links, pickId],
+  )
+
+  async function reloadLibrary() {
+    const fresh = await listAddonLibrary().catch(() => null)
+    if (fresh) setLib(fresh)
   }
 
-  async function saveAddons() {
-    if (!selected) return
-    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว (ติดต่อผู้ดูแลระบบ)', 'warning'); return }
-    setSavingAddon(true)
-    const ok = await updateProduct(selected.id, { addons: addonDraftsToJson(addons) })
-    setSavingAddon(false)
-    if (!ok) { showToast('บันทึกแอดออนไม่สำเร็จ — ตรวจสิทธิ์/เชื่อมต่อแล้วลองใหม่', 'error'); return }
-    writeAuditLog({
-      action: 'product_update',
-      entity_type: 'product',
-      entity_id: selected.id,
-      description: `อัปเดตแอดออน (แท็บแอดออน): ${selected.name}`,
-      metadata: { addons: addonDraftsToJson(addons) },
+  function chooseProduct(id: string) {
+    setPickId(id)
+    setEditGroupId(null)
+    setEditDraft(null)
+  }
+
+  // ── ชิปผูก/ถอดกลุ่ม (โซน A) ──
+  async function toggleLink(groupId: string) {
+    if (!pickId) { showToast('เลือกเมนูก่อน', 'info'); return }
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    setBusy(true)
+    const isLinked = linkedIds.has(groupId)
+    const ok = isLinked ? await unlinkGroup(pickId, groupId) : await linkGroup(pickId, groupId)
+    setBusy(false)
+    if (!ok) { showToast('ผูก/ถอดแอดออนไม่สำเร็จ — ลองใหม่', 'error'); return }
+    await reloadLibrary()
+    setProducts((prev) => prev.map((p) => (p.id === pickId ? { ...p } : p)))
+    showToast(isLinked ? 'ถอดกลุ่มออกจากเมนูแล้ว' : 'ผูกกลุ่มเข้าเมนูแล้ว', 'success')
+  }
+
+  // ── คลัง: เริ่มแก้/สร้าง/ทำซ้ำ/ลบ ──
+  function startNewGroup() {
+    setEditGroupId(null)
+    setEditDraft(emptyAddonGroup())
+  }
+  function editGroup(g: AddonGroup) {
+    setEditGroupId(g.id)
+    setEditDraft(groupToDraft(g, lib))
+  }
+  async function duplicateGroup(g: AddonGroup) {
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    setBusy(true)
+    const created = await createGroup({
+      name: `${g.name} (สำเนา)`,
+      type: g.type,
+      price: num(g.price),
+      max_selections: Math.max(1, num(g.max_selections, 1)),
+      promo_price: num(g.promo_price),
+      cost: num(g.cost),
+      margin_weight: num(g.margin_weight),
+      cross_sell: g.cross_sell !== false,
+      max_len: num(g.max_len),
+      sort_order: lib.groups.length,
     })
-    setProducts((prev) => prev.map((p) => (p.id === selected.id ? { ...p, addons: addonDraftsToJson(addons) as Product['addons'] } : p)))
-    showToast('บันทึกแอดออนแล้ว — หน้าร้านรอบโหลดถัดไปเห็นทันที', 'success')
+    if (created) {
+      const opts = lib.options.filter((o) => String(o.addon_group_id) === String(g.id)).sort((a, b) => num(a.sort_order) - num(b.sort_order))
+      for (let i = 0; i < opts.length; i++) {
+        await createOption(created.id, { name: String(opts[i].name), price: num(opts[i].price), sort_order: i })
+      }
+    }
+    setBusy(false)
+    await reloadLibrary()
+    showToast(created ? 'ทำซ้ำกลุ่มแล้ว' : 'ทำซ้ำไม่สำเร็จ', created ? 'success' : 'error')
+  }
+  async function removeGroup(g: AddonGroup) {
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    setBusy(true)
+    const ok = await softDeleteGroup(g.id)
+    setBusy(false)
+    if (editGroupId === g.id) { setEditGroupId(null); setEditDraft(null) }
+    await reloadLibrary()
+    showToast(ok ? 'ลบ/ปิดกลุ่มแล้ว' : 'ลบไม่สำเร็จ', ok ? 'success' : 'error')
+  }
+
+  // ── คลัง: บันทึกกลุ่มที่แก้ (สร้างใหม่ หรือ อัปเดต + sync ตัวเลือก) ──
+  async function saveGroup() {
+    if (!editDraft) return
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    const name = editDraft.name.trim()
+    if (!name) { showToast('กรุณาใส่ชื่อกลุ่ม', 'warning'); return }
+    setSavingGroup(true)
+    const optNames = editDraft.options.map((o) => o.trim()).filter((o) => o !== '')
+    const table = editDraft.option_prices || {}
+
+    if (editGroupId) {
+      const updated = await updateGroup(editGroupId, {
+        name,
+        type: editDraft.type,
+        price: num(editDraft.price),
+        max_selections: Math.max(1, num(editDraft.max_selections, 1)),
+        promo_price: num(editDraft.promo_price),
+        cost: num(editDraft.cost),
+        margin_weight: num(editDraft.margin_weight),
+        cross_sell: editDraft.cross_sell !== false,
+        max_len: num(editDraft.max_len),
+      })
+      if (updated) {
+        // sync ตัวเลือก: ลบของเดิมทั้งหมด แล้วสร้างใหม่จาก draft  (ให้ตรงกับ draft)
+        const existing = lib.options.filter((o) => String(o.addon_group_id) === String(editGroupId))
+        for (const o of existing) await deleteOption(o.id)
+        for (let i = 0; i < optNames.length; i++) {
+          await createOption(editGroupId, { name: optNames[i], price: num(table[optNames[i]]), sort_order: i })
+        }
+      }
+    } else {
+      const created = await createGroup({
+        name,
+        type: editDraft.type,
+        price: num(editDraft.price),
+        max_selections: Math.max(1, num(editDraft.max_selections, 1)),
+        promo_price: num(editDraft.promo_price),
+        cost: num(editDraft.cost),
+        margin_weight: num(editDraft.margin_weight),
+        cross_sell: editDraft.cross_sell !== false,
+        max_len: num(editDraft.max_len),
+        sort_order: lib.groups.length,
+      })
+      if (created) {
+        for (let i = 0; i < optNames.length; i++) {
+          await createOption(created.id, { name: optNames[i], price: num(table[optNames[i]]), sort_order: i })
+        }
+      }
+    }
+    setSavingGroup(false)
+    setEditGroupId(null)
+    setEditDraft(null)
+    await reloadLibrary()
+    showToast('บันทึกกลุ่มในคลังแล้ว — เมนูที่ผูกจะอัปเดตตามทันที', 'success')
+  }
+
+  // ── นำเข้า JSON เดิมเข้าคลัง (idempotent) ──
+  async function runImport() {
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    setBusy(true)
+    const res = await importAddonsFromProducts()
+    setBusy(false)
+    await reloadLibrary()
+    setProducts(await getProducts().catch(() => products))
+    showToast(`นำเข้าแล้ว: กลุ่ม ${res.groups} · ตัวเลือก ${res.options} · ลิงก์ ${res.links}${res.skipped ? ` · ข้าม ${res.skipped}` : ''}`, 'success')
   }
 
   function toggleDisabled(id: string) {
@@ -155,7 +319,6 @@ export function AddonUpsellManager() {
     showToast('💾 บันทึกอัพเซลแล้ว — มีผลกับหน้าร้านรอบโหลดถัดไป', 'success')
   }
 
-  // R153: คืนค่าเริ่มต้นจาก lib (ไม่ใช่ค่าตายตัวในโค้ด) — แอดมินอยากเริ่มใหม่ได้เอง
   function resetConfig() {
     setCfg(parseUpsellConfig(null))
     showToast('↺ คืนค่าเริ่มต้นแล้ว — กดบันทึกเพื่อใช้จริง', 'info')
@@ -164,6 +327,7 @@ export function AddonUpsellManager() {
   if (loading) return <div className="text-sm text-brand-muted" data-testid="addon-upsell-loading">กำลังโหลด…</div>
 
   const pairList = pairMain ? (cfg.perProduct[pairMain] ?? []) : cfg.productIds
+  const linkedCount = (g: AddonGroup) => lib.links.filter((l) => String(l.addon_group_id) === String(g.id)).length
 
   return (
     <div className="space-y-6" data-testid="addon-upsell-tab">
@@ -173,14 +337,14 @@ export function AddonUpsellManager() {
         </div>
       )}
 
-      {/* ───────── โซน A: แอดออน/แอดออน ───────── */}
+      {/* ───────── โซน A: คลังแอดออน + ชิปผูกเมนู ───────── */}
       <section className="card bg-brand-bg" data-testid="addon-zone">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <h2 className="text-lg font-bold text-brand-accent">➕ แอดออน / แอดออน (ต่อเมนู)</h2>
           <Link to="/menu" target="_blank" className="btn btn-outline text-xs">ดูหน้าลูกค้า ↗</Link>
         </div>
         <p className="text-xs text-brand-muted mb-3">
-          เลือกเมนู → เพิ่ม/แก้/ลบกลุ่มแอดออน ตั้งราคา/โปร/ต้นทุน/น้ำหนักกำไร/ราคาต่อตัวเลือก หรือเปิด-ปิดได้เอง
+          เลือกเมนู → กดชิปกลุ่มจากคลังเพื่อผูก/ถอดแอดออน · สร้าง/แก้/ลบกลุ่มได้ที่ส่วน “คลังแอดออน” ด้านล่าง
           การเปลี่ยนแปลงมีผลกับหน้าร้านรอบโหลดถัดไป (ออเดอร์เก่าใช้ราคาที่บันทึกไว้แล้ว)
         </p>
 
@@ -221,29 +385,106 @@ export function AddonUpsellManager() {
         </div>
 
         {selected ? (
-          <div className={canManage ? '' : 'pointer-events-none opacity-70'}>
-            <AddonsEditor value={addons} onChange={setAddons} />
+          <div className="mb-3">
+            <label className="block text-xs font-medium text-brand-accent mb-2">
+              ผูกแอดออนเข้าเมนู “{selected.name}” (กดชิป = ผูก/ถอด)
+            </label>
+            {lib.groups.length === 0 ? (
+              <p className="text-sm text-brand-muted italic">ยังไม่มีกลุ่มในคลัง — สร้างกลุ่มใหม่ด้านล่างหรือนำเข้าจาก products.addons</p>
+            ) : (
+              <div className={`flex flex-wrap gap-2 ${!canManage ? 'pointer-events-none opacity-70' : ''}`}>
+                {lib.groups.map((g) => {
+                  const on = linkedIds.has(g.id)
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      data-testid="addon-lib-chip"
+                      aria-pressed={on}
+                      disabled={busy || !canManage}
+                      onClick={() => void toggleLink(g.id)}
+                      className={`rounded-full border px-3 py-1 text-xs transition ${
+                        on ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white text-brand-accent hover:bg-brand-bg'
+                      }`}
+                    >
+                      {on ? '✓ ' : ''}{g.name} · ฿{g.price}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-new" disabled={!canManage} onClick={startNewGroup}>
+                ➕ สร้างกลุ่มใหม่ในคลัง
+              </button>
+              <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-import" disabled={busy || !canManage} onClick={() => void runImport()}>
+                📥 นำเข้าจาก products.addons
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-brand-muted italic">เลือกเมนูก่อน เพื่อผูกแอดออนเข้าเมนู</p>
+        )}
+      </section>
+
+      {/* ───────── คลังแอดออน (library CRUD) ───────── */}
+      <section className="card bg-brand-bg" data-testid="addon-library">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 className="text-lg font-bold text-brand-accent">📚 คลังแอดออน</h2>
+          <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-new-2" disabled={!canManage} onClick={startNewGroup}>
+            ➕ สร้างกลุ่มใหม่
+          </button>
+        </div>
+        <p className="text-xs text-brand-muted mb-3">
+          กลุ่ม/ตัวเลือกกลางของร้าน — แก้ที่นี่ครั้งเดียว เมนูที่ผูกกลุ่มนี้จะอัปเดตราคาตามทันที (ผ่าน compose)
+        </p>
+
+        {editDraft ? (
+          <div className={`rounded-xl border border-brand-border bg-white p-3 ${!canManage ? 'pointer-events-none opacity-70' : ''}`}>
+            <h3 className="font-bold text-brand-accent mb-2">{editGroupId ? 'แก้ไขกลุ่มในคลัง' : 'สร้างกลุ่มใหม่ในคลัง'}</h3>
+            <AddonsEditor value={[editDraft]} onChange={(next) => setEditDraft(next[0] ?? null)} />
             <div className="flex gap-2 mt-3">
               <button
                 type="button"
                 className="btn btn-primary text-sm"
                 data-testid="addon-manager-save"
-                disabled={savingAddon || !canManage}
-                onClick={() => void saveAddons()}
+                disabled={savingGroup || !canManage}
+                onClick={() => void saveGroup()}
               >
-                {savingAddon ? 'กำลังบันทึก…' : '💾 บันทึกแอดออนเมนูนี้'}
+                {savingGroup ? 'กำลังบันทึก…' : '💾 บันทึกกลุ่มในคลัง'}
               </button>
-              <button type="button" className="btn btn-outline text-sm" onClick={() => chooseProduct(pickId)}>
-                ↺ คืนค่าเดิม
+              <button type="button" className="btn btn-outline text-sm" onClick={() => { setEditGroupId(null); setEditDraft(null) }}>
+                ยกเลิก
               </button>
             </div>
           </div>
+        ) : lib.groups.length === 0 ? (
+          <p className="text-sm text-brand-muted italic">ยังไม่มีกลุ่มในคลัง — กด “สร้างกลุ่มใหม่” หรือ “นำเข้าจาก products.addons”</p>
         ) : (
-          <p className="text-sm text-brand-muted italic">ยังไม่มีแอดออนในเมนูที่เลือก — เลือกเมนูอื่นหรือเพิ่มใหม่ได้เลย</p>
+          <ul className="space-y-2" data-testid="addon-library-list">
+            {lib.groups.map((g) => (
+              <li key={g.id} className="rounded-xl border border-brand-border bg-white p-3 flex flex-wrap items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-brand-accent truncate">
+                    {g.name} · ฿{g.price} · {g.type === 'text' ? 'ข้อความ' : g.type === 'radio' ? 'Radio' : 'Checkbox'}
+                    {g.is_active === false ? ' (ปิด)' : ''}
+                  </p>
+                  <p className="text-xs text-brand-muted">
+                    ตัวเลือก {lib.options.filter((o) => String(o.addon_group_id) === String(g.id)).length} · ผูกใน {linkedCount(g)} เมนู
+                  </p>
+                </div>
+                <div className={`flex gap-2 ${!canManage ? 'pointer-events-none opacity-60' : ''}`}>
+                  <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-edit" disabled={!canManage} onClick={() => editGroup(g)}>✏️ แก้ไข</button>
+                  <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-dup" disabled={busy || !canManage} onClick={() => void duplicateGroup(g)}>⧉ ทำซ้ำ</button>
+                  <button type="button" className="btn btn-outline text-xs text-red-500" data-testid="addon-lib-del" disabled={busy || !canManage} onClick={() => void removeGroup(g)}>🗑️ ลบ</button>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
-      {/* กฎกำไรแอดออน (ของเดิม — ย้ายมาไว้ที่เดียวกับรายการ) */}
+      {/* กฎกำไรแอดออน (ของเดิม) */}
       <AddonMarginPolicyCard />
 
       {/* ───────── โซน B: อัพเซล ───────── */}
@@ -295,7 +536,6 @@ export function AddonUpsellManager() {
             </div>
           </div>
 
-            {/* รายการสินค้าอัพเซล */}
           <div className="rounded-xl border border-brand-border bg-white p-3 mb-3">
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <label className="text-xs font-medium text-brand-accent">
@@ -351,7 +591,6 @@ export function AddonUpsellManager() {
             )}
           </div>
 
-          {/* ผูกกับเมนูหลักเป็นรายคู่ */}
           <div className="rounded-xl border border-brand-border bg-white p-3 mb-3">
             <label className="block text-xs font-medium text-brand-accent mb-2">ผูกอัพเซลกับเมนูหลักเป็นรายคู่ (ไม่บังคับ)</label>
             <div className="flex flex-wrap items-center gap-2">
@@ -392,7 +631,6 @@ export function AddonUpsellManager() {
             )}
           </div>
 
-          {/* cross-sell allowlist */}
           <div className="rounded-xl border border-brand-border bg-white p-3 mb-3">
             <label className="block text-xs font-medium text-brand-accent mb-1">
               แอดออนที่โชว์ในแผง Cross-sell (ว่าง = ใช้สวิตช์เดิมของแต่ละกลุ่ม)
