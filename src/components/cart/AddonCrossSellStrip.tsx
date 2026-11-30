@@ -15,6 +15,8 @@ import { useCartStore } from '@/store/cartStore'
 import { useOrderBuilderStore } from '@/store/orderBuilderStore'
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { normalizeAddonMarginPolicy, sortAddonsByMargin, effectiveAddonPrice } from '@/lib/addonMarginGuard'
+// R152: allowlist ท็อปปิ้งที่โผล่แผง cross-sell (ว่าง = ใช้สวิตช์ cross_sell เดิม)
+import { UPSELL_CONFIG_KEY, DEFAULT_UPSELL_CONFIG, parseUpsellConfig, crossSellDecision, type UpsellConfig } from '@/lib/upsellConfig'
 import { showToast } from '@/components/ui/ToastContainer'
 import type { Product } from '@/types'
 
@@ -39,6 +41,7 @@ export function AddonCrossSellStrip() {
   const addItem = useCartStore((s) => s.addItem)
   const openBuilder = useOrderBuilderStore((s) => s.openBuilder)
   const [policy, setPolicy] = useState(() => normalizeAddonMarginPolicy(null))
+  const [upsell, setUpsell] = useState<UpsellConfig>(DEFAULT_UPSELL_CONFIG)
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
@@ -46,7 +49,11 @@ export function AddonCrossSellStrip() {
     setLoaded(true)
     let alive = true
     void getBusinessSettings()
-      .then((s) => { if (alive) setPolicy(normalizeAddonMarginPolicy(s?.addon_margin_policy)) })
+      .then((s) => {
+        if (!alive) return
+        setPolicy(normalizeAddonMarginPolicy(s?.addon_margin_policy))
+        setUpsell(parseUpsellConfig(s?.[UPSELL_CONFIG_KEY]))
+      })
       .catch(() => undefined)
     return () => { alive = false }
   }, [loaded])
@@ -63,7 +70,10 @@ export function AddonCrossSellStrip() {
         const id = String(a.id ?? '')
         if (!id || seen.has(id)) continue
         if (a.is_active === false) continue
-        if (a.cross_sell === false) continue
+        // R152: allowlist กลางมาก่อน (false = ซ่อน · true = โชว์) · ไม่มี allowlist = ใช้สวิตช์เดิม
+        const decision = crossSellDecision(upsell, id)
+        if (decision === false) continue
+        if (decision === null && a.cross_sell === false) continue
         const type = a.type === 'radio' || a.type === 'text' ? a.type : 'checkbox'
         seen.set(id, {
           key: `${line.product.id}:${id}`,
@@ -82,7 +92,7 @@ export function AddonCrossSellStrip() {
       }
     }
     return sortAddonsByMargin(Array.from(seen.values()))
-  }, [items])
+  }, [items, upsell])
 
   if (list.length === 0) return null
 

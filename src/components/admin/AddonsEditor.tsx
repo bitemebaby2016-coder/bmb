@@ -176,8 +176,38 @@ export function AddonsEditor({ value, onChange }: Props) {
     onChange(next)
   }
 
+  // R152: เตือนข้อมูลที่จะทำให้ท็อปปิ้งใช้งานไม่ได้/หายเงียบตอนบันทึก
+  const warnings: string[] = []
+  {
+    const seenNames = new Set<string>()
+    value.forEach((g, i) => {
+      const name = g.name.trim()
+      const label = name || `กลุ่มที่ ${i + 1}`
+      if (!name) warnings.push(`${label}: ยังไม่มีชื่อ (จะไม่ถูกบันทึก)`)
+      else if (seenNames.has(name.toLowerCase())) warnings.push(`ชื่อกลุ่มซ้ำ: ${name}`)
+      else seenNames.add(name.toLowerCase())
+      if (g.type !== 'text') {
+        const opts = g.options.map((o) => o.trim()).filter(Boolean)
+        if (opts.length === 0) warnings.push(`${label}: ยังไม่มีตัวเลือก (ลูกค้าจะเห็นกลุ่มแต่ไม่มีตัวเลือก)`)
+        const dup = opts.filter((o, idx) => opts.findIndex((x) => x.toLowerCase() === o.toLowerCase()) !== idx)
+        if (dup.length > 0) warnings.push(`${label}: ตัวเลือกซ้ำ ${Array.from(new Set(dup)).join(', ')}`)
+        if (g.max_selections > opts.length && opts.length > 0) {
+          warnings.push(`${label}: เลือกได้ ${g.max_selections} อย่าง แต่มีตัวเลือกแค่ ${opts.length}`)
+        }
+      }
+    })
+  }
+
   return (
     <div>
+      {warnings.length > 0 && (
+        <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800" data-testid="addon-warnings">
+          <p className="font-semibold mb-1">⚠️ ข้อควรตรวจก่อนเพิ่มลงตะกร้า</p>
+          <ul className="list-disc pl-4 space-y-0.5">
+            {warnings.slice(0, 8).map((w, i) => <li key={i}>{w}</li>)}
+          </ul>
+        </div>
+      )}
       <div className="flex items-center justify-between mb-2">
         <h4 className="font-bold text-brand-accent">🧁 ท็อปปิ้ง / ตัวเลือกเพิ่มเติม</h4>
         <button

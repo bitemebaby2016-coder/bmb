@@ -13,6 +13,9 @@ import { useCartStore } from '@/store/cartStore'
 import { showToast } from '@/components/ui/ToastContainer'
 import { sortAddonsByMargin, effectiveAddonPrice } from '@/lib/addonMarginGuard'
 import { addonSelectionsPrice } from '@/lib/addonDisplay'
+// R152: หัวข้อ/รายการอัพเซลที่แอดมินตั้ง (ถ้าไม่มี config = ใช้กฎเดิม)
+import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
+import { UPSELL_CONFIG_KEY, DEFAULT_UPSELL_CONFIG, parseUpsellConfig, type UpsellConfig } from '@/lib/upsellConfig'
 
 interface AddOnSelectionState {
   selected: string[]
@@ -25,6 +28,8 @@ export function OrderBuilderModal() {
   const [addOns, setAddOns] = useState<Record<string, AddOnSelectionState>>({})
   const [recommendedIds, setRecommendedIds] = useState<Set<string>>(new Set())
   const [recCandidates, setRecCandidates] = useState<Product[]>([])
+  // R152: ค่าอัพเซลที่แอดมินตั้ง (โหลดตอนโหลดร้าน — ใช้เป็นหัวข้อ + ตัวตัดรายการ)
+  const [upsellCfg, setUpsellCfg] = useState<UpsellConfig>(DEFAULT_UPSELL_CONFIG)
   // R51: Notice/หมายเหตุถึงร้าน (ต่อเมนู · ไม่บังคับ) — ผูกกับข้อมูลที่ปริ้นลงเทมเพลต
   const [notice, setNotice] = useState('')
   // R51: ช้อนส้อม = ระดับตะกร้า · ดีฟault "ไม่รับ" ลูกค้าติ๊กเลือกเองได้ในกล่องนี้
@@ -40,7 +45,14 @@ export function OrderBuilderModal() {
       const first = pre && pre.type !== 'text' ? (Array.isArray(pre.options) ? pre.options[0] ?? '' : '') : ''
       setAddOns(pre && first ? { [String(pre.id)]: { selected: [first], note: '' } } : {})
       setRecommendedIds(new Set())
-      setRecCandidates(pickRecommendations(product, catalog))
+      // R152: อ่านค่าอัพเซลล่าสุดทุกครั้งที่เปิดกล่อง (แอดมินแก้แล้วลูกค้าเห็นรอบถัดไป)
+      void getBusinessSettings()
+        .then((s) => {
+          const c = parseUpsellConfig(s?.[UPSELL_CONFIG_KEY])
+          setUpsellCfg(c)
+          setRecCandidates(pickRecommendations(product, catalog, 4, c))
+        })
+        .catch(() => setRecCandidates(pickRecommendations(product, catalog)))
       setNotice('')
     }
   }, [open, product, catalog, preselectAddonId])
@@ -238,7 +250,7 @@ export function OrderBuilderModal() {
           {/* Upsell recommendations */}
           {recommendations.length > 0 && (
             <section className="ob-section">
-              <h4 className="ob-section-title">✨ อาจอยากลองเพิ่ม</h4>
+              <h4 className="ob-section-title">✨ {upsellCfg.title}</h4>
               <div className="ob-recs" data-testid="ob-recs">
                 {recommendations.map((rec) => {
                   const on = recommendedIds.has(rec.id)

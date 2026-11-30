@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getProducts, createProduct, updateProduct, archiveProduct, restoreProduct, getCategories, getCategoriesAdmin, createCategory, updateCategory, archiveCategory, restoreCategory, deleteCategory, deleteProduct } from '@/lib/bmbAdminApi_products'
 import { invalidateProductCache } from '@/lib/productCache'
@@ -43,6 +43,19 @@ export function AdminProducts() {
   const [addons, setAddons] = useState<AddonDraft[]>([])
   // R21 Phase 3: โหลดล้มเหลว ≠ ไม่มีเมนู
   const [loadError, setLoadError] = useState('')
+
+  // R152: deep-link จากแท็บ "🧁 แอดออน & อัพเซล" → เปิดการ์ดเมนูนั้นให้ทันที
+  // (/admin/products?tab=products&edit=<productId>) — อ้างด้วย id จริง รองรับสินค้าใหม่
+  const [searchParams] = useSearchParams()
+  const editParam = searchParams.get('edit') || ''
+  const openedEditRef = useRef('')
+  useEffect(() => {
+    if (!editParam || openedEditRef.current === editParam) return
+    const target = products.find((p) => p.id === editParam)
+    if (!target) return
+    openedEditRef.current = editParam
+    handleEditProduct(target)
+  }, [editParam, products])
 
   // ── ระบบ "หัวข้อเมนู" เดียว (2026-10-17): หัวข้อ = หมวดหมู่ (category) —
   //    เพิ่ม/แก้/เรียง/ซ่อน/ลบ + ย้ายเมนูระหว่างหัวข้อ · ไม่มีชั้น Section ซ้ำซ้อน ──

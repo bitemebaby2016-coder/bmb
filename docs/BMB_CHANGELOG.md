@@ -21,6 +21,22 @@
 - **Deploy:** ไม่มี (client-only)
 - **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/` ไม่มีปุ่มดูเมนูทั้งหมดส่วนล่าง (เหลือเข้าสู่ร้าน→) · dropdown เลื่อนได้บนเดสก์ท็อป · ไม่เคยล็อกอิน=เข้าสู่ระบบ+เข้าสู่ร้าน · ล็อกอินแล้ว=เข้าสู่ร้านอย่างเดียว · ไรเดอร์เหมือนเดิม
 
+## R152 — 2026-11-30 — แท็บ "🧁 แอดออน & อัพเซล" รวมจัดการ + อัพเซลที่แอดมินคุมได้ + deep-link ลิงก์จริง
+
+- **เป้าหมาย (Owner 2026-11-30):** ทางเข้าปรับแอดออน/อัพเซลต้องง่ายกว่าเดิม (ไม่ต้องขุดในฟอร์มเมนูทีละอัน) · แอดมินเปลี่ยนหัวข้อ/เพิ่ม-แก้-ลบรายการได้เอง · ลิงก์ต้องใช้งานได้จริงทั้งสินค้าปัจจุบันและสินค้าที่จะเพิ่มในอนาคต · ปรับจากของเดิม ห้ามสร้างใหม่
+- **ต้นเหตุ:** add-on ฝังในฟอร์มเมนู (ลึก 4-5 คลิก) · “อัพเซล” ไม่มีที่เก็บ/ไม่มี UI (คำนวณสดด้วย `pickRecommendations`) · cross-sell ผูกกับสวิตช์ต่อ addon เท่านั้น · kitchen/inventory เห็น nav แต่ RLS เขียนไม่ได้
+- **A (แท็บเดียว):** `AdminHubs` MenuHub เพิ่มแท็บ `addons` ป้าย “🧁 แอดออน & อัพเซล” (ใช้ HubShell เดิม อ่าน `?tab=` เดิม)
+- **B (โซนแอดออน):** `AddonUpsellManager` เลือกเมนู → `AddonsEditor` เดิม + `AddonMarginPolicyCard` เดิมย้ายมาไว้ที่เดียว + บันทึกผ่าน `updateProduct({addons})` + audit + deep-link `ไปที่การ์ดเมนู`
+- **C (โซนอัพเซล):** ใช้แพตเทิร์น `HomePopularManager` เดิม — `business_settings.upsell_config` (enabled/mode auto|manual/title/maxItems/productIds/disabledIds/perProduct/crossSellAddonIds) + ผูกเมนูหลักเป็นรายคู่ + allowlist cross-sell
+- **D (ฝั่งลูกค้า):** `OrderBuilderModal` อ่าน config ทุกครั้งที่เปิด (หัวข้อ + รายการผ่าน `resolveUpsellProducts`) · `AddonCrossSellStrip` ใช้ `crossSellDecision` (allowlist มาก่อน, ว่าง = สวิตช์เดิม) · `pickRecommendations` รับ cfg เป็น optional (ไม่มี = rule เดิม)
+- **E (ลิงก์จริง):** `AdminProducts` อ่าน `?edit=<productId>` เปิดการ์ดเมนูอัตโนมัติ · อ้างด้วย `product.id` จริง + ตัดสินค้า archived/หายแล้วอัตโนมัติ (ไม่มีลิงก์ตาย) · โหมด auto = สินค้าใหม่โผล่เอง
+- **F (สิทธิ์/คุณภาพ):** โหมดอ่านอย่างเดียวตาม role (admin/tenant_admin เท่านั้นที่แก้ได้ ตรงกับ RLS m071) · `AddonsEditor` เพิ่ม validation เตือน (ชื่อกลุ่มว่าง/ซ้ำ, ตัวเลือกว่าง/ซ้ำ, max เกินจำนวนตัวเลือก)
+- **ไฟล์:** ใหม่ `src/lib/upsellConfig.ts` + `src/components/admin/AddonUpsellManager.tsx` + `src/__tests__/r152AddonUpsellTab.test.ts` (15) · แก้ `AdminHubs.tsx` · `AdminProducts.tsx` · `orderBuilderStore.ts` · `OrderBuilderModal.tsx` · `AddonCrossSellStrip.tsx` · `AddonsEditor.tsx`
+- **ประตู (gates 4/4):** tsc 0 · lint OK (677 ไฟล์ · languageSanity 2,198) · vitest **276 ไฟล์/3,188 tests** 0 fail · build 0 (PWA v1.3.0) · **ไม่มี migration ใหม่** (ใช้ `business_settings` เดิม) · ledger ยืนยัน 237/237
+- **สถานะ:** CODE_CLOSED + GATES PASS · APPLIED PROD (client-only) · **LIVE_TEST_PENDING (Owner):** เปิด `/admin/products?tab=addons` → เลือกเมนูแก้ท็อปปิ้ง/บันทึก · ตั้งอัพเซล auto/manual + ผูกเมนูหลัก + บันทึก · หน้าร้านเห็นหัวข้อ/รายการตามค่า · ปุ่ม “ไปที่การ์ดเมนู” เปิดเมนูถูก · บัญชี kitchen = อ่านอย่างเดียว
+
+---
+
 ## R151 — 2026-11-30 — Add-on / Topping / Upsell closure (ราคาตรงทุกเส้นทาง + ครัว/สติกเกอร์เห็นท็อปปิ้ง + แอดมินตั้งเอง ไม่ฮาร์ดโค้ด)
 
 - **เป้าหมาย (Owner 2026-11-30):** ปิดช่องว่างทุกเส้นทางของ add-on/ท็อปปิ้ง/อัพเซล · ใช้โครงสร้าง/JSON เดิม (products.addons) · แอดมินเพิ่ม/แก้/ลบ/ปิดใช้งาน/ตั้งราคาต่อตัวเลือกได้เองไม่มีฮาร์ดโค้ด · รายละเอียด add-on/upsell พิมพ์ลง ORDER LIST ของสติกเกอร์ตามกติกา 4 บรรทัด (24 ตัว/บรรทัด + ตัด '…')

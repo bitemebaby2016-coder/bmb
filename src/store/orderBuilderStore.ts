@@ -9,6 +9,8 @@
 
 import { create } from 'zustand'
 import type { Product } from '@/types'
+// R152: อัพเซลอ่านค่าที่แอดมินตั้ง (business_settings.upsell_config) — ไม่มี config = rule เดิม
+import { resolveUpsellProducts, type UpsellConfig } from '@/lib/upsellConfig'
 
 export interface AddOnChoice {
   addonId: string
@@ -44,8 +46,15 @@ interface OrderBuilderState {
   closeBuilder: () => void
 }
 
-/** Rule-based upsell picks: prefer different categories, then featured, limit N. */
-export function pickRecommendations(product: Product, catalog: Product[], max = 4): Product[] {
+/** Rule-based upsell picks: prefer different categories, then featured, limit N.
+ *  R152: ถ้ามี config ที่แอดมินตั้ง = ใช้ config เป็นตัวตัดสิน (auto/manual/perProduct) */
+export function pickRecommendations(
+  product: Product,
+  catalog: Product[],
+  max = 4,
+  cfg?: UpsellConfig | null,
+): Product[] {
+  if (cfg) return resolveUpsellProducts(product, catalog, cfg, max)
   const others = (catalog || [])
     .filter((p) => p.id !== product.id && p.is_available !== false)
   const same = others.filter((p) => p.category_id === product.category_id)

@@ -14,6 +14,8 @@ import { AdminOrders } from '@/pages/admin/AdminOrders'
 import { AdminPaymentExceptions } from '@/pages/admin/AdminPaymentExceptions'
 import { AdminProducts } from '@/pages/admin/AdminProducts'
 import { AdminMenuSchedule } from '@/pages/admin/AdminMenuSchedule'
+// R152: แท็บรวม "แอดออน & อัพเซล" (ปรับจาก AddonsEditor/AddonMarginPolicyCard/HomePopularManager เดิม)
+import { AddonUpsellManager } from '@/components/admin/AddonUpsellManager'
 import { AdminTenants } from '@/pages/admin/AdminTenants'
 import { AdminBrands } from '@/pages/admin/AdminBrands'
 import { DeliveryManagement } from '@/pages/admin/DeliveryManagement'
@@ -147,6 +149,7 @@ export function MenuHub() {
       storageKey="bmb-hub-menu"
       tabs={[
         { key: 'products', label: 'เมนู/สินค้า', icon: '🍽️', render: () => <AdminProducts /> },
+        { key: 'addons', label: '🧁 แอดออน & อัพเซล', icon: '🧁', render: () => <AddonUpsellManager /> },
         { key: 'schedule', label: 'ตารางเมนูรอบพิเศษ', icon: '📅', render: () => <AdminMenuSchedule /> },
       ]}
     />

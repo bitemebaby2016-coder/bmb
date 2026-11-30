@@ -8,6 +8,11 @@
 
 ---
 
+## R152 — แท็บ "🧁 แอดออน & อัพเซล" รวมจัดการ + อัพเซลที่แอดมินคุมได้ — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+- **Owner test:** ① `/admin/products` → แท็บ “🧁 แอดออน & อัพเซล” เลือกเมนู → เพิ่ม/แก้/ลบท็อปปิ้ง + บันทึก (มีผลในรอบโหลดถัดไป) ② ตั้งอัพเซล: เปิด/ปิด, auto/manual, หัวข้อ, จำนวนสูงสุด, เพิ่ม/ลบสินค้า, ผูกกับเมนูหลัก, allowlist cross-sell → บันทึกแล้วหน้าร้าน (OrderBuilder) เห็นหัวข้อ/รายการตามค่า ③ ปุ่ม “ไปที่การ์ดเมนูนี้” เปิดฟอร์มเมนูที่ถูกต้อง ④ เพิ่มสินค้าใหม่แล้วโหมด auto ขึ้นเองโดยไม่ต้องแก้อะไร ⑤ บัญชี kitchen/inventory = อ่านอย่างเดียว (ปุ่มบันทึกปิด)
+- **ต้องทำ:** ไม่มี migration ใหม่ (ใช้ `business_settings` เดิม) · ledger 237/237 ยืนยันแล้ว
+- **Evidence:** `docs/BMB_CHANGELOG.md` R152 · gates 4/4 (vitest 276 ไฟล์/3,188) · เทส `r152AddonUpsellTab.test.ts` (15)
+
 ## R151 — Add-on / Topping / Upsell closure (ราคาตรงทุกเส้นทาง + ครัว/สติกเกอร์เห็นท็อปปิ้ง + แอดมินตั้งเอง) — **CODE_CLOSED + GATES PASS · APPLIED PROD + LEDGER 237/237 · LIVE_TEST_PENDING**
 - **Owner test:** ① ตะกร้า/เช็คเอาท์: ราคาท็อปปิ้งต้องตรงกับบิลจริง (ตั้ง promo_price แล้วต้องเห็นโปร + คูณจำนวนสินค้า) ② ครัว (`/admin/kitchen`): เห็นชื่อท็อปปิ้ง/ตัวเลือก/โน้ต ไม่ใช่ `[object Object]` ③ สติกเกอร์: ORDER LIST 4 บรรทัดมีรายละเอียดท็อปปิ้ง (ยาวเกินตัด …) ④ `/track/<order>`: เห็นบรรทัดท็อปปิ้ง ⑤ `/admin/products` → Toppings: ตั้งราคาต่อตัวเลือก/ปิดกลุ่ม/ซ่อน cross-sell ได้เอง (ไม่ต้องแก้โค้ด) ⑥ cross-sell: กดชิปแล้วตะกร้ามีท็อปปิ้งนั้นแล้วทันที
 - **ต้องทำ:** ✅ migration 237 applied ผ่าน `supabase db push` (2026-11-30) + `migration list --linked` = 237/237 (ไม่มี gap/dup) · รัน `e2e/contracts_237_addon_pricing.sql` บน DB เป้าหมายเมื่อมี ephemeral DB (CI replay)
