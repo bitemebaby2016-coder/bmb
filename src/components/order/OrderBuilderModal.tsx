@@ -1,6 +1,9 @@
 // ============================================
 // Bite Me Baby — OrderBuilderModal (upsell / add-on / topping sheet)
 // Rendered globally by Layout. Style: bottom sheet on mobile, centered on desktop.
+// R151: ราคาใช้ helper เดียวกับตะกร้า/เช็คเอาท์ (promo_price + option_prices) ·
+//       โชว์เฉพาะกลุ่มที่แอดมินเปิด (is_active) · รองรับ preselect จากแผง cross-sell ·
+//       ข้อความไทย + aria-pressed ครบทุกชิป
 // ============================================
 
 import { useEffect, useState } from 'react'
@@ -9,6 +12,7 @@ import { useOrderBuilderStore, pickRecommendations, type AddOnChoice, type Order
 import { useCartStore } from '@/store/cartStore'
 import { showToast } from '@/components/ui/ToastContainer'
 import { sortAddonsByMargin, effectiveAddonPrice } from '@/lib/addonMarginGuard'
+import { addonSelectionsPrice } from '@/lib/addonDisplay'
 
 interface AddOnSelectionState {
   selected: string[]
@@ -16,7 +20,7 @@ interface AddOnSelectionState {
 }
 
 export function OrderBuilderModal() {
-  const { open, product, catalog, onConfirm, closeBuilder } = useOrderBuilderStore()
+  const { open, product, catalog, onConfirm, closeBuilder, preselectAddonId } = useOrderBuilderStore()
   const [quantity, setQuantity] = useState(1)
   const [addOns, setAddOns] = useState<Record<string, AddOnSelectionState>>({})
   const [recommendedIds, setRecommendedIds] = useState<Set<string>>(new Set())
@@ -30,12 +34,16 @@ export function OrderBuilderModal() {
   useEffect(() => {
     if (open && product) {
       setQuantity(1)
-      setAddOns({})
+      // R151: cross-sell ส่ง preselectAddonId มา → ติ๊กตัวเลือกแรกให้ (กันลูกค้ากดซ้ำ)
+      const list = Array.isArray(product.addons) ? product.addons : []
+      const pre = preselectAddonId ? list.find((a) => String(a.id) === String(preselectAddonId)) : null
+      const first = pre && pre.type !== 'text' ? (Array.isArray(pre.options) ? pre.options[0] ?? '' : '') : ''
+      setAddOns(pre && first ? { [String(pre.id)]: { selected: [first], note: '' } } : {})
       setRecommendedIds(new Set())
       setRecCandidates(pickRecommendations(product, catalog))
       setNotice('')
     }
-  }, [open, product, catalog])
+  }, [open, product, catalog, preselectAddonId])
 
   // P2-8: Esc closes the sheet through the SAME closeBuilder lifecycle as the
   // ✕ button and backdrop click. Only active while the builder is open; other
@@ -51,7 +59,9 @@ export function OrderBuilderModal() {
 
   if (!open || !product) return null
 
-  const addonsList: ProductAddon[] = Array.isArray(product.addons) ? product.addons : []
+  // R151: กลุ่มที่แอดมินปิด (is_active=false) ต้องไม่โชว์/ไม่คิดราคา
+  const addonsList: ProductAddon[] = (Array.isArray(product.addons) ? product.addons : [])
+    .filter((a) => (a as unknown as Record<string, unknown>).is_active !== false)
   // R49: Cross-sell = เรียงตามกำไรสูงสุดก่อน (Profit Weight — cost/margin_weight ที่แอดมินตั้ง)
   const addonsForSale = sortAddonsByMargin(addonsList as unknown as Array<Record<string, unknown>>) as unknown as ProductAddon[]
 
@@ -66,7 +76,7 @@ export function OrderBuilderModal() {
       return
     }
     if (cur.length >= addon.max_selections) {
-      showToast(`Maximum ${addon.max_selections} selections for "${addon.name}"`, 'warning')
+      showToast(`เลือกได้ไม่เกิน ${addon.max_selections} อย่างสำหรับ "${addon.name}"`, 'warning')
       return
     }
     setAddOns({ ...addOns, [addon.id]: { ...(addOns[addon.id] ?? { note: '' }), selected: [...cur, option] } })
@@ -81,18 +91,17 @@ export function OrderBuilderModal() {
     setAddOns({ ...addOns, [addonId]: { ...base, note } })
   }
 
-  // Server mirrors this math (migration 016 → compute_addons_price = promo_price ถ้าแอดมินตั้ง — R49 เดียวกัน)
+  // Server mirrors this math (migration 016 → 181 → 237 compute_addons_price:
+  //   promo_price ถ้ามี + option_prices ทับราคากลุ่ม)
   function addOnTotal(): number {
     let total = 0
     for (const addon of addonsForSale) {
       const state = addOns[addon.id]
       if (!state) continue
-      const count = state.selected.length
-      const unit = effectiveAddonPrice(addon as unknown as Record<string, unknown>)
       if (addon.type === 'text') {
-        if (count > 0 || state.note.trim() !== '') total += unit
+        if (state.selected.length > 0 || state.note.trim() !== '') total += effectiveAddonPrice(addon as unknown as Record<string, unknown>)
       } else {
-        total += unit * count
+        total += addonSelectionsPrice(addon as unknown as Record<string, unknown>, state.selected)
       }
     }
     return total
@@ -112,7 +121,7 @@ export function OrderBuilderModal() {
     const result: OrderBuilderResult = {
       product: product as Product,
       quantity: Math.max(1, quantity),
-      addOns: addonsList
+      addOns: addonsForSale
         .map((a) => {
           const s = addOns[a.id]
           if (!s) return null
@@ -135,7 +144,7 @@ export function OrderBuilderModal() {
   }
 
   const recommendations = recCandidates.filter((c) => !recommendedIds.has(c.id))
-return (
+  return (
     <div className="ob-backdrop" role="dialog" aria-modal="true" aria-label={`Customize ${product.name}`} onClick={closeBuilder}>
       <div className="ob-sheet" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
@@ -152,9 +161,9 @@ return (
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" className="ob-qty-btn" aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button>
+            <button type="button" className="ob-qty-btn" aria-label="ลดจำนวน" onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button>
             <span data-testid="ob-quantity" className="ob-qty">{quantity}</span>
-            <button type="button" className="ob-qty-btn" aria-label="Increase quantity" onClick={() => setQuantity(Math.min(99, quantity + 1))}>+</button>
+            <button type="button" className="ob-qty-btn" aria-label="เพิ่มจำนวน" onClick={() => setQuantity(Math.min(99, quantity + 1))}>+</button>
             <button type="button" className="ob-close" aria-label="ปิด" onClick={closeBuilder}>✕</button>
           </div>
         </div>
@@ -163,7 +172,7 @@ return (
           {/* Add-ons / toppings */}
           {addonsForSale.length > 0 && (
             <section className="ob-section">
-              <h4 className="ob-section-title">➕ Toppings / Add-ons</h4>
+              <h4 className="ob-section-title">➕ ท็อปปิ้ง / ตัวเลือกเพิ่มเติม</h4>
               <p className="text-[11px] text-brand-muted -mt-1 mb-1">เรียงตามกำไรสูงสุดจากที่ร้านตั้งค่าไว้</p>
               {addonsForSale.map((addon) => (
                 <div key={addon.id} className="ob-addon" data-testid="ob-addon">
@@ -183,6 +192,7 @@ return (
                         <button
                           key={opt}
                           type="button"
+                          aria-pressed={(addOns[addon.id]?.selected ?? []).includes(opt)}
                           className={`ob-chip ${(addOns[addon.id]?.selected ?? []).includes(opt) ? 'ob-chip--on' : ''}`}
                           onClick={() => setRadio(addon, opt)}
                         >
@@ -198,6 +208,7 @@ return (
                         <button
                           key={opt}
                           type="button"
+                          aria-pressed={(addOns[addon.id]?.selected ?? []).includes(opt)}
                           className={`ob-chip ${(addOns[addon.id]?.selected ?? []).includes(opt) ? 'ob-chip--on' : ''}`}
                           onClick={() => toggleOption(addon, opt)}
                         >
@@ -205,7 +216,7 @@ return (
                         </button>
                       ))}
                       <div className="text-xs text-brand-muted">
-                        {selectedCount(addon.id)}/{addon.max_selections} selected
+                        เลือกแล้ว {selectedCount(addon.id)}/{addon.max_selections} อย่าง
                       </div>
                     </div>
                   )}
@@ -214,7 +225,8 @@ return (
                     <textarea
                       className="input mt-1"
                       rows={1}
-                      placeholder="e.g. half sauce, no onions..."
+                      maxLength={(addon as unknown as Record<string, unknown>).max_len ? Number((addon as unknown as Record<string, unknown>).max_len) : undefined}
+                      placeholder="ระบุรายละเอียดเพิ่มเติม เช่น ซอสครึ่งส่วน ไม่ใส่หอม"
                       value={addOns[addon.id]?.note ?? ''}
                       onChange={(e) => setNote(addon.id, e.target.value)}
                     />
@@ -223,10 +235,10 @@ return (
               ))}
             </section>
           )}
-{/* Upsell recommendations */}
+          {/* Upsell recommendations */}
           {recommendations.length > 0 && (
             <section className="ob-section">
-              <h4 className="ob-section-title">✨ You might also like</h4>
+              <h4 className="ob-section-title">✨ อาจอยากลองเพิ่ม</h4>
               <div className="ob-recs" data-testid="ob-recs">
                 {recommendations.map((rec) => {
                   const on = recommendedIds.has(rec.id)
@@ -246,15 +258,15 @@ return (
                       <button
                         type="button"
                         className={`ob-chip ${on ? 'ob-chip--on' : ''}`}
+                        aria-pressed={on}
                         onClick={() => {
                           const next = new Set(recommendedIds)
                           if (on) next.delete(rec.id)
                           else next.add(rec.id)
                           setRecommendedIds(next)
                         }}
-                        aria-pressed={on}
                       >
-                        {on ? '✓ Added' : '+ Add'}
+                        {on ? '✓ เพิ่มแล้ว' : '+ เพิ่ม'}
                       </button>
                     </div>
                   )
@@ -264,7 +276,7 @@ return (
           )}
 
           {!addonsList.length && recommendations.length === 0 && (
-            <p className="text-sm text-brand-muted">This item has no extras available.</p>
+            <p className="text-sm text-brand-muted">เมนูนี้ยังไม่มีตัวเลือกเพิ่มเติม</p>
           )}
         </div>
 
@@ -292,7 +304,7 @@ return (
         {/* Footer */}
         <div className="ob-footer">
           <div className="text-sm text-brand-muted" data-testid="ob-item-total">
-            {quantity} × ฿{unitTotal.toFixed(2)}{recTotal > 0 ? ` + ฿${recTotal.toFixed(2)} recommended` : ''}
+            {quantity} × ฿{unitTotal.toFixed(2)}{recTotal > 0 ? ` + ฿${recTotal.toFixed(2)} ไอเทมเสริม` : ''}
           </div>
           <button
             type="button"
@@ -300,7 +312,7 @@ return (
             className="btn btn-primary ob-confirm"
             onClick={confirm}
           >
-            Add to cart · ฿{grandTotal.toFixed(2)}
+            เพิ่มลงตะกร้า · ฿{grandTotal.toFixed(2)}
           </button>
         </div>
       </div>

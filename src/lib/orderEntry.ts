@@ -85,6 +85,9 @@ export function runOrderBuilder(opts: OrderEntryOptions): void {
     if (result.addOns.length > 0) {
       customizations['addOns'] = result.addOns.map((a) => ({
         addonId: a.addonId,
+        // R151: เก็บชื่อกลุ่มไว้ใน snapshot เพื่อให้ครัว/สติกเกอร์/หน้าติดตามแสดงผลได้
+        // แม้ไม่มีแคตตาล็อกตอนอ่าน (ราคายัง server คิดจาก addonId เท่านั้น)
+        addonName: a.addonName,
         selections: a.selections,
         note: a.note ?? '',
       }))

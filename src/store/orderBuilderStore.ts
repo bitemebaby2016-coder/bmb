@@ -33,10 +33,13 @@ interface OrderBuilderState {
   product: Product | null
   catalog: Product[]
   onConfirm: ((result: OrderBuilderResult) => void) | null
+  /** R151: cross-sell กดชิป → เปิดกล่องพร้อมติ๊กตัวเลือกนั้นให้ (null = เปิดปกติ) */
+  preselectAddonId: string | null
   openBuilder: (
     product: Product,
     catalog: Product[],
     onConfirm: (result: OrderBuilderResult) => void,
+    preselectAddonId?: string | null,
   ) => void
   closeBuilder: () => void
 }
@@ -69,12 +72,13 @@ export const useOrderBuilderStore = create<OrderBuilderState>((set) => ({
   product: null,
   catalog: [],
   onConfirm: null,
-  openBuilder: (product, catalog, onConfirm) => {
+  preselectAddonId: null,
+  openBuilder: (product, catalog, onConfirm, preselectAddonId = null) => {
     document.body.classList.add('ob-lock')
-    set({ open: true, product, catalog, onConfirm })
+    set({ open: true, product, catalog, onConfirm, preselectAddonId })
   },
   closeBuilder: () => {
     document.body.classList.remove('ob-lock')
-    set({ open: false, product: null, catalog: [], onConfirm: null })
+    set({ open: false, product: null, catalog: [], onConfirm: null, preselectAddonId: null })
   },
 }))

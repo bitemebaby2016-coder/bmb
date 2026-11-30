@@ -25,7 +25,7 @@ import { writeAuditLog } from '@/lib/auditLog'
 import { useLocationStore, isTrustedSource, deliveryPointStatus } from '@/store/locationStore'
 // P2 (Owner OD-2 option A) — Guest Checkout: ยืนยันเบอร์ด้วย OTP แล้วออก session
 import { sendGuestCheckoutOtp, createGuestCheckoutSession, describeGuestOtpError } from '@/lib/guestCheckout'
-import { resolveAddOnLines } from '@/lib/addonDisplay'
+import { resolveAddOnLines, addOnLineTotalFor } from '@/lib/addonDisplay'
 import { DistanceChecker } from '@/components/delivery/DistanceChecker'
 import { listRoundsForDate, getRoundsForDateAdmin, type DeliveryRoundRow } from '@/lib/bmbAdminApi_rounds'
 import { haversineDistanceKm } from '@/lib/deliveryRouter'
@@ -108,11 +108,18 @@ export function CheckoutPage() {
   const discountGuard = evaluateDiscountGuardrail(subtotal, { coupon: discount }, ampPolicy.maxDiscountPct)
   // R49 — Margin Protection Guard: ส่วนลด pro-rata ที่แตะยอดแอดออน ห้ามเกินเพดานที่แอดมินตั้ง
   // (กันคูปองท้ายบิลกัดกำไรท็อปปิ้งจนติดลบ — cost=0 ใช้เพดาน % · กรอก cost ที่ AddonsEditor = floor คุมซ้ำ)
-  const addonSubtotal = items.reduce(
-    (sum, i) => sum + resolveAddOnLines(i.product, i.customizations).reduce((a, l) => a + l.linePrice, 0),
-    0,
-  )
-  const addonGuard = evaluateAddonDiscountGuard(addonSubtotal, 0, subtotal, discountGuard.totalDiscount, ampPolicy)
+  // R151: ยอดแอดออน = ราคาบรรทัดจริง (คูณจำนวน) + ต้นทุนจริงจาก addon.cost × จำนวนที่เลือก × qty
+  const addonSubtotal = items.reduce((sum, i) => sum + addOnLineTotalFor(i), 0)
+  const addonCostTotal = items.reduce((sum, i) => {
+    const defs = Array.isArray(i.product.addons) ? i.product.addons : []
+    const qty = Math.max(1, Number(i.quantity) || 1)
+    return sum + resolveAddOnLines(i.product, i.customizations, qty).reduce((a, line) => {
+      const def = defs.find((d) => String(d.id) === line.addonId)
+      const unitCost = Number(def?.cost) || 0
+      return a + unitCost * line.units * qty
+    }, 0)
+  }, 0)
+  const addonGuard = evaluateAddonDiscountGuard(addonSubtotal, addonCostTotal, subtotal, discountGuard.totalDiscount, ampPolicy)
   // [Task 1 · Owner 2026-10-29] กฎห้ามซ้อน: โค้ดคูปองส่วนลดหลัก ✗ การแลกแต้มลดเงินสด
   // ในบิลเดียวกัน (Wallet Credit = payment-side ไม่เข้ากฎนี้) — pointsRedemption ยังเป็น 0
   // จนกว่าจะมีฟีเจอร์แลกเป็นเงิน กฎนี้ให้ผลทันทีที่ค่า > 0 โดยไม่ต้องแก้ไฟล์นี้อีก
@@ -1448,14 +1455,14 @@ export function CheckoutPage() {
             <div key={item.product.id} className="flex justify-between text-sm">
               <div className="min-w-0 flex-1">
                 <span>{item.product.name} × {item.quantity}</span>
-                {resolveAddOnLines(item.product, item.customizations).length > 0 && (
+                {resolveAddOnLines(item.product, item.customizations, item.quantity).length > 0 && (
                   <ul className="mt-0.5 text-xs text-brand-muted" data-testid="co-addons">
-                    {resolveAddOnLines(item.product, item.customizations).map((line) => (
+                    {resolveAddOnLines(item.product, item.customizations, item.quantity).map((line) => (
                       <li key={line.groupName}>
                         ➕ {line.groupName}
                         {line.selections.length > 0 && <span>: {line.selections.join(', ')}</span>}
                         {line.note && <span> · "{line.note.trim()}"</span>}
-                        {line.linePrice > 0 && <span className="text-brand-primary">  +฿{line.linePrice}</span>}
+                        {line.lineTotal > 0 && <span className="text-brand-primary">  +฿{line.lineTotal}</span>}
                       </li>
                     ))}
                   </ul>

@@ -11,6 +11,8 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useCallback } from 'react'
 import { getOrder, hydrateOrderItems, cancelOrder, type OrderForm } from '@/lib/bmbAdminApi_orders'
 import { getServerStatusLabel } from '@/lib/orderVocabulary'
+// R151: ลูกค้าเห็นท็อปปิ้งที่เลือกในหน้าติดตาม (อ่านจาก snapshot — ไม่ต้องพึ่งแคตตาล็อก)
+import { addOnLinesFromChoices } from '@/lib/addonDisplay'
 import { getPaymentIntents } from '@/lib/paymentGateway'
 import { trackOrderByPhone, getSavedTrackPhone } from '@/lib/trackingApi'
 import { showToast } from '@/components/ui/ToastContainer'
@@ -428,12 +430,29 @@ export function OrderTrackPage() {
             {/* N-8: ช่องทางที่ระบบเลือก = แสดง "รับที่ร้าน" ไม่โชว์ค่า raw delivery_method */}
             <span>{isPickup ? 'รับที่ร้าน' : (order.delivery_method || 'self_delivery')}</span>
           </div>
-          {(order.items || []).map((item, i) => (
-            <div key={item.product_id + '-' + i} className="flex justify-between">
-              <span className="text-brand-muted">{item.product_name} × {item.quantity}</span>
-              <span>{((item.unit_price || 0) * item.quantity).toFixed(2)} ฿</span>
-            </div>
-          ))}
+          {(order.items || []).map((item, i) => {
+            const addonLines = addOnLinesFromChoices(undefined, item.customizations?.addOns, item.quantity)
+            return (
+              <div key={item.product_id + '-' + i} className="flex justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-brand-muted">{item.product_name} × {item.quantity}</span>
+                  {addonLines.length > 0 && (
+                    <ul className="text-xs text-brand-muted" data-testid="track-addons">
+                      {addonLines.map((line) => (
+                        <li key={line.groupName}>
+                          ➕ {line.groupName}
+                          {line.selections.length > 0 && <span>: {line.selections.join(', ')}</span>}
+                          {line.note && <span> · "{line.note.trim()}"</span>}
+                          {line.lineTotal > 0 && <span className="text-brand-primary">  +฿{line.lineTotal}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <span className="whitespace-nowrap">{((item.unit_price || 0) * item.quantity).toFixed(2)} ฿</span>
+              </div>
+            )
+          })}
           <div className="flex justify-between font-bold border-t border-brand-border pt-2">
             <span>รวม (จากระบบ)</span>
             <span className="text-brand-primary">{Number(order.total_amount).toFixed(2)} บาท</span>

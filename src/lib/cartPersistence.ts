@@ -31,7 +31,8 @@ const SCHEMA_VERSION = 1
 export interface StoredCartItem {
   productId: string
   quantity: number
-  customizations?: Record<string, string | string[]>
+  /** R151: คง addOns (nested) + notice + addOnTotal ไว้ใน localStorage (เดิมดรอป addOns = ท็อปปิ้งหายหลัง reload) */
+  customizations?: Record<string, unknown>
   /** M1 (2D-1): optional per-line mode — absent in legacy v1 carts (falls back
       to StoredCart.order_mode at restore). No migration: field is optional. */
   mode?: OrderMode
@@ -61,20 +62,37 @@ export interface RestoreReport {
 }
 
 interface SerializeSource {
-  items: Array<{ product: Product; quantity: number; customizations?: Record<string, string | string[]>; line_mode?: OrderMode }>
+  items: Array<{ product: Product; quantity: number; customizations?: Record<string, unknown>; line_mode?: OrderMode }>
   order_mode: OrderMode | null
   couponCode: string
   /** [G&R 154] optional — เรียกจาก test/จุดที่ build partial state ได้ (ขาด = '') */
   referralCode?: string
 }
 
-/** Keep only plain string / string[] customization values (JSON-safe, minimal). */
-function plainCustomizations(cust: unknown): Record<string, string | string[]> | undefined {
+/** R151: เก็บเฉพาะค่าที่ JSON-safe (string/number/string[]/addOns) — ไม่มี object ซ้อนมั่ว */
+function plainCustomizations(cust: unknown): Record<string, unknown> | undefined {
   if (!cust || typeof cust !== 'object' || Array.isArray(cust)) return undefined
-  const out: Record<string, string | string[]> = {}
+  const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(cust as Record<string, unknown>)) {
     if (typeof value === 'string') out[key] = value
+    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
     else if (Array.isArray(value) && value.every((v) => typeof v === 'string')) out[key] = value as string[]
+    else if (key === 'addOns' && Array.isArray(value)) {
+      const rows = value
+        .map((r) => {
+          if (!r || typeof r !== 'object') return null
+          const rec = r as Record<string, unknown>
+          const selections = Array.isArray(rec.selections) ? rec.selections.map(String) : []
+          return {
+            addonId: String(rec.addonId ?? ''),
+            ...(rec.addonName ? { addonName: String(rec.addonName) } : {}),
+            selections,
+            note: typeof rec.note === 'string' ? rec.note : '',
+          }
+        })
+        .filter((r): r is { addonId: string; addonName?: string; selections: string[]; note: string } => r !== null)
+      if (rows.length > 0) out[key] = rows
+    }
   }
   return Object.keys(out).length > 0 ? out : undefined
 }

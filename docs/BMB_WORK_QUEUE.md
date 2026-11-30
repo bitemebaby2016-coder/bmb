@@ -8,6 +8,11 @@
 
 ---
 
+## R151 — Add-on / Topping / Upsell closure (ราคาตรงทุกเส้นทาง + ครัว/สติกเกอร์เห็นท็อปปิ้ง + แอดมินตั้งเอง) — **CODE_CLOSED + GATES PASS · APPLIED PROD + LEDGER 237/237 · LIVE_TEST_PENDING**
+- **Owner test:** ① ตะกร้า/เช็คเอาท์: ราคาท็อปปิ้งต้องตรงกับบิลจริง (ตั้ง promo_price แล้วต้องเห็นโปร + คูณจำนวนสินค้า) ② ครัว (`/admin/kitchen`): เห็นชื่อท็อปปิ้ง/ตัวเลือก/โน้ต ไม่ใช่ `[object Object]` ③ สติกเกอร์: ORDER LIST 4 บรรทัดมีรายละเอียดท็อปปิ้ง (ยาวเกินตัด …) ④ `/track/<order>`: เห็นบรรทัดท็อปปิ้ง ⑤ `/admin/products` → Toppings: ตั้งราคาต่อตัวเลือก/ปิดกลุ่ม/ซ่อน cross-sell ได้เอง (ไม่ต้องแก้โค้ด) ⑥ cross-sell: กดชิปแล้วตะกร้ามีท็อปปิ้งนั้นแล้วทันที
+- **ต้องทำ:** ✅ migration 237 applied ผ่าน `supabase db push` (2026-11-30) + `migration list --linked` = 237/237 (ไม่มี gap/dup) · รัน `e2e/contracts_237_addon_pricing.sql` บน DB เป้าหมายเมื่อมี ephemeral DB (CI replay)
+- **Evidence:** `docs/BMB_CHANGELOG.md` R151 · gates 4/4 (vitest 275 ไฟล์/3,174) · เทสใหม่ `r151AddonClosure.test.ts` (12) · contract `e2e/contracts_237_addon_pricing.sql` (9 เคส)
+
 ## R74 — Sticker: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING · migration 236 PENDING APPLY**
 - **Owner test:** ① รับออเดอร์ที่มีรอบจัดส่ง → สติกเกอร์ต้องติ๊ก ● ตรงรอบ (รอบเช้า/กลางวัน/เย็น) และ NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด …) ② รับออเดอร์/พิมพ์หลายใดต่อเนื่องพร้อมกัน → สติกเกอร์พิมพ์ทีละใบ ไม่ค้าง/ไม่เอ๋อ (คิวเรียงตัว) ③ `/admin/orders` การ์ดออเดอร์โชว์ป้าย "🖨 พิมพ์สติกเกอร์แล้ว / ⏳ ส่งไปยังเครื่อง / ❌ ล้มเหลว / — ยังไม่พิมพ์"
 - **ยืนยัน:** QR เหลือพื้นที่ ~94px (จาก 150) ยังสแกนได้ · POS ออเดอร์ pickup ไม่มีรอบ = ไม่ติ๊กรอบ · สถานะสติกเกอร์บันทึกใน `print_jobs` (job_type='sticker') แบบถาวร ข้ามเครื่อง

@@ -73,15 +73,16 @@ export function CartPage() {
               <h3 className="font-bold text-brand-accent">{item.product.name}</h3>
               <p className="text-brand-primary font-bold">฿{Number(item.product.price)} x {item.quantity} = ฿{item.subtotal.toFixed(2)}</p>
 
-              {/* Toppings / Add-ons the customer picked — clear & easy to read for kitchen staff */}
-              {resolveAddOnLines(item.product, item.customizations).length > 0 && (
+              {/* Toppings / Add-ons the customer picked — clear & easy to read for kitchen staff.
+                  R151: ราคาที่โชว์ = ราคาบรรทัดจริง (ต่อหน่วย × จำนวน) ให้ลงตัวกับยอดรวม */}
+              {resolveAddOnLines(item.product, item.customizations, item.quantity).length > 0 && (
                 <ul className="mt-1 space-y-0.5 text-sm text-brand-muted" data-testid="cart-addons">
-                  {resolveAddOnLines(item.product, item.customizations).map((line) => (
+                  {resolveAddOnLines(item.product, item.customizations, item.quantity).map((line) => (
                     <li key={line.groupName}>
                       ➕ <span className="font-medium text-brand-accent">{line.groupName}</span>
                       {line.selections.length > 0 && <span>: {line.selections.join(', ')}</span>}
                       {line.note && <span> · "{line.note.trim()}"</span>}
-                      {line.linePrice > 0 && <span className="text-brand-primary">  +฿{line.linePrice}</span>}
+                      {line.lineTotal > 0 && <span className="text-brand-primary">  +฿{line.lineTotal}</span>}
                     </li>
                   ))}
                 </ul>

@@ -86,8 +86,26 @@ export interface ProductAddon {
   promo_price?: number;
   /** R49 (Admin ตั้ง): ต้นทุนแอดออนต่อหน่วย — ใช้คำนวณ margin จริง (Profit Weight) */
   cost?: number;
+  /** R151 (Admin ตั้ง): ราคา/หน่วยของ "แต่ละตัวเลือก" — key = ข้อความตัวเลือก (ทับราคากลุ่ม) */
+  option_prices?: Record<string, number>;
+  /** R151 (Admin ตั้ง): false = ปิดขายชั่วคราว (ไม่โชว์หน้าร้าน / server ไม่คิดราคา) */
+  is_active?: boolean;
+  /** R151 (Admin ตั้ง): false = ไม่โชว์ในแผง cross-sell (default true) */
+  cross_sell?: boolean;
+  /** R151 (Admin ตั้ง): เพดานความยาวข้อความสำหรับ type=text (0/ไม่ตั้ง = ไม่จำกัด) */
+  max_len?: number;
   /** R49 (Admin ตั้ง): น้ำหนักกำไร (คะแนน 0-100) สำหรับเรียง cross-sell เมื่อไม่กรอกต้นทุน */
   margin_weight?: number;
+}
+
+/** R151: รูป customizations ของ order_items จริง (ราคาที่แสดง = display · ราคาคิดเงิน server คิดใหม่) */
+export interface OrderItemCustomizations {
+  addOns?: Array<{ addonId?: string; addonName?: string; selections?: string[]; note?: string }>;
+  /** R51: หมายเหตุรายเมนูถึงร้าน (พิมพ์ช่อง NOTICE / คิวครัว 📝) */
+  notice?: string;
+  /** server เขียนตอน create order (compute_addons_price) — ใช้พิมพ์ใบเสร็จ */
+  addOnTotal?: number;
+  [key: string]: unknown;
 }
 
 // ============================================
@@ -126,7 +144,7 @@ export interface OrderItem {
   product_id: string;
   quantity: number;
   unit_price: number;
-  customizations: Record<string, string | string[]>;
+  customizations: OrderItemCustomizations;
   special_request: string;
   item_total: number;
 }
@@ -1176,7 +1194,8 @@ export interface PreOrderPayload {
 export interface CartItem {
   product: Product;
   quantity: number;
-  customizations: Record<string, string | string[]>;
+  /** R151: คล้าย order_items.customizations (addOns nested + notice + addOnTotal) */
+  customizations: OrderItemCustomizations;
   subtotal: number;
 }
 

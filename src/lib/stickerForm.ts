@@ -228,14 +228,39 @@ export function collectOrderNotices(o: PrintOrderData): string {
 }
 
 /**
+ * R151: สรุปท็อปปิ้ง/ตัวเลือกที่เลือกในแต่ละรายการ (จาก snapshot order_items.customizations.addOns)
+ * อยู่ในรูป `[ชื่อกลุ่ม ตัวเลือก/ตัวเลือก (โน้ต)]` — ตัวอักษรยาวถูกตัดตามกติกา 4 บรรทัด
+ * (packStickerLines) เดิม · ไม่มี addOns = '' (ไม่กระทบบรรทัดเดิม)
+ */
+export function addonSummaryForPrint(customizations?: Record<string, any> | null): string {
+  const raw = customizations && typeof customizations === 'object'
+    ? (customizations as Record<string, unknown>).addOns
+    : null
+  if (!Array.isArray(raw) || raw.length === 0) return ''
+  const parts: string[] = []
+  for (const a of raw) {
+    if (!a || typeof a !== 'object') continue
+    const rec = a as Record<string, unknown>
+    const name = String(rec.addonName ?? rec.addonId ?? '').trim()
+    const sels = Array.isArray(rec.selections) ? rec.selections.map(String).map((s) => s.trim()).filter(Boolean) : []
+    const note = typeof rec.note === 'string' ? rec.note.trim() : ''
+    const seg = [name, sels.join('/'), note ? `(${note})` : ''].filter(Boolean).join(' ')
+    if (seg) parts.push(seg)
+  }
+  return parts.length ? ` [${parts.join(' · ')}]` : ''
+}
+
+/**
  * @param at เวลาพิมพ์ (default = เวลาปัจจุบัน) — Date/TIME บนใบ = เวลาตอนพิมพ์ตามกติกา Owner
  *          (POS ไม่มีเวลาเวลารอบส่ง → ไม่อ่าน created_at/scheduled_date)
  */
 export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.now()): StickerFormFields {
   const { date, time } = dateParts(at)
   const mode = (o.order_mode || '').trim().toUpperCase()
+  // R151: ORDER LIST = ชื่อ + จำนวน + ท็อปปิ้ง/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
+  //   เนื้อหาต่อยาวจน 4 บรรทัด (24 ตัว/บรรทัด) แล้วตัดด้วย '…' ตามกติกาเดิม
   const segs = o.items.slice(0, 8).map(
-    (it) => `${it.product_name} x${Number(it.quantity)}${it.special_request ? ' (' + it.special_request + ')' : ''}`,
+    (it) => `${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`,
   )
   if (o.items.length > 8) segs.push('…')
   const name = (o.customer_name || '').trim()

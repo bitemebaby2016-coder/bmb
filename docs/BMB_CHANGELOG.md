@@ -7,6 +7,26 @@
 
 ---
 
+## R151 — 2026-11-30 — Add-on / Topping / Upsell closure (ราคาตรงทุกเส้นทาง + ครัว/สติกเกอร์เห็นท็อปปิ้ง + แอดมินตั้งเอง ไม่ฮาร์ดโค้ด)
+
+- **เป้าหมาย (Owner 2026-11-30):** ปิดช่องว่างทุกเส้นทางของ add-on/ท็อปปิ้ง/อัพเซล · ใช้โครงสร้าง/JSON เดิม (products.addons) · แอดมินเพิ่ม/แก้/ลบ/ปิดใช้งาน/ตั้งราคาต่อตัวเลือกได้เองไม่มีฮาร์ดโค้ด · รายละเอียด add-on/upsell พิมพ์ลง ORDER LIST ของสติกเกอร์ตามกติกา 4 บรรทัด (24 ตัว/บรรทัด + ตัด '…')
+- **ต้นเหตุที่พบ (หลักฐานโค้ด):** (1) `addonDisplay` ใช้ `addon.price` ไม่ใช้ `promo_price` → ตะกร้า/เช็คเอาท์ไม่ตรงกับ server (m181) (2) ราคาท็อปปิ้งไม่คูณ `quantity` ทำให้ตัวเลขไม่ลงตัว (3) `kitchenQueueView.flattenAddonChoices` วน object → ครัวเห็น `addOns: [object Object]` (4) สติกเกอร์/ใบครัวไม่พิมพ์ชื่อ add-on (5) `AddonCrossSellStrip` ทิ้ง cost/margin_weight → เรียงตามราคาไม่ใช่กำไร + กดชิปแล้วไม่ใส่ตะกร้า (6) `addonGuard` คำนวณแต่ไม่ถูกใช้ + `addonCostTotal=0` ตลอด (7) `main_dish_required` แทบไม่มีผล (8) `cartPersistence` ดรอป addOns หลัง reload (9) server ไม่บังคับ max_selections/ไม่ตรวจ options
+- **A (addonDisplay.ts):** ราคาใช้ `effectiveAddonPrice` (promo) + `option_prices` ทับราคากลุ่ม · เพิ่ม `addonOptionPrice`/`addonSelectionsPrice`/`addonLineTotalFor`/`addonId` · `linePrice` = ต่อหน่วย · `lineTotal` = คูณ quantity · คงฟังก์ชันเดิมครบ (backward compatible)
+- **B (types):** `ProductAddon` เพิ่ม `option_prices`/`is_active`/`cross_sell`/`max_len` (optional) · ใหม่ `OrderItemCustomizations` · `OrderItem`/`CartItem.customizations` ใช้ type ใหม่
+- **C (ตะกร้า/เช็คเอาท์):** `CartPage`/`CheckoutPage` โชว์ราคาบรรทัดจริง (`lineTotal`) · `CheckoutPage` ส่ง `addonCostTotal` จาก `addon.cost` เข้า guard (ปลด dead code)
+- **D (ครัว):** `kitchenQueueView` อ่าน snapshot `addOns` (ชื่อ+ตัวเลือก+โน้ต) แทน `[object Object]`
+- **E (cross-sell):** เก็บ `cost`/`margin_weight` → เรียงกำไรจริง · กดชิป = เปิด OrderBuilder พร้อมพรีติ๊ก (`preselectAddonId` ใหม่ใน store) · `useEffect` แทน `useMemo` · อ่าน `is_active`/`cross_sell`
+- **F (OrderBuilderModal):** ใช้ราคาชุดเดียว (option_prices) · โชว์เฉพาะกลุ่มที่ `is_active` · ไทย + `aria-pressed` ครบทุกชิป · รองรับ preselect · คงข้อความที่มี contract test ล็อกไว้เดิม
+- **G (แอดมิน AddonsEditor):** ราคาต่อตัวเลือก (`option_prices`) · toggle `is_active`/`cross_sell` · `max_len` · เพิ่ม/ลบตัวเลือก/กลุ่มได้เอง · `addonDraftsToJson` เก็บเฉพาะค่าที่ต่างจากค่าเริ่มต้น
+- **H (พิมพ์/ติดตาม):** `orderEntry` snapshot มี `addonName` · `stickerForm.addonSummaryForPrint` + ORDER LIST พิมพ์ท็อปปิ้งต่อเนื่อง 4 บรรทัดตามกติกาเดิม · `OrderTrackPage` โชว์บรรทัด add-on
+- **I (persistence):** `cartPersistence.plainCustomizations` คง `addOns`/`notice`/`addOnTotal` (เดิมดรอป = ท็อปปิ้งหายหลัง reload)
+- **J (server):** migration 237 `compute_addons_price` v2 (option_prices · max_selections clamp · whitelist options · is_active · promo) + contract `e2e/contracts_237_addon_pricing.sql` (9 เคส) — **APPLIED PROD (`db push` 2026-11-30) + LEDGER 237/237**
+- **ไฟล์:** `addonDisplay.ts` · `types/index.ts` · `cartStore.ts`(ตรวจ ไม่ต้องแก้) · `CartPage.tsx` · `CheckoutPage.tsx` · `kitchenQueueView.ts` · `AddonCrossSellStrip.tsx` · `orderBuilderStore.ts` · `OrderBuilderModal.tsx` · `AddonsEditor.tsx` · `orderEntry.ts` · `OrderTrackPage.tsx` · `stickerForm.ts` · `cartPersistence.ts` · `237_addon_pricing_v2.sql`(ใหม่) · `contracts_237_addon_pricing.sql`(ใหม่) · เทสใหม่ `r151AddonClosure.test.ts` (12)
+- **ประตู (gates 4/4):** tsc 0 (build `tsc` ผ่าน) · lint OK (674 ไฟล์ · languageSanity 2,195) · vitest **275 ไฟล์/3,174 tests** 0 fail · build 0 (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **APPLIED PROD + LEDGER 237/237** · **LIVE_TEST_PENDING (Owner):** ตะกร้า/เช็คเอาท์ราคาท็อปปิ้งตรงกับบิล (promo×qty) · ครัวเห็นชื่อท็อปปิ้ง · สติกเกอร์ ORDER LIST มีท็อปปิ้งใน 4 บรรทัด · `/track` เห็นท็อปปิ้ง · cross-sell กดชิปแล้วติ๊กให้ · แอดมินตั้ง option_prices/ปิดกลุ่มได้เอง
+
+---
+
 ## R74 — 2026-11-29 — สติกเกอร์: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป (มี migration 236)
 
 - **เป้าหมาย (Owner 2026-11-29):** ① เพิ่มบรรทัดสถานะรอบจัดส่ง `○ รอบเช้า ○ กลางวัน ○ รอบเย็น` (ติ๊ก ● ตรงรอบจริง) ใต้บรรทัด service ② NOTICE พิมพ์ 2 บรรทัด (ยาวเกินตัด) ③ รับออเดอร์หลายใดพร้อมกันแล้วสั่งพิมพ์ต้องไม่เอ๋อ/ค้าง ④ หน้าสรุปออเดอร์โชว์สถานะ "พิมพ์สติกเกอร์ไปแล้ว" (แบบ B = +2 บรรทัด, QR เหลือ ~94px)

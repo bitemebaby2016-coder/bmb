@@ -133,11 +133,28 @@ export interface KitchenItemLine {
   specialRequest: string
 }
 
+// R151: อ่านท็อปปิ้งจาก snapshot จริง (order_items.customizations.addOns) —
+// เดิมวน Object.entries แล้ว val.join() ทำให้ได้ "addOns: [object Object]" ครัวอ่านไม่ได้
 const flattenAddonChoices = (customizations?: Record<string, any> | null): string => {
   if (!customizations || typeof customizations !== 'object') return ''
   const lines: string[] = []
+  const rawAddOns = (customizations as Record<string, unknown>).addOns
+  if (Array.isArray(rawAddOns)) {
+    for (const a of rawAddOns) {
+      if (!a || typeof a !== 'object') continue
+      const rec = a as Record<string, unknown>
+      const name = String(rec.addonName ?? rec.addonId ?? '').trim()
+      const sels = Array.isArray(rec.selections) ? rec.selections.map(String).map((s) => s.trim()).filter(Boolean) : []
+      const note = typeof rec.note === 'string' ? rec.note.trim() : ''
+      const parts: string[] = []
+      if (name) parts.push(name)
+      if (sels.length) parts.push(sels.join(','))
+      if (note) parts.push(`(${note})`)
+      if (parts.length) lines.push(parts.join(' '))
+    }
+  }
   for (const [key, val] of Object.entries(customizations)) {
-    if (val == null || key === 'notes' || key === 'note') continue
+    if (val == null || key === 'addOns' || key === 'notes' || key === 'note') continue
     if (Array.isArray(val)) { if (val.length) lines.push(`${key}: ${val.join(', ')}`) }
     else if (typeof val === 'boolean') { if (val) lines.push(key) }
     else if (typeof val !== 'object') lines.push(`${key}: ${String(val)}`)
