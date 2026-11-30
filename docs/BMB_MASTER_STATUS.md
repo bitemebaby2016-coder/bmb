@@ -5,6 +5,18 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R157 2026-11-30 (Tenant UX + default brand + crymebaby owner + brand routing flag)**
+- **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB เสมอ + มี default brand อัตโนมัติ (ยังไม่เผยแพร่) + บัญชีเจ้าของ crymebaby + เปิด brand routing ทดสอบ
+- **แก้ไข:**
+  - migration 241 ใหม่ `tenant_create_admin` สร้าง default brand (อ้าง tenant name/slug, `is_published=false`, `is_default=true`) + set `default_brand_id` + `contracts_241`(5)
+  - `AdminTenants`: platform owner สร้างเสร็จ **คงอยู่ BMB** (ตัด auto-switch) + ปุ่ม “กลับ về BMB”
+  - `TenantSelector`: default context = `tenant-bmb-001` (DEFAULT_TENANT_ID)
+  - `scripts/create_tenant_owner.sql`: สคริปต์ให้ผู้ใช้ผูก tenant admin (selfprint.pwa@gmail.com → tenant-crymebaby) รันบน DB เอง
+  - `.env` (local): `VITE_FEATURE_BRAND_ROUTING=true` — production ต้องตั้ง env ในโฮสติ้ง
+  - เทส `tenantContextDefault`(3)
+- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 ผ่าน · build OK
+- **PENDING Owner:** apply 241 · รัน `create_tenant_owner.sql` · ทดสอบ `?brand=crymebaby` · ตั้ง env flag ในโฮสติ้ง
+
 **R156 2026-11-30 (แก้ต่อ defect สร้าง tenant — migration 240)**
 - **เป้าหมาย (Owner):** หลัง apply 239 แล้ว สร้าง tenant ขึ้น `query has no destination for result data`
 - **สาเหตุ:** `tenant_create_admin` จบด้วย `INSERT ... RETURNING ...` แบบ bare ใน PL/pgSQL (ไม่มี destination) — 239 แก้ ambiguous id ก่อน จึงโผล่ต่อ

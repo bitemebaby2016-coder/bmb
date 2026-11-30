@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { listTenants, createTenant, updateTenant, setTenantStatus } from '@/lib/adminTenantApi'
 import type { TenantItem } from '@/lib/adminTenantContext'
 import { useAdminTenantContextStore } from '@/lib/adminTenantContext'
+import { DEFAULT_TENANT_ID } from '@/lib/hostnameTenant'
 import { showToast } from '@/components/ui/ToastContainer'
 // R21d backlog: โหลด tenants ไม่สำเร็จต้องฟ้อง (ห้ามโชว์ "No tenants found." ปลอม)
 import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
@@ -48,8 +49,9 @@ export function AdminTenants() {
       } else {
         const r = await createTenant(n, s)
         if(r.ok && r.tenant != null){
-          setActiveTenant(r.tenant.id)
-          showToast('สร้าง '+String(r.tenant.name),'success')
+          // F-A1 follow-up (Owner 2026-11-30): platform owner stays on BMB —
+          // do NOT auto-switch context to the new tenant. Admin switches manually.
+          showToast('สร้าง '+String(r.tenant.name)+' แล้ว (ยังอยู่ที่ BMB — กด "เลือก" เพื่อสลับบริบท)','success')
           resetForm(); await loadAll()
         } else { showToast(String(r.error||'Create failed'),'error') }
       }
@@ -81,7 +83,7 @@ export function AdminTenants() {
           </span>
         )}
       </div>
-      {activeTenantId && <div className="mb-4 p-3 rounded-lg bg-brand-primary/5 border border-brand-primary/20"><span className="text-xs font-semibold text-brand-primary">บริบทที่ใช้งาน:</span>{' '}<span className="text-sm">{tenants.find(x=>x.id===activeTenantId)?.name || activeTenantId}</span></div>}
+      {activeTenantId && <div className="mb-4 p-3 rounded-lg bg-brand-primary/5 border border-brand-primary/20 flex items-center justify-between gap-3"><div><span className="text-xs font-semibold text-brand-primary">บริบทที่ใช้งาน:</span>{' '}<span className="text-sm">{tenants.find(x=>x.id===activeTenantId)?.name || activeTenantId}</span></div>{activeTenantId !== DEFAULT_TENANT_ID && <button onClick={()=>{setActiveTenant(DEFAULT_TENANT_ID); showToast('กลับ về BMB แล้ว','success')}} className="btn btn-outline btn-sm shrink-0">กลับ về BMB</button>}</div>}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {tenants.map(t=>(
           <div key={t.id} className={'card p-4 '+((t.id===activeTenantId?'border-2 border-brand-primary':''))}>

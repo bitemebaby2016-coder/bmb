@@ -432,6 +432,17 @@ Origin: Synced
 
 ---
 
+### R157 — 2026-11-30 (Tenant UX + default brand + crymebaby owner + brand flag)
+| Action | Evidence |
+|--------|----------|
+| migration 241 | tenant_create_admin สร้าง default brand (unpublished) + default_brand_id + contracts_241(5) |
+| AdminTenants | platform owner อยู่ BMB (ตัด auto-switch) + ปุ่มกลับ BMB |
+| TenantSelector | default = DEFAULT_TENANT_ID (BMB) |
+| crymebaby owner | `scripts/create_tenant_owner.sql` (selfprint.pwa@gmail.com → tenant-crymebaby) |
+| brand flag | `.env` VITE_FEATURE_BRAND_ROUTING=true (prod ตั้งในโฮสติ้ง) |
+| Gates | tsc 0 · lint OK · vitest 283/3,226 · build OK |
+| Pending | Owner apply 241 + รันสคริปต์บัญชี + ตั้ง env flag + ทดสอบ ?brand=crymebaby |
+
 ### R156 — 2026-11-30 (แก้ defect สร้าง tenant ต่อ — migration 240)
 | Action | Evidence |
 |--------|----------|
@@ -508,6 +519,6 @@ Origin: Synced
 
 ---
 
-*Last Updated: 2026-11-30 (R156 — Fix tenant_create_admin RETURN QUERY + migration 240)*
+*Last Updated: 2026-11-30 (R157 — Tenant stay-BMB + default brand + crymebaby owner + brand flag)*
 *Protocol Version: 1.0 (from user directive 2026-11-24)*
 *Supersedes: AI_WORK_STATE.md (legacy operational ledger)*

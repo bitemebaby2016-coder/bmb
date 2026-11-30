@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { listTenants } from '@/lib/adminTenantApi'
 import { useAdminTenantContextStore } from '@/lib/adminTenantContext'
+import { DEFAULT_TENANT_ID } from '@/lib/hostnameTenant'
 
 export function TenantSelector() {
   const [open, setOpen] = useState(false)
@@ -17,8 +18,10 @@ export function TenantSelector() {
     const tenants = await listTenants()
     setAvailableTenants(tenants)
     if (tenants.length > 0 && !activeTenantId) {
-      // Default to first tenant if none selected
-      setActiveTenant(tenants[0].id)
+      // F-A1 follow-up (Owner 2026-11-30): platform owner defaults to BMB,
+      // not the first tenant alphabetically. Fall back to first only if BMB absent.
+      const preferred = tenants.find(t => t.id === DEFAULT_TENANT_ID) ?? tenants[0]
+      setActiveTenant(preferred.id)
     }
   }
 

@@ -7,6 +7,12 @@
 
 ---
 
+## R157 — 2026-11-30 — Tenant UX (stay on BMB) + default brand + crymebaby owner + brand flag
+
+- **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB + default brand อัตโนมัติ (unpublished) + บัญชีเจ้าของ crymebaby + เปิด brand routing
+- **แก้ไข:** migration 241 (`tenant_create_admin` สร้าง default brand + set default_brand_id, `is_published=false`) · `AdminTenants` ไม่สลับบริบทอัตโนมัติ + ปุ่มกลับ BMB · `TenantSelector` default BMB · `scripts/create_tenant_owner.sql` · `.env` เปิด flag · `tenantContextDefault`(3) + `contracts_241`(5)
+- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 · build OK · PENDING Owner: apply 241 + รันสคริปต์บัญชี + ตั้ง env flag
+
 ## R156 — 2026-11-30 — Fix tenant_create_admin "query has no destination for result data" (migration 240)
 
 - **เป้าหมาย (Owner):** หลัง apply 239 สร้าง tenant ขึ้น `query has no destination for result data`
