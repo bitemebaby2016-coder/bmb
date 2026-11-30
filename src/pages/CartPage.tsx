@@ -73,7 +73,7 @@ export function CartPage() {
               <h3 className="font-bold text-brand-accent">{item.product.name}</h3>
               <p className="text-brand-primary font-bold">฿{Number(item.product.price)} x {item.quantity} = ฿{item.subtotal.toFixed(2)}</p>
 
-              {/* Toppings / Add-ons the customer picked — clear & easy to read for kitchen staff.
+              {/* Add-ons the customer picked — clear & easy to read for kitchen staff.
                   R151: ราคาที่โชว์ = ราคาบรรทัดจริง (ต่อหน่วย × จำนวน) ให้ลงตัวกับยอดรวม */}
               {resolveAddOnLines(item.product, item.customizations, item.quantity).length > 0 && (
                 <ul className="mt-1 space-y-0.5 text-sm text-brand-muted" data-testid="cart-addons">

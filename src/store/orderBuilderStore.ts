@@ -1,7 +1,7 @@
 // ============================================
-// Bite Me Baby — Order Builder (upsell / add-on / topping modal)
+// Bite Me Baby — Order Builder (upsell / add-on modal)
 // Grab & 7-Eleven style: when the customer adds an item we show a sheet to
-//   - pick toppings / add-ons (from products.addons),
+//   - pick add-ons (from products.addons),
 //   - add recommended companion items (rule-based upsell),
 // then add everything to the cart. Add-on prices are re-derived SERVER-SIDE
 // (migration 016 → create_order_with_items), so the client only passes choices.
