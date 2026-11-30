@@ -7,6 +7,16 @@
 
 ---
 
+## R153 — 2026-11-30 — Landing dropdown: เปิดขึ้นบนแทนลงล่าง + scroll ไม่โดนตัด (debug follow-up, client-only)
+
+- **เป้าหมาย (Owner 2026-11-30):** dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" ยังเลื่อนไม่ได้/เห็นไม่หมด — เปิดลงล่างแล้วถูกต้นเหตุ `overflow-hidden` (บรรทัด 1385) ตัด panel ที่ล้นขอบล่าง
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):** แผง dropdown เปิด **ขึ้นบน** (`top-full mt-2` → `bottom-full mb-2`) และจำกัดความสูง `max-h-[55vh]` + `overflow-y-auto` (เดิม `max-h-[85vh]` สูงเกิน + เปิดลงล่าง) — อยู่ภายในจอ แล้วหลายรายการกวาด scroll ได้
+- **ห้ามแตะ:** `.mascot-badge--lg` (index.css) · `MascotBadge.tsx` · migration · `supabase/functions/*`
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (677 ไฟล์) · vitest **276 ไฟล์/3,188 tests** 0 fail · build 0 · ledger 237/237 Local=Remote ไม่มี drift
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** เปิด dropdown บนมือถือ/เดสก์ท็อปแล้วเห็นครบทุกรายการ เลื่อนได้ ไม่ถูกตัดขอบล่าง
+
 ## R152 — 2026-11-30 — Landing: ลบปุ่มดูเมนูทั้งหมดซ้ำ + ดรอปดาวน์เลื่อนได้ + เข้าสู่ระบบ/ร้านตามสถานะ (client-only)
 
 - **เป้าหมาย (Owner 2026-11-30):** หน้าแลนดิ้งแรก `/` — (1) ซ่อน/ลบปุ่ม "ดูเมนูทั้งหมด" ส่วนล่าง (ซ้ำกับ "เมนูทั้งหมด" ใน dropdown) คง "เข้าสู่ร้าน →" เป็นปุ่มหลัก (2) dropdown เลื่อนไม่ได้บนเดสก์ท็อป (3) ลูกค้าไม่เคยล็อกอิน = แสดงทั้งเข้าสู่ระบบ+เข้าสู่ร้าน · เคยล็อกอินแล้ว = แสดงแค่เข้าสู่ร้าน · ปุ่มไรเดอร์แสดงเหมือนเดิม

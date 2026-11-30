@@ -1076,7 +1076,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           {quickOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setQuickOpen(false)} />
-              <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 z-50 bg-brand-surface rounded-xl shadow-lg border border-brand-border p-2 flex flex-col gap-1.5 min-w-[200px] max-h-[85vh] overflow-y-auto">
+              <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 bg-brand-surface rounded-xl shadow-lg border border-brand-border p-2 flex flex-col gap-1.5 min-w-[200px] max-h-[55vh] overflow-y-auto">
                 <button type="button" onClick={() => { setQuickOpen(false); openConversation(() => void handleOrderAgain()) }} className="px-4 py-1.5 text-brand-accent border border-brand-border bg-white hover:bg-brand-bg rounded-full text-sm font-medium text-left" data-testid="ttb-again">
                   🔄 สั่งเหมือนเดิม
                 </button>
