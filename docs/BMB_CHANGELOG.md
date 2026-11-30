@@ -7,6 +7,13 @@
 
 ---
 
+## R158 — 2026-11-30 — Phase 1 diagnostic: surface real tenant-list error
+
+- **หลักฐาน:** Owner console `[createTenant] Error: CONFLICT: Slug already exists.` → create ปกติ (slug ซ้ำ)
+- **แก้:** เพิ่ม `listTenantsStrict()` (ดึง error จริงจาก `tenant_list_admin`) + `AdminTenants.loadAll` โชว์ข้อความจริงบน LoadErrorBanner (ยกเลิกการกลืนเงียบของ `listTenants`)
+- **เป้าหมาย:** เก็บ error จริงก่อนตัดสิน migration 242 (ห้ามเดา)
+- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 · build OK · PENDING Owner reload + ส่ง error จริง
+
 ## R157 — 2026-11-30 — Tenant UX (stay on BMB) + default brand + crymebaby owner + brand flag
 
 - **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB + default brand อัตโนมัติ (unpublished) + บัญชีเจ้าของ crymebaby + เปิด brand routing

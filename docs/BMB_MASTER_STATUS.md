@@ -5,6 +5,13 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R158 2026-11-30 (Phase 1 diagnostic — เผย error จริงของ tenant list)**
+- **หลักฐาน (Owner console):** `[createTenant] Error: CONFLICT: Slug already exists.` → create ทำงานปกติ, slug มีอยู่แล้ว (crymebaby ถูกสร้างแล้ว) = ไม่ใช่บั๊ก
+- **ปัญหา list ว่าง:** `listTenants` เคยกลืน error คืน `[]` เงียบ → เพิ่ม `listTenantsStrict()` (โยน error จริง) + `AdminTenants.loadAll` โชว์ข้อความจริงบน `LoadErrorBanner`
+- **เป้าหมาย:** ให้ดึง error จริงของ `tenant_list_admin` ขึ้นหน้าจอก่อนตัดสิน migration 242 (ตามที่ห้ามเดา)
+- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 ผ่าน · build OK
+- **PENDING Owner:** reload หน้า /admin/tenants แล้วส่งข้อความ “โหลดรายการ tenants ไม่สำเร็จ: …” (บรรทัด error จริง) เพื่อรวมแก้ใน 242
+
 **R157 2026-11-30 (Tenant UX + default brand + crymebaby owner + brand routing flag)**
 - **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB เสมอ + มี default brand อัตโนมัติ (ยังไม่เผยแพร่) + บัญชีเจ้าของ crymebaby + เปิด brand routing ทดสอบ
 - **แก้ไข:**

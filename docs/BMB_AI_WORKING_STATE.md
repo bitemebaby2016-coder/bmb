@@ -432,6 +432,14 @@ Origin: Synced
 
 ---
 
+### R158 — 2026-11-30 (Phase 1 diagnostic — tenant list error จริง)
+| Action | Evidence |
+|--------|----------|
+| Diagnostic | `listTenantsStrict()` + AdminTenants โชว์ error จริง (ไม่กลืนเงียบ) |
+| Evidence | Owner console: create CONFLICT = slug ซ้ำ (ปกติ) |
+| Gates | tsc 0 · lint OK · vitest 283/3,226 · build OK |
+| Pending | Owner reload + ส่ง “โหลดรายการ tenants ไม่สำเร็จ: …” → รวม migration 242 |
+
 ### R157 — 2026-11-30 (Tenant UX + default brand + crymebaby owner + brand flag)
 | Action | Evidence |
 |--------|----------|
@@ -519,6 +527,6 @@ Origin: Synced
 
 ---
 
-*Last Updated: 2026-11-30 (R157 — Tenant stay-BMB + default brand + crymebaby owner + brand flag)*
+*Last Updated: 2026-11-30 (R158 — Phase 1 diagnostic: surface real tenant-list error)*
 *Protocol Version: 1.0 (from user directive 2026-11-24)*
 *Supersedes: AI_WORK_STATE.md (legacy operational ledger)*

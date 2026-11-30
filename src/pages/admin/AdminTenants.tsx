@@ -1,7 +1,7 @@
 // ============================================
 // Bite Me Baby — Admin Tenants Management (TEN-06)
 import { useState } from 'react'
-import { listTenants, createTenant, updateTenant, setTenantStatus } from '@/lib/adminTenantApi'
+import { listTenantsStrict, createTenant, updateTenant, setTenantStatus } from '@/lib/adminTenantApi'
 import type { TenantItem } from '@/lib/adminTenantContext'
 import { useAdminTenantContextStore } from '@/lib/adminTenantContext'
 import { DEFAULT_TENANT_ID } from '@/lib/hostnameTenant'
@@ -27,11 +27,12 @@ export function AdminTenants() {
   const {isAdminScopePlatform,setActiveTenant,activeTenantId} = useAdminTenantContextStore()
 
   async function loadAll(): Promise<void> {
-    try { setLoading(true); setLoadError(''); setTenants(await listTenants()) }
-    catch(e){
+    try { setLoading(true); setLoadError(''); setTenants(await listTenantsStrict()) }
+    catch(e: any){
       console.error('[AdminTenants]',e)
-      // R21d: เดิม catch เฉย ๆ → หน้าโชว์ "No tenants found." ทั้งที่โหลดพัง
-      setLoadError('โหลดรายการ tenants ไม่สำเร็จ — ตรวจสอบการเชื่อมต่อแล้วกด "ลองใหม่"')
+      // R158: อ่าน error จริงจาก RPC (ห้ามกลืนเงียบ) — แสดงบนหน้าเพื่อวินิจฉัย
+      const msg = (typeof e === 'object' && e && 'message' in e) ? String(e.message) : String(e)
+      setLoadError('โหลดรายการ tenants ไม่สำเร็จ: ' + msg)
     } finally{ setLoading(false) }
   }
 

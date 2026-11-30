@@ -20,6 +20,17 @@ export async function listTenants(): Promise<TenantItem[]> {
   }
 }
 
+/**
+ * R158 diagnostic: same as listTenants but THROWS the real error instead of
+ * swallowing it to []. AdminTenants uses this so a failing tenant_list_admin
+ * surfaces the actual message on screen (not a silent "ไม่พบ tenant").
+ */
+export async function listTenantsStrict(): Promise<TenantItem[]> {
+  const { data, error } = await supabase.rpc('tenant_list_admin')
+  if (error) throw error
+  return (data || []) as TenantItem[]
+}
+
 /** Get a single tenant detail by ID */
 export async function getTenantById(tenantId: string): Promise<TenantItem | null> {
   try {
