@@ -9,8 +9,8 @@
 - **เป้าหมาย (Owner):** ผูก PSID กับลูกค้าอัตโนมัติเมื่อสั่งผ่านลิงก์ตะกร้าโซเชียล โดยไม่ใส่ PSID ดิบใน URL (PII) → ใช้ opaque token `?h=<token>`
 - **คำตัดสิน Owner 3 ข้อ:** (1) ไม่ใส่ PSID ดิบ → opaque token (TTL 15 นาที · single-use · ห้าม log · Referrer-Policy: no-referrer) (2) hook หลัก = สร้างออเดอร์สำเร็จ + fallback = ล็อกอินครั้งแรกหลัง handoff (upsert) (3) คอมเมนต์ FB → map เป็น 'messenger' + is_comment=true (m179 ไม่มี enum comment)
 - **แก้ (atomic 5 Phase):** (1) **migration 245** `social_handoff_tokens` (token→PSID, TTL, single-use) + RPC `consume_social_handoff_token` (JWT, SECURITY DEFINER, source='order_link') (2) `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` เขียน h (3) `social-ai-worker` สร้าง token + insert + ส่ง h (4) `socialHandoff` decode h + `saveSocialHandoff` เก็บ h + `Layout` ส่ง h (5) `notificationManager` `consumeSocialHandoffToken`/`linkSocialHandoffAfterOrder` + hook ใน `createOrderDetailed`
-- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,283** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0) · **ยังไม่ apply migration 245** (ledger คง 244/244)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (245 — Owner apply)** · **DEPLOY_PENDING (`social-ai-worker` + web build)** · LIVE_TEST_PENDING (Owner: คอมเมนต์→ลิงก์→สั่ง→ผูก PSID → รอบถัดไป AI จำได้)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,283** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0) · **migration 245 APPLIED (DB ยืนยัน social_handoff_tokens 7 คอลัมน์ + RPC consume + channel_identities.source)** · ledger **245/245**
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (245)** · **DEPLOYED (`social-ai-worker` 112kB + web build 2026-12-01, exit=0)** · LIVE_TEST_PENDING (Owner: คอมเมนต์→ลิงก์ `?h=`→สั่ง→ผูก PSID → รอบถัดไป AI จำได้)
 
 **R166-P7 2026-12-01 (F-TEN1 — Brand-scoped menu + social tenant scoping + slug robustness)**
 - **เป้าหมาย (Owner):** (1) `?brand=` รองรับ slug ในอนาคต (2) ทุก brand เห็นเมนูของตัวเอง (3) `customer_channel_identities.brand_id` social scoping ครบ

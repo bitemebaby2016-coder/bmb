@@ -16,8 +16,8 @@
 - **4 (web decode):** `socialHandoff` `decodeSocialContextParam` คืน h (fail-closed) + `saveSocialHandoff` เก็บ h + `Layout` ส่ง `socialCtx?.h`
 - **5 (client hook):** `notificationManager` `consumeSocialHandoffToken` + `linkSocialHandoffAfterOrder` (อ่าน handoff.h → consume) · hook ใน `createOrderDetailed` (ทั้ง pickup/ปกติ)
 - **6 (test):** ใหม่ `f-b3PsidAutolink.test.ts` (10) — token round-trip · migration 245 contract · worker · client hook
-- **ตรวจ:** tsc 0 · lint OK · vitest **289 ไฟล์/3,283 ผ่าน** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0) · **ยังไม่ apply migration 245** (ledger คง 244/244)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (245 — Owner apply)** · **DEPLOY_PENDING (`social-ai-worker` + web)** · LIVE_TEST_PENDING
+- **ตรวจ:** tsc 0 · lint OK · vitest **289 ไฟล์/3,283 ผ่าน** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0) · **migration 245 APPLIED (DB ยืนยัน)** · ledger **245/245**
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (245)** · **DEPLOYED `social-ai-worker` (112kB) + web build (2026-12-01, exit=0)** · LIVE_TEST_PENDING
 - **Evidence:** `docs/PROD_DEPLOYMENT_RECORD_2026-12-01_F-B3.md`
 
 ## R166-P7 — 2026-12-01 — F-TEN1: Brand-scoped menu + social tenant scoping + slug robustness

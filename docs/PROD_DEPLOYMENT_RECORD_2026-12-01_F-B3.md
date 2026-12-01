@@ -1,7 +1,7 @@
 # PROD DEPLOYMENT RECORD — 2026-12-01 — R166-P8 (F-B3 PSID Auto-Link)
 
 > Rule §18.4: บันทึกหลักฐานการ implement/deploy ลง docs ทุกครั้ง
-> สถานะ: CODE_CLOSED + GATES PASS · MIGRATION_PENDING (245) · DEPLOY_PENDING · LIVE_TEST_PENDING
+> สถานะ: CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (245)** · **DEPLOYED (EF social-ai-worker 112kB + web build)** · LIVE_TEST_PENDING
 
 ## 1. งาน
 F-B3 — ผูก PSID กับลูกค้าอัตโนมัติเมื่อสั่งผ่านลิงก์ตะกร้าโซเชียล (opaque token, ไม่ใส่ PSID ดิบใน URL)
@@ -25,13 +25,14 @@ F-B3 — ผูก PSID กับลูกค้าอัตโนมัติ�
 
 ## 4. Gates (จริง)
 - tsc **0** · lint **0** · vitest **289 ไฟล์/3,283 ผ่าน** · build OK (PWA v1.3.0)
-- migration 245 **ยังไม่ apply** → ledger คง **244/244**
+- migration 245 **APPLIED** (DB ยืนยัน social_handoff_tokens 7 คอลัมน์ + RPC consume + channel_identities.source) · ledger **245/245**
 
 ## 5. คงเหลือ (Owner)
-1. Apply migration 245
-2. Deploy EF `social-ai-worker` + web build
-3. Live test: คอมเมนต์เพจ → ลิงก์ `?h=` → สั่งบนเว็บ → ผูก PSID → คอมเมนต์/แชทรอบถัดไป AI จำได้ (ไม่ถามซ้ำ)
+1. ✅ Apply migration 245 แล้ว
+2. ✅ Deploy EF `social-ai-worker` (112kB) + web build แล้ว (2026-12-01)
+3. **Live test:** คอมเมนต์เพจ → ลิงก์ `?h=` → สั่งบนเว็บ → ผูก PSID → คอมเมนต์/แชทรอบถัดไป AI จำได้ (ไม่ถามซ้ำ)
 4. ตรวจ `channel_identities` มีแถว source='order_link' หลัง live test
+5. Fallback login hook (เล็กน้อย — ผูกตอน login ครั้งแรกหลัง handoff ถ้ายังไม่มี registration)
 
 ## 6. Evidence refs
 - Commit: (รอ commit hash)
