@@ -1155,13 +1155,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
         >
           ←
         </button>
-        <MascotBadge pose={bitePoseForState(biteState)} size="sm" alt="Bite" loading="eager" />
-        <div className="flex-1 min-w-0 text-left">
-          <h2 className="font-display font-bold text-brand-accent leading-tight">Talk to Bite</h2>
-          <p className="text-xs text-brand-muted truncate" data-testid="ttb-status">
-            {chatStatusLabel(biteState)}
-          </p>
-        </div>
+        <div className="flex-1" />
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -1183,12 +1177,12 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       </header>
 
       {/* Bite Hero Area — visual focal point; pose follows the live state */}
-      <div className="flex items-center gap-4 px-4 py-4 border-b border-brand-border bg-gradient-to-b from-brand-bg/80 to-white shrink-0">
+      <div className="flex items-center gap-4 px-4 py-4 border-b border-brand-border shrink-0">
         <MascotBadge
           pose={bitePoseForState(biteState)}
           size="lg"
           alt="Bite"
-          className="animate-float w-20 h-20 md:w-24 md:h-24 rounded-2xl"
+          className="animate-float w-20 h-20 md:w-24 md:h-24"
           loading="eager"
         />
         <div className="min-w-0">
