@@ -1177,7 +1177,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       </header>
 
       {/* Bite Hero Area — visual focal point; pose follows the live state */}
-      <div className="flex items-center gap-4 px-4 py-4 border-b border-brand-border shrink-0">
+      <div className="flex items-center gap-4 px-4 py-4 shrink-0">
         <MascotBadge
           pose={bitePoseForState(biteState)}
           size="lg"
