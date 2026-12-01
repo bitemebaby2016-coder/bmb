@@ -5,6 +5,12 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R165 2026-12-01 (Fix — /talk-to-bite แนะนำเมนูยังไม่ลงปฏิทินว่า "ขายได้วันนี้")**
+- **อาการ (Owner live):** แนะนำผิดประเภท + ถาม "สั่งได้วันนี้" ยังพูดถึงเมนูยังไม่ลงปฏิทิน (สั่งไม่ได้)
+- **ต้นเหตุ:** `aiDbContext.ts` MENU ลิสสินค้า available ทั้งหมดเป็น "ขายได้วันนี้" ไม่กรอง order window (client ไม่มี `assessProductWindows` เหมือน server R100)
+- **แก้:** wire `assessProductWindows` (`_shared/orderWindow.ts`) เข้า `aiDbContext.ts` แยก MENU เป็น Same-Day / Pre-Order / ผ่านรอบ (mirror server) · ดึงรอบ/ปฏิทินไม่ได้ = ห้ามเคลม "วันนี้"
+- **ตรวจ:** tsc 0 · lint OK · vitest **285/3,243** · build OK · LIVE_TEST_PENDING
+
 **R159 2026-12-01 (AI Context Closure — BiteMeBaby context สมบูรณ์ก่อน tenant)**
 - **เป้าหมาย (Owner):** context ของ BiteMeBaby เอง 8 จุด (G1-G8) ยังไม่สมบูรณ์ → พ่วงไปถึง tenant isolation ยาก/ผิด ต้องปิด context ให้ครบก่อน layer tenant
 - **แก้ (Phases 1-6, atomic ทีละไฟล์):**

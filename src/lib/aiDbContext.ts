@@ -24,6 +24,13 @@ import {
   buildMenuCalendarLines,
   type RoundStatusRow,
 } from '../../supabase/functions/_shared/storeStatusLines.ts'
+// R165: จัดประเภทเมนูตามรอบจัดส่ง/ปฏิทิน (mirror server R100) — ห้ามบอกเมนูยังไม่ลงปฏิทินว่าสั่งวันนี้ได้
+import {
+  assessProductWindows,
+  type ProductWindowStatus,
+  type WindowScheduleRow,
+  type WindowRound,
+} from '../../supabase/functions/_shared/orderWindow.ts'
 
 // จำกัดขนาด context กันโมเดลโดนทิ้ง (R159: ยก 3,500→4,500 เพื่อรองรับ STORE STATUS +
 // MENU CALENDAR ให้เท่า server shopContext.ts — ยังเผื่อคำตอบในมือ ~1,500 tokens)
@@ -218,24 +225,68 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
 
   const lines: string[] = []
 
-  // --- เมนู (กลุ่มตามหมวด, เฉพาะที่ขายได้) ---
-  if (available.length > 0) {
-    lines.push('MENU (ขายได้วันนี้ — ราคาจาก DB):')
+  // --- R165: MENU แยกตามรอบจัดส่ง/ปฏิทิน (mirror server R100) ---
+  // ห้ามบอกเมนูที่ยังไม่ลงปฏิทิน (pre-order ยังไม่มีวัน) ว่า "ขายได้วันนี้" — ต้องแยกให้ถูก
+  const roundsFailed = failedTables.includes('delivery_rounds')
+  const scheduleFailed = failedTables.includes('menu_schedule')
+  const canClassify = !roundsFailed && !scheduleFailed
+  const statusById = new Map<string, ProductWindowStatus>()
+  if (canClassify) {
+    for (const s of assessProductWindows(
+      available.map((p) => p.id),
+      schedule as unknown as WindowScheduleRow[],
+      rounds as unknown as WindowRound[],
+    )) {
+      statusById.set(s.product_id, s)
+    }
+  }
+
+  const groupByCat = (list: RawProduct[]): string[] => {
     const byCat = new Map<string, RawProduct[]>()
-    for (const p of available) {
+    for (const p of list) {
       const key = p.category_id || 'อื่น ๆ'
       if (!byCat.has(key)) byCat.set(key, [])
       byCat.get(key)!.push(p)
     }
+    const out: string[] = []
     for (const [catId, items] of byCat) {
       const catLabel = catName.get(catId) || catId
-      lines.push(
+      out.push(
         `  [${catLabel}]: ` +
-          items
-            .map((p) => `${p.name} ${p.price}฿${p.is_featured ? '★แนะนำ' : ''}`)
-            .join(', ')
+          items.map((p) => `${p.name} ${p.price}฿${p.is_featured ? '★แนะนำ' : ''}`).join(', '),
       )
     }
+    return out
+  }
+
+  if (canClassify) {
+    const sameDay: RawProduct[] = []
+    const preOrder: RawProduct[] = []
+    const passed: RawProduct[] = []
+    for (const p of available) {
+      const st = statusById.get(p.id)
+      if (!st || st.reason === 'same_day_open' || st.reason === 'data_unavailable') sameDay.push(p)
+      else if (st.reason === 'pre_order_bookable') preOrder.push(p)
+      else passed.push(p) // pre_order_day_passed | no_open_round_today
+    }
+    if (sameDay.length > 0) {
+      lines.push('MENU ส่งวันนี้ (Same-Day — สั่งได้วันนี้):')
+      lines.push(...groupByCat(sameDay))
+    }
+    if (preOrder.length > 0) {
+      lines.push('MENU พรีออเดอร์ (Pre-Order — จองล่วงหน้าตามวันในปฏิทินเท่านั้น):')
+      lines.push(...groupByCat(preOrder))
+    }
+    if (passed.length > 0) {
+      lines.push(
+        'MENU ผ่านรอบ/วันนี้ไม่มีรอบ (สั่งไม่ได้ — ห้ามบอกว่าสั่งวันนี้ได้): ' +
+          passed.map((p) => p.name).join(', '),
+      )
+    }
+  } else {
+    // ดึงรอบ/ปฏิทินไม่ได้ → ห้ามเคลม "วันนี้" (ZERO-FAKE)
+    lines.push('MENU (ราคาจาก DB — ยังไม่ยืนยันรอบส่ง ให้บอกให้ลูกค้าเช็ครอบที่หน้าร้าน):')
+    lines.push(...groupByCat(available))
   }
   if (unavailable.length > 0) {
     lines.push(`MENU หมดวันนี้ (ห้ามบอกว่าสั่งได้): ${unavailable.map((p) => p.name).join(', ')}`)
@@ -243,8 +294,6 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
 
   // --- R159: STORE STATUS (สด) + MENU CALENDAR (mirror server shopContext.ts ตรรกะชุดเดียวกัน) ---
   // ZERO-FAKE: ตารางดึงล้มเหลว (อยู่ใน failedTables) = ส่ง null ให้บอกตามจริง ไม่ใช่ [] (ไม่มีข้อมูล)
-  const roundsFailed = failedTables.includes('delivery_rounds')
-  const scheduleFailed = failedTables.includes('menu_schedule')
   lines.push(
     ...buildStoreStatusLines(
       roundsFailed ? null : (rounds as unknown as RoundStatusRow[]),

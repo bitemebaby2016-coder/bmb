@@ -7,6 +7,14 @@
 
 ---
 
+## R165 — 2026-12-01 — Fix: /talk-to-bite แนะนำเมนูที่ยังไม่ลงปฏิทินว่า "ขายได้วันนี้" (ผิดประเภท/สั่งไม่ได้)
+
+- **อาการ (Owner live):** `/talk-to-bite` แนะนำสินค้าผิดประเภท + ถาม "สั่งอะไรได้บ้างวันนี้" ยังไปพูดถึงเมนูที่ยังไม่ลงปฏิทิน (ซึ่งสั่งไม่ได้)
+- **ต้นเหตุ:** `src/lib/aiDbContext.ts` MENU เดิมลิสสินค้า `is_available` ทั้งหมดภายใต้ "MENU (ขายได้วันนี้)" โดยไม่กรองตามรอบจัดส่ง/ปฏิทิน → เมนูพรีออเดอร์ที่ไม่มีแถว `menu_schedule` (ยังไม่ลงปฏิทิน) โผล่เป็นสั่งได้วันนี้ (server `shopContext.ts` มี `filterCatalogByOrderWindow`/`assessProductWindows` R100 แต่ client ไม่มี)
+- **แก้:** นำ `assessProductWindows` (pure จาก `_shared/orderWindow.ts`) เข้า `aiDbContext.ts` แยก MENU เป็น 3 กลุ่มตรง server: **ส่งวันนี้ (Same-Day)** / **พรีออเดอร์ (Pre-Order — ตามวันในปฏิทิน)** / **ผ่านรอบ/วันนี้ไม่มีรอบ (สั่งไม่ได้)** · ถ้าดึงรอบ/ปฏิทินไม่ได้ = ห้ามเคลม "วันนี้" (ZERO-FAKE)
+- **ตรวจ:** tsc 0 · lint OK · vitest **285/3,243** (+1 R165) · build OK (PWA v1.3.0) · เทส `aiDbContext.test.ts` เพิ่ม R165 (14)
+- **สถานะ:** CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING (Owner: `/talk-to-bite` ถาม "สั่งอะไรได้วันนี้" → ต้องไม่แนะนำเมนูยังไม่ลงปฏิทิน)
+
 ## R159–R164 — 2026-12-01 — AI Context Closure (BiteMeBaby context สมบูรณ์ก่อน tenant)
 
 - **ที่มา:** Owner "context ของ BiteMeBaby เองยังไม่สมบูรณ์ตาม 8 จุด (G1-G8) → พ่วงไปถึง tenant isolation" · ปิดทีละไฟล์ atomic

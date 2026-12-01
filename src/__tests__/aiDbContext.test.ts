@@ -46,6 +46,10 @@ import {
   hasDbContextCache,
 } from '@/lib/aiDbContext'
 
+function day(offsetDays: number): string {
+  return new Date(Date.now() + (7 * 3600 + offsetDays * 86400) * 1000).toISOString().slice(0, 10)
+}
+
 function seedDb(): Record<string, unknown[]> {
   return {
     products: [
@@ -58,17 +62,18 @@ function seedDb(): Record<string, unknown[]> {
       { id: 'c-drink', name: 'เครื่องดื่ม' },
     ],
     promotions: [
-      { name: 'โปรเปิดร้าน', description: null, discount_type: 'percentage', discount_value: 10, min_order_amount: 100, end_date: '2026-10-31', is_active: true },
+      { name: 'โปรเปิดร้าน', description: null, discount_type: 'percentage', discount_value: 10, min_order_amount: 100, end_date: day(30), is_active: true },
     ],
     business_settings: [
       { key: 'opening_hours', value: { open: '08:00', close: '20:00' } },
     ],
-    // R159: rounds + schedule สำหรับ STORE STATUS + MENU CALENDAR parity
+    // R159/R165: rounds (วันนี้ active) + schedule (p1 พรีออเดอร์วันถัดไป)
+    // p2 ไม่มีแถวปฏิทิน = same-day · p1 มีวันถัดไป = pre-order bookable
     delivery_rounds: [
-      { status: 'active', display_name: 'รอบเช้า', cutoff_time: null, pre_order_cutoff: '09:00', delivery_start: '11:00', delivery_end: '13:00', max_capacity: 50, current_count: 10, scheduled_date: '2026-10-31', round_key: 'morning' },
+      { status: 'active', display_name: 'รอบเช้า', cutoff_time: null, pre_order_cutoff: '09:00', delivery_start: '11:00', delivery_end: '13:00', max_capacity: 50, current_count: 10, scheduled_date: day(0), round_key: 'morning' },
     ],
     menu_schedule: [
-      { scheduled_date: '2026-10-31', product_id: 'p1' },
+      { scheduled_date: day(1), product_id: 'p1' },
     ],
   }
 }
@@ -87,10 +92,25 @@ describe('aiDbContext builder (WS-3)', () => {
     expect(text).toContain('ข้าวเหนียวมะม่วง 65฿')
   })
 
-  it('separates unavailable items (ห้ามบอกว่าสั่งได้)', async () => {
+it('separates unavailable items (ห้ามบอกว่าสั่งได้)', async () => {
     const text = await getDbContextPrompt(true)
     expect(text).toContain('หมดวันนี้')
     expect(text).toContain('ชาเย็น')
+  })
+
+  // R165: แยก MENU ตามรอบจัดส่ง — เมนูยังไม่ลงปฏิทินห้ามอยู่ในกลุ่ม "ส่งวันนี้"
+  it('splits MENU by order window (Same-Day vs Pre-Order) — no not-scheduled item under ขายได้วันนี้', async () => {
+    const text = await getDbContextPrompt(true)
+    expect(text).toContain('MENU ส่งวันนี้ (Same-Day')
+    expect(text).toContain('MENU พรีออเดอร์ (Pre-Order')
+    // บล็อก Same-Day = จากหัวข้อ Same-Day ถึงหัวข้อ Pre-Order
+    const sameDayBlock = text.slice(
+      text.indexOf('MENU ส่งวันนี้'),
+      text.indexOf('MENU พรีออเดอร์'),
+    )
+    expect(sameDayBlock).toContain('ข้าวเหนียวมะม่วง') // p2 = same-day
+    expect(sameDayBlock).not.toContain('ขนมครก') // p1 = pre-order ต้องไม่อยู่ใน same-day
+    expect(text).toContain('ขนมครก') // p1 ยังอยู่ (ในกลุ่ม pre-order)
   })
 
   it('includes active promotions with discount summary', async () => {
