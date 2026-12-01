@@ -23,6 +23,16 @@ import { getRuntimeAssetUrl } from '@/lib/bmbAdminApi_media'
 import { useBrandContextStore } from '@/store/resolvedBrandStore'
 import { useCartStore } from '@/store/cartStore'
 
+/** โลโก้ต้องเป็น URL รูปภาพจริง — กันค่า logo_url_icon ที่แอดมินวางผิด (เช่น URL หน้า Supabase Dashboard) */
+function isValidLogoUrl(url: string | null | undefined): boolean {
+  if (!url || !url.trim()) return false
+  let parsed: URL
+  try { parsed = new URL(url.trim()) } catch { return false }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+  if (/supabase\.com\/dashboard/i.test(parsed.href)) return false
+  return true
+}
+
 // Feature flag — set to true only when Owner authorizes rollout
 const FEATURE_BRAND_ROUTING = import.meta.env.VITE_FEATURE_BRAND_ROUTING === 'true'
 
@@ -103,12 +113,12 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
           // from the canonical asset registry via getRuntimeAssetUrl(). Selection
           // policy: active approved > active mock > null. Missing/inactive asset →
           // deterministic fallback to brands.logo_url_icon (never hardcoded assets).
-          let logoHref = result.brand.logo_url_icon
+          let logoHref = isValidLogoUrl(result.brand.logo_url_icon) ? result.brand.logo_url_icon : undefined
           try {
             const runtimeLogo = await getRuntimeAssetUrl(`brand.logo.${result.brand.id}`)
             if (runtimeLogo) logoHref = runtimeLogo
           } catch {
-            // registry unavailable → keep brands.logo_url_icon fallback
+            // registry unavailable → fall back to brands.logo_url_icon (already validated above)
           }
           
           // Dynamic favicon/logo injection

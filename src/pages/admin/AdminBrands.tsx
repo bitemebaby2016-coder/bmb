@@ -44,6 +44,17 @@ export function AdminBrands() {
   const [formDataStatus, setFormDataStatus] = useState<'active' | 'inactive' | 'suspended'>('active')
   const [formDataIsDefault, setFormDataIsDefault] = useState(false)
   const [formDataIsPublished, setFormDataIsPublished] = useState(true)
+  const [logoError, setLogoError] = useState('')
+
+  /** โลโก้ต้องเป็น URL รูปภาพจริง — กันบันทึก URL หน้า Supabase Dashboard ที่วางผิดช่อง */
+  function isValidLogoUrl(url: string): boolean {
+    if (!url || !url.trim()) return true // ว่าง = ใช้ค่าเริ่มต้นของระบบ (อนุญาต)
+    let parsed: URL
+    try { parsed = new URL(url.trim()) } catch { return false }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+    if (/supabase\.com\/dashboard/i.test(parsed.href)) return false
+    return true
+  }
 
   async function loadAll() {
     try {
@@ -72,6 +83,11 @@ export function AdminBrands() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!isValidLogoUrl(formLogoUrlIcon)) {
+      setLogoError('Logo URL ต้องเป็นลิงก์รูปภาพจริง (ขึ้นต้น https://) — ห้ามใช้ URL หน้า Supabase Dashboard')
+      return
+    }
+    setLogoError('')
     const brandData = {
       name: formName.trim(),
       slug: formName.trim().toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-'),
@@ -111,6 +127,7 @@ export function AdminBrands() {
     setShowForm(false); setEditingId(null)
     setFormName(''); setFormDisplayName(''); setFormTagline(''); setFormDescription('')
     setFormLogoUrlIcon(''); setFormTenantId('tenant-bmb-001')
+    setLogoError('')
     setFormDataStatus('active'); setFormDataIsDefault(false); setFormDataIsPublished(true)
   }
 
@@ -181,7 +198,35 @@ export function AdminBrands() {
               <div><label className="block text-sm font-medium mb-1">ชื่อ *</label><input type="text" value={formName} onChange={e=>setFormName(e.target.value)} className="input w-full" required /></div>
               <div><label className="block text-sm font-medium mb-1">ชื่อแสดง</label><input type="text" value={formDisplayName} onChange={e=>setFormDisplayName(e.target.value)} className="input w-full" /></div>
               <div><label className="block text-sm font-medium mb-1">สโลแกน</label><input type="text" value={formTagline} onChange={e=>setFormTagline(e.target.value)} className="input w-full" /></div>
-              <div><label className="block text-sm font-medium mb-1">Logo URL Icon</label><input type="url" value={formLogoUrlIcon} onChange={e=>setFormLogoUrlIcon(e.target.value)} className="input w-full" placeholder="https://..." /></div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <label className="block text-sm font-medium mb-1 shrink-0">Logo URL Icon</label>
+                  <button
+                    type="button"
+                    onClick={() => { setFormLogoUrlIcon(''); setLogoError('') }}
+                    disabled={!formLogoUrlIcon}
+                    className="btn btn-outline btn-xs shrink-0"
+                  >
+                    ล้างโลโก้
+                  </button>
+                </div>
+                <input
+                  type="url"
+                  value={formLogoUrlIcon}
+                  onChange={(e) => { setFormLogoUrlIcon(e.target.value); setLogoError('') }}
+                  className="input w-full"
+                  placeholder="https://cdn.example.com/logo.png"
+                />
+                {logoError && <p className="text-xs text-red-600">{logoError}</p>}
+                {formLogoUrlIcon.trim() && (
+                  <img
+                    src={formLogoUrlIcon}
+                    alt="ตัวอย่างโลโก้"
+                    className="w-24 h-24 object-cover rounded-lg border border-brand-border"
+                    onError={(e) => { (e.target as HTMLImageElement).src = ''; setLogoError('ไม่สามารถโหลดภาพจากลิงก์นี้ได้ — ตรวจสอบว่าเป็นลิงก์รูปภาพโดยตรง') }}
+                  />
+                )}
+              </div>
               <div><label className="block text-sm font-medium mb-1">Tenant *</label>
                 <select value={formTenantId} onChange={e=>setFormTenantId(e.target.value)} className="input w-full">
                   {tenants.map(t=><option key={t.id} value={t.id}>{t.name} ({t.id})</option>)}

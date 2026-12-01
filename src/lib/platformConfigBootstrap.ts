@@ -41,6 +41,16 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** โลโก้ต้องเป็น URL รูปภาพจริง — กันค่าผิดอย่าง URL หน้า Supabase Dashboard ที่แอดมินเคยวางลงไปผิดช่อง */
+function isValidLogoUrl(url: string | null | undefined): boolean {
+  if (!url || !url.trim()) return false
+  let parsed: URL
+  try { parsed = new URL(url.trim()) } catch { return false }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+  if (/supabase\.com\/dashboard/i.test(parsed.href)) return false
+  return true
+}
+
 /** Pure mapping — settings + default brand/branch rows → config overrides (missing = คง fallback). */
 export function mapServerConfigToOverrides(
   settings: Record<string, unknown> | null | undefined,
@@ -76,7 +86,7 @@ export function mapServerConfigToOverrides(
   if (brandName && brandName.trim() !== '') overrides.brandName = brandName
   if (brand?.tenant_id) overrides.tenantId = brand.tenant_id
   const logoUrl = brand?.logo_url_icon
-  if (logoUrl && String(logoUrl).trim() !== '') overrides.brandLogoUrl = String(logoUrl).trim()
+  if (isValidLogoUrl(logoUrl)) overrides.brandLogoUrl = String(logoUrl).trim()
 
   // Hero stage (Food Theater) — present key = override (parse fills defaults for missing fields)
   if (settings && typeof settings === 'object' && 'hero_config' in settings) {
