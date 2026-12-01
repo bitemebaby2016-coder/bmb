@@ -11,8 +11,8 @@
 // ZERO-FAKE: ข้อมูลขาด/ดึงไม่ได้ = คืน '' (ห้ามเดา)
 // ============================================
 
-import { buildUpsellContext } from './aiUpsellContext'
-import { parseUpsellConfig, UPSELL_CONFIG_KEY } from './upsellConfig'
+import { buildUpsellContext } from './aiUpsellContext.ts'
+import { parseUpsellConfig, UPSELL_CONFIG_KEY } from './upsellConfig.ts'
 
 export interface UpsellCatalogProduct {
   id: string

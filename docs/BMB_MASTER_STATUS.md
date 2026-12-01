@@ -9,7 +9,7 @@
 - **เป้าหมาย (Owner):** ข้อมูลตรงกันทุกช่องทาง (โพส/คอมเมนต์/ข้อความ/สรุปออเดอร์→ตะกร้า/เว็บ) · audit พบ divergence เดียว = upsell_config มีแต่เว็บ (R160) ไม่มี server
 - **แก้ (atomic):** (A) ย้าย pure `upsellConfig` → `_shared/upsellConfig.ts` (generic คงชนิด caller) · `src/lib/upsellConfig.ts`=re-export+collectAddonGroups (B) ย้าย `buildUpsellContext` → `_shared/aiUpsellContext.ts` · src=re-export (C) ใหม่ `_shared/upsellServer.ts` (loadUpsellContext cart-based + loadUpsellPromoLine config-based) (D) wire `social-ai-worker` (คอมเมนต์/Messenger ต่อท้าย crossSell) + `social-post-worker` (โพสต์) (E) เทส `crossAiConsistency.test.ts` (13)
 - **ตรวจ:** tsc 0 · lint OK · vitest **286/3,256** · build OK (PWA v1.3.0) · ไม่มี migration (ledger 242/242) · pure `_shared` typecheck 0
-- **สถานะ:** CODE_CLOSED + GATES PASS · **ต้อง deploy `social-ai-worker`+`social-post-worker` (รอ Owner)** · LIVE_TEST_PENDING (เทียบ 4 ช่องทาง: เว็บ/คอมเมนต์/Messenger/โพสต์ — ตรงกัน)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED (`social-ai-worker`+`social-post-worker` 2026-12-01, exit=0)** · LIVE_TEST_PENDING (เทียบ 4 ช่องทาง: เว็บ/คอมเมนต์/Messenger/โพสต์ — ตรงกัน)
 
 **R165 2026-12-01 (Fix — /talk-to-bite แนะนำเมนูยังไม่ลงปฏิทินว่า "ขายได้วันนี้")**
 - **อาการ (Owner live):** แนะนำผิดประเภท + ถาม "สั่งได้วันนี้" ยังพูดถึงเมนูยังไม่ลงปฏิทิน (สั่งไม่ได้)

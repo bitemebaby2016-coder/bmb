@@ -16,7 +16,7 @@
 - **D (wire server):** `social-ai-worker` inject `loadUpsellContext(..., relevantProductIds)` ต่อท้าย `crossSellPrompt` ใน `draftSystem` (คอมเมนต์ + Messenger) · `social-post-worker` inject `loadUpsellPromoLine` เข้า `userMsg` (โพสต์เจน)
 - **E (parity test):** ใหม่ `src/__tests__/crossAiConsistency.test.ts` (13) — order-window parity (client+server) · upsell parity (web+worker+post) · single-source re-export · persona "ครับ" · cart v1/v2 + `?s=` {v:1,src,t} round-trip · ห้าม "Omise"
 - **ตรวจ:** tsc 0 · lint OK · vitest **286 ไฟล์/3,256 ผ่าน** (+1 ไฟล์/+13 tests) · build OK (PWA v1.3.0) · ไม่มี migration ใหม่ (ledger คง 242/242) · pure `_shared` typecheck แยก 0
-- **สถานะ:** CODE_CLOSED + GATES PASS · **ต้อง deploy `social-ai-worker` + `social-post-worker` (รอ Owner อนุมัติ)** · LIVE_TEST_PENDING (Owner: เทียบ 4 ช่องทาง — เว็บ / คอมเมนต์โพสต์ / Messenger / โพสต์เจน — ข้อมูลเมนู/ราคา/รอบ/upsell ตรงกัน)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED `social-ai-worker`+`social-post-worker` (2026-12-01, exit=0)** · LIVE_TEST_PENDING (Owner: เทียบ 4 ช่องทาง — เว็บ / คอมเมนต์โพสต์ / Messenger / โพสต์เจน — ข้อมูลเมนู/ราคา/รอบ/upsell ตรงกัน)
 
 ## R165 — 2026-12-01 — Fix: /talk-to-bite แนะนำเมนูที่ยังไม่ลงปฏิทินว่า "ขายได้วันนี้" (ผิดประเภท/สั่งไม่ได้)
 

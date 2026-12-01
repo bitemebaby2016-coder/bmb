@@ -14,7 +14,7 @@
 // ราคามาจาก catalog จริง (ห้ามมโน)
 // ============================================
 
-import { resolveUpsellProducts, type UpsellConfig, type UpsellProductLike } from './upsellConfig'
+import { resolveUpsellProducts, type UpsellConfig, type UpsellProductLike } from './upsellConfig.ts'
 
 /**
  * คืนบรรทัด UPSELL สำหรับ inject เข้า AI context หรือ '' เมื่อไม่มีอะไรแนะนำ.
