@@ -472,7 +472,7 @@ Origin: Synced
 | F-A1 | `/` → HomePage (progressive theater), full AI ยังอยู่ที่ /talk-to-bite |
 | F-A3 | CategoryBannerNav (ภาพเมนู+gradient) + categoryBannerNav(2) |
 | Gates | tsc 0 · lint OK · vitest 280/3,213 · build OK |
-| Deferred | F-TEN1 (tenant scoping), F-B2 (context parity), F-B3 (PSID) |
+| Deferred | ~~F-TEN1~~ ✅ ปิด R166-P7 · ~~F-B2~~ ✅ ปิด R159–R164 · **F-B3 (PSID) = DEFERRED** (แผนปิด: `.kilo/plans/*-f-b3-psid-autolink-plan.md`) |
 | Pending | Owner apply 239 + LIVE_TEST สร้าง tenant/Cry Me Baby |
 
 ## 7. NEXT ACTIONS (After This Session)

@@ -71,7 +71,7 @@
   - **F-A1:** `/` เปลี่ยนจาก full-screen AI (`TalkToBiteHomePage`) → เป็นหน้าร้าน `HomePage` (Theater เป็น inline preview + CTA ไป `/talk-to-bite` เต็มจอ) · ลบ lazy import ที่ไม่ใช้ · อัปเดต `shopRoute.test.ts`
   - **F-A3:** คอมโพเนนต์ใหม่ `CategoryBannerNav` (ภาพเมนูจริง `product.image_url` + gradient + icon) บน HomePage + เทส `categoryBannerNav`(2)
 - **ตรวจ:** tsc 0 · lint OK (685 ไฟล์/2208 language) · vitest **280 ไฟล์/3,213 tests ผ่าน** (จาก 278/3,205) · build OK
-- **เลื่อนออก (บันทึกเหตุผล):** F-TEN1 (tenant scoping ของ public reads — เสี่ยงต่อร้านที่กำลังเปิด ต้องรอ brand routing + Cry Me Baby มีอยู่จริง) · F-B2 (context parity — กระทบคำตอบ AI สด) · F-B3 (PSID — Owner เลื่อน)
+- **เลื่อนออก (บันทึกเหตุผล):** ~~F-TEN1~~ ✅ **ปิดแล้ว R166-P7** (brand-scoped menu + social scoping + slug robustness · migration 243/244 applied · EF deployed) · ~~F-B2~~ ✅ **ปิดแล้ว R159–R164** (context parity) · **F-B3 (PSID auto-link) = DEFERRED** — วางแผนปิดใน `.kilo/plans/*-f-b3-psid-autolink-plan.md` (RPC `register_channel_identity` พร้อม · ขาด PSID ในลิงก์ตะกร้า + hook ตอน checkout)
 - **REPLAY:** ไม่ได้รัน (harness `supabase/replay/replay.ps1` ชี้ container `...ivkdfognyiwjcmrhcnwz` ไม่ตรงกับ container ที่รันอยู่ `...selfprint-v3-react` + manifest ไม่มี 239) — ใช้ vitest source-contract แทน (NO EVIDENCE=NOT DONE)
 - **PENDING Owner apply:** migration 239 (หลังกด apply แล้วทดสอบสร้าง tenant/Cry Me Baby บนไลฟ์)
 

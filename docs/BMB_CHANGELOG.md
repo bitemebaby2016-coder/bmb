@@ -80,7 +80,7 @@
 - **F-A1:** `/` จาก full-screen AI → หน้าร้าน `HomePage` (Theater inline preview + CTA `/talk-to-bite`) · ลบ lazy import `TalkToBiteHomePage` · อัปเดต `shopRoute.test.ts`
 - **F-A3:** คอมโพเนนต์ใหม่ `CategoryBannerNav` (ภาพเมนู `product.image_url` + gradient) บน HomePage + `categoryBannerNav`(2)
 - **ตรวจ:** tsc 0 · lint OK · vitest 280/3,213 ผ่าน · build OK · REPLAY ไม่ได้รัน (harness container ไม่ตรง + manifest ไม่มี 239)
-- **เลื่อน:** F-TEN1 (tenant scoping — เสี่ยง live) · F-B2 (context parity) · F-B3 (PSID — Owner เลื่อน)
+- **เลื่อน (ณ R155):** F-TEN1 (tenant scoping — เสี่ยง live) · F-B2 (context parity) · F-B3 (PSID — Owner เลื่อน) → **อัปเดตภายหลัง: F-TEN1 ปิด R166-P7 · F-B2 ปิด R159–R164 · F-B3 ยัง DEFERRED (แผนปิดใน `.kilo/plans/*-f-b3-psid-autolink-plan.md`)**
 - **PENDING Owner apply:** 239 + LIVE_TEST สร้าง tenant/Cry Me Baby
 
 ## R154 — 2026-11-30 — Add-on Library (Relational, Option A) + Click-to-Toggle UX (มี migration 238)

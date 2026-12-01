@@ -43,7 +43,7 @@
 - **R165 (fix — เมนูยังไม่ลงปฏิทินโผล่ "ขายได้วันนี้"):** wire `assessProductWindows` เข้า `aiDbContext.ts` แยก MENU เป็น Same-Day / Pre-Order / ผ่านรอบ (mirror server R100) · เทส `aiDbContext.test.ts` (14)
 - **ตรวจ:** tsc 0 · lint OK · vitest **285/3,242** · build OK (PWA v1.3.0) · ไม่มี migration ใหม่ (ledger คง 242/242)
 - **Owner live test:** ① `/talk-to-bite` ถาม "รอบส่งวันนี้" → ได้ข้อมูลรอบจริง ② ตั้ง upsell แล้ว AI แนะนำเพิ่ม ③ ถามชำระเงิน → ไม่พูด Omise
-- **Phase 7 (TENANT F-TEN1) — GATED:** brand routing flag ยัง OFF + `brand_id` columns ยังไม่ยืนยัน (ต้อง probe DB + Owner อนุมัติ)
+- **Phase 7 (TENANT F-TEN1) — ✅ ปิดแล้ว R166-P7:** brand-scoped menu + social scoping + slug robustness · migration 243/244 applied · EF deployed (ดูบล็อก R166-P7 ด้านบน)
 
 ---
 
