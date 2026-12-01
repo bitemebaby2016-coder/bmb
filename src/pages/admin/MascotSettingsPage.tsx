@@ -80,7 +80,7 @@ export function MascotSettingsPage() {
     await save(role)
   }
 
-  /** R206: อัปโหลดไฟล์เข้า bucket `Bite_Mascot` ตรง → เติม URL อัตโนมัติ */
+  /** R206: อัปโหลดไฟล์เข้า bucket `Bite_Mascot` ตรง → เติม URL อัตโนมัติ + บันทึกลง DB ทันที */
   async function onFile(role: string, file?: File) {
     if (!file) return
     const v = validateMascotFile(file)
@@ -96,9 +96,18 @@ export function MascotSettingsPage() {
       setStatus((p) => ({ ...p, [role]: { kind: 'error', text: `❌ อัปโหลดไม่สำเร็จ — ตรวจว่า bucket ${MASCOT_BUCKET} มี policy (migration 206) และล็อกอินเป็นแอดมิน` } }))
       return
     }
+    // บันทึก URL ลง mascot_overrides table ทันทีหลังอัปโหลดสำเร็จ
+    const ok = await upsertMascotOverride(role, url, form[role]?.alt ?? '')
+    if (!ok) {
+      setStatus((p) => ({ ...p, [role]: { kind: 'error', text: '❌ บันทึก URL ลงฐานข้อมูลไม่สำเร็จ — ต้องล็อกอินเป็นแอดมิน (ตรวจ RPC upsert_mascot_override)' } }))
+      return
+    }
+    // อัปเดต state และแจ้งทุก component รีเฟรชทันที
     setForm((p) => ({ ...p, [role]: { url, alt: p[role]?.alt ?? '' } }))
     setPreview((p) => ({ ...p, [role]: 'loading' }))
-    setStatus((p) => ({ ...p, [role]: { kind: 'ok', text: '✅ อัปโหลดแล้ว — กด "💾 บันทึก" เพื่อใช้กับหน้าเว็บ' } }))
+    invalidateMascotOverrides()
+    notifyMascotOverridesChanged()
+    setStatus((p) => ({ ...p, [role]: { kind: 'ok', text: '✅ อัปโหลดและบันทึกแล้ว — หน้าเว็บใช้รูปใหม่ทันที' } }))
     await refresh()
   }
 
