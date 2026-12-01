@@ -8,6 +8,17 @@
 
 ---
 
+## R166-P8 — F-B3 (PSID Auto-Link ผ่าน opaque handoff token) — **CODE_CLOSED + GATES PASS · MIGRATION_PENDING · DEPLOY_PENDING · LIVE_TEST_PENDING**
+> Owner 3 คำตัดสิน: opaque token (ไม่ใช่ PSID ดิบ) · hook=checkout (+fallback login) · comment→messenger+is_comment
+- **1:** **migration 245** `social_handoff_tokens` (token→PSID, TTL 15 นาที, single-use) + RPC `consume_social_handoff_token` (JWT, source='order_link')
+- **2:** `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` เขียน h
+- **3:** `social-ai-worker` สร้าง token + insert + ส่ง h
+- **4:** `socialHandoff` decode h + `saveSocialHandoff` เก็บ h + `Layout` ส่ง h
+- **5:** `notificationManager` `consumeSocialHandoffToken`/`linkSocialHandoffAfterOrder` + hook `createOrderDetailed`
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,283** · build OK (PWA v1.3.0) · ledger คง 244/244 (ยังไม่ apply 245)
+- **ต้องทำ:** Owner apply migration 245 + deploy EF/web + live test (คอมเมนต์→ลิงก์→สั่ง→AI จำ PSID)
+- **Evidence:** `docs/BMB_CHANGELOG.md` R166-P8 · `docs/PROD_DEPLOYMENT_RECORD_2026-12-01_F-B3.md`
+
 ## R166-P7 — F-TEN1 (Brand-scoped menu + social scoping + slug robustness) — **CODE_CLOSED + GATES PASS · MIGRATION_APPLIED · DEPLOYED · LIVE_TEST_PENDING**
 > Owner: (1) slug อนาคต (2) ทุก brand เห็นเมนูตัวเอง (3) social scoping ครบ · `brand_id` nullable (NULL = shared)
 - **1:** `brandResolver.ts` — `resolveTenantIdBySlug` + fallback 1b (tenant slug→default/first active)

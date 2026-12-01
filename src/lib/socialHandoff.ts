@@ -33,6 +33,8 @@ export interface ExtendedSocialHandoff {
   at: number
   /** R92: ประโยคสรุป "ระบบเขียน" ที่มากับลิงก์ ?s= (≤200 chars · ไม่มี URL) — ถ้ามี */
   summary?: string
+  /** F-B3: opaque handoff token จาก ?s= (server map token→PSID — ไม่ใช่ PSID ดิบ) */
+  h?: string
   /** R96 Phase 2: Timeline of cross-channel interactions */
   timeline: SocialHandoffTimelineEntry[]
 }
@@ -44,22 +46,27 @@ export interface SocialHandoff {
   at: number
   /** R92: ประโยคสรุป "ระบบเขียน" ที่มากับลิงก์ ?s= (≤200 chars · ไม่มี URL) — ถ้ามี */
   summary?: string
+  /** F-B3: opaque handoff token */
+  h?: string
 }
 
 /** R92 pure — ถอด `s` จากลิงก์ (?s=<b64url(JSON {v:1,src,t})>) → {src, summary} | null.
  *  fail-closed: v ไม่ใช่ 1 / src ไม่รู้จัก / t ว่างหรือเกิน 200 หรือมี URL = null (กัน prompt-injection/PII) */
-export function decodeSocialContextParam(raw: string | null | undefined): { src: 'facebook' | 'messenger'; summary: string } | null {
+export function decodeSocialContextParam(raw: string | null | undefined): { src: 'facebook' | 'messenger'; summary: string; h?: string } | null {
   if (!raw || typeof raw !== 'string') return null
   try {
     const padded = raw.replace(/-/g, '+').replace(/_/g, '/')
     const bin = atob(padded + (padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4))))
     const json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
-    const parsed = JSON.parse(json) as { v?: unknown; src?: unknown; t?: unknown }
+    const parsed = JSON.parse(json) as { v?: unknown; src?: unknown; t?: unknown; h?: unknown }
     if (!parsed || parsed.v !== 1) return null
     const src = parsed.src === 'facebook' || parsed.src === 'messenger' ? parsed.src : null
     const t = typeof parsed.t === 'string' ? parsed.t.trim() : ''
     if (!src || !t || t.length > SOCIAL_CONTEXT_MAX || /https?:\/\//i.test(t)) return null
-    return { src, summary: t }
+    // F-B3: h = opaque token (8–128, ไม่มี URL) — invalid = ตัดออก (ยังใช้ src/t ได้)
+    const hRaw = typeof parsed.h === 'string' ? parsed.h.trim() : ''
+    const h = hRaw.length >= 8 && hRaw.length <= 128 && !/https?:\/\//i.test(hRaw) ? hRaw : undefined
+    return h ? { src, summary: t, h } : { src, summary: t }
   } catch {
     return null
   }
@@ -96,6 +103,7 @@ export function saveSocialHandoff(
   channel?: string, // R96: specific channel for timeline
   topic?: string,   // R96: conversation topic
   productIds?: string[], // R96: product IDs discussed
+  h?: string, // F-B3: opaque handoff token (server map token→PSID)
 ): void {
   if (source === 'other' || ids.length === 0) return
   const cap = typeof summary === 'string' && summary.trim() && !/https?:\/\//i.test(summary)
@@ -126,6 +134,7 @@ export function saveSocialHandoff(
       ids,
       at: Date.now(),
       ...(cap ? { summary: cap } : {}),
+      ...(h ? { h } : {}),
       timeline,
     }
     
@@ -141,6 +150,8 @@ export function readSocialHandoff(): ExtendedSocialHandoff | null {
     if (!h || (h.source !== 'facebook' && h.source !== 'messenger' && h.source !== 'web') || !Array.isArray(h.ids)) return null
     // R92: summary เสีย/มี URL (ของเก่าหรือถูกแก้) = ทิ้ง field นั้น ไม่ทำให้ handoff ทั้งก้อนพัง
     if (typeof h.summary !== 'string' || h.summary.length > SOCIAL_CONTEXT_MAX || /https?:\/\//i.test(h.summary)) delete h.summary
+    // F-B3: h เสีย/ผิดรูป = ทิ้ง field (token ไม่ควรมี URL/สั้นเกินไป)
+    if (typeof h.h !== 'string' || h.h.length < 8 || h.h.length > 128 || /https?:\/\//i.test(h.h)) delete h.h
     // Ensure timeline exists
     if (!Array.isArray(h.timeline)) h.timeline = []
     return h

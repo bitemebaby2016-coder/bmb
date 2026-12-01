@@ -7,6 +7,19 @@
 
 ---
 
+## R166-P8 — 2026-12-01 — F-B3: PSID Auto-Link ผ่าน opaque handoff token (ไม่ใส่ PSID ดิบใน URL)
+
+- **ที่มา (Owner):** un-defer F-B3 · 3 คำตัดสิน: (1) ไม่อนุมัติ PSID ดิบใน `?s=` → ใช้ opaque token `?h=` (TTL สั้น · single-use · ห้าม log · Referrer-Policy: no-referrer) (2) hook หลัก = สร้างออเดอร์สำเร็จ + fallback = ล็อกอินครั้งแรกหลัง handoff (upsert) (3) คอมเมนต์ FB → map เป็น 'messenger' + is_comment=true (ยืนยัน m179: channel CHECK IN messenger/line ไม่มี comment)
+- **1 (migration 245):** `social_handoff_tokens` (token PK · channel · external_id=PSID server-side · is_comment · expires_at · used_at) + RLS deny client + RPC `consume_social_handoff_token(p_token)` (JWT · single-use · TTL · ผูก PSID เข้า channel_identities source='order_link')
+- **2 (server encode):** `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` เขียน `{v:1,src,t,h}` (h=opaque, 8–128, ไม่มี URL)
+- **3 (worker):** `social-ai-worker` สร้าง `crypto.randomUUID()` token + insert `social_handoff_tokens` (channel=socialSrc, external_id=ev.sender_id, is_comment, expires 15 นาที) + ส่ง h เฉพาะเมื่อ insert 201
+- **4 (web decode):** `socialHandoff` `decodeSocialContextParam` คืน h (fail-closed) + `saveSocialHandoff` เก็บ h + `Layout` ส่ง `socialCtx?.h`
+- **5 (client hook):** `notificationManager` `consumeSocialHandoffToken` + `linkSocialHandoffAfterOrder` (อ่าน handoff.h → consume) · hook ใน `createOrderDetailed` (ทั้ง pickup/ปกติ)
+- **6 (test):** ใหม่ `f-b3PsidAutolink.test.ts` (10) — token round-trip · migration 245 contract · worker · client hook
+- **ตรวจ:** tsc 0 · lint OK · vitest **289 ไฟล์/3,283 ผ่าน** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0) · **ยังไม่ apply migration 245** (ledger คง 244/244)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (245 — Owner apply)** · **DEPLOY_PENDING (`social-ai-worker` + web)** · LIVE_TEST_PENDING
+- **Evidence:** `docs/PROD_DEPLOYMENT_RECORD_2026-12-01_F-B3.md`
+
 ## R166-P7 — 2026-12-01 — F-TEN1: Brand-scoped menu + social tenant scoping + slug robustness
 
 - **ที่มา (Owner):** (1) `?brand=crymebaby` ไม่ตรง slug (brand = `cry-me-baby`, tenant = `crymebaby`) (2) ทุก brand เห็นเมนูของตัวเอง (3) `customer_channel_identities.brand_id` ต้องทำ social scoping ให้ครบ · อนุมัติ `brand_id` nullable (NULL = ร่วมทุก brand) + สร้าง migration 243/244 (apply โดย Owner)

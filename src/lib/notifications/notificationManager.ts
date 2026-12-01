@@ -10,6 +10,7 @@
 
 import { supabase } from '@/lib/supabase'
 import { enablePush, getPushPermissionState, type PushResult } from '@/lib/pushService'
+import { readSocialHandoff } from '@/lib/socialHandoff'
 
 export type NotifyEventCategory = 'Transactional' | 'Marketing' | 'Bite' | 'Operational'
 
@@ -92,3 +93,28 @@ export async function emitNotification(ev: NotifyEventInput): Promise<{ ok: bool
 
 // push transport = ของเดิม (m115/pushService) — re-export ให้ caller เดียวไม่ต้อง import สองที่
 export { enablePush, getPushPermissionState, type PushResult }
+
+// ============================================
+// F-B3 (Owner 2026-12-01): PSID auto-link ผ่าน opaque handoff token
+// ============================================
+
+/** แลก opaque token (?h=) → ผูก PSID กับลูกค้า (RPC consume_social_handoff_token · single-use) */
+export async function consumeSocialHandoffToken(token: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { data, error } = await supabase.rpc('consume_social_handoff_token', { p_token: token } as never)
+    if (error) return { ok: false, error: error.message }
+    const j = (data ?? {}) as { ok?: boolean; error?: string }
+    return j.ok ? { ok: true } : { ok: false, error: j.error || 'ERR_CONSUME_FAILED' }
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message || e).slice(0, 120) }
+  }
+}
+
+/** หลัง order สำเร็จ — ถ้ามี handoff token จากโซเชียล → ผูก PSID (เงียบ, ไม่บล็อก flow) */
+export async function linkSocialHandoffAfterOrder(): Promise<void> {
+  try {
+    const handoff = readSocialHandoff()
+    if (!handoff?.h) return
+    await consumeSocialHandoffToken(handoff.h)
+  } catch { /* เงียบ — identity ไม่ผูก = AI ใช้บริบทปกติ */ }
+}

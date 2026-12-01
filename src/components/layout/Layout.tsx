@@ -115,7 +115,7 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
     //  ผสม UA: Messenger in-app มี token FB_IAB/MESSENGER ซึ่งแยกจากแอป Facebook ธรรมดา)
     const hints = `${typeof document !== 'undefined' ? document.referrer : ''} ${typeof navigator !== 'undefined' ? navigator.userAgent : ''}`
     const socialSrc = detectSocialSource(hints)
-    saveSocialHandoff(socialSrc === 'other' ? 'facebook' : socialSrc, items, socialCtx?.summary)
+    saveSocialHandoff(socialSrc === 'other' ? 'facebook' : socialSrc, items, socialCtx?.summary, undefined, undefined, undefined, socialCtx?.h)
     let cancelled = false
     let addedTotal = 0
     let toasted = false // กัน toast ซ้ำตอน retry

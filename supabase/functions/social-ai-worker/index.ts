@@ -626,7 +626,21 @@ async function runOrderIntake(ev: SocialEventRow, userMsg: string, mode: 'messag
     // ทั้ง comment/message/!confirmed · บางส่วน = ลิงก์เฉพาะรายการที่จับคู่ได้ + ระบบแจ้งของที่ยังไม่รวม
     // ?s= = ประโยคสรุป "ระบบเขียนจากข้อมูลจริง" (ช่องทาง + โหมด + ชื่อ matched) — ไม่ใช่ข้อความเสรีของ AI
     const socialSrc: 'facebook' | 'messenger' = ev.platform.toLowerCase() === 'messenger' ? 'messenger' : 'facebook'
-    const cartCtx = { src: socialSrc, t: buildSocialSummary(socialSrc, x.order_mode, m.matched) }
+    // F-B3 (Owner 2026-12-01): สร้าง opaque handoff token (ไม่ใช่ PSID ดิบใน URL) → map token→PSID ฝั่ง server
+    //   token TTL 15 นาที · single-use · is_comment flag (RPC รองรับเฉพาะ messenger/line)
+    const handoffToken = crypto.randomUUID()
+    const tokenRes = await rest('POST', '/rest/v1/social_handoff_tokens', {
+      token: handoffToken,
+      channel: socialSrc,
+      external_id: ev.sender_id,
+      is_comment: ev.event_type === 'comment',
+      expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+    })
+    const cartCtx = {
+      src: socialSrc,
+      t: buildSocialSummary(socialSrc, x.order_mode, m.matched),
+      ...(tokenRes.status === 201 ? { h: handoffToken } : {}),
+    }
     const cartFooter = cartFooterForMatch(m, undefined, cartCtx)
     const summaryNames = m.matched.map((i) => i.name + ' x' + i.quantity).join(', ')
     // R57: ชื่อเมนูจริงที่ระบบจับคู่ไว้ — ใช้บังคับคำตอบต้องสรุปตรงทุกรายการ (semanticDraft)

@@ -5,6 +5,8 @@
 import { supabase } from './supabase'
 import { resolveOrderDeliveryAddress } from './orderAddress'
 import { extractIdempotencyErrorCode, payloadFingerprint } from './orderSubmitKey'
+// F-B3 (Owner 2026-12-01): หลัง order สำเร็จ → ผูก PSID จาก opaque handoff token (เงียบ)
+import { linkSocialHandoffAfterOrder } from './notifications/notificationManager'
 // R21e cosmetic (Owner "รวม confirmOfflinePayment wrappers"): canonical = paymentGateway
 // (มี PaymentConfirmResult + ถูกใช้โดย paymentStateMachine test ตรง ๆ) — ไม่มี cycle
 // (paymentGateway ไม่ import ไฟล์นี้ · ทั้งคู่เรียก RPC เดียวกัน confirm_offline_payment)
@@ -388,6 +390,7 @@ export async function createOrderDetailed(input: OrderInput): Promise<CreateOrde
       console.error('[createOrder:pickup] RPC error:', error)
       return { result: null, errorCode: extractServerErrorCode(error.message) }
     }
+    void linkSocialHandoffAfterOrder()
     return { result: data as OrderResult, errorCode: null }
   }
 
@@ -408,7 +411,8 @@ export async function createOrderDetailed(input: OrderInput): Promise<CreateOrde
     console.error('[createOrder] RPC error:', error)
     return { result: null, errorCode: extractServerErrorCode(error.message) }
   }
-  return { result: data as OrderResult, errorCode: null }
+  void linkSocialHandoffAfterOrder()
+    return { result: data as OrderResult, errorCode: null }
 }
 
 /** สัญญาเดิม (POS/legacy caller): คืน result หรือ null — ไม่เปิดเผยสาเหตุ */

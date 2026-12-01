@@ -1,5 +1,7 @@
 # F-B3 — PSID Auto-Link Plan (ปิดงาน PSID ที่ค้าง)
 
+> **อัปเดต 2026-12-01 (Owner Decision):** ไม่ใช้ PSID ดิบใน `?s=` → ใช้ **opaque handoff token `?h=`** (server map token→PSID · TTL 15 นาที · single-use · ห้าม log · Referrer-Policy: no-referrer) · hook=checkout (+fallback login) · comment→messenger+is_comment · **IMPLEMENTED (R166-P8)** — ดู `docs/PROD_DEPLOYMENT_RECORD_2026-12-01_F-B3.md`
+>
 > สถานะ: PLANNING — พร้อม implement
 > วันที่: 2026-12-01 · BASELINE: HEAD = origin/main (R166-P7) · ledger 244/244
 > ที่มา: Owner "เรื่อง PSID / F-B3 ที่ค้างอยู่ วางแผนจัดการปิดทั้งหมดให้ครบสมบูรณ์"

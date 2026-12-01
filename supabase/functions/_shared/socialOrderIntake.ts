@@ -495,6 +495,8 @@ export interface CartLinkContext {
   src?: 'facebook' | 'messenger'
   /** ประโยคสรุปจากข้อมูลจริง — ≤200 chars, ห้ามมี URL (ระบบ reject ตอน encode) */
   t?: string
+  /** F-B3: opaque handoff token (server map token→PSID — ห้ามใส่ PSID ดิบใน URL) */
+  h?: string
 }
 
 /** ประโยคสรุป "ระบบเป็นคนเขียน" จากข้อมูลจริงเท่านั้น (channel + mode + ชื่อ matched) */
@@ -513,13 +515,17 @@ export function buildSocialSummary(
   return t.slice(0, SOCIAL_CONTEXT_MAX)
 }
 
-/** b64url ของ {v:1, src, t} — src ไม่ใช่ fb/msgr, t ว่าง/เกิน 200/มี http = คืน '' (fail-closed) */
+/** b64url ของ {v:1, src, t, h?} — src ไม่ใช่ fb/msgr, t ว่าง/เกิน 200/มี http = คืน '' (fail-closed)
+ *  F-B3: h = opaque handoff token (server map token→PSID) — ห้ามเป็น PSID ดิบ (token ไม่มีรูปแบบ PSID) */
 export function encodeContextParam(ctx?: CartLinkContext): string {
   if (!ctx) return ''
   const src = ctx.src === 'messenger' || ctx.src === 'facebook' ? ctx.src : null
   const t = typeof ctx.t === 'string' ? ctx.t.trim() : ''
   if (!src || !t || t.length > SOCIAL_CONTEXT_MAX || /https?:\/\//i.test(t)) return ''
-  const json = JSON.stringify({ v: 1, src, t })
+  const h = typeof ctx.h === 'string' ? ctx.h.trim() : ''
+  const hOk = h.length >= 8 && h.length <= 128 && !/https?:\/\//i.test(h)
+  const payload = hOk ? { v: 1, src, t, h } : { v: 1, src, t }
+  const json = JSON.stringify(payload)
   const bytes = new TextEncoder().encode(json)
   let bin = ''
   for (const b of bytes) bin += String.fromCharCode(b)
