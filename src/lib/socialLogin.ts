@@ -59,7 +59,8 @@ export async function signInWithSocial(provider: SocialProvider, returnTo?: stri
   try {
     const { error } = await supabase.auth.signInWithOAuth({
       // 'line' ยังไม่อยู่ใน union ของ supabase-js (custom OIDC) → cast ผ่าน type ที่รองรับ
-      provider: provider as 'facebook',
+      // LINE ลงทะเบียนเป็น Custom OIDC Provider → key จริงคือ 'custom:line' (name แสดง 'line')
+      provider: (provider === 'line' ? 'custom:line' : provider) as 'facebook',
       options: {
         redirectTo: socialRedirectTo(returnTo),
         ...(provider === 'facebook' ? { scopes: 'email,public_profile' } : {}),

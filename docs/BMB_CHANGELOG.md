@@ -7,6 +7,18 @@
 
 ---
 
+## R167 — 2026-12-01 — LINE login: map provider เป็น custom OIDC key `custom:line` (+ ledger repair 243–245)
+
+- **ที่มา (Owner):** LINE login ได้ 400 `Unsupported provider: Provider line could not be found` — Custom OIDC Provider ชื่อแสดง `line` แต่ key จริงคือ `custom:line`
+- **แก้:** `src/lib/socialLogin.ts` — เมื่อ provider เป็น line ส่ง `custom:line` แทน `line` (google/facebook คงเดิม)
+- **Regression:** `src/__tests__/socialLogin.test.ts` +2 tests (LINE→`custom:line` + scopes `openid profile email`; google คงเดิม) · 14 ผ่าน
+- **Ledger repair (§18.4):** remote ledger เดิม 242 (max 242) แต่ schema 243/244/245 live (`products.brand_id` · `customer_channel_identities.brand_id` · `social_handoff_tokens` + `consume_social_handoff_token`) → `supabase migration repair --status applied 243 244 245` → ledger **245/245**
+- **Gates:** tsc 0 · lint OK · vitest 289 files/3,285 tests · build PWA v1.3.0
+- **Deploy:** frontend (CF Pages auto-deploy หลัง push) · client-only
+- **Live test:** Owner ทดสอบ LINE login บนไลฟ์
+
+---
+
 ## R166-P8 — 2026-12-01 — F-B3: PSID Auto-Link ผ่าน opaque handoff token (ไม่ใส่ PSID ดิบใน URL)
 
 - **ที่มา (Owner):** un-defer F-B3 · 3 คำตัดสิน: (1) ไม่อนุมัติ PSID ดิบใน `?s=` → ใช้ opaque token `?h=` (TTL สั้น · single-use · ห้าม log · Referrer-Policy: no-referrer) (2) hook หลัก = สร้างออเดอร์สำเร็จ + fallback = ล็อกอินครั้งแรกหลัง handoff (upsert) (3) คอมเมนต์ FB → map เป็น 'messenger' + is_comment=true (ยืนยัน m179: channel CHECK IN messenger/line ไม่มี comment)

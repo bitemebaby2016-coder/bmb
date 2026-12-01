@@ -8,6 +8,11 @@
 
 ---
 
+## R167 — LINE login (provider → `custom:line` custom OIDC key) + ledger repair 243–245 — **CODE_CLOSED + GATES PASS · LEDGER_REPAIRED · DEPLOYED · LIVE_TEST_PENDING**
+> LINE login ได้ 400 `Unsupported provider: Provider line could not be found` — Custom OIDC Provider key จริง = `custom:line` (ชื่อแสดง `line`) · แก้ `src/lib/socialLogin.ts` ส่ง `custom:line` เมื่อ provider เป็น line · regression +2 tests (14 ผ่าน) · ledger repair 243/244/245 → **245/245** · gates: tsc 0 / lint OK / vitest 3,285 / build PWA v1.3.0 · **LIVE_TEST_PENDING:** Owner ทดสอบ LINE login บนไลฟ์
+
+---
+
 ## R166-P8 — F-B3 (PSID Auto-Link ผ่าน opaque handoff token) — **CODE_CLOSED + GATES PASS · MIGRATION_APPLIED · DEPLOYED · LIVE_TEST_PENDING**
 > Owner 3 คำตัดสิน: opaque token (ไม่ใช่ PSID ดิบ) · hook=checkout (+fallback login) · comment→messenger+is_comment
 - **1:** **migration 245** `social_handoff_tokens` (token→PSID, TTL 15 นาที, single-use) + RPC `consume_social_handoff_token` (JWT, source='order_link')

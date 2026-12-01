@@ -6,7 +6,9 @@ import {
   readSocialNext,
   describeSocialError,
   consumeSocialCallbackError,
+  signInWithSocial,
 } from '@/lib/socialLogin'
+import { supabase } from '@/lib/supabase'
 
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { signInWithOAuth: vi.fn() } } }))
 
@@ -90,5 +92,28 @@ describe('P3 social login — Thai error messages', () => {
       expect(msg).not.toMatch(/ชำระเงิน|จ่ายเงิน|payment/i)
       expect(msg).not.toMatch(/รวมบัญชี|merge/i)
     }
+  })
+})
+
+describe('P3 social login — LINE custom OIDC provider mapping', () => {
+  const signInWithOAuth = supabase.auth.signInWithOAuth as unknown as ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/')
+    signInWithOAuth.mockReset()
+    signInWithOAuth.mockResolvedValue({ error: null })
+  })
+
+  it('maps LINE to the registered custom OIDC key custom:line', async () => {
+    await signInWithSocial('line')
+    const [args] = signInWithOAuth.mock.calls[0]
+    expect(args.provider).toBe('custom:line')
+    expect(args.options.scopes).toBe('openid profile email')
+  })
+
+  it('keeps native providers as-is', async () => {
+    await signInWithSocial('google')
+    const [args] = signInWithOAuth.mock.calls[0]
+    expect(args.provider).toBe('google')
   })
 })

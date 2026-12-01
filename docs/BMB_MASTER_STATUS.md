@@ -5,7 +5,7 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
-**R166-P8 2026-12-01 (F-B3 — PSID Auto-Link ผ่าน opaque handoff token)**
+**R167 2026-12-01 (LINE login: provider → `custom:line` custom OIDC key · ledger repair 243–245 → 245/245 · gates green: tsc 0 / lint OK / vitest 3,285 / build PWA v1.3.0)** · **R166-P8 2026-12-01 (F-B3 — PSID Auto-Link ผ่าน opaque handoff token)**
 - **เป้าหมาย (Owner):** ผูก PSID กับลูกค้าอัตโนมัติเมื่อสั่งผ่านลิงก์ตะกร้าโซเชียล โดยไม่ใส่ PSID ดิบใน URL (PII) → ใช้ opaque token `?h=<token>`
 - **คำตัดสิน Owner 3 ข้อ:** (1) ไม่ใส่ PSID ดิบ → opaque token (TTL 15 นาที · single-use · ห้าม log · Referrer-Policy: no-referrer) (2) hook หลัก = สร้างออเดอร์สำเร็จ + fallback = ล็อกอินครั้งแรกหลัง handoff (upsert) (3) คอมเมนต์ FB → map เป็น 'messenger' + is_comment=true (m179 ไม่มี enum comment)
 - **แก้ (atomic 5 Phase):** (1) **migration 245** `social_handoff_tokens` (token→PSID, TTL, single-use) + RPC `consume_social_handoff_token` (JWT, SECURITY DEFINER, source='order_link') (2) `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` เขียน h (3) `social-ai-worker` สร้าง token + insert + ส่ง h (4) `socialHandoff` decode h + `saveSocialHandoff` เก็บ h + `Layout` ส่ง h (5) `notificationManager` `consumeSocialHandoffToken`/`linkSocialHandoffAfterOrder` + hook ใน `createOrderDetailed`
