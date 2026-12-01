@@ -5,7 +5,19 @@
 - PRE_ORDER orders need scheduled_date >= today BKK + dropoff_detail (m038/m143b); create_order_with_items has 18 params incl. p_promotion_code (11th)
 - reviews unique partial idx_reviews_order_product(order_number, product_id) WHERE order_number IS NOT NULL -> test fixtures use separate product/order ids
 
+
 ---
+
+## R168 — 2026-12-01 — Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ (ไม่ฮาร์ดโค้ด)
+
+- **ที่มา (Owner):** ด฿ในรูป เธียเตอร์เวลาแอดมินตั้งหรือปรับเปลี่ยนข้อมูล ให้ซิ้งอัพเดทตามจริง เสมอปัจจุบันและอนาคตด้วยห้ามฮาร์ดโค้ดโปรแกรมเดียวกันต้อแสดงเกหือนกันสิ่
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (sync without reload):** เพิ่ม `window focus` + `document visibilitychange` handler — เรียก `fetchTheaterItems()` ใหม่ทุกครั้งที่แท็บกลับมาโฟกัส (โปรเจกต์ปิด realtime — freshness ใช้ focus/visibility เหมือน `AdminOrders`/`AdminRounds`/`RiderPwaPage`/`MenuPage`/`HomePage`) ยกเลิก fetch เก่าก่อนเริ่มใหม่กัน race
+  - **B (Bangkok date seed):** เปลี่ยน `getDailyTheaterPicks()` จาก `new Date().toISOString().split('T')[0]` (เวลาฝั่งลูกค้า อาจต่างจากกรุงเทพ → seed คนละชุด) เป็น `bangkokTodayISO()` จาก `@/lib/productSchedule` — deterministic ทุก timezone สอดคล้องกับ `menu_schedule`/`productSchedule` ทั่วแอป
+  - **C (consistency):** `FoodTheater` + `TheaterMenuControl` อ่านจาก canonical เดียวกัน (`admin_portfolio_items`, `is_theater_carousel && is_active`) → โปรแกรมเดียวกันแสดงเหมือนกันทุกหน้า ไม่มีฮาร์ดโค้ด
+- **Regression:** `theaterStage.test.ts` (14) + `theaterMenuControl.test.ts` (4) + `theaterReasons.test.ts` (8) + `theaterDailyCopy.test.ts` (15) + `r131TheaterScheduleGate.test.ts` (9) + `r128TheaterModeBadges.test.ts` (7) + `productSchedule.test.ts` (9) = **66 ผ่าน** · `tsc` 0 error · `vitest` ผ่านทั้งหมด (รันเต็ม suite)
+- **ตรวจ:** tsc 0 · lint OK · vitest ผ่านทุกไฟล์ที่เกี่ยวข้อง · build PWA
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only · พร้อม deploy ไลฟ์ (CF Pages auto-deploy หลัง push)
 
 ## R167 — 2026-12-01 — LINE login: map provider เป็น custom OIDC key `custom:line` (+ ledger repair 243–245)
 

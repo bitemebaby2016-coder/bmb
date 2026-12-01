@@ -29,6 +29,7 @@ import { recommendReason } from '@/lib/theaterReasons'
 import { theaterPosFor, clampIndex } from '@/lib/theaterGeometry'
 import { readTheaterOpen, writeTheaterOpen } from '@/lib/theaterPreferences'
 import { hydrateMemoryFromServer } from '@/lib/aiServerMemory'
+import { bangkokTodayISO } from '@/lib/productSchedule'
 import { usePlatformConfig } from '@/config/platformConfig'
 import { showToast } from '@/components/ui/ToastContainer'
 import { TheaterHeroCard, RecommendationCard } from './TheaterCards'
@@ -74,7 +75,11 @@ function shuffleWithSeed<T>(array: T[], seed: number): T[] {
 }
 
 function getDailyTheaterPicks(products: Product[], schedule: Record<string, string>, count: number): Product[] {
-  const today = new Date().toISOString().split('T')[0]
+  // ใช้วันปัจจุบันตามเวลากรุงเทพ (bangkokTodayISO) เป็น seed — deterministic
+  // ทุก timezone และสอดคล้องกับ menu_schedule / productSchedule ทั่วแอป
+  // (ห้ามใช้ new Date().toISOString() — เวลาฝั่งลูกค้าอาจต่างจากกรุงเทพ
+  //  ทำให้ seed ต่างกันและแสดงเมนูคนละชุดกับที่แอดมินตั้งไว้)
+  const today = bangkokTodayISO()
   const seed = simpleHash(today)
   const eligible = products.filter((p) => {
     if (!p.is_available) return false
@@ -100,7 +105,10 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }
   const trackRef = useRef<HTMLDivElement>(null)
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
+  // ดึงรายการโชว์ในเธียเตอร์จาก admin_portfolio_items (is_theater_carousel + is_active)
+  // โหลดครั้งเดียวตอน mount + ทุกครั้งที่แท็บกลับมาโฟกัส (มองเห็นอีกครั้ง)
+  // เพราะโปรเจกต์ปิด realtime — freshness ใช้ focus/visibility เหมือน AdminOrders/AdminRounds
+  function fetchTheaterItems() {
     let active = true
     void import('@/lib/bmbAdminApi_portfolio')
       .then(({ getAllPortfolioItems }) => getAllPortfolioItems())
@@ -113,6 +121,31 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }
       })
       .catch(() => undefined)
     return () => { active = false }
+  }
+
+  useEffect(() => {
+    let cancelMount: (() => void) | null = null
+
+    function refresh() {
+      // ยกเลิก fetch ครั้งก่อน (ถ้ายังค้างอยู่) ก่อนเริ่มใหม่
+      cancelMount?.()
+      cancelMount = fetchTheaterItems()
+    }
+
+    refresh() // ครั้งแรกตอน mount
+
+    // Refetch whenever this tab becomes visible again — admin อาจแก้รายการเธียเตอร์
+    // จากแท็บอื่น (AdminProducts) แล้วกลับมาที่ /shop ต้องเห็นข้อมูลล่าสุดทันที
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener('focus', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelMount?.()
+      window.removeEventListener('focus', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   useEffect(() => {
