@@ -8,7 +8,7 @@
 
 ---
 
-## R159–R164 — AI Context Closure (BiteMeBaby context สมบูรณ์ก่อน tenant) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+## R159–R165 — AI Context Closure (BiteMeBaby context สมบูรณ์ก่อน tenant) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner: "context ของ BiteMeBaby เองยังไม่สมบูรณ์ → พ่วงไปถึง tenant" · ปิดช่องว่าง 8 จุด (G1-G8) แบบ atomic ทีละไฟล์ · ห้ามแตะ cart/order/checkout/model routing
 - **R159 (G5 context parity):** ใหม่ `supabase/functions/_shared/storeStatusLines.ts` (pure) · `aiDbContext.ts` เพิ่ม `delivery_rounds`+`menu_schedule`+STORE STATUS+MENU CALENDAR (cap 3,500→4,500) ให้เท่า server `shopContext.ts` · เทส `aiDbContext.test.ts` (13)
 - **R160 (G7 upsell):** ใหม่ `src/lib/aiUpsellContext.ts` · `TalkToBite.composeRealContext()` async inject `upsell_config`→`resolveUpsellProducts` · เทส `aiUpsellContext.test.ts` (7)
@@ -16,6 +16,7 @@
 - **R162 (G2 order memory — VERIFIED):** social-ai-worker inject orderHistory (1068) + cancel/modify canonical (1012-1044) ครบแล้ว · เทส `r97SocialOrderMemory.test.ts` (19)
 - **R163 (G3/G6 memory continuity — VERIFIED as-designed):** guest=local+sessionStorage, auth=server timeline+hydrate (R63)
 - **R164 (G1/G4 persona test):** ขยาย `socialAiContinuity.test.ts` ครอบ VOICE_MODE_DIRECTIVE (ห้าม "ค่ะ") (24)
+- **R165 (fix — เมนูยังไม่ลงปฏิทินโผล่ "ขายได้วันนี้"):** wire `assessProductWindows` เข้า `aiDbContext.ts` แยก MENU เป็น Same-Day / Pre-Order / ผ่านรอบ (mirror server R100) · เทส `aiDbContext.test.ts` (14)
 - **ตรวจ:** tsc 0 · lint OK · vitest **285/3,242** · build OK (PWA v1.3.0) · ไม่มี migration ใหม่ (ledger คง 242/242)
 - **Owner live test:** ① `/talk-to-bite` ถาม "รอบส่งวันนี้" → ได้ข้อมูลรอบจริง ② ตั้ง upsell แล้ว AI แนะนำเพิ่ม ③ ถามชำระเงิน → ไม่พูด Omise
 - **Phase 7 (TENANT F-TEN1) — GATED:** brand routing flag ยัง OFF + `brand_id` columns ยังไม่ยืนยัน (ต้อง probe DB + Owner อนุมัติ)
