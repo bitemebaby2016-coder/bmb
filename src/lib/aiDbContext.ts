@@ -17,10 +17,22 @@
 
 import { supabase } from './supabase'
 import { getCachedProducts, resetProductCacheForTests } from './productCache'
+// R159: ใช้ตรรกะ STORE STATUS + MENU CALENDAR ชุดเดียวกับ server (shopContext.ts)
+// ปิดช่องว่าง "context builder สองทาง" (G5) — pure helper ใช้ได้ทั้งฝั่ง client/EF
+import {
+  buildStoreStatusLines,
+  buildMenuCalendarLines,
+  type RoundStatusRow,
+} from '../../supabase/functions/_shared/storeStatusLines.ts'
 
-// จำกัดขนาด context กันโมเดลโดนทิ้ง (≤ ~3,500 chars ≈ ~1,000 tokens —
-// ต่ำกว่าเพดาน ~1,500 tokens ที่ handoff กำหนด และต้องเผื่อคำตอบ)
-const MAX_CONTEXT_CHARS = 3500
+// จำกัดขนาด context กันโมเดลโดนทิ้ง (R159: ยก 3,500→4,500 เพื่อรองรับ STORE STATUS +
+// MENU CALENDAR ให้เท่า server shopContext.ts — ยังเผื่อคำตอบในมือ ~1,500 tokens)
+const MAX_CONTEXT_CHARS = 4500
+
+/** วันนี้ (Asia/Bangkok UTC+7) เป็น YYYY-MM-DD — ใช้กรอง delivery_rounds / menu_schedule */
+function bkkToday(): string {
+  return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)
+}
 
 // ความสดของ cache (7 นาที — handoff แนะ 5–10 นาที)
 const CACHE_TTL_MS = 7 * 60 * 1000
@@ -69,6 +81,26 @@ interface RawPromotion {
 interface RawSetting {
   key: string
   value: Record<string, unknown>
+}
+
+/** R159: delivery_rounds subset สำหรับ STORE STATUS (mirror shopContext.ts) */
+interface RawRound {
+  status: string | null
+  display_name: string | null
+  cutoff_time: string | null
+  pre_order_cutoff: string | null
+  delivery_start: string | null
+  delivery_end: string | null
+  max_capacity: number | string | null
+  current_count: number | string | null
+  scheduled_date: string | null
+  round_key: string | null
+}
+
+/** R159: menu_schedule subset สำหรับ MENU CALENDAR (mirror shopContext.ts) */
+interface RawScheduleRow {
+  scheduled_date: string
+  product_id: string
 }
 
 export interface DbContextResult {
@@ -138,7 +170,7 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     )
   }
 
-  const [categories, promotions, settings] = await Promise.all([
+  const [categories, promotions, settings, rounds, schedule] = await Promise.all([
     safeSelect<RawCategory>('product_categories', failedTables, () =>
       supabase.from('product_categories').select('id,name').limit(50)
     ),
@@ -151,6 +183,25 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     ),
     safeSelect<RawSetting>('business_settings', failedTables, () =>
       supabase.from('business_settings').select('key,value').limit(40)
+    ),
+    // R159: รอบจัดส่งวันนี้→อนาคต (mirror shopContext.ts) — สำหรับ STORE STATUS (สด)
+    safeSelect<RawRound>('delivery_rounds', failedTables, () =>
+      supabase
+        .from('delivery_rounds')
+        .select('status,display_name,cutoff_time,pre_order_cutoff,delivery_start,delivery_end,max_capacity,current_count,scheduled_date,round_key')
+        .or(`scheduled_date.gte.${bkkToday()},scheduled_date.is.null`)
+        .order('scheduled_date', { ascending: true })
+        .limit(40)
+    ),
+    // R159: ปฏิทินเมนูจริง (published, วันนี้→) — สำหรับ MENU CALENDAR
+    safeSelect<RawScheduleRow>('menu_schedule', failedTables, () =>
+      supabase
+        .from('menu_schedule')
+        .select('scheduled_date,product_id')
+        .eq('is_published', true)
+        .gte('scheduled_date', bkkToday())
+        .order('scheduled_date', { ascending: true })
+        .limit(200)
     ),
   ])
 
@@ -188,6 +239,28 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
   }
   if (unavailable.length > 0) {
     lines.push(`MENU หมดวันนี้ (ห้ามบอกว่าสั่งได้): ${unavailable.map((p) => p.name).join(', ')}`)
+  }
+
+  // --- R159: STORE STATUS (สด) + MENU CALENDAR (mirror server shopContext.ts ตรรกะชุดเดียวกัน) ---
+  // ZERO-FAKE: ตารางดึงล้มเหลว (อยู่ใน failedTables) = ส่ง null ให้บอกตามจริง ไม่ใช่ [] (ไม่มีข้อมูล)
+  const roundsFailed = failedTables.includes('delivery_rounds')
+  const scheduleFailed = failedTables.includes('menu_schedule')
+  lines.push(
+    ...buildStoreStatusLines(
+      roundsFailed ? null : (rounds as unknown as RoundStatusRow[]),
+      settings,
+      new Date(),
+    ),
+  )
+  {
+    const nameById = new Map(products.map((p) => [p.id, p.name]))
+    const calRows = scheduleFailed
+      ? null
+      : schedule.map((r) => ({
+          scheduled_date: r.scheduled_date,
+          product_name: nameById.get(r.product_id) || null,
+        }))
+    lines.push(...buildMenuCalendarLines(calRows, new Date()))
   }
 
   // --- โปรโมชันที่ active ---

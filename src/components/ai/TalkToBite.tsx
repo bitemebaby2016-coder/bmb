@@ -54,6 +54,10 @@ import { applyTheme, cycleTheme, getTheme, THEME_LABELS, type ThemeName } from '
 import { getServerStatusLabel } from '@/lib/orderVocabulary'
 import { hydrateMemoryFromServer } from '@/lib/aiServerMemory'
 import { normalizeBrandNames } from '@/lib/brandName'
+// R160: upsell_config → AI context (ปิดช่องว่าง G7 — AI เห็น upsell ที่แอดมินตั้ง)
+import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
+import { UPSELL_CONFIG_KEY, parseUpsellConfig } from '@/lib/upsellConfig'
+import { buildUpsellContext } from '@/lib/aiUpsellContext'
 import type { Product } from '@/types'
 import {
   applyOrderModify,
@@ -789,7 +793,8 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
   // §5 (Owner 2026-10-17): Bite จำบริบทจาก "สถานะจริง" เท่านั้น — รายการ/จำนวนใน
   // Cart จาก cart store (ยืนยันแล้วตอนกดเพิ่ม), route จริง, ช่องทางต้นทาง —
   // ไม่ใช้ memory ของ AI แทนข้อมูล Cart/Order (fresh ทุกครั้งที่ส่ง, แยกตาม session)
-  function composeRealContext(): string {
+  // R160: async เพื่ออ่าน upsell_config จาก DB (business_settings) ก่อน compose
+  async function composeRealContext(): Promise<string> {
     const parts: string[] = ['ช่องทาง: เว็บไซต์ (Talk to Bite)']
     const items = useCartStore.getState().items
     const cartCount = items.reduce((s, i) => s + i.quantity, 0)
@@ -832,6 +837,19 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       }
     }
 
+    // R160: upsell ที่แอดมินตั้ง (business_settings.upsell_config) — AI เห็นเหมือนหน้าร้าน
+    // (orderBuilderStore → resolveUpsellProducts) ปิดช่องว่าง G7 ที่ AI เคยเห็นแค่ cross-sell coupon
+    try {
+      const settings = await getBusinessSettings().catch(() => ({}) as Record<string, unknown>)
+      const upsellCfg = parseUpsellConfig((settings as Record<string, unknown>)?.[UPSELL_CONFIG_KEY])
+      // catalog จาก session cache (ชุดเดียวกับ aiDbContext/productCache — ไม่ยิง DB ซ้ำ)
+      const { getCachedProducts } = await import('@/lib/productCache')
+      const catalog = await getCachedProducts()
+      const cartProducts = items.map((i) => i.product).filter(Boolean) as Product[]
+      const upsellLine = buildUpsellContext(cartProducts, catalog, upsellCfg)
+      if (upsellLine) parts.push(upsellLine)
+    } catch { /* upsell เป็น layer เสริม — ล้มเหลวได้ ห้ามทำให้ทั้ง context พัง */ }
+
     return parts.join(' | ')
   }
 
@@ -864,7 +882,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       // Context pipe — the Floating Bite / page context stored by openChat()
       // rides along as runtimeContext (existing aiService parameter, no new engine).
       const uiContext = useBiteAIStore.getState().fullContext
-      const reply = (await chatWithAI(text, [uiContext, composeRealContext()].filter(Boolean).join(' | ') || undefined, { voiceMode: voiceReply })).trim()
+      const reply = (await chatWithAI(text, [uiContext, await composeRealContext()].filter(Boolean).join(' | ') || undefined, { voiceMode: voiceReply })).trim()
       setBiteState('SPEAKING')
       pushAssistant(reply || 'ขอโทษครับ ผมตอบไม่ครบในรอบนี้ ลองถามใหม่อีกครั้งนะครับ 🙏')
       setBiteState('IDLE')

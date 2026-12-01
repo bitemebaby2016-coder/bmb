@@ -24,6 +24,7 @@ import talkToBiteSrc from '../components/ai/TalkToBite.tsx?raw'
 import footerSrc from '../components/layout/Footer.tsx?raw'
 import adminSettingsSrc from '../pages/admin/AdminSettings.tsx?raw'
 import personaSrc from '../lib/bitePersona.ts?raw'
+import aiServiceSrc from '../lib/aiService.ts?raw'
 import { faqs } from '../lib/faqContent'
 import { DEFAULT_SOCIAL_LINKS, socialLinkItems } from '../lib/socialLinks'
 
@@ -80,6 +81,11 @@ describe('บริบทเอไอสมบูรณ์ — shared shop conte
     expect(shopCtxSrc).toMatch(/ห้ามใช้ "ค่ะ"/)
     expect(personaSrc).toMatch(/ห้ามใช้ "ค่ะ"/)
     expect(workerSrc).toMatch(/BITE_PERSONA_SEGMENT/)
+    // R164 (G4): VOICE_MODE_DIRECTIVE (aiService.ts) ต้องคงบุคลิก "ครับ"/ชื่อ Bite เหมือนช่องทางอื่น
+    expect(aiServiceSrc).toMatch(/VOICE_MODE_DIRECTIVE/)
+    expect(aiServiceSrc).toMatch(/Bite Me Baby/)
+    expect(aiServiceSrc).toMatch(/ครับ/)
+    expect(aiServiceSrc).not.toMatch(/ค่ะ/)
   })
 })
 

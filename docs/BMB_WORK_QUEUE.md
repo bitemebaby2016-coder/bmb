@@ -8,6 +8,20 @@
 
 ---
 
+## R159–R164 — AI Context Closure (BiteMeBaby context สมบูรณ์ก่อน tenant) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+> Owner: "context ของ BiteMeBaby เองยังไม่สมบูรณ์ → พ่วงไปถึง tenant" · ปิดช่องว่าง 8 จุด (G1-G8) แบบ atomic ทีละไฟล์ · ห้ามแตะ cart/order/checkout/model routing
+- **R159 (G5 context parity):** ใหม่ `supabase/functions/_shared/storeStatusLines.ts` (pure) · `aiDbContext.ts` เพิ่ม `delivery_rounds`+`menu_schedule`+STORE STATUS+MENU CALENDAR (cap 3,500→4,500) ให้เท่า server `shopContext.ts` · เทส `aiDbContext.test.ts` (13)
+- **R160 (G7 upsell):** ใหม่ `src/lib/aiUpsellContext.ts` · `TalkToBite.composeRealContext()` async inject `upsell_config`→`resolveUpsellProducts` · เทส `aiUpsellContext.test.ts` (7)
+- **R161 (G8 prompt data):** `aiService.ts` Omise→QR PromptPay, ลบรอบ/โซนตายตัว · `shopContext.ts` SHOP_FACTS=fallback, STORE STATUS=authority
+- **R162 (G2 order memory — VERIFIED):** social-ai-worker inject orderHistory (1068) + cancel/modify canonical (1012-1044) ครบแล้ว · เทส `r97SocialOrderMemory.test.ts` (19)
+- **R163 (G3/G6 memory continuity — VERIFIED as-designed):** guest=local+sessionStorage, auth=server timeline+hydrate (R63)
+- **R164 (G1/G4 persona test):** ขยาย `socialAiContinuity.test.ts` ครอบ VOICE_MODE_DIRECTIVE (ห้าม "ค่ะ") (24)
+- **ตรวจ:** tsc 0 · lint OK · vitest **285/3,242** · build OK (PWA v1.3.0) · ไม่มี migration ใหม่ (ledger คง 242/242)
+- **Owner live test:** ① `/talk-to-bite` ถาม "รอบส่งวันนี้" → ได้ข้อมูลรอบจริง ② ตั้ง upsell แล้ว AI แนะนำเพิ่ม ③ ถามชำระเงิน → ไม่พูด Omise
+- **Phase 7 (TENANT F-TEN1) — GATED:** brand routing flag ยัง OFF + `brand_id` columns ยังไม่ยืนยัน (ต้อง probe DB + Owner อนุมัติ)
+
+---
+
 ## R154 — Add-on Library (relational) + ชิปผูกแอดออนเข้าเมนู — **CODE_CLOSED + GATES PASS · MIGRATION_PENDING · LIVE_TEST_PENDING**
 - **Owner test:** ① `/admin/products` การ์ด “➕ จิ้มแอดออน” → popover ชิปกลุ่มจากคลัง กดผูก/ถอดได้ (มี ✓ เมื่อผูก) ② แท็บ “➕ แอดออน & อัพเซล” → เลือกเมนู → ชิปกลุ่มจากคลัง + “สร้างกลุ่มใหม่ในคลัง” + “นำเข้าจาก products.addons” ③ ส่วน “คลังแอดออน” สร้าง/แก้/ทำซ้ำ/ลบ (ลบแบบ soft เมื่อมีลิงก์) ④ หลังผูก/แก้กลุ่ม ราคาหน้าร้าน (OrderBuilder/Cross-sell) ตรงกับ products.addons ที่ compose เขียน (237 snapshot) ⑤ kitchen/inventory = อ่านอย่างเดียว (ชิป/บันทึกปิด)
 - **ต้องทำ:** migration 238 **apply แล้ว (Owner 2026-11-30)** · backup daily-backup #48 OK · apply แล้วกด “นำเข้าจาก products.addons” ครั้งเดียวเพื่อย้าย JSON เดิมเข้าคลัง
@@ -91,8 +105,8 @@
 | **R132 (OTP UX — ปุ่มส่งซ้ำ + ตัวนับ + error จริง)** | 1 | ✅ **CODE_CLOSED + PUSHED (`8c228c3`)** | ปุ่ม "ส่งรหัสใหม่" + นับ 30 วินาที · โชว์เบอร์ปลายทาง · error code จริง · gates 4/4 (vitest 3,050) · LIVE_TEST_PENDING: Owner ทดสอบส่งซ้ำ |
 | **R131 (Migration 234 — otp_challenges รับ phone_login)** | 1 | ✅ **CODE_CLOSED + APPLIED PROD + LEDGER 234/234 + PUSHED (`a4498a0`)** | ปิดปัญหา OTP ไม่ส่ง + ไม่มีช่องกรอก (23514 → 503) · probe 503→502 · gates 4/4 (vitest 3,050) · LIVE_TEST_PENDING: Owner ทดสอบ OTP ด้วยเบอร์จริง |
 | **R130 (Phone management + OTP login — เพิ่มเบอร์ในโปรไฟล์/แอดมิน + OTP เข้าสู่ระบบ)** | 1 | ✅ **CODE_CLOSED + DEPLOYED + PUSHED (`ac32e42`)** | ProfilePage เพิ่มเบอร์ (E.164) · AdminCustomers แก้เบอร์ · tab เบอร์เดิมมี OTP ก่อน login · gates 4/4 (vitest 3,050) · ledger MATCH 233/233 · LIVE_TEST_PENDING: Owner ทดสอบ 3 ทาง (เพิ่มเบอร์/แก้เบอร์/OTP login) |
-| **R158 (Phase 1 diagnostic — tenant list error จริงขึ้นหน้า)** | 1 | ✅ **CODE_CLOSED + PUSHED** | **สาเหตุ: AdminTenants ขาด `useEffect` เรียก `loadAll()` on mount → หน้าว่างเปล่า (ไม่ใช่ RLS) · แก้ add useEffect + listTenantsStrict** · create CONFLICT = slug ซ้ำ (ปกติ) · gates 4/4 (vitest 284/3,232) · PENDING Owner: apply migration 242 บน DB + reload ไลฟ์ |
-| **R157 (Tenant UX + default brand + crymebaby owner + brand flag)** | 1 | ✅ **CODE_CLOSED + PUSHED** | migration 241 (default brand อัตโนมัติ, unpublished) · AdminTenants อยู่ BMB + ปุ่มกลับ BMB · TenantSelector default BMB · `scripts/create_tenant_owner.sql` (selfprint.pwa→crymebaby) · `.env` เปิด `VITE_FEATURE_BRAND_ROUTING` · gates 4/4 (vitest 283/3,226) · PENDING Owner: apply 241 + รันสคริปต์บัญชี + ตั้ง env flag ในโฮสติ้ง |
+| **R158 (Phase 1 diagnostic — tenant list error จริงขึ้นหน้า)** | 1 | ✅ **CODE_CLOSED + PUSHED + MIGRATION 242 APPLIED + LIVE PASSED** | **สาเหตุ: AdminTenants ขาด `useEffect` เรียก `loadAll()` on mount → หน้าว่างเปล่า (ไม่ใช่ RLS) · แก้ add useEffect + listTenantsStrict** · create CONFLICT = slug ซ้ำ (ปกติ) · gates 4/4 (vitest 284/3,232) · migration 242 applied ✅ · live test PASSED ✅ (list ขึ้น crymebaby, bmb · edit/toggle works) · Cry Me Baby published ✅ · **PENDING:** run create_tenant_owner.sql + set VITE_FEATURE_BRAND_ROUTING=true |
+| **R157 (Tenant UX + default brand + crymebaby owner + brand flag)** | 1 | ✅ **CODE_CLOSED + PUSHED · MIGRATION 241 APPLIED** | migration 241 (default brand อัตโนมัติ, unpublished) · AdminTenants อยู่ BMB + ปุ่มกลับ BMB · TenantSelector default BMB · `scripts/create_tenant_owner.sql` (selfprint.pwa→crymebaby) · `.env` เปิด `VITE_FEATURE_BRAND_ROUTING` · gates 4/4 (vitest 283/3,226) · **PENDING Owner:** รันสคริปต์บัญชี + ตั้ง env flag ในโฮสติ้ง + ทดสอบ `?brand=crymebaby` |
 | **R156 (แก้ defect สร้าง tenant ต่อ — migration 240)** | 1 | ✅ **CODE_CLOSED + PUSHED** | `tenant_create_admin` ใช้ `RETURN QUERY INSERT ... RETURNING` แก้ `query has no destination for result data` + contracts_240(5) · gates 4/4 (vitest 281/3,218) · PENDING Owner apply 240 + LIVE_TEST สร้าง tenant/Cry Me Baby |
 | **R155 (Dual Workstream — F-TEN2/F-PAY/F-A1/F-A3)** | 1 | ✅ **CODE_CLOSED + PUSHED** | migration 239 (ambiguous id fix) · Checkout ซ่อนบัตร=QR เท่านั้น · `/`→storefront (progressive theater) · CategoryBannerNav (ภาพเมนู+gradient) · gates 4/4 (vitest 280/3,213) · PENDING Owner apply 239 + LIVE_TEST (สร้าง tenant/Cry Me Baby) · เลื่อน F-TEN1/F-B2/F-B3 |
 | **R129 (Deploy EF image-gen 4 kinds — แก้ ERR_INVALID_KIND + ledger ตรง prod)** | 1 | ✅ **CODE_CLOSED + DEPLOYED + PUSHED (`ab388db`)** | deploy `image-gen` exit=0 · probe ก่อน/หลัง + smoke จริง kind=studio (qwen · cleanup แล้ว) · gates 4/4 (vitest 3,050) · ledger MATCH 233/233 · LIVE_TEST_PENDING: Owner สร้างภาพหมวด Studio บน /admin/marketing |

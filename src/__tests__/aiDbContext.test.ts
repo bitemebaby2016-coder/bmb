@@ -19,6 +19,8 @@ function makeChainableFake(db: Record<string, unknown[]>) {
         eq: () => builder,
         order: () => builder,
         limit: () => builder,
+        or: () => builder,
+        gte: () => builder,
         then: (resolve: (v: { data: unknown[]; error: null }) => void) =>
           resolve({ data: rows, error: null }),
       }
@@ -60,6 +62,13 @@ function seedDb(): Record<string, unknown[]> {
     ],
     business_settings: [
       { key: 'opening_hours', value: { open: '08:00', close: '20:00' } },
+    ],
+    // R159: rounds + schedule สำหรับ STORE STATUS + MENU CALENDAR parity
+    delivery_rounds: [
+      { status: 'active', display_name: 'รอบเช้า', cutoff_time: null, pre_order_cutoff: '09:00', delivery_start: '11:00', delivery_end: '13:00', max_capacity: 50, current_count: 10, scheduled_date: '2026-10-31', round_key: 'morning' },
+    ],
+    menu_schedule: [
+      { scheduled_date: '2026-10-31', product_id: 'p1' },
     ],
   }
 }
@@ -138,7 +147,7 @@ describe('aiDbContext builder (WS-3)', () => {
     expect(hasDbContextCache()).toBe(true) // cached as empty to avoid hammering a broken DB
   })
 
-  it('caps context size under the ~1500-token budget', async () => {
+  it('caps context size under the ~1500-token budget (R159: 4,500)', async () => {
     const db = seedDb()
     const many = Array.from({ length: 300 }, (_, i) => ({
       id: `x${i}`,
@@ -151,8 +160,26 @@ describe('aiDbContext builder (WS-3)', () => {
     db.products = many
     ;(supabase as any).__setDb(db)
     const text = await getDbContextPrompt(true)
-    expect(text.length).toBeLessThanOrEqual(3500)
+    expect(text.length).toBeLessThanOrEqual(4500)
     expect(text.endsWith('...')).toBe(true)
+  })
+
+  // R159: client context parity with server shopContext.ts (G5)
+  it('includes STORE STATUS (สด) from delivery_rounds', async () => {
+    const text = await getDbContextPrompt(true)
+    expect(text).toContain('STORE STATUS')
+    expect(text).toContain('sameDayOpen')
+  })
+
+  it('includes MENU CALENDAR from menu_schedule', async () => {
+    const text = await getDbContextPrompt(true)
+    expect(text).toContain('MENU CALENDAR')
+  })
+
+  it('queries delivery_rounds + menu_schedule for parity', async () => {
+    await getDbContextPrompt(true)
+    expect(queries).toContain('delivery_rounds')
+    expect(queries).toContain('menu_schedule')
   })
 })
 

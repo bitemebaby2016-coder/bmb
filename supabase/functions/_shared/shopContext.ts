@@ -19,6 +19,10 @@ export interface ShopContextDeps {
 }
 
 /** ข้อมูลติดต่อ/เวลาเปิดร้าน — mirror ของ Footer `SHOP_CONTACT` (Owner 2026-10-17) */
+// R161 (Owner 2026-12-01): "เวลาเปิดร้าน" บรรทัดนี้เป็น fallback เท่านั้น —
+// สถานะจริง (เปิด/ปิด, sameDayOpen, รอบถัดไป) มาจากบรรทัด STORE STATUS (สด) ด้านล่าง
+// ที่คำนวณจาก delivery_rounds + business_settings ณ เวลานั้น (buildStoreStatusLines)
+// และกติกากำหนดให้ "ถ้าขัดกัน ให้ใช้บรรทัด STORE STATUS เสมอ" — ห้ามตอบจากเวลา static นี้
 export const SHOP_FACTS_TH = [
   'ชื่อร้าน: Bite Me Baby (Cloud Kitchen) · จันทบุรี',
   'ที่อยู่: เมืองจันทบุรี',

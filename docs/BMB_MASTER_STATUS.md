@@ -5,14 +5,25 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R159 2026-12-01 (AI Context Closure — BiteMeBaby context สมบูรณ์ก่อน tenant)**
+- **เป้าหมาย (Owner):** context ของ BiteMeBaby เอง 8 จุด (G1-G8) ยังไม่สมบูรณ์ → พ่วงไปถึง tenant isolation ยาก/ผิด ต้องปิด context ให้ครบก่อน layer tenant
+- **แก้ (Phases 1-6, atomic ทีละไฟล์):**
+  - **G5 (context parity):** ใหม่ `supabase/functions/_shared/storeStatusLines.ts` (pure helper) · `src/lib/aiDbContext.ts` เพิ่ม query `delivery_rounds` + `menu_schedule` + inject STORE STATUS (สด) + MENU CALENDAR ให้เท่า server `shopContext.ts` (cap 3,500→4,500)
+  - **G7 (upsell):** ใหม่ `src/lib/aiUpsellContext.ts` · `TalkToBite.tsx.composeRealContext()` (async) อ่าน `business_settings.upsell_config` → `resolveUpsellProducts` → inject บรรทัด UPSELL (AI เห็น upsell ที่แอดมินตั้ง ไม่ใช่แค่ cross-sell coupon)
+  - **G8 (prompt data):** `aiService.ts` ลบ "Omise"→QR PromptPay, ลบรอบ/โซนตายตัว (morning/midday/evening, 5km) ให้ดึงจาก context · `shopContext.ts` SHOP_FACTS เป็น fallback, STORE STATUS (สด) = authority
+  - **G2/G3/G6 (verified already-working):** order memory inject เข้า social-ai-worker (draftSystem:1068) + cancel/modify canonical (1012-1044) ครบแล้ว · memory continuity: guest=local+sessionStorage, auth=server timeline+hydrate (as-designed R63)
+  - **G1/G4 (test-guarded):** persona SoT `bitePersona.ts` + EF mirror + VOICE_MODE_DIRECTIVE ขยาย test `socialAiContinuity` ครอบ voice (ห้าม "ค่ะ")
+- **ตรวจ:** tsc 0 · lint OK · vitest **285 ไฟล์/3,242 ผ่าน** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **PENDING Owner live test** (ถาม AI เรื่องรอบส่ง/upsell/ชำระเงิน) · **Phase 7 (tenant F-TEN1) GATED:** brand routing flag ยัง OFF (R158) + schema `brand_id` columns ยังไม่ยืนยัน (ต้อง probe DB ก่อน)
+
 **R158 2026-11-30 (Phase 1 diagnostic — เผย error จริงของ tenant list)**
 - **สาเหตุจริง (แก้แล้ว):** `AdminTenants` **ไม่มี `useEffect` เรียก `loadAll()` ตอน mount** → `loading` ค้าง `true` → หน้าจอว่างสนิท ไม่เคยเรียก `tenant_list_admin` เลย → list ว่างตั้งแต่ R157 ไม่เกี่ยวกับ migration 242
 - **หลักฐาน:** git diff `AdminTenants.tsx` มีแค่ `loadAll` ฟังก์ชัน แต่ไม่มี `useEffect(() => { void loadAll() }, [])` (ต่างจาก `AdminBrands` บรรทัด 69-71 ที่แก้ไว้แล้ว)
 - **แก้ไข:** import `useEffect` + เสริม `useEffect(() => { void loadAll() }, [])` หลังฟังก์ชัน `loadAll()` ใน `src/pages/admin/AdminTenants.tsx`
 - **แยกกับ migration 242:** `listTenantsStrict()` + `LoadErrorBanner` (มีใน R158 แล้ว) เอาไว้วินิจฉัย error จริงจาก RPC ส่วน `tenant_list_admin` ที่ยังไม่ bypass RLS → **ต้อง apply migration 242** ให้ `tenant_list_admin` เป็น `SECURITY DEFINER OWNER TO postgres` (เหมือน `tenant_create_admin`) + ขยาย role ให้ `owner` มองเห็นได้
 - **ตรวจ:** tsc 0 · lint OK · vitest **284/3,232 ผ่าน** · build OK
-- **PENDING Owner:** apply migration 242 บน production DB (supabase/migrations/242_tenant_rpc_canonical_repair.sql) · hard reload `/admin/tenants` → list ควรขึ้น `crymebaby`, `bmb` · ปุ่มแก้ไข/สลับสถานะทำงานได้
-- **PENDING Owner:** รัน `scripts/create_tenant_owner.sql` · ตั้ง `VITE_FEATURE_BRAND_ROUTING=true` ในโฮสติ้ง (R157)
+- **สถานะ (Owner ยืนยัน 2026-11-30):** migration 242 **APPLIED PROD** ✅ · Live test R158 **PASSED** ✅ (list ขึ้น `crymebaby`, `bmb` · ปุ่มแก้ไข/สลับสถานะทำงานได้) · Cry Me Baby **PUBLISHED** ✅
+- **PENDING Owner:** รัน `scripts/create_tenant_owner.sql` (สองขั้นตอน: 1) สร้าง Auth user selfprint.pwa@gmail.com ใน Dashboard → Authentication → Add user  2) รัน DO block ใน Supabase SQL Editor) · ตั้ง `VITE_FEATURE_BRAND_ROUTING=true` ในโฮสติ้ง (Cloudflare Pages env var) · ทดสอบ `?brand=crymebaby`
 
 **R157 2026-11-30 (Tenant UX + default brand + crymebaby owner + brand routing flag)**
 - **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB เสมอ + มี default brand อัตโนมัติ (ยังไม่เผยแพร่) + บัญชีเจ้าของ crymebaby + เปิด brand routing ทดสอบ
