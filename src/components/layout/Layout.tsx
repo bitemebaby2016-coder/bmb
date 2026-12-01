@@ -34,6 +34,8 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   // the customer BottomNav must never render there (structural gate, not CSS).
   const isAdminArea = location.pathname.startsWith('/admin')
   const showBottomNav = !hideBottomNav && !isAdminArea
+  // Mascot + chat bubble แสดงหลังเข้าร้าน — ซ่อนบนหน้า login/register
+  const isLoginArea = location.pathname === '/login' || location.pathname === '/register'
 
   // [G&R 154] Deep-link แชร์: `/?ref=CODE` → เก็บโค้ดแนะนำเพื่อนเข้าตะกร้า (ครั้งเดียว
   // ตอนเข้าหน้า) แล้ว strip พารามิเตอร์ออกจาก address bar — ใช้ได้ทุก path
@@ -341,8 +343,8 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
         <PushPermissionPrompt />
         <OrderBuilderModal />
         <OrderModeNoticeModal />
-        {/* Decorative + floating AI mascot (pointer-events guarded) */}
-        <BiteMascot activeSection={activeSection} />
+        {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register */}
+        {!isLoginArea && <BiteMascot activeSection={activeSection} />}
       </div>
     </div>
   )

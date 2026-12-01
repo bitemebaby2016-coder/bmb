@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore, fetchProfileRole, describeLoginError, restoreProfileAddress } from '@/store/authStore'
-import { useLocationStore, KITCHEN_LAT, KITCHEN_LNG } from '@/store/locationStore'
-import { getGpsLocation, uploadDeliveryPhoto, saveDeliveryProfile, sendQuickLoginOtp } from '@/lib/locationLogin'
 import { showToast } from '@/components/ui/ToastContainer'
 import { sendPasswordReset } from '@/lib/authRecovery'
 // P3 — Facebook Login
@@ -12,28 +10,6 @@ import { signInWithPasskey, describePasskeyError, isPasskeySupported } from '@/l
 import { writeAuditLog } from '@/lib/auditLog'
 import { MascotBadge } from '@/components/MascotBadge'
 import { supabase } from '@/lib/supabase'
-
-// จำข้อมูล Quick login ครั้งเดียวใช้ตลอด (localStorage — รอบหน้ากรอกให้อัตโนมัติ)
-const QUICK_PROFILE_KEY = 'bmb_quick_profile'
-interface QuickProfile { name: string; phone: string; address: string; photoUrl: string }
-function loadQuickProfile(): QuickProfile {
-  try {
-    const raw = localStorage.getItem(QUICK_PROFILE_KEY)
-    if (!raw) return { name: '', phone: '', address: '', photoUrl: '' }
-    const p = JSON.parse(raw)
-    return {
-      name: String(p.name || ''),
-      phone: String(p.phone || ''),
-      address: String(p.address || ''),
-      photoUrl: String(p.photoUrl || ''),
-    }
-  } catch {
-    return { name: '', phone: '', address: '', photoUrl: '' }
-  }
-}
-function saveQuickProfile(p: QuickProfile) {
-  try { localStorage.setItem(QUICK_PROFILE_KEY, JSON.stringify(p)) } catch { /* ignore */ }
-}
 
 // R132 — อ่าน error code จริงจาก FunctionsHttpError (supabase-js ไม่วาง body ไว้ใน data)
 //   ไม่แสดง error code ดิบให้ลูกค้าเห็น — แปลงเป็นข้อความไทย + เหตุผลที่เข้าใจได้
@@ -84,15 +60,11 @@ export function LoginPage() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const isInitializing = useAuthStore((s) => s.isInitializing)
   // R54 (Owner 2026-11-20): เพิ่ม 'phone' = เบอร์โทร + รหัสผ่าน (ของเก่า authStore.loginByPhone)
-  const [mode, setMode] = useState<'email' | 'quick' | 'phone'>('email')
+  const [mode, setMode] = useState<'email' | 'phone'>('email')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   // เบอร์สำหรับแท็บเบอร์โทร/รหัสผ่าน (แยกจาก qPhone ของเข้าสู่ระบบด่วน)
   const [pPhone, setPPhone] = useState('')
-  const [qName, setQName] = useState('')
-  const [qPhone, setQPhone] = useState('')
-  const [qAddress, setQAddress] = useState('')
-  const [locationBadge, setLocationBadge] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isLocating, setIsLocating] = useState(false)
   const [error, setError] = useState('')
@@ -116,27 +88,6 @@ export function LoginPage() {
   const [forgotEmail, setForgotEmail] = useState('')
   const [isSendingReset, setIsSendingReset] = useState(false)
   const [resetSent, setResetSent] = useState(false)
-
-  // P0 (Owner OD-1) — OTP ยืนยันการควบคุมเบอร์ก่อนเข้าสู่ระบบด่วน
-  const [otpCode, setOtpCode] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-  const [isSendingOtp, setIsSendingOtp] = useState(false)
-  const [otpMasked, setOtpMasked] = useState('')
-  // รูปสถานที่จัดส่ง (Owner feature 2026-10-08)
-  const [qPhotoFile, setQPhotoFile] = useState<File | null>(null)
-  const [qPhotoPreview, setQPhotoPreview] = useState<string>('') // objectURL หรือ URL เดิม
-  const [qPhotoUrl, setQPhotoUrl] = useState<string>('') // URL ที่บันทึกไว้ในระบบแล้ว
-  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false)
-  const qPhotoInputRef = useRef<HTMLInputElement>(null)
-
-  // โหลดข้อมูลที่เคยกรอกไว้ (ให้ข้อมูลครั้งเดียวแล้วระบบจำตลอด)
-  useEffect(() => {
-    const saved = loadQuickProfile()
-    if (saved.name) setQName(saved.name)
-    if (saved.phone) setQPhone(saved.phone)
-    if (saved.address) setQAddress(saved.address)
-    if (saved.photoUrl) { setQPhotoUrl(saved.photoUrl); setQPhotoPreview(saved.photoUrl) }
-  }, [])
 
   // Launch-closure (case A): มี session อยู่แล้ว → ไม่ต้องเห็นฟอร์ม login ซ้ำ
   // (รอ isInitializing เสร็จก่อนกัน redirect ผิดจังหวะตอน restore session)
@@ -301,145 +252,6 @@ export function LoginPage() {
     }
   }
 
-  // เลือก/ถ่ายรูปสถานที่จัดส่ง (หน้าบ้าน เลขที่บ้าน ฯลฯ)
-  function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    if (!file.type.startsWith('image/')) { showToast('กรุณาเลือกไฟล์รูปภาพ', 'error'); return }
-    if (file.size > 8 * 1024 * 1024) { showToast('รูปภาพต้องมีขนาดไม่เกิน 8 MB', 'error'); return }
-    setQPhotoFile(file)
-    setQPhotoPreview((prev) => {
-      if (prev.startsWith('blob:')) URL.revokeObjectURL(prev)
-      return URL.createObjectURL(file)
-    })
-  }
-
-  // เข้าสู่ระบบด่วน — ชื่อ + เบอร์โทร + ตำแหน่ง (Edge Function phone-auto-login)
-  // P0 (Owner OD-1) — ขอยรหัส OTP (ไม่ออก session ใด ๆ — ยืนยันแค่การควบคุมเบอร์)
-  async function handleSendOtp(e: React.FormEvent) {
-    e.preventDefault()
-    if (isSendingOtp) return
-    setError('')
-    setIsSendingOtp(true)
-    const res = await sendQuickLoginOtp(qPhone)
-    setIsSendingOtp(false)
-    if (!res.ok) {
-      setError(
-        res.error === 'ERR_RATE_LIMITED'
-          ? 'ขอรหัสยืนยันบ่อยเกินไป — กรุณารอสักครู่แล้วลองใหม่'
-          : res.error === 'ERR_TIMEOUT'
-          ? 'ระบบช้าเกินไป — ตรวจสอบเน็ตเวิร์กแล้วลองใหม่อีกครั้ง'
-          : res.error === 'ERR_SMS_SEND_FAILED'
-          ? 'ส่ง SMS ไม่สำเร็จ — กรุณาลองใหม่อีกครั้ง'
-          : 'ขอรหัสยืนยันไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
-      )
-      return
-    }
-    setOtpSent(true)
-    setOtpMasked(res.maskedPhone || '')
-    showToast('ส่งรหัสยืนยันทาง SMS แล้ว', 'success')
-  }
-
-  async function handleQuickLogin(e: React.FormEvent) {
-    e.preventDefault()
-    setIsLoading(true)
-    setError('')
-
-    try {
-      const st = useLocationStore.getState()
-      st.setLocation({
-        latitude: st.location.latitude,
-        longitude: st.location.longitude,
-        addressDetail: qAddress,
-        source: st.location.source || 'manual',
-      })
-      const res = await loginByLocation({
-        name: qName,
-        phone: qPhone,
-        addressDetail: qAddress,
-        // P0 (Owner OD-1) — ส่งรหัส OTP ไปให้ EF ตรวจก่อนออก session
-        otpCode,
-      })
-      if (!res.ok) {
-        setError(
-          res.error === 'ERR_ACCOUNT_CREATE_FAILED' || res.error === 'ERR_ACCOUNT_UPDATE_FAILED' || res.error === 'ERR_SESSION_MINT_FAILED'
-            ? 'ระบบยืนยันตัวตนขัดข้อง — ลองใหม่อีกครั้ง หรือใช้แท็บอีเมล/รหัสผ่าน'
-            : res.error === 'ERR_TIMEOUT'
-            ? 'ระบบช้าเกินไป — ตรวจสอบเน็ตเวิร์กแล้วลองใหม่อีกครั้ง'
-            : res.error === 'ERR_RATE_LIMITED'
-            ? 'พยายามมากเกินไป — กรุณารอสักครู่แล้วลองใหม่ หรือใช้แท็บอีเมล/รหัสผ่าน'
-            : res.error === 'ERR_OTP_REQUIRED' || res.error === 'ERR_OTP_INVALID'
-            ? 'รหัสยืนยันไม่ถูกต้อง — กรุณากรอกรหัส 6 หลักที่ได้รับทาง SMS'
-            : res.error === 'ERR_OTP_EXPIRED'
-            ? 'รหัสยืนยันหมดอายุแล้ว — กรุณากดขอรหัสใหม่'
-            : res.error === 'ERR_OTP_ALREADY_USED'
-            ? 'รหัสนี้ถูกใช้ไปแล้ว — กรุณากดขอรหัสใหม่'
-            : res.error === 'ERR_OTP_TOO_MANY_TRIES'
-            ? 'กรอกรหัสผิดบ่อยเกินไป — กรุณารอสักครู่แล้วขอยรหัสใหม่'
-            : (res.error || 'เข้าสู่ระบบด่วนไม่สำเร็จ'),
-        )
-        setIsLoading(false)
-        return
-      }
-      // "ให้ข้อมูลครั้งเดียวแล้วระบบจำตลอด" — บันทึกลง localStorage (รอบหน้ากรอกให้อัตโนมัติ)
-      // + ถ้ามีรูปสถานที่ → อัปโหลดขึ้นระบบ (ต้อง login แล้ว) แล้วบันทึกลงโปรไฟล์ลูกค้า
-      let photoUrl = qPhotoUrl
-      if (qPhotoFile) {
-        setIsUploadingPhoto(true)
-        const up = await uploadDeliveryPhoto(qPhotoFile)
-        setIsUploadingPhoto(false)
-        if (up.ok && up.url) photoUrl = up.url
-        else showToast(up.error || 'อัปโหลดรูปสถานที่ไม่สำเร็จ', 'error')
-      }
-      if (photoUrl || qAddress) {
-        // CR-2 P0: persist customer default coordinates ONLY from trusted sources
-        // (real GPS or a manual pin) — IP-geo / kitchen fallback never get stored.
-        const locState = useLocationStore.getState().location
-        const trusted = locState.source === 'gps' || locState.source === 'manual'
-        await saveDeliveryProfile({
-          name: qName,
-          phone: qPhone,
-          addressDetail: qAddress,
-          ...(trusted ? { latitude: locState.latitude, longitude: locState.longitude, source: locState.source } : {}),
-          deliveryPhotoUrl: photoUrl,
-        })
-      }
-      saveQuickProfile({ name: qName, phone: qPhone, address: qAddress, photoUrl })
-      await finishLogin('quick:' + qPhone)
-    } catch (err) {
-      console.error('Quick login error:', err)
-      setError('เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง')
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  // ค้นตำแหน่ง GPS และจำไว้สำหรับเข้าสู่ระบบด่วน
-  async function handleLocate() {
-    setIsLocating(true)
-    setLocationBadge('กำลังระบุตำแหน่งของคุณ…')
-    try {
-      const loc = await getGpsLocation()
-      useLocationStore.getState().setLocation({
-        latitude: loc.latitude,
-        longitude: loc.longitude,
-        addressDetail: qAddress,
-        name: qName,
-        phone: qPhone,
-        source: loc.source,
-      })
-      const label =
-        loc.source === 'gps' ? 'ตำแหน่งจาก GPS' :
-        loc.source === 'ip' ? 'ตำแหน่งโดยประมาณ (IP)' :
-        loc.source === 'saved' ? 'ตำแหน่งที่เคยบันทึกไว้' : 'ตำแหน่งครัว (ค่าเริ่มต้น)'
-      setLocationBadge('ตำแหน่งของฉัน: ' + label + ' · ' + loc.latitude.toFixed(4) + ', ' + loc.longitude.toFixed(4))
-    } catch {
-      setLocationBadge('ไม่พบตำแหน่ง — ใช้ค่าเริ่มต้น: ' + KITCHEN_LAT + ', ' + KITCHEN_LNG)
-    } finally {
-      setIsLocating(false)
-    }
-  }
 return (
     <div className="min-h-screen bg-brand-bg flex items-center justify-center p-4">
       <div className="max-w-md w-full">
@@ -452,9 +264,9 @@ return (
           <p className="text-brand-muted mt-2">More than just delicious food</p>
         </div>
 
-        {/* Mode switch: email login OR quick login (name + phone + location) */}
+        {/* Mode switch: email login or phone login */}
         <div className="card bg-brand-surface">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-brand-surface mb-4">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-brand-surface mb-4">
             <button
               type="button"
               onClick={() => { setMode('email'); setError('') }}
@@ -468,13 +280,6 @@ return (
               className={`flex-1 py-2 text-sm font-semibold rounded-lg ${mode === 'phone' ? 'bg-brand-primary text-white' : 'bg-white/60 text-brand-accent'}`}
             >
               📱 เบอร์โทร
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('quick'); setError('') }}
-              className={`flex-1 py-2 text-sm font-semibold rounded-lg ${mode === 'quick' ? 'bg-brand-primary text-white' : 'bg-white/60 text-brand-accent'}`}
-            >
-              ⚡ ด่วน
             </button>
           </div>
 
@@ -580,7 +385,7 @@ return (
                 {isLoading ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
               </button>
             </form>
-          ) : mode === 'phone' ? (
+          ) : (
             <form onSubmit={phoneOtpSent ? handleVerifyPhoneOtp : handlePhoneLogin} className="space-y-4">
               <div className="rounded-lg bg-brand-bg border border-brand-border p-3 text-xs text-brand-muted">
                 เข้าสู่ระบบด้วยเบอร์โทร + รหัสผ่าน — สำหรับเบอร์ที่เคยตั้งรหัสผ่านไว้ในระบบ
@@ -682,144 +487,6 @@ return (
                   </button>
                 </>
               )}
-            </form>
-          ) : (
-            <form onSubmit={handleQuickLogin} className="space-y-4">
-              <div className="rounded-lg bg-brand-bg border border-brand-border p-3 text-xs text-brand-muted">
-                เข้าสู่ระบบด่วน: เพียงชื่อ + เบอร์โทร + ตำแหน่งที่อยู่ (GPS) — ระบบใช้ตำแหน่งจริงของคุณเพื่อคำนวณระยะทาง/เส้นทาง/ค่าจัดส่ง
-                และจะจำข้อมูลนี้ไว้ให้ ครั้งต่อไปไม่ต้องกรอกใหม่
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-brand-accent mb-2">ชื่อ-นามสกุล</label>
-                <input
-                  value={qName}
-                  onChange={(e) => setQName(e.target.value)}
-                  className="input"
-                  placeholder="ชื่อของคุณ"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-brand-accent mb-2">เบอร์โทรศัพท์</label>
-                <input
-                  type="tel"
-                  value={qPhone}
-                  onChange={(e) => setQPhone(e.target.value)}
-                  className="input"
-                  placeholder="เช่น 0812345678"
-                  required
-                />
-              </div>
-
-              {/* P0 (Owner OD-1) — ยืนยันการควบคุมเบอร์ก่อนเข้าสู่ระบบด่วน
-                  หมายเหตุ: รหัสนี้ "ไม่ใช่" หลักฐานยืนยันการชำระเงิน และ
-                  ไม่ให้สิทธิ์เข้าบัญชีอื่นนอกจากบัญชีของเบอร์นี้ */}
-              <div className="rounded-lg bg-brand-bg border border-brand-border p-3 space-y-2">
-                <div className="text-sm font-medium text-brand-accent">ยืนยันเบอร์โทรศัพท์</div>
-                <p className="text-xs text-brand-muted">
-                  กดปุ่มด้านล่างเพื่อรับรหัส 6 หลักทาง SMS เพื่อยืนยันว่าคุณเป็นเจ้าของเบอร์นี้
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => void handleSendOtp(e)}
-                    disabled={isSendingOtp || qPhone.trim().length < 9}
-                    className={`btn btn-outline btn-sm ${isSendingOtp ? 'btn-disabled' : ''}`}
-                  >
-                    {isSendingOtp ? 'กำลังส่ง…' : otpSent ? 'ส่งรหัสใหม่' : 'ส่งรหัสยืนยัน'}
-                  </button>
-                  {otpSent && (
-                    <span className="text-xs text-brand-muted self-center">
-                      ส่งไปที่ {otpMasked || 'เบอร์ของคุณ'}
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                  className="input tracking-[0.4em]"
-                  placeholder="รหัส 6 หลัก"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-brand-accent mb-2">ที่อยู่จัดส่ง (เช่น เลขที่บ้าน)</label>
-                <textarea
-                  value={qAddress}
-                  onChange={(e) => setQAddress(e.target.value)}
-                  className="input"
-                  rows={2}
-                  placeholder="เลขที่บ้าน / ถนน / หมู่ที่"
-                />
-              </div>
-
-              {/* GPS + รูปสถานที่จัดส่ง — อยู่คู่กัน */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={handleLocate}
-                  disabled={isLocating}
-                  className="btn btn-outline text-sm"
-                >
-                  {isLocating ? 'กำลังระบุตำแหน่ง…' : '📍 ตำแหน่งของฉัน (GPS)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => qPhotoInputRef.current?.click()}
-                  disabled={isUploadingPhoto}
-                  className="btn btn-outline text-sm"
-                  data-testid="quick-photo-button"
-                >
-                  {isUploadingPhoto ? 'กำลังอัปโหลดรูป…' : '📷 เพิ่มรูปสถานที่จัดส่ง'}
-                </button>
-                <input
-                  ref={qPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  data-testid="quick-photo-input"
-                  onChange={handlePhotoPick}
-                />
-                {locationBadge && <span className="text-xs text-brand-muted">{locationBadge}</span>}
-              </div>
-              {qPhotoPreview && (
-                <div className="flex items-center gap-3">
-                  <img
-                    src={qPhotoPreview}
-                    alt="รูปสถานที่จัดส่ง"
-                    className="w-16 h-16 object-cover rounded-lg border-2 border-brand-border"
-                    data-testid="quick-photo-preview"
-                  />
-                  <span className="text-xs text-brand-muted flex-1">
-                    รูปสถานที่จัดส่ง — ช่วยให้ไรเดอร์หาบ้านคุณเจอได้ง่ายขึ้น
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (qPhotoPreview.startsWith('blob:')) URL.revokeObjectURL(qPhotoPreview)
-                      setQPhotoFile(null)
-                      setQPhotoPreview(qPhotoUrl)
-                    }}
-                    className="text-xs text-red-500 hover:underline"
-                  >
-                    ลบรูป
-                  </button>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isLoading || isUploadingPhoto}
-                className={`btn btn-primary w-full ${isLoading ? 'btn-disabled' : ''}`}
-              >
-                {isLoading ? 'กำลังเข้าสู่ระบบ…' : '⚡ เข้าสู่ระบบด่วน'}
-              </button>
             </form>
           )}
 
