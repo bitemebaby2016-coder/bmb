@@ -4,8 +4,9 @@
 // Owner decisions applied: TEN-D01 (tenant-owned catalog), TEN-D06 (brand vs ops split)
 // ====================================================
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
+import { MASCOT_BUCKET } from '@/lib/mascotService'
 import { showToast } from '@/components/ui/ToastContainer'
 // R21d backlog: โหลดแบรนด์ไม่สำเร็จต้องฟ้อง (ห้ามโชว์ "No brands found." ปลอม)
 import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
@@ -44,6 +45,34 @@ export function AdminBrands() {
   const [formDataStatus, setFormDataStatus] = useState<'active' | 'inactive' | 'suspended'>('active')
   const [formDataIsDefault, setFormDataIsDefault] = useState(false)
   const [formDataIsPublished, setFormDataIsPublished] = useState(true)
+  const [logoUploading, setLogoUploading] = useState(false)
+  const logoRef = useRef<HTMLInputElement>(null)
+
+  /** อัปโหลดไฟล์โลโก้เข้าซีเกต Supabase Storage แล้วใส่ลิงก์รูปโดยตรงให้อัตโนมัติ
+      (กันแอดมินต้องมานั่งคัดลอก URL Dashboard ซึ่งไม่ใช่ลิงก์รูปภาพโดยตรง) */
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) { showToast('กรุณาเลือกไฟล์รูปภาพ', 'error'); return }
+    setLogoUploading(true)
+    setLogoError('')
+    try {
+      const ext = file.name.split('.').pop() ?? 'webp'
+      const path = `brand-logos/${formTenantId}/logo-${Date.now()}.${ext}`
+      const { error: upErr } = await supabase.storage.from(MASCOT_BUCKET).upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      })
+      if (upErr) throw upErr
+      const { data: pub } = supabase.storage.from(MASCOT_BUCKET).getPublicUrl(path)
+      setFormLogoUrlIcon(pub.publicUrl)
+    } catch (err: any) {
+      setLogoError('อัปโหลดภาพโลโก้ไม่สำเร็จ: ' + (err?.message ?? String(err)))
+    } finally {
+      setLogoUploading(false)
+      e.target.value = ''
+    }
+  }
   const [logoError, setLogoError] = useState('')
 
   /** โลโก้ต้องเป็น URL รูปภาพจริง — กันบันทึก URL หน้า Supabase Dashboard ที่วางผิดช่อง */
@@ -94,7 +123,7 @@ export function AdminBrands() {
       display_name: formDisplayName || formName.trim(),
       tagline: formTagline.trim(),
       description: formDescription.trim(),
-      logo_url_icon: formLogoUrlIcon.trim(),
+      logo_url_icon: formLogoUrlIcon.trim() || null,
       tenant_id: formTenantId,
       status: formDataStatus,
       is_default: formDataIsDefault,
@@ -216,6 +245,21 @@ export function AdminBrands() {
                   onChange={(e) => { setFormLogoUrlIcon(e.target.value); setLogoError('') }}
                   className="input w-full"
                   placeholder="https://cdn.example.com/logo.png"
+                />
+                <button
+                  type="button"
+                  onClick={() => logoRef.current?.click()}
+                  disabled={logoUploading}
+                  className="btn btn-outline btn-sm mt-2 w-full"
+                >
+                  {logoUploading ? 'กำลังอัปโหลด…' : '📤 อัปโหลดรูปโลโก้จากเครื่อง'}
+                </button>
+                <input
+                  ref={logoRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleLogoUpload}
                 />
                 {logoError && <p className="text-xs text-red-600">{logoError}</p>}
                 {formLogoUrlIcon.trim() && (
