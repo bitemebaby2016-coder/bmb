@@ -8,6 +8,18 @@
 
 ---
 
+## R166 — Cross-AI Consistency (upsell_config ครบทุกช่องทาง + single-source) — **CODE_CLOSED + GATES PASS · DEPLOY_PENDING · LIVE_TEST_PENDING**
+> Owner: "ข้อมูลตรงกันทุกช่องทาง (โพส/คอมเมนต์/ข้อความ/สรุปออเดอร์→ตะกร้า/เว็บ)" · audit พบ divergence เดียว = upsell_config มีแต่เว็บ ไม่มี server
+- **A:** ย้าย pure `upsellConfig` → `_shared/upsellConfig.ts` (generic) · `src/lib/upsellConfig.ts`=re-export+collectAddonGroups
+- **B:** ย้าย `buildUpsellContext` → `_shared/aiUpsellContext.ts` · `src/lib/aiUpsellContext.ts`=re-export
+- **C:** ใหม่ `_shared/upsellServer.ts` — `loadUpsellContext` (cart-based) + `loadUpsellPromoLine` (config-based)
+- **D:** wire `social-ai-worker` (คอมเมนต์/Messenger) + `social-post-worker` (โพสต์)
+- **E:** เทส `crossAiConsistency.test.ts` (13)
+- **ตรวจ:** tsc 0 · lint OK · vitest **286/3,256** · build OK (PWA v1.3.0) · ไม่มี migration (ledger 242/242)
+- **ต้องทำ:** deploy `social-ai-worker` + `social-post-worker` (รอ Owner อนุมัติ)
+- **Owner live test:** เทียบ 4 ช่องทาง (เว็บ / คอมเมนต์โพสต์ / Messenger / โพสต์เจน) → ข้อมูลเมนู/ราคา/รอบ/upsell ตรงกัน
+- **Evidence:** `docs/BMB_CHANGELOG.md` R166
+
 ## R159–R165 — AI Context Closure (BiteMeBaby context สมบูรณ์ก่อน tenant) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner: "context ของ BiteMeBaby เองยังไม่สมบูรณ์ → พ่วงไปถึง tenant" · ปิดช่องว่าง 8 จุด (G1-G8) แบบ atomic ทีละไฟล์ · ห้ามแตะ cart/order/checkout/model routing
 - **R159 (G5 context parity):** ใหม่ `supabase/functions/_shared/storeStatusLines.ts` (pure) · `aiDbContext.ts` เพิ่ม `delivery_rounds`+`menu_schedule`+STORE STATUS+MENU CALENDAR (cap 3,500→4,500) ให้เท่า server `shopContext.ts` · เทส `aiDbContext.test.ts` (13)

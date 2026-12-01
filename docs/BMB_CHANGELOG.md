@@ -7,6 +7,17 @@
 
 ---
 
+## R166 — 2026-12-01 — Cross-AI Consistency: upsell_config ครบทุกช่องทาง + single-source pure core
+
+- **ที่มา (Owner):** "ข้อมูลต้องตรงกันทุก AI ที่ตอบลูกค้าทั้งระบบ ... ตั้งแต่โพส ตอบถามในโพส ในข้อความ สรุปออเดอร์ส่งต่อตะกร้า และเว็บ ทำงานต่อเนื่องกัน" · ตรวจ audit พบ divergence เดียว = **upsell_config มีแค่เว็บ (R160) ไม่มี server** (order-window/cart/`?s=`/persona ตรงกันแล้ว) · Owner ยืนยัน inject ทุกช่องทาง
+- **A (single-source pure core):** ย้าย pure จาก `src/lib/upsellConfig.ts` → **ใหม่ `supabase/functions/_shared/upsellConfig.ts`** (generic `<T extends UpsellProductLike>` คงชนิด caller: client ได้ `Product[]` คืน, server ได้ชนิดตัวเอง) · `src/lib/upsellConfig.ts` เป็น re-export + คง helper แอดมิน `collectAddonGroups`
+- **B (single-source AI context):** ย้าย `buildUpsellContext` → **ใหม่ `_shared/aiUpsellContext.ts`** (generic) · `src/lib/aiUpsellContext.ts` เป็น re-export
+- **C (server loader):** **ใหม่ `_shared/upsellServer.ts`** (pure orchestration — รับ `fetchJson` จาก worker) · `loadUpsellContext(fetchJson, cartProductIds)` (cart-based) + `loadUpsellPromoLine(fetchJson)` (config-based สำหรับโพสต์ไม่มีตะกร้า) อ่าน products (มี price) + `business_settings.upsell_config`
+- **D (wire server):** `social-ai-worker` inject `loadUpsellContext(..., relevantProductIds)` ต่อท้าย `crossSellPrompt` ใน `draftSystem` (คอมเมนต์ + Messenger) · `social-post-worker` inject `loadUpsellPromoLine` เข้า `userMsg` (โพสต์เจน)
+- **E (parity test):** ใหม่ `src/__tests__/crossAiConsistency.test.ts` (13) — order-window parity (client+server) · upsell parity (web+worker+post) · single-source re-export · persona "ครับ" · cart v1/v2 + `?s=` {v:1,src,t} round-trip · ห้าม "Omise"
+- **ตรวจ:** tsc 0 · lint OK · vitest **286 ไฟล์/3,256 ผ่าน** (+1 ไฟล์/+13 tests) · build OK (PWA v1.3.0) · ไม่มี migration ใหม่ (ledger คง 242/242) · pure `_shared` typecheck แยก 0
+- **สถานะ:** CODE_CLOSED + GATES PASS · **ต้อง deploy `social-ai-worker` + `social-post-worker` (รอ Owner อนุมัติ)** · LIVE_TEST_PENDING (Owner: เทียบ 4 ช่องทาง — เว็บ / คอมเมนต์โพสต์ / Messenger / โพสต์เจน — ข้อมูลเมนู/ราคา/รอบ/upsell ตรงกัน)
+
 ## R165 — 2026-12-01 — Fix: /talk-to-bite แนะนำเมนูที่ยังไม่ลงปฏิทินว่า "ขายได้วันนี้" (ผิดประเภท/สั่งไม่ได้)
 
 - **อาการ (Owner live):** `/talk-to-bite` แนะนำสินค้าผิดประเภท + ถาม "สั่งอะไรได้บ้างวันนี้" ยังไปพูดถึงเมนูที่ยังไม่ลงปฏิทิน (ซึ่งสั่งไม่ได้)

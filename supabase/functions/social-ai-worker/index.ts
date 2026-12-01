@@ -44,6 +44,7 @@ import {
   REPLY_CONTINUITY_RULES,
   getShopContext,
 } from '../_shared/shopContext.ts'
+import { loadUpsellContext } from '../_shared/upsellServer.ts'
 import {
   ORDER_EXTRACT_SCHEMA,
   ORDER_EXTRACT_SYSTEM,
@@ -1046,6 +1047,10 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
   // --- Cross-Sell Prompt (Owner 2026-11-09) ---
   const crossSellPrompt = getCrossSellPrompt(intakeOrderMode)
 
+  // --- R166 (Owner 2026-12-01): Upsell จาก upsell_config ที่แอดมินตั้ง (เหมือนเว็บ R160) ---
+  // cart = สินค้าที่ลูกค้าเอ่ยถึง/สั่ง (relevantProductIds) → แนะนำสินค้าอื่นตามค่าที่แอดมินตั้ง
+  const upsellLine = await loadUpsellContext((path) => rest('GET', path), relevantProductIds)
+
   // --- Task 2: social_reply_draft (persona by surface: Messenger = น้อง Bite
   //     conversational waiter; Facebook comments = marketing reply + CTA) ---
   const draftUser = userMsg + `\nผลวิเคราะห์ (DATA): ${JSON.stringify(classification)}` +
@@ -1074,7 +1079,8 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
     '\n\n--- ข้อมูลร้านจริง (DATA — ตอบจากนี้เท่านั้น ห้ามมโน) ---\n' +
     (shopCtx || 'ยังดึงข้อมูลร้านไม่ได้ในตอนนี้ — ให้บอกตามจริงว่าไม่พบข้อมูล และชวนดูเมนูผ่านลิงก์ท้ายข้อความที่ระบบแนบให้') +
     orderWindowBlock +
-    crossSellPrompt
+    crossSellPrompt +
+    upsellLine
   // R57: ลองใหม่ 1 ครั้งเมื่อคำตอบไม่ผ่าน validate (parse / semantic / สรุปไม่ตรงรายการจริง)
   // — ส่งเหตุผลกลับให้โมเดลแก้ · ยังไม่ผ่านแต่ระบบมี footer จริง = ส่ง footer (ไม่เงียบหาย)
   let draft: { ok: boolean; model?: string; text?: string; status?: string; reason?: string } = { ok: false }
