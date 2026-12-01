@@ -17,8 +17,8 @@
 - **5 (wire reads):** `getProducts`/`getSameDayProducts`/`getPreorderProducts`/`getFeaturedProducts` (scopeByBrand) · `aiDbContext` (in-memory filter + brand_id in select/cache) · `shopContext` (brandId param + cache key + `or=(brand_id.eq.X,brand_id.is.null)`) · `social-ai-worker`/`social-post-worker` ส่ง brandId
 - **6 (social identity):** `resolveOrCreateChannelIdentity` รับ brandId + บันทึก `brand_id` ตอน insert (lookup คงเดิม channel+extUser กันซ้ำ)
 - **7 (test):** ใหม่ `contracts_243_244_brand_scoping.test.ts` (9) + `phase7BrandScoping.test.ts` (9) · แก้ `crossAiConsistency.test.ts` regex รองรับ `.ts`
-- **ตรวจ:** tsc 0 · lint OK · vitest **288 ไฟล์/3,273 ผ่าน** (+2 ไฟล์/+15 tests) · build OK (PWA v1.3.0) · **ยังไม่ apply migration** (ledger คง 242/242)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (243/244 — Owner apply)** · **DEPLOY_PENDING (`social-ai-worker`+`social-post-worker`)** · LIVE_TEST_PENDING (Owner: `?brand=cry-me-baby` + สร้างเมนู Cry Me Baby แล้วเห็นเฉพาะของตัวเอง)
+- **ตรวจ:** tsc 0 · lint OK · vitest **288 ไฟล์/3,273 ผ่าน** (+2 ไฟล์/+15 tests) · build OK (PWA v1.3.0) · **migration 243/244 APPLIED (DB ยืนยัน brand_id ครบ 3 ตาราง)** · ledger **244/244**
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (243/244)** · **DEPLOYED `social-ai-worker`+`social-post-worker` (2026-12-01, exit=0)** · LIVE_TEST_PENDING (Owner: `?brand=cry-me-baby` + สร้างเมนู Cry Me Baby ตั้ง brand_id แล้วเห็นเฉพาะของตัวเอง)
 
 ## R166 — 2026-12-01 — Cross-AI Consistency: upsell_config ครบทุกช่องทาง + single-source pure core
 
