@@ -207,6 +207,7 @@ export async function resolveOrCreateChannelIdentity(
   serviceKey: string,
   channel: string,
   extUser: string,
+  brandId?: string | null,
 ): Promise<IntakeIdentity> {
   const rest = async (method: string, path: string, body?: unknown) => {
     const r = await fetch(sbUrl + path, {
@@ -235,6 +236,8 @@ export async function resolveOrCreateChannelIdentity(
   if (!uid) return { customer_ref: null, provisioned: false }
   await rest('POST', '/rest/v1/customer_channel_identities', {
     channel, external_user_id: extUser, customer_ref: uid, display_name: null,
+    // R166 Phase 7: brand scope metadata (NULL = legacy/shared) — lookup คงเดิม (channel+extUser) กันซ้ำ
+    brand_id: brandId ?? null,
   })
   return { customer_ref: uid, provisioned: true }
 }

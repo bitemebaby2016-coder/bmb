@@ -7,6 +7,19 @@
 
 ---
 
+## R166-P7 — 2026-12-01 — F-TEN1: Brand-scoped menu + social tenant scoping + slug robustness
+
+- **ที่มา (Owner):** (1) `?brand=crymebaby` ไม่ตรง slug (brand = `cry-me-baby`, tenant = `crymebaby`) (2) ทุก brand เห็นเมนูของตัวเอง (3) `customer_channel_identities.brand_id` ต้องทำ social scoping ให้ครบ · อนุมัติ `brand_id` nullable (NULL = ร่วมทุก brand) + สร้าง migration 243/244 (apply โดย Owner)
+- **1 (slug robustness):** `brandResolver.ts` เพิ่ม `resolveTenantIdBySlug` + fallback 1b ใน `resolveBrand` — ถ้า brand slug ไม่พบ ลองหา tenant slug → default/first active brand (รองรับ `?brand=crymebaby` และอนาคต)
+- **2 (migration 243):** `ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_id TEXT` (nullable) + `idx_products_brand_id` + `idx_products_tenant_brand` — NULL = shared (46 เมนูเดิมไม่หาย)
+- **3 (migration 244):** `ALTER TABLE customer_channel_identities ADD COLUMN IF NOT EXISTS brand_id TEXT` (nullable) + `idx_cci_brand_id` — RLS เดิม (deny-all + admin read) ไม่ต้องเปลี่ยน
+- **4 (helper):** ใหม่ `src/lib/tenantScopedReads.ts` — `resolveActiveBrandId`/`resolveActiveTenantId`/`brandScopeOr`/`scopeByBrand` (generic, ใช้ได้ทั้ง client/server)
+- **5 (wire reads):** `getProducts`/`getSameDayProducts`/`getPreorderProducts`/`getFeaturedProducts` (scopeByBrand) · `aiDbContext` (in-memory filter + brand_id in select/cache) · `shopContext` (brandId param + cache key + `or=(brand_id.eq.X,brand_id.is.null)`) · `social-ai-worker`/`social-post-worker` ส่ง brandId
+- **6 (social identity):** `resolveOrCreateChannelIdentity` รับ brandId + บันทึก `brand_id` ตอน insert (lookup คงเดิม channel+extUser กันซ้ำ)
+- **7 (test):** ใหม่ `contracts_243_244_brand_scoping.test.ts` (9) + `phase7BrandScoping.test.ts` (9) · แก้ `crossAiConsistency.test.ts` regex รองรับ `.ts`
+- **ตรวจ:** tsc 0 · lint OK · vitest **288 ไฟล์/3,273 ผ่าน** (+2 ไฟล์/+15 tests) · build OK (PWA v1.3.0) · **ยังไม่ apply migration** (ledger คง 242/242)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (243/244 — Owner apply)** · **DEPLOY_PENDING (`social-ai-worker`+`social-post-worker`)** · LIVE_TEST_PENDING (Owner: `?brand=cry-me-baby` + สร้างเมนู Cry Me Baby แล้วเห็นเฉพาะของตัวเอง)
+
 ## R166 — 2026-12-01 — Cross-AI Consistency: upsell_config ครบทุกช่องทาง + single-source pure core
 
 - **ที่มา (Owner):** "ข้อมูลต้องตรงกันทุก AI ที่ตอบลูกค้าทั้งระบบ ... ตั้งแต่โพส ตอบถามในโพส ในข้อความ สรุปออเดอร์ส่งต่อตะกร้า และเว็บ ทำงานต่อเนื่องกัน" · ตรวจ audit พบ divergence เดียว = **upsell_config มีแค่เว็บ (R160) ไม่มี server** (order-window/cart/`?s=`/persona ตรงกันแล้ว) · Owner ยืนยัน inject ทุกช่องทาง

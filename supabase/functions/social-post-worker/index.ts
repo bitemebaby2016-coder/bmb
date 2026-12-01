@@ -346,7 +346,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const dailyTheme = await fetchDailyTheme()
   // บริบทร้านจริงชุดเดียวกับตัวตอบแชต (Owner 2026-10-17: เอไอทุกตัวใช้ข้อมูลเดียวกัน
   // ห้ามมโนชื่อเมนู/เวลาเปิดร้าน) — ราคาในบริบทมีไว้อ้างอิงเท่านั้น กฎเหล็กห้ามลงราคาในโพสต์ยังคงเดิม
-  const shopCtx = await getShopContext({ sbUrl: SB_URL, serviceKey: SERVICE })
+  const shopCtx = await getShopContext({ sbUrl: SB_URL, serviceKey: SERVICE }, { brandId: brandRow.id })
   // R166 (Owner 2026-12-01): upsell_config เดียวกับเว็บ/แชต — โพสต์อ้างอิงเมนูที่ร้านอยากโปรโมต (ห้ามแต่งราคา)
   const upsellPromo = await loadUpsellPromoLine((path) => rest('GET', path))
   const userMsg =

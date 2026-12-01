@@ -8,6 +8,18 @@
 
 ---
 
+## R166-P7 — F-TEN1 (Brand-scoped menu + social scoping + slug robustness) — **CODE_CLOSED + GATES PASS · MIGRATION_PENDING · DEPLOY_PENDING · LIVE_TEST_PENDING**
+> Owner: (1) slug อนาคต (2) ทุก brand เห็นเมนูตัวเอง (3) social scoping ครบ · `brand_id` nullable (NULL = shared)
+- **1:** `brandResolver.ts` — `resolveTenantIdBySlug` + fallback 1b (tenant slug→default/first active)
+- **2:** **migration 243** `products.brand_id` nullable + index · **244** `customer_channel_identities.brand_id` nullable + index
+- **3:** ใหม่ `src/lib/tenantScopedReads.ts` (`brandScopeOr`/`scopeByBrand`)
+- **4:** wire `getProducts`/`getSameDay`/`getPreorder`/`getFeatured`/`aiDbContext`/`shopContext`(+brandId+cache key)/`social-ai-worker`/`social-post-worker`
+- **5:** `resolveOrCreateChannelIdentity` บันทึก brand_id
+- **6:** เทส `contracts_243_244` (9) + `phase7BrandScoping` (9)
+- **ตรวจ:** tsc 0 · lint OK · vitest **288/3,273** · build OK (PWA v1.3.0) · ledger คง 242/242 (ยังไม่ apply)
+- **ต้องทำ:** Owner apply migration 243/244 + deploy EF + live test (`?brand=cry-me-baby`)
+- **Evidence:** `docs/BMB_CHANGELOG.md` R166-P7
+
 ## R166 — Cross-AI Consistency (upsell_config ครบทุกช่องทาง + single-source) — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > Owner: "ข้อมูลตรงกันทุกช่องทาง (โพส/คอมเมนต์/ข้อความ/สรุปออเดอร์→ตะกร้า/เว็บ)" · audit พบ divergence เดียว = upsell_config มีแต่เว็บ ไม่มี server
 - **A:** ย้าย pure `upsellConfig` → `_shared/upsellConfig.ts` (generic) · `src/lib/upsellConfig.ts`=re-export+collectAddonGroups

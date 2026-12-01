@@ -76,7 +76,7 @@ const CACHE_MS = 5 * 60_000
 // R43 B4: +STORE STATUS (สด) บรรทัดใหม่ → ยกเพดานไม่ให้ตัดท้าย (MENU/status โดนตัด = ตอบผิดอีก)
 // R58: +MENU CALENDAR (ปฎิทินเมนูจริง) → ยก 4000→5000 (ปฏิทินโดนตัด = AI เดาวันพรีออเดอร์ผิด)
 const MAX_CHARS = 5000
-let cache: { at: number; text: string } | null = null
+let cache: { at: number; text: string; brandId: string | null } | null = null
 
 async function restGet(sbUrl: string, serviceKey: string, path: string): Promise<any[] | null> {
   try {
@@ -122,14 +122,17 @@ export interface OrderableCatalog {
  */
 export async function filterCatalogByOrderWindow(
   deps: ShopContextDeps,
+  brandId?: string | null,
 ): Promise<OrderableCatalog> {
+  // R166 Phase 7 (F-TEN1): brand-scoped — brand_id NULL = shared (เมนูเดิมไม่หาย)
+  const brandOr = brandId ? `&or=(brand_id.eq.${brandId},brand_id.is.null)` : ''
   const [scheduleRows, rounds, products] = await Promise.all([
     restGet(deps.sbUrl, deps.serviceKey,
       '/rest/v1/menu_schedule?select=product_id,scheduled_date,is_published&is_published=eq.true&order=scheduled_date.asc&limit=300'),
     restGet(deps.sbUrl, deps.serviceKey,
       '/rest/v1/delivery_rounds?select=scheduled_date,status,cutoff_time,pre_order_cutoff,delivery_start,delivery_end,current_count,max_capacity&order=scheduled_date.asc&limit=120'),
     restGet(deps.sbUrl, deps.serviceKey,
-      '/rest/v1/products?select=id,name,price,is_available&is_available=eq.true&order=sort_order.asc&limit=300'),
+      `/rest/v1/products?select=id,name,price,is_available&is_available=eq.true${brandOr}&order=sort_order.asc&limit=300`),
   ])
 
   const productIds = (scheduleRows || []).map((r) => String(r.product_id)).filter(Boolean)
@@ -424,14 +427,17 @@ export function buildMenuCalendarLines(
  */
 export async function getShopContext(
   deps: ShopContextDeps,
-  opts: { force?: boolean } = {},
+  opts: { force?: boolean; brandId?: string | null } = {},
 ): Promise<string> {
-  if (!opts.force && cache && Date.now() - cache.at < CACHE_MS) return cache.text
+  const brandId = opts.brandId ?? null
+  if (!opts.force && cache && cache.brandId === brandId && Date.now() - cache.at < CACHE_MS) return cache.text
 
   const bkkToday = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)
+  // R166 Phase 7 (F-TEN1): brand-scoped — brand_id NULL = shared (เมนูเดิมไม่หาย)
+  const brandOr = brandId ? `&or=(brand_id.eq.${brandId},brand_id.is.null)` : ''
   const [products, categories, promotions, settings, rounds, schedule] = await Promise.all([
     restGet(deps.sbUrl, deps.serviceKey,
-      '/rest/v1/products?select=id,name,price,category_id,is_available,is_featured&order=sort_order.asc&limit=120'),
+      `/rest/v1/products?select=id,name,price,category_id,is_available,is_featured&order=sort_order.asc&limit=120${brandOr}`),
     restGet(deps.sbUrl, deps.serviceKey,
       '/rest/v1/product_categories?select=id,name&order=sort_order.asc&limit=40'),
     restGet(deps.sbUrl, deps.serviceKey,
@@ -451,7 +457,7 @@ export async function getShopContext(
 
   const anyData = products || categories || promotions || settings || rounds || schedule
   if (!anyData) {
-    cache = { at: Date.now(), text: '' }
+    cache = { at: Date.now(), text: '', brandId }
     return ''
   }
 
@@ -492,7 +498,7 @@ export async function getShopContext(
   // ใช้กับ case ลูกค้าถาม "สั่งอะไรได้บ้าง" / "ทบทวนเมนู" / "มีเมนูอะไรบ้าง"
   // ต้องแยกให้ถูก: Same-Day (ส่งวันนี้) vs Pre-Order (จองล่วงหน้า) vs ผ่านรอบ (สั่งไม่ได้)
   try {
-    const catalog = await filterCatalogByOrderWindow({ sbUrl: deps.sbUrl, serviceKey: deps.serviceKey })
+    const catalog = await filterCatalogByOrderWindow({ sbUrl: deps.sbUrl, serviceKey: deps.serviceKey }, brandId)
     if (catalog.windowData) {
       lines.push('ORDER WINDOW (เมนูที่ยังสั่งได้ — แยกตามประเภทออเดอร์):')
       if (catalog.sameDayOpen.length > 0) {
@@ -554,7 +560,7 @@ export async function getShopContext(
 
   let text = lines.join('\n')
   if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS - 3) + '...'
-  cache = { at: Date.now(), text }
+  cache = { at: Date.now(), text, brandId }
   return text
 }
 

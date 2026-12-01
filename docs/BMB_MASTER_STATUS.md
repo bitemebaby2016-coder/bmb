@@ -5,6 +5,13 @@
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
 
+**R166-P7 2026-12-01 (F-TEN1 — Brand-scoped menu + social tenant scoping + slug robustness)**
+- **เป้าหมาย (Owner):** (1) `?brand=` รองรับ slug ในอนาคต (2) ทุก brand เห็นเมนูของตัวเอง (3) `customer_channel_identities.brand_id` social scoping ครบ
+- **แก้ (atomic):** (1) `brandResolver.ts` เพิ่ม `resolveTenantIdBySlug` + fallback 1b (tenant slug→default/first active) · (2) **migration 243** `products.brand_id` nullable + index · **migration 244** `customer_channel_identities.brand_id` nullable + index · (3) ใหม่ `src/lib/tenantScopedReads.ts` (`brandScopeOr`/`scopeByBrand`) · (4) wire `getProducts`/`getSameDay`/`getPreorder`/`getFeatured`/`aiDbContext`/`shopContext`(+brandId param+cache key)/`social-ai-worker`/`social-post-worker` · (5) `resolveOrCreateChannelIdentity` บันทึก brand_id · (6) เทส `contracts_243_244` + `phase7BrandScoping`
+- **หลักการ:** `brand_id NULL = เมนูร่วม (backward compatible)` → 46 เมนูเดิมไม่หาย
+- **ตรวจ:** tsc 0 · lint OK · vitest **288/3,273** (+2 ไฟล์/+15 tests) · build OK (PWA v1.3.0) · **ยังไม่ apply migration** (ledger คง 242/242)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (243/244 — Owner apply)** · **DEPLOY_PENDING (`social-ai-worker`+`social-post-worker`)** · LIVE_TEST_PENDING (Owner: `?brand=cry-me-baby` เห็นเมนูตัวเอง + Cry Me Baby สร้างเมนูแล้วเห็นเฉพาะของตัวเอง)
+
 **R166 2026-12-01 (Cross-AI Consistency — upsell_config ครบทุกช่องทาง + single-source)**
 - **เป้าหมาย (Owner):** ข้อมูลตรงกันทุกช่องทาง (โพส/คอมเมนต์/ข้อความ/สรุปออเดอร์→ตะกร้า/เว็บ) · audit พบ divergence เดียว = upsell_config มีแต่เว็บ (R160) ไม่มี server
 - **แก้ (atomic):** (A) ย้าย pure `upsellConfig` → `_shared/upsellConfig.ts` (generic คงชนิด caller) · `src/lib/upsellConfig.ts`=re-export+collectAddonGroups (B) ย้าย `buildUpsellContext` → `_shared/aiUpsellContext.ts` · src=re-export (C) ใหม่ `_shared/upsellServer.ts` (loadUpsellContext cart-based + loadUpsellPromoLine config-based) (D) wire `social-ai-worker` (คอมเมนต์/Messenger ต่อท้าย crossSell) + `social-post-worker` (โพสต์) (E) เทส `crossAiConsistency.test.ts` (13)

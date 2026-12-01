@@ -84,8 +84,8 @@ describe('R166 single-source — pure core อยู่ _shared เดียว,
     expect(sharedUpsellCtxSrc).toMatch(/export function buildUpsellContext/)
   })
   it('server loader (upsellServer) ใช้ buildUpsellContext + parseUpsellConfig จากแหล่งเดียว', () => {
-    expect(sharedUpsellServerSrc).toMatch(/from '\.\/aiUpsellContext'/)
-    expect(sharedUpsellServerSrc).toMatch(/from '\.\/upsellConfig'/)
+    expect(sharedUpsellServerSrc).toMatch(/from '\.\/aiUpsellContext(\.ts)?'/)
+    expect(sharedUpsellServerSrc).toMatch(/from '\.\/upsellConfig(\.ts)?'/)
     expect(sharedUpsellServerSrc).toMatch(/buildUpsellContext/)
     expect(sharedUpsellServerSrc).toMatch(/parseUpsellConfig/)
   })

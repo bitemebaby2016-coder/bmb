@@ -8,6 +8,7 @@ import { supabase } from './supabase'
 import type { Product, ProductCategory, ProductAddon, RoundPeriod, DeliveryRound, MenuSection } from '@/types'
 import { useBrandContextStore } from '@/store/resolvedBrandStore'
 import { useAdminTenantContextStore } from '@/lib/adminTenantContext'
+import { resolveActiveBrandId, scopeByBrand } from '@/lib/tenantScopedReads'
 
 /**
  * TEN-06/07: resolve the tenant for admin writes.
@@ -70,7 +71,9 @@ export async function getProducts(tenantHint?: string): Promise<Product[]> {
     // No tenant resolved → show all (fallback for unauthenticated / bootstrapping)
     // Will be RLS-enforced by DB policies anyway
   }
-  
+  // R166 Phase 7 (F-TEN1): brand-scoped menu — NULL brand_id = shared (เมนูเดิมไม่หาย)
+  query = scopeByBrand(query, resolveActiveBrandId())
+
   const { data, error } = await query
   if (error) { console.error('[getProducts] Error:', error); return [] }
   return (data || []) as Product[]
@@ -102,20 +105,26 @@ export async function getProduct(id: string): Promise<Product | null> {
 export async function getSameDayProducts(): Promise<Product[]> {
   // Canonical mode column (migration 023). Fallback keeps legacy rows working:
   // a product without the column defaults to same-day-orderable (DB default true).
-  const { data, error } = await supabase.from('products').select('*').eq('is_available', true).order('sort_order', { ascending: true })
+  let query = supabase.from('products').select('*').eq('is_available', true).order('sort_order', { ascending: true })
+  query = scopeByBrand(query, resolveActiveBrandId())
+  const { data, error } = await query
   if (error) { console.error('[getSameDayProducts] Error:', error); return [] }
   return ((data || []) as Product[]).filter((p) => p.available_same_day ?? !p.is_preorder)
 }
 
 export async function getPreorderProducts(): Promise<Product[]> {
   // Canonical mode column (migration 023). Fallback = deprecated alias mirror.
-  const { data, error } = await supabase.from('products').select('*').eq('is_available', true).order('sort_order', { ascending: true })
+  let query = supabase.from('products').select('*').eq('is_available', true).order('sort_order', { ascending: true })
+  query = scopeByBrand(query, resolveActiveBrandId())
+  const { data, error } = await query
   if (error) { console.error('[getPreorderProducts] Error:', error); return [] }
   return ((data || []) as Product[]).filter((p) => p.available_preorder ?? p.is_preorder)
 }
 
 export async function getFeaturedProducts(): Promise<Product[]> {
-  const { data, error } = await supabase.from('products').select('*').eq('is_available', true).eq('is_featured', true).order('sort_order', { ascending: true })
+  let query = supabase.from('products').select('*').eq('is_available', true).eq('is_featured', true).order('sort_order', { ascending: true })
+  query = scopeByBrand(query, resolveActiveBrandId())
+  const { data, error } = await query
   if (error) { console.error('[getFeaturedProducts] Error:', error); return [] }
   return (data || []) as Product[]
 }

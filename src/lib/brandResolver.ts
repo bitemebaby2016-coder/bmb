@@ -77,6 +77,17 @@ export async function resolveDefaultBrand(tenantId: string): Promise<ResolvedBra
   }
 }
 
+/** Resolve tenant id by tenant slug (R166 Phase 7: ?brand= may carry a tenant slug) */
+export async function resolveTenantIdBySlug(slug: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('tenants')
+    .select('id')
+    .eq('slug', slug.trim())
+    .maybeSingle()
+  if (error || !data?.id) return null
+  return data.id as string
+}
+
 /** Resolve first active published brand (optionally scoped to tenant, or global if tenant is null) */
 export async function resolveFirstActiveBrand(tenantId: string | null): Promise<ResolvedBrandResult | null> {
   let query = supabase.from('brands').select('*')
@@ -129,6 +140,14 @@ export async function resolveBrand(opts: ResolveOptions): Promise<ResolvedBrandR
     const result = await resolveBrandBySlug(opts.urlParams!.brandSlug)
     if (result) return result
     console.warn('[BrandResolver] Brand not found or not active:', opts.urlParams?.brandSlug)
+    // 1b. R166 Phase 7: ?brand= may carry a TENANT slug (e.g. crymebaby) → resolve tenant → default/first active brand
+    const tenantId = await resolveTenantIdBySlug(opts.urlParams!.brandSlug)
+    if (tenantId) {
+      const def = await resolveDefaultBrand(tenantId)
+      if (def) return def
+      const first = await resolveFirstActiveBrand(tenantId)
+      if (first) return first
+    }
   }
 
   // 2. Try tenant_hint's default brand

@@ -699,7 +699,7 @@ async function runOrderIntake(ev: SocialEventRow, userMsg: string, mode: 'messag
     }
     // Identity (046 customer_channel_identities — ใช้ร่วมกับ channel-webhook; ไม่เดาว่าเป็นลูกค้าคนเดียวกัน §5)
     const id = ev.sender_id
-      ? await resolveOrCreateChannelIdentity(SB_URL, SERVICE, ev.platform, ev.sender_id)
+      ? await resolveOrCreateChannelIdentity(SB_URL, SERVICE, ev.platform, ev.sender_id, (ev as unknown as { brand_id?: string | null }).brand_id ?? null)
       : { customer_ref: null, provisioned: false }
     if (!id.customer_ref) {
       return { footer: '', note: 'ยังผูกบัญชีลูกค้าไม่ได้ — ให้ชวนลูกค้ากดลิงก์ท้ายข้อความที่ระบบแนบให้', summaryNames: [], orderMode: 'UNSURE' }
@@ -1059,7 +1059,7 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
   const baseSystem = (ev.platform === 'MESSENGER' || ev.event_type === 'message') ? BITE_MESSENGER_SYSTEM : DRAFT_SYSTEM
   // บริบทสมบูรณ์ทุกช่องทาง (Owner 2026-10-17): persona ชุดเดียวกับเว็บ/เสียง
   // + ข้อมูลร้านจริงจาก DB (ห้ามมโน) + กติกาตอบต่อเนื่อง + R57 กติกาข้อมูลจริงตามโพส/เว็บ
-  const shopCtx = await getShopContext({ sbUrl: SB_URL, serviceKey: SERVICE })
+  const shopCtx = await getShopContext({ sbUrl: SB_URL, serviceKey: SERVICE }, { brandId: (ev as unknown as { brand_id?: string | null }).brand_id ?? null })
   // R82 (Owner 2026-11-08): บล็อกข้อมูล "รอบ/เวลา/ประเภทออเดอร์" สด + กฎแนะนำเมนูเมื่อเลยรอบ
   const winData = await loadOrderWindow(SB_URL, SERVICE)
   const orderWindowBlock = buildOrderWindowPrompt(

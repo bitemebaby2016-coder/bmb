@@ -31,6 +31,8 @@ import {
   type WindowScheduleRow,
   type WindowRound,
 } from '../../supabase/functions/_shared/orderWindow.ts'
+// R166 Phase 7 (F-TEN1): brand-scoped menu — NULL brand_id = shared (เมนูเดิมไม่หาย)
+import { resolveActiveBrandId } from './tenantScopedReads'
 
 // จำกัดขนาด context กันโมเดลโดนทิ้ง (R159: ยก 3,500→4,500 เพื่อรองรับ STORE STATUS +
 // MENU CALENDAR ให้เท่า server shopContext.ts — ยังเผื่อคำตอบในมือ ~1,500 tokens)
@@ -69,6 +71,7 @@ interface RawProduct {
   is_available: boolean
   is_featured: boolean
   stock?: number | null
+  brand_id?: string | null
 }
 
 interface RawCategory {
@@ -153,6 +156,7 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
         is_available: p.is_available,
         is_featured: p.is_featured,
         stock: p.stock ?? null,
+        brand_id: (p as unknown as { brand_id?: string | null }).brand_id ?? null,
       }))
     } else {
       // Cache empty or failed — try direct query as fallback
@@ -160,7 +164,7 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
       products = await safeSelect<RawProduct>('products', failedTables, () =>
         supabase
           .from('products')
-          .select('id,name,price,category_id,is_available,is_featured,stock')
+          .select('id,name,price,category_id,is_available,is_featured,stock,brand_id')
           .order('sort_order', { ascending: true })
           .limit(200)
       )
@@ -171,10 +175,19 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     products = await safeSelect<RawProduct>('products', failedTables, () =>
       supabase
         .from('products')
-        .select('id,name,price,category_id,is_available,is_featured,stock')
+        .select('id,name,price,category_id,is_available,is_featured,stock,brand_id')
         .order('sort_order', { ascending: true })
         .limit(200)
     )
+  }
+
+  // R166 Phase 7 (F-TEN1): กรองเมนูตาม brand — brand_id NULL = shared (เมนูเดิมไม่หาย)
+  const activeBrandId = resolveActiveBrandId()
+  if (activeBrandId) {
+    products = products.filter((p) => {
+      const bid = (p as unknown as { brand_id?: string | null }).brand_id
+      return !bid || bid === activeBrandId
+    })
   }
 
   const [categories, promotions, settings, rounds, schedule] = await Promise.all([
