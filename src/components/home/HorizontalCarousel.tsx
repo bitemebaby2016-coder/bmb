@@ -32,6 +32,22 @@ export function HorizontalCarousel({ items, 'aria-label': ariaLabel, auto = fals
   const [paused, setPaused] = useState(false)
   const [currentIndex, setCurrentIndex] = useState(0)
   const reduced = usePrefersReducedMotion()
+  // R174: ลูกค้าเลื่อน/จิ้มเองแล้ว = หยุด autoplay ถาวร (ไม่กระเด้งกลับ)
+  const stoppedRef = useRef(false)
+  const autoScrollUntilRef = useRef(0)
+  const [stopped, setStopped] = useState(false)
+
+  const markUser = useCallback(() => {
+    if (Date.now() > autoScrollUntilRef.current) {
+      stoppedRef.current = true
+      setStopped(true)
+    }
+  }, [])
+
+  const stopAuto = useCallback(() => {
+    stoppedRef.current = true
+    setStopped(true)
+  }, [])
 
   const scrollByPage = useCallback((dir: 1 | -1) => {
     const el = trackRef.current
@@ -49,12 +65,14 @@ export function HorizontalCarousel({ items, 'aria-label': ariaLabel, auto = fals
     const step = card ? card.offsetWidth + 16 : Math.min(el.clientWidth, 260)
     const newIndex = Math.round(el.scrollLeft / step)
     setCurrentIndex(Math.max(0, Math.min(newIndex, items.length - 1)))
-  }, [items.length])
+    markUser() // R174: scroll ที่ไม่ใช่จาก autoplay = ลูกค้าเลื่อนเอง
+  }, [items.length, markUser])
 
   useEffect(() => {
-    if (!auto || paused || reduced) return
+    if (!auto || paused || reduced || stopped) return
     const id = window.setInterval(() => {
       if (trackRef.current) {
+        autoScrollUntilRef.current = Date.now() + 700 // ระบุช่วง scroll จาก autoplay
         const maxScroll = trackRef.current.scrollWidth - trackRef.current.clientWidth
         if (trackRef.current.scrollLeft >= maxScroll - 5) {
           // Loop back to start
@@ -65,20 +83,20 @@ export function HorizontalCarousel({ items, 'aria-label': ariaLabel, auto = fals
       }
     }, intervalMs)
     return () => window.clearInterval(id)
-  }, [auto, paused, reduced, intervalMs, scrollByPage])
+  }, [auto, paused, reduced, stopped, intervalMs, scrollByPage])
 
   const pauseProps = {
     onMouseEnter: () => setPaused(true),
-    onMouseLeave: () => setPaused(false),
+    onMouseLeave: () => { if (!stopped) setPaused(false) },
     onFocusCapture: () => setPaused(true),
-    onBlurCapture: () => setPaused(false),
+    onBlurCapture: () => { if (!stopped) setPaused(false) },
     onTouchStartCapture: () => setPaused(true),
-    onTouchEndCapture: () => setPaused(false),
+    onTouchEndCapture: () => { if (!stopped) setPaused(false) },
   }
 
   return (
     <div className={`hc relative ${className}`.trim()} {...pauseProps}>
-      <button type="button" className="hc-nav hc-nav--prev" aria-label="เลื่อนก่อนหน้า" onClick={() => scrollByPage(-1)}>
+      <button type="button" className="hc-nav hc-nav--prev" aria-label="เลื่อนก่อนหน้า" onClick={() => { stopAuto(); scrollByPage(-1) }}>
         ‹
       </button>
       <div ref={trackRef} className="hc-track" role="list" tabIndex={0} aria-label={ariaLabel} onScroll={updateCurrentIndex}>
@@ -92,7 +110,7 @@ export function HorizontalCarousel({ items, 'aria-label': ariaLabel, auto = fals
           ))
         )}
       </div>
-      <button type="button" className="hc-nav hc-nav--next" aria-label="เลื่อนถัดไป" onClick={() => scrollByPage(1)}>
+      <button type="button" className="hc-nav hc-nav--next" aria-label="เลื่อนถัดไป" onClick={() => { stopAuto(); scrollByPage(1) }}>
         ›
       </button>
       
@@ -106,7 +124,7 @@ export function HorizontalCarousel({ items, 'aria-label': ariaLabel, auto = fals
               role="tab"
               aria-selected={i === currentIndex}
               aria-label={`ไปสไลด์ ${i + 1}`}
-              onClick={() => trackRef.current?.scrollTo({ left: i * (trackRef.current?.querySelector('[data-slide]')?.clientWidth ?? 260) + 16 * i, behavior: 'smooth' })}
+              onClick={() => { stopAuto(); trackRef.current?.scrollTo({ left: i * (trackRef.current?.querySelector('[data-slide]')?.clientWidth ?? 260) + 16 * i, behavior: 'smooth' }) }}
               className={`hc-dot w-6 h-6 flex items-center justify-center p-0 bg-transparent border-0 cursor-pointer`}
             >
               <span

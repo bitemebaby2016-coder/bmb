@@ -36,6 +36,17 @@
 - **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
 - **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
 
+## R174 — 2026-12-02 — หยุด autoplay เมื่อลูกค้าเลื่อน/จิ้มเอง (ไม่กระเด้งกลับ) ทุก carousel
+
+- **ที่มา (Owner):** "ห้ามให้ลูกค้าเลื่อนไปเองแล้วกระเด้งกลับ ที่ส่วนอื่นเหมือนกัน เลื่อนไปจิ้มไปแล้วไม่ต้องเด้งอัตโนมัติ" — autoplay ทุก 1 วินาทีทำให้เลื่อน/จิ้มเองแล้วยังกระเด้งกลับอัตโนมัติ
+- **แก้ (atomic 2 ไฟล์):**
+  - **A (`FoodTheater.tsx`):** เพิ่ม `userInteractedRef`/`autoScrollingRef` — `userGo()` (ปุ่ม/จุด/คีย์บอร์ด) + `handleScroll` (เลื่อนเอง) + `add`/`customize` (จิ้ม) = ตั้ง `userInteracted=true` + `stopAutoplay()` ถาวร; `startAutoplay` return early ถ้า userInteracted; `handleTrackLeave` ไม่ restart ถ้า userInteracted; เปิดโรงละครใหม่ (`toggleTheater`) = ล้างสถานะเริ่ม autoplay ใหม่
+  - **B (`HorizontalCarousel.tsx`):** เพิ่ม `stoppedRef`/`autoScrollUntilRef`/`stopped` — nav/จุด = `stopAuto()` ถาวร; `updateCurrentIndex` (scroll) = `markUser()` ถ้าไม่ใช่ autoplay (ด้วย timestamp กัน smooth-scroll ซ้ำ); pauseProps resume เฉพาะเมื่อ `!stopped` → ReviewCarouselSection (ใช้ HorizontalCarousel) สืบทอดอัตโนมัติ
+- **Regression:** vitest **290 files/3,294 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0) · ลบ R173-DIAG temporary ออก
+- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: เลื่อน/จิ้ม carousel แล้วไม่กระเด้งกลับอัตโนมัติ)
+- **Evidence:** `docs/vitest_run_2026-12-02_r174_full.log` · `docs/tsc_run_2026-12-02_r174_final.log` · `docs/build_run_2026-12-02_r174.log`
+
 ## R173 — 2026-12-02 — Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair (แก้ระยะยาว ไม่ล่าไฟล์)
 
 - **ที่มา (Owner):** เมนูที่ "ยังไม่ลงปฏิทิน" ไม่ได้อยู่ใน `menu_schedule` เลย เพราะไฟล์/เมนูมาจากหลาย bucket อัพโหลดทีหลัง ไม่จัดไฟล์ถูกหมวด → ระบบเรียกใช้แล้วไม่ตรงหมวดที่ถูกต้อง ต้องรองรับหลายที่มาของไฟล์ให้ขึ้นไปที่เดียวกันถูกหมวดอัตโนมัติ (ปัจจุบันและอนาคต)

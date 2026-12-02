@@ -107,6 +107,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   const autoplayTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // R174: ห้ามเด้งอัตโนมัติหลังลูกค้าจับ/เลื่อนเอง — userInteracted=true = หยุด autoplay ถาวร
+  const userInteractedRef = useRef(false)
+  const autoScrollingRef = useRef(false)
 
   // R150: Cross-tab reload — refetch portfolio items when parent reloads
   const reloadChannel = new ReloadChannel('bmb-reload')
@@ -234,28 +237,6 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     return getDailyTheaterPicks(products, schedule, PICK_COUNT) as (Product & { _theaterItem?: TheaterCarouselItem; _realProduct?: Product })[]
   }, [theaterItems, products, schedule, nameIndex, nameToScheduleMap])
 
-  // R173-DIAG (TEMPORARY — ลบออกหลังยืนยัน): พิมพ์ข้อมูลจริงลง console เพื่อหาสาเหตุ
-  // เปิด /shop แล้วดู Console (F12) → ส่ง log บรรทัดนี้ให้แอดมิน/ผู้พัฒนา
-  useEffect(() => {
-    try {
-      const keys = Object.keys(schedule)
-      const diag = picks.map((p) => {
-        const t = p._theaterItem
-        const lookupKey = p._realProduct?.id ?? t?.product_id ?? ''
-        return {
-          name: p.name,
-          product_id: t?.product_id ?? null,
-          resolved_id: p._realProduct?.id ?? null,
-          schedule_lookup_key: lookupKey,
-          schedule_hit: schedule[lookupKey] ?? null,
-          name_key: t ? nameMatchKey(t.title) : null,
-          name_hit: t ? nameToScheduleMap[nameMatchKey(t.title)] ?? null : null,
-        }
-      })
-      console.log('[R173-DIAG] scheduleMap keys =', keys, '\n[R173-DIAG] picks =', diag)
-    } catch { /* ignore */ }
-  }, [picks, schedule, nameToScheduleMap])
-
   // Hero copy/image comes from platform config (business_settings.hero_config via
   // admin "ฮีโร่หน้าแรก" tab) — never hardcoded here.
   const stage = useMemo(() => ({
@@ -277,13 +258,24 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   }
 
   function toggleTheater() {
-    setTheaterOpen((prev) => { writeTheaterOpen(!prev); return !prev })
+    setTheaterOpen((prev) => {
+      writeTheaterOpen(!prev)
+      if (!prev) {
+        // R174: เปิดโรงละครใหม่ = เริ่ม autoplay ใหม่ (ล้างสถานะลูกค้าเคยจับ)
+        userInteractedRef.current = false
+        autoScrollingRef.current = false
+      }
+      return !prev
+    })
   }
 
   function startAutoplay() {
     if (autoplayTimer.current) clearInterval(autoplayTimer.current)
+    // R174: ถ้าลูกค้าเคยจับ/เลื่อนเองแล้ว = ห้าม autoplay (ไม่กระเด้งกลับ)
+    if (userInteractedRef.current) return
     autoplayTimer.current = setInterval(() => {
       const next = index + 1 >= picks.length ? 0 : index + 1
+      autoScrollingRef.current = true // ระบุว่า scroll นี้มาจาก autoplay (ไม่ใช่ลูกค้า)
       go(next)
     }, 1000) // R172: Auto-slide every 1 second
   }
@@ -300,7 +292,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
 
   function handleTrackEnter() { stopAutoplay() }
   function handleTrackLeave() {
-    if (autoplayEnabled && picks.length > 1) { startAutoplay() }
+    // R174: กลับมาที่ track ให้ autoplay เฉพาะเมื่อลูกค้ายังไม่ได้จับ/เลื่อนเอง
+    if (autoplayEnabled && picks.length > 1 && !userInteractedRef.current) { startAutoplay() }
   }
 
   function chatWithBite() {
@@ -329,6 +322,13 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     scrollTo(next)
   }
 
+  // R174: user-initiated navigation (ปุ่ม/จุด/คีย์บอร์ด) — หยุด autoplay ถาวร ไม่กระเด้งกลับ
+  function userGo(i: number) {
+    userInteractedRef.current = true
+    stopAutoplay()
+    go(i)
+  }
+
   function handleScroll() {
     const el = trackRef.current
     if (!el) return
@@ -338,6 +338,12 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
       const desired = Math.round(el.scrollLeft / step) * step
       if (Math.abs(el.scrollLeft - desired) > 1) el.scrollLeft = desired
       setIndex(Math.max(0, Math.min(picks.length - 1, Math.round(el.scrollLeft / step))))
+      // R174: scroll ที่ไม่ได้มาจาก autoplay = ลูกค้าเลื่อนเอง → หยุด autoplay ถาวร
+      if (!autoScrollingRef.current) {
+        userInteractedRef.current = true
+        stopAutoplay()
+      }
+      autoScrollingRef.current = false
     }, 90)
   }
 
@@ -351,6 +357,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   }, [picks.length])
 
   function add(p: Product & { _theaterItem?: TheaterCarouselItem }, quantity: number) {
+    userInteractedRef.current = true // R174: จิ้มเพิ่มลงตะกร้า = หยุด autoplay
+    stopAutoplay()
     const productToAdd = p._theaterItem?.product_id
       ? products.find((prod) => prod.id === p._theaterItem!.product_id)
       : p
@@ -369,6 +377,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   }
 
   function customize(p: Product & { _theaterItem?: TheaterCarouselItem }) {
+    userInteractedRef.current = true // R174: จิ้มปรับแต่ง = หยุด autoplay
+    stopAutoplay()
     const productToAdd = p._theaterItem?.product_id
       ? products.find((prod) => prod.id === p._theaterItem!.product_id)
       : p
@@ -434,7 +444,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
         </div>
       ) : (
         <>
-          <div ref={trackRef} className='theater-track' role='list' tabIndex={0} aria-label='เมนูที่ Bite เลือกมาให้ เลื่อนได้' onScroll={handleScroll} onMouseEnter={handleTrackEnter} onMouseLeave={handleTrackLeave} onTouchStart={handleTrackEnter} onTouchEnd={handleTrackLeave} onKeyDown={(e) => { if (e.key === 'ArrowRight') { e.preventDefault(); go(index + 1) } if (e.key === 'ArrowLeft') { e.preventDefault(); go(index - 1) } }} data-testid='theater-track'>
+          <div ref={trackRef} className='theater-track' role='list' tabIndex={0} aria-label='เมนูที่ Bite เลือกมาให้ เลื่อนได้' onScroll={handleScroll} onMouseEnter={handleTrackEnter} onMouseLeave={handleTrackLeave} onTouchStart={handleTrackEnter} onTouchEnd={handleTrackLeave} onKeyDown={(e) => { if (e.key === 'ArrowRight') { e.preventDefault(); userGo(index + 1) } if (e.key === 'ArrowLeft') { e.preventDefault(); userGo(index - 1) } }} data-testid='theater-track'>
             {picks.map((p, i) => (
               <div key={p.id} data-slide data-pos={theaterPosFor(i, index, picks.length)} role='listitem' className={'theater-slide' + (i === index ? ' theater-slide--active' : '')} aria-hidden={i === index ? undefined : true}>
                 {i === index ? (
@@ -448,13 +458,13 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
           </div>
 
           <div className='theater-controls'>
-            <button type='button' className='theater-nav' onClick={() => go(index - 1)} disabled={index === 0} aria-label='เมนูก่อนหน้า' data-testid='theater-prev'>‹</button>
+            <button type='button' className='theater-nav' onClick={() => userGo(index - 1)} disabled={index === 0} aria-label='เมนูก่อนหน้า' data-testid='theater-prev'>‹</button>
             <div className='theater-dots' role='tablist' aria-label='สไลด์เมนู'>
               {picks.map((p, i) => (
-                <button key={p.id} type='button' role='tab' aria-selected={i === index} aria-label={'ไปเมนูที่ ' + (i + 1) + ': ' + p.name} className={'theater-dot' + (i === index ? ' theater-dot--active' : '')} onClick={() => go(i)} data-testid={'theater-dot-' + i} />
+                <button key={p.id} type='button' role='tab' aria-selected={i === index} aria-label={'ไปเมนูที่ ' + (i + 1) + ': ' + p.name} className={'theater-dot' + (i === index ? ' theater-dot--active' : '')} onClick={() => userGo(i)} data-testid={'theater-dot-' + i} />
               ))}
             </div>
-            <button type='button' className='theater-nav' onClick={() => go(index + 1)} disabled={index >= picks.length - 1} aria-label='เมนูถัดไป' data-testid='theater-next'>›</button>
+            <button type='button' className='theater-nav' onClick={() => userGo(index + 1)} disabled={index >= picks.length - 1} aria-label='เมนูถัดไป' data-testid='theater-next'>›</button>
           </div>
 
           <div className='theater-greeting' data-testid='theater-greeting'>
