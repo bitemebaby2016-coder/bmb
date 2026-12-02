@@ -36,6 +36,20 @@
 - **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
 - **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
 
+## R173 — 2026-12-02 — Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair (แก้ระยะยาว ไม่ล่าไฟล์)
+
+- **ที่มา (Owner):** เมนูที่ "ยังไม่ลงปฏิทิน" ไม่ได้อยู่ใน `menu_schedule` เลย เพราะไฟล์/เมนูมาจากหลาย bucket อัพโหลดทีหลัง ไม่จัดไฟล์ถูกหมวด → ระบบเรียกใช้แล้วไม่ตรงหมวดที่ถูกต้อง ต้องรองรับหลายที่มาของไฟล์ให้ขึ้นไปที่เดียวกันถูกหมวดอัตโนมัติ (ปัจจุบันและอนาคต)
+- **แก้ (atomic 5 Phase):**
+  - **A (ใหม่ `src/lib/normalizeName.ts`):** `normalizeName` / `nameMatchKey` (ลบ zero-width + whitespace + punctuation + lowercase) / `buildNameIndex` / `findByMatchKey` — จับคู่ชื่อข้ามแหล่ง "ยำเนื้อย่าง" == "ยำเนื้อ ย่าง"
+  - **B (ใหม่ `src/lib/mediaIngest.ts`):** Unified Ingestion — `ingestFile` / `ingestFromBucket` / `ingestFromUrl` / `canonicalPathFromUrl` — รับไฟล์จากทุก bucket → normalize (compress) → เขียน `bmb-images/<หมวด>/` (products|marketing|ai-generated|uploads) → ลงทะเบียน `media_assets` → คืน canonical URL
+  - **C (`FoodTheater.tsx` 3-tier):** tier1 = product_id exact → tier2 = normalized name (item.title เทียบ products) → tier3 = ซ่อนเมนูที่ไม่พบ product (ไม่โชว์ snapshot พัง) + schedule lookup ด้วย `nameMatchKey`
+  - **D (migration 246):** ผูก `admin_portfolio_items.product_id` ที่ NULL ด้วย normalized-name match (กัน duplicate) + view `v_theater_orphans` สำหรับแจ้งเมนูที่ยังไม่ผูก
+  - **E (test `r173MediaIngest.test.ts`):** normalizeName / buildNameIndex / canonicalPathFromUrl (9 tests)
+- **Regression:** vitest **290 files/3,294 tests** ผ่าน (+1 ไฟล์/+9 tests) · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · migration 246 (ต้อง `supabase db push` + ledger verify)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (246)** · DEPLOYED (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: ทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ)
+- **Evidence:** `docs/vitest_run_2026-12-02_r173_final.log` · `docs/tsc_run_2026-12-02_r173.log` · `docs/build_run_2026-12-02_r173.log`
+
 ## R171 — 2026-12-02 — Food Theater: schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน)
 
 - **ที่มา (Owner):** เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheater ยังโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตาราง (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) ไม่สอดคล้องกัน → schedule lookup ด้วย product_id ล้มเหลว

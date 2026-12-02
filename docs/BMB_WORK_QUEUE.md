@@ -8,6 +8,9 @@
 
 ---
 
+## R173 — Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair — **CODE_CLOSED + GATES PASS · MIGRATION_PENDING (246) · DEPLOYED · LIVE_TEST_PENDING**
+> เมนูที่ "ยังไม่ลงปฏิทิน" ไม่ได้อยู่ใน `menu_schedule` เลย เพราะไฟล์/เมนูมาจากหลาย bucket ไม่จัดไฟล์ถูกหมวด · แก้ `normalizeName.ts` (nameMatchKey) + `mediaIngest.ts` (ingestFromBucket/File/Url → bmb-images/<หมวด>/) + `FoodTheater.tsx` 3-tier (product_id→name→ซ่อน) + migration 246 (ผูก portfolio NULL product_id + v_theater_orphans) · gates: tsc 0 / vitest 290/3,294 / build OK · **MIGRATION_PENDING:** ต้อง `supabase db push` (246) + ledger verify · **LIVE_TEST_PENDING:** Owner ทดสอบว่าทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ
+
 ## R172 — Food Theater name fallback ครอบคลุมทุกเมนู + auto-slide 1 วินาที — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > (1) R171 แก้ได้แค่เมนูเดียว เมนูพรีออเดอร์/เซมเดย์อื่นๆที่ตั้งก็ต้องทำให้เหมือนกัน (2) เพิ่มงานใหม่: เมนูในเธียเตอร์สลับอัตโนมัติทุก 1 วินาทีและหมุนวนด้วย · แก้ `FoodTheater.tsx` name map build จาก products ทั้งหมด + fallback `nameToScheduleMap[item.title]` + autoplay 5000ms→1000ms · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + เธียเตอร์สลับอัตโนมัติทุก 1 วินาที
 

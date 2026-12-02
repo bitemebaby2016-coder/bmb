@@ -68,9 +68,10 @@ describe('R128 — ModeCornerBadge มุมรูปเดียวกันท
 
 describe('R128 — FoodTheater ป้อนข้อมูลจริงให้การ์ด (ของแอดมินก็มีปฏิทิน/ประเภทได้)', () => {
   it('picks mapping สืบทอด available_preorder/available_same_day/is_preorder จากเมนูจริง + _realProduct', () => {
-    expect(foodTheaterSrc).toContain('available_preorder: real?.available_preorder')
-    expect(foodTheaterSrc).toContain('available_same_day: real?.available_same_day')
-    expect(foodTheaterSrc).toContain('is_preorder: real?.is_preorder')
+    // R173: real ยืนยันว่า non-null (tier-3 กดเมนูที่ไม่พบ product ออก) → ใช้ real. ไม่ใช่ real?.
+    expect(foodTheaterSrc).toContain('available_preorder: real.available_preorder')
+    expect(foodTheaterSrc).toContain('available_same_day: real.available_same_day')
+    expect(foodTheaterSrc).toContain('is_preorder: real.is_preorder')
     expect(foodTheaterSrc).toContain('_realProduct: real')
   })
 

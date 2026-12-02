@@ -138,9 +138,10 @@ describe('R131 — TheaterHeroCard ปุ่มตามโหมด/ปฏิ�
 
 describe('R131 — FoodTheater ดึงราคา/สถานะจริงจากเมนู (ตัด hack price:0)', () => {
   it('picks mapping ใช้ real.price/real.category_id/real.is_available', () => {
-    expect(foodTheaterSrc).toContain('price: real?.price ?? 0')
-    expect(foodTheaterSrc).toContain("category_id: real?.category_id ?? ''")
-    expect(foodTheaterSrc).toContain('is_available: real?.is_available ?? false')
+    // R173: real ยืนยันว่า non-null (tier-3 กดเมนูที่ไม่พบ product ออก) → ใช้ real. ไม่ใช่ real?.
+    expect(foodTheaterSrc).toContain('price: real.price ?? 0')
+    expect(foodTheaterSrc).toContain("category_id: real.category_id ?? ''")
+    expect(foodTheaterSrc).toContain('is_available: real.is_available ?? false')
   })
   it('ไม่คงค่า hack เดิม (price: 0, / is_available: true,)', () => {
     expect(foodTheaterSrc).not.toContain('price: 0,')

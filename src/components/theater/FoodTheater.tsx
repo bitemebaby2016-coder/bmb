@@ -34,6 +34,7 @@ import { usePlatformConfig } from '@/config/platformConfig'
 import { showToast } from '@/components/ui/ToastContainer'
 import { TheaterHeroCard, RecommendationCard } from './TheaterCards'
 import { ReloadChannel } from '@/lib/reloadChannel'
+import { buildNameIndex, nameMatchKey, findByMatchKey } from '@/lib/normalizeName'
 
 const PICK_COUNT = 7
 
@@ -178,15 +179,19 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     return () => { active = false }
   }, [customer?.id])
 
-  // R171: Build name-to-schedule fallback map — ถ้า product_id ไม่ตรงกับ menu_schedule.product_id
-  // ให้ลองหาโดยชื่อเมนูแทน (auto-sync ไม่ต้องโค้ดทุกครั้ง)
-  // Build from ALL products — not just those in schedule
+  // R173: Name index (normalized) — tier-2 resolution when product_id is null/stale.
+  // buildNameIndex uses nameMatchKey so "ยำเนื้อย่าง" matches "ยำเนื้อ ย่าง".
+  const nameIndex = useMemo(() => buildNameIndex(products), [products])
+
+  // R173: name → schedule date map, keyed by normalized name (not raw name),
+  // so schedule lookup survives spacing/punctuation differences across sources.
   const nameToScheduleMap = useMemo(() => {
     const map: Record<string, string> = {}
     for (const product of products) {
       const date = schedule[product.id]
       if (date) {
-        map[product.name] = date
+        const key = nameMatchKey(product.name)
+        if (key) map[key] = date
       }
     }
     return map
@@ -194,32 +199,40 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
 
   const picks = useMemo(() => {
     if (theaterItems.length > 0) {
-      return theaterItems.map((item) => {
-        // R128: resolve เมนูจริงจาก product_id เพื่อสืบทอดสิทธิ์โหมดขาย (พรีออเดอร์/เซมเดย์)
-        // + ดึงวันจากปฏิทินจริง — title/caption/image ยังเป็นโทนของแอดมินตามเดิม
-        const real = item.product_id ? products.find((p) => p.id === item.product_id) : undefined
-        return {
-          id: item.id,
-          // ใช้ชื่อสินค้าจริงจาก catalog เป็นหลัก (ห้ามใช้ snapshot เก่าจาก portfolio)
-          // fallback เป็น item.title เฉพาะเมื่อไม่มี product ผูกอยู่ (portfolio เล่นๆ)
-          name: real?.name ?? item.title,
-          description: item.theater_caption || real?.description || item.description || '',
-          image_url: real?.image_url ?? item.image_url,
-          // R131 (Owner 2026-11-28): ราคา/หมวด/สถานะ = ของจริงจากเมนูที่ผูก (ตัด hack price:0 ที่โชว์ ฿0)
-          //   ถ้าไม่ผูก product_id (portfolio เล่นๆ) = ยังไม่พร้อมขาย (is_available=false) ไม่หลอกให้เห็นราคา 0
-          price: real?.price ?? 0,
-          category_id: real?.category_id ?? '',
-          is_available: real?.is_available ?? false,
-          available_preorder: real?.available_preorder,
-          available_same_day: real?.available_same_day,
-          is_preorder: real?.is_preorder,
-          _theaterItem: item,
-          _realProduct: real,
-        }
-      }) as (Product & { _theaterItem: TheaterCarouselItem; _realProduct?: Product })[]
+      // R173: 3-tier resolution per theater item:
+      //   tier 1 = product_id exact match
+      //   tier 2 = normalized name match (item.title against products)
+      //   tier 3 = unresolved → hide the item (don't show a broken snapshot)
+      return theaterItems
+        .map((item) => {
+          const byId = item.product_id ? products.find((p) => p.id === item.product_id) : undefined
+          const byName = findByMatchKey(nameIndex, item.title)
+          const real = byId ?? byName
+          if (!real) return null // tier 3: hide items with no resolvable product
+          return {
+            id: item.id,
+            // ใช้ชื่อสินค้าจริงจาก catalog เสมอ (ห้ามใช้ snapshot เก่าจาก portfolio)
+            name: real.name,
+            description: item.theater_caption || real.description || item.description || '',
+            image_url: real.image_url ?? item.image_url,
+            // R131: ราคา/หมวด/สถานะ = ของจริงจากเมนูที่ผูก
+            price: real.price ?? 0,
+            category_id: real.category_id ?? '',
+            is_available: real.is_available ?? false,
+            available_preorder: real.available_preorder,
+            available_same_day: real.available_same_day,
+            is_preorder: real.is_preorder,
+            _theaterItem: item,
+            _realProduct: real,
+          }
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null) as (Product & {
+        _theaterItem: TheaterCarouselItem
+        _realProduct?: Product
+      })[]
     }
     return getDailyTheaterPicks(products, schedule, PICK_COUNT) as (Product & { _theaterItem?: TheaterCarouselItem; _realProduct?: Product })[]
-  }, [theaterItems, products, schedule, nameToScheduleMap])
+  }, [theaterItems, products, schedule, nameIndex, nameToScheduleMap])
 
   // Hero copy/image comes from platform config (business_settings.hero_config via
   // admin "ฮีโร่หน้าแรก" tab) — never hardcoded here.
@@ -403,10 +416,10 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
             {picks.map((p, i) => (
               <div key={p.id} data-slide data-pos={theaterPosFor(i, index, picks.length)} role='listitem' className={'theater-slide' + (i === index ? ' theater-slide--active' : '')} aria-hidden={i === index ? undefined : true}>
                 {i === index ? (
-                  // R171: Try exact product_id match first, fallback to name-based lookup
-                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name] || nameToScheduleMap[p._theaterItem?.title ?? '']} onAdd={add} onCustomize={customize} />
+                  // R173: schedule lookup — product_id exact, then normalized-name fallback
+                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[nameMatchKey(p.name)] || nameToScheduleMap[nameMatchKey(p._theaterItem?.title)]} onAdd={add} onCustomize={customize} />
                 ) : (
-                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name] || nameToScheduleMap[p._theaterItem?.title ?? '']} onAdd={(prod) => add(prod, 1)} />
+                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[nameMatchKey(p.name)] || nameToScheduleMap[nameMatchKey(p._theaterItem?.title)]} onAdd={(prod) => add(prod, 1)} />
                 )}
               </div>
             ))}
