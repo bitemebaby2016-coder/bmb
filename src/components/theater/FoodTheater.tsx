@@ -180,11 +180,12 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
 
   // R171: Build name-to-schedule fallback map — ถ้า product_id ไม่ตรงกับ menu_schedule.product_id
   // ให้ลองหาโดยชื่อเมนูแทน (auto-sync ไม่ต้องโค้ดทุกครั้ง)
+  // Build from ALL products — not just those in schedule
   const nameToScheduleMap = useMemo(() => {
     const map: Record<string, string> = {}
-    for (const [productId, date] of Object.entries(schedule)) {
-      const product = products.find((p) => p.id === productId)
-      if (product && date) {
+    for (const product of products) {
+      const date = schedule[product.id]
+      if (date) {
         map[product.name] = date
       }
     }
@@ -249,7 +250,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     autoplayTimer.current = setInterval(() => {
       const next = index + 1 >= picks.length ? 0 : index + 1
       go(next)
-    }, 5000)
+    }, 1000) // R172: Auto-slide every 1 second
   }
 
   function stopAutoplay() {
@@ -403,9 +404,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
               <div key={p.id} data-slide data-pos={theaterPosFor(i, index, picks.length)} role='listitem' className={'theater-slide' + (i === index ? ' theater-slide--active' : '')} aria-hidden={i === index ? undefined : true}>
                 {i === index ? (
                   // R171: Try exact product_id match first, fallback to name-based lookup
-                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name]} onAdd={add} onCustomize={customize} />
+                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name] || nameToScheduleMap[p._theaterItem?.title ?? '']} onAdd={add} onCustomize={customize} />
                 ) : (
-                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name]} onAdd={(prod) => add(prod, 1)} />
+                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name] || nameToScheduleMap[p._theaterItem?.title ?? '']} onAdd={(prod) => add(prod, 1)} />
                 )}
               </div>
             ))}

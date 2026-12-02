@@ -8,6 +8,12 @@
 
 ---
 
+## R172 — Food Theater name fallback ครอบคลุมทุกเมนู + auto-slide 1 วินาที — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
+> (1) R171 แก้ได้แค่เมนูเดียว เมนูพรีออเดอร์/เซมเดย์อื่นๆที่ตั้งก็ต้องทำให้เหมือนกัน (2) เพิ่มงานใหม่: เมนูในเธียเตอร์สลับอัตโนมัติทุก 1 วินาทีและหมุนวนด้วย · แก้ `FoodTheater.tsx` name map build จาก products ทั้งหมด + fallback `nameToScheduleMap[item.title]` + autoplay 5000ms→1000ms · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + เธียเตอร์สลับอัตโนมัติทุก 1 วินาที
+
+## R171 — Food Theater schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน) — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
+> เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheater ยังโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตารางไม่สอดคล้องกัน · แก้ `FoodTheater.tsx` เพิ่ม `nameToScheduleMap` + fallback lookup โดยชื่อเมนู · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → ยังโชว์วันปฏิทินถูกต้อง
+
 ## R169 — Food Theater picks ดึงข้อมูลปัจจุบัน (ชื่อ/รูป/ปฏิทิน) ไม่ฮาร์ดโค้ด — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > แอดมินอัพเดทแล้วชื่อผิด + ตั้งปฏิทินแล้วแต่บอก "ยังไม่ลงปฏิทิน" · ต้นเหตุ picks ใช้ `item.title`/`item.image_url` (snapshot เก่า) + `schedule[p.id]` (portfolio ID ไม่อยู่ใน map) · แก้ `FoodTheater.tsx` ใช้ `real?.name`/`real?.image_url` + `schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']` · อัปเดต `r128TheaterModeBadges.test.ts` source-contract · gates: tsc 0 / vitest 66/66 · **LIVE_TEST_PENDING:** Owner ทดสอบบน `/shop` ว่าชื่อ/รูป/ปฏิทินตรงกับที่แอดมินตั้ง
 
@@ -16,9 +22,6 @@
 
 ## R150 — Cross-Tab Sync + Schedule Cache Invalidation — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > แอดมินแก้เมนู/schedule/theater แล้วลูกค้าไม่เห็นทันที (ต้องสลับ tab หรือรอ 60s) · แก้ `reloadChannel.ts` (BroadcastChannel wrapper) + `resetProductScheduleCache()` หลัง publish + broadcast reload signal หลังทุก CRUD operation · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าแอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab
-
-## R171 — Food Theater schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน) — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
-> เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheaterยังโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตาราง (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) ไม่สอดคล้องกัน · แก้ `FoodTheater.tsx` เพิ่ม `nameToScheduleMap` useMemo + fallback lookup โดยชื่อเมนู · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → ยังโชว์วันปฏิทินถูกต้อง
 
 ---
 

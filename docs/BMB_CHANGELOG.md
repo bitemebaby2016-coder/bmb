@@ -1,4 +1,4 @@
-# BMB â€” CHANGELOG (à¸à¸²à¸£à¹Œà¸”/à¸•à¸²à¸¡à¹€à¸§à¸¥à¸²/à¸¢à¸à¹€à¸¥à¸´à¸/à¸„à¸±à¸”à¸à¸£à¸­à¸‡); RAISE only inside DO blocks; UPDATE has no ON CONFLICT (INSERT only)
+# BMB — CHANGELOG (การ์ด/ตามเวลา/ยกเลิก/คัดกรอง); RAISE only inside DO blocks; UPDATE has no ON CONFLICT (INSERT only)
 - business_settings rows need upsert (INSERT ... ON CONFLICT (key)) not bare UPDATE when the row may not exist
 - cancel_order_as_customer: service_role only + RAISES exception -> tests must catch with nested block and clear JWT claims before service_role calls
 - create_production_batch/get_kitchen_summary defaults fire only when params are OMITTED (passing NULL is NOT the default)
@@ -8,1257 +8,1268 @@
 
 ---
 
-## R169 â€” 2026-12-02 â€” Food Theater: picks à¸”à¸¶à¸‡à¸Šà¸·à¹ˆà¸­/à¸£à¸¹à¸›/à¸›à¸Žà¸´à¸—à¸´à¸™à¸ˆà¸²à¸à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸›à¸±à¸ˆà¸ˆà¸¸à¸šà¸±à¸™ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰ snapshot à¹€à¸à¹ˆà¸² (à¹„à¸¡à¹ˆà¸®à¸²à¸£à¹Œà¹‚à¸„à¹‰à¸”)
+## R169 — 2026-12-02 — Food Theater: picks ดึงชื่อ/รูป/ปฎิทินจากข้อมูลปัจจุบัน ไม่ใช้ snapshot เก่า (ไม่ฮาร์โค้ด)
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** à¸­à¸±à¸žà¹€à¸”à¸—à¹ƒà¸«à¸¡à¹ˆà¹à¸¥à¹‰à¸§à¸Šà¸·à¹ˆà¸­à¸œà¸´à¸” à¹à¸¥à¸°à¸£à¸²à¸¢à¸à¸²à¸£à¸—à¸µà¹ˆà¸•à¸±à¹‰à¸‡à¸‚à¸²à¸¢à¹ƒà¸™à¸›à¸à¸´à¸—à¸´à¸™à¹à¸¥à¹‰à¸§à¹à¸•à¹ˆà¹ƒà¸™à¹€à¸˜à¸µà¸¢à¹€à¸•à¸­à¸£à¹Œà¸à¸¥à¸²à¸¢à¹€à¸›à¹‡à¸™à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¸•à¸±à¹‰à¸‡à¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™ à¸•à¹‰à¸­à¸‡ picks à¸ˆà¸²à¸à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸›à¸±à¸ˆà¸ˆà¸¸à¸šà¸±à¸™à¸£à¸¹à¸›à¹à¸šà¸šà¸›à¸±à¸ˆà¸ˆà¸¸à¸šà¸±à¸™à¸«à¹‰à¸²à¸¡à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ (à¸ˆà¸²à¸à¹‚à¸„à¹‰à¸”à¸ˆà¸£à¸´à¸‡):** `FoodTheater.tsx` picks mapping à¹ƒà¸Šà¹‰ `item.title`/`item.image_url` à¸ˆà¸²à¸ `admin_portfolio_items` à¸‹à¸¶à¹ˆà¸‡à¹€à¸›à¹‡à¸™ snapshot à¸•à¸­à¸™à¸ªà¸£à¹‰à¸²à¸‡ portfolio item â€” à¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸Šà¸·à¹ˆà¸­à¸ªà¸´à¸™à¸„à¹‰à¸²à¹ƒà¸™ catalog à¸—à¸µà¸«à¸¥à¸±à¸‡ portfolio à¸¢à¸±à¸‡à¹ƒà¸Šà¹‰à¸Šà¸·à¹ˆà¸­à¹€à¸à¹ˆà¸² Â· `scheduledDate` fallback à¹€à¸›à¹‡à¸™ `schedule[p.id]` à¸—à¸µà¹ˆ `p.id` à¹€à¸›à¹‡à¸™ portfolio item ID à¸‹à¸¶à¹ˆà¸‡à¹„à¸¡à¹ˆà¸¡à¸µà¸—à¸²à¸‡à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™ schedule map (key = product_id)
-- **à¹à¸à¹‰:** `src/components/theater/FoodTheater.tsx`
-  - **A (à¸Šà¸·à¹ˆà¸­à¸ˆà¸£à¸´à¸‡):** `name: item.title` â†’ `name: real?.name ?? item.title` â€” à¹ƒà¸Šà¹‰à¸Šà¸·à¹ˆà¸­à¸ªà¸´à¸™à¸„à¹‰à¸²à¸ˆà¸£à¸´à¸‡à¸ˆà¸²à¸ catalog à¹€à¸›à¹‡à¸™à¸«à¸¥à¸±à¸, fallback à¹€à¸›à¹‡à¸™ portfolio title à¹€à¸‰à¸žà¸²à¸°à¹€à¸¡à¸·à¹ˆà¸­à¹„à¸¡à¹ˆà¸¡à¸µ product à¸œà¸¹à¸
-  - **B (à¸£à¸¹à¸›à¸ˆà¸£à¸´à¸‡):** `image_url: item.image_url` â†’ `image_url: real?.image_url ?? item.image_url`
-  - **C (à¸›à¸à¸´à¸—à¸´à¸™à¸ˆà¸£à¸´à¸‡):** `schedule[p._realProduct ? p._realProduct.id : p.id]` â†’ `schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']` â€” à¹ƒà¸Šà¹‰ product_id à¸ˆà¸²à¸ theater item à¹€à¸¡à¸·à¹ˆà¸­ _realProduct à¹„à¸¡à¹ˆà¸¡à¸µ (à¸•à¸±à¸” portfolio ID à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¹€à¸„à¸¢à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™ map)
-- **Regression:** à¸­à¸±à¸›à¹€à¸”à¸• `r128TheaterModeBadges.test.ts` source-contract à¹ƒà¸«à¹‰à¸•à¸£à¸‡à¸à¸±à¸š pattern à¹ƒà¸«à¸¡à¹ˆ Â· theaterStage(14) + theaterMenuControl(4) + theaterReasons(8) + theaterDailyCopy(15) + r131TheaterScheduleGate(9) + r128TheaterModeBadges(7) + productSchedule(9) = **66 à¸œà¹ˆà¸²à¸™** Â· `tsc` 0 error
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· vitest 66/66 à¸œà¹ˆà¸²à¸™ Â· client-only
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· à¸žà¸£à¹‰à¸­à¸¡ deploy à¹„à¸¥à¸Ÿà¹Œ (CF Pages auto-deploy à¸«à¸¥à¸±à¸‡ push)
+- **ที่มา (Owner):** อัพเดทใหม่แล้วชื่อผิด และรายการที่ตั้งขายในปฏิทินแล้วแต่ในเธียเตอร์กลายเป็นยังไม่ได้ตั้งลงปฏิทิน ต้อง picks จากข้อมูลปัจจุบันรูปแบบปัจจุบันห้ามฮาร์ดโค้ด
+- **ต้นเหตุ (จากโค้ดจริง):** `FoodTheater.tsx` picks mapping ใช้ `item.title`/`item.image_url` จาก `admin_portfolio_items` ซึ่งเป็น snapshot ตอนสร้าง portfolio item — แอดมินเปลี่ยนชื่อสินค้าใน catalog ทีหลัง portfolio ยังใช้ชื่อเก่า · `scheduledDate` fallback เป็น `schedule[p.id]` ที่ `p.id` เป็น portfolio item ID ซึ่งไม่มีทางอยู่ใน schedule map (key = product_id)
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (ชื่อจริง):** `name: item.title` → `name: real?.name ?? item.title` — ใช้ชื่อสินค้าจริงจาก catalog เป็นหลัก, fallback เป็น portfolio title เฉพาะเมื่อไม่มี product ผูก
+  - **B (รูปจริง):** `image_url: item.image_url` → `image_url: real?.image_url ?? item.image_url`
+  - **C (ปฏิทินจริง):** `schedule[p._realProduct ? p._realProduct.id : p.id]` → `schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']` — ใช้ product_id จาก theater item เมื่อ _realProduct ไม่มี (ตัด portfolio ID ที่ไม่เคยอยู่ใน map)
+- **Regression:** อัปเดต `r128TheaterModeBadges.test.ts` source-contract ให้ตรงกับ pattern ใหม่ · theaterStage(14) + theaterMenuControl(4) + theaterReasons(8) + theaterDailyCopy(15) + r131TheaterScheduleGate(9) + r128TheaterModeBadges(7) + productSchedule(9) = **66 ผ่าน** · `tsc` 0 error
+- **ตรวจ:** tsc 0 · vitest 66/66 ผ่าน · client-only
+- **สถานะ:** CODE_CLOSED + GATES PASS · พร้อม deploy ไลฟ์ (CF Pages auto-deploy หลัง push)
 
-## R150 â€” 2026-12-02 â€” Cross-Tab Sync + Schedule Cache Invalidation (à¹„à¸¡à¹ˆà¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸” Â· à¸­à¹ˆà¸²à¸™ DB à¸ˆà¸£à¸´à¸‡)
+## R150 — 2026-12-02 — Cross-Tab Sync + Schedule Cache Invalidation (ไม่ฮาร์ดโค้ด · อ่าน DB จริง)
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** à¹à¸­à¸”à¸¡à¸´à¸™à¸­à¸±à¸žà¹€à¸”à¸—à¹€à¸¡à¸™à¸¹/schedule/theater à¹à¸¥à¹‰à¸§à¸¥à¸¹à¸à¸„à¹‰à¸²à¹„à¸¡à¹ˆà¹€à¸«à¹‡à¸™à¸—à¸±à¸™à¸—à¸µ (à¸•à¹‰à¸­à¸‡à¸ªà¸¥à¸±à¸š tab à¸«à¸£à¸·à¸­à¸£à¸­ 60 à¸§à¸´à¸™à¸²à¸—à¸µ) â€” à¸•à¹‰à¸­à¸‡ sync à¸£à¸°à¸«à¸§à¹ˆà¸²à¸‡ admin tab à¸à¸±à¸š customer tab à¸—à¸±à¸™à¸—à¸µ + à¸¥à¹‰à¸²à¸‡ schedule cache à¸«à¸¥à¸±à¸‡ publish
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ (à¸ˆà¸²à¸à¹‚à¸„à¹‰à¸”à¸ˆà¸£à¸´à¸‡):**
-  - `productSchedule.ts` à¸¡à¸µ cache 60 à¸§à¸´à¸™à¸²à¸—à¸µ (`CACHE_TTL_MS = 60_000`) à¹à¸•à¹ˆ `publishMenuSchedule()` à¹„à¸¡à¹ˆà¹€à¸£à¸µà¸¢à¸ `resetProductScheduleCache()` â†’ à¸¥à¸¹à¸à¸„à¹‰à¸²à¹€à¸«à¹‡à¸™à¸§à¸±à¸™à¸ˆà¸±à¸”à¸ªà¹ˆà¸‡à¸œà¸´à¸” 60 à¸§à¸´à¸™à¸²à¸—à¸µà¸«à¸¥à¸±à¸‡à¹à¸­à¸”à¸¡à¸´à¸™ publish
-  - `HomePage.tsx` + `FoodTheater.tsx` à¹ƒà¸Šà¹‰ `visibilitychange` handler (à¸ªà¸¥à¸±à¸š tab à¸–à¸¶à¸‡à¸ˆà¸° refetch) â€” à¹à¸•à¹ˆà¸–à¹‰à¸²à¹à¸­à¸”à¸¡à¸´à¸™à¸à¸±à¸šà¸¥à¸¹à¸à¸„à¹‰à¸²à¸­à¸¢à¸¹à¹ˆà¸—à¸µà¹ˆ tab à¸•à¹ˆà¸²à¸‡à¸à¸±à¸™ à¸¥à¸¹à¸à¸„à¹‰à¸²à¸ˆà¸°à¹„à¸¡à¹ˆà¹€à¸«à¹‡à¸™à¸à¸²à¸£à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¹à¸›à¸¥à¸‡à¸ˆà¸™à¸à¸§à¹ˆà¸²à¸ˆà¸°à¸ªà¸¥à¸±à¸šà¸à¸¥à¸±à¸š
-- **à¹à¸à¹‰:**
-  - **A (à¹ƒà¸«à¸¡à¹ˆ `src/lib/reloadChannel.ts`):** `ReloadChannel` class â€” wrapper à¸ªà¸³à¸«à¸£à¸±à¸š `BroadcastChannel` API (cross-tab communication) â€” à¹ƒà¸Šà¹‰ `window.BroadcastChannel` (native API) à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰ class name à¹€à¸”à¸´à¸¡ (à¸›à¹‰à¸­à¸‡à¸à¸±à¸™ infinite recursion) â€” handle jsdom test environment (try-catch)
-  - **B (schedule cache):** `AdminMenuSchedule.tsx` â€” à¸«à¸¥à¸±à¸‡ `publishMenuSchedule()` à¹€à¸£à¸µà¸¢à¸ `resetProductScheduleCache()` â†’ à¸¥à¹‰à¸²à¸‡ 60s cache â†’ à¸¥à¸¹à¸à¸„à¹‰à¸²à¹€à¸«à¹‡à¸™à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸—à¸±à¸™à¸—à¸µ (0s delay)
-  - **C (cross-tab broadcast):** `AdminMenuSchedule.tsx` + `AdminProducts.tsx` + `TheaterMenuControl.tsx` â€” à¸«à¸¥à¸±à¸‡à¸—à¸¸à¸ operation (create/update/delete/archive/restore/publish/toggle) à¹€à¸£à¸µà¸¢à¸ `reloadChannel.postMessage({type: 'reload'})` â†’ customer tabs listen â†’ increment `reloadKey` â†’ refetch data
-  - **D (customer listener):** `HomePage.tsx` + `FoodTheater.tsx` â€” à¹€à¸žà¸´à¹ˆà¸¡ `ReloadChannel` listener â†’ increment `reloadKey` prop â†’ trigger `useEffect` refetch â†’ à¸”à¸¶à¸‡à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸¥à¹ˆà¸²à¸ªà¸¸à¸”à¸ˆà¸²à¸ DB (products, menu_schedule, admin_portfolio_items)
-- **Regression:** vitest **289 files/3,285 tests** à¸œà¹ˆà¸²à¸™ (289/3,285) Â· `tsc` 0 error Â· `lint` OK Â· `build` PASS (PWA v1.3.0)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **289/3,285** Â· build OK (PWA v1.3.0) Â· client-only (à¹„à¸¡à¹ˆà¸¡à¸µ migration)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **DEPLOYED** (client-only â€” CF Pages auto-deploy à¸«à¸¥à¸±à¸‡ push) Â· LIVE_TEST_PENDING (Owner: à¹à¸­à¸”à¸¡à¸´à¸™à¹à¸à¹‰à¹€à¸¡à¸™à¸¹/schedule/theater â†’ à¸¥à¸¹à¸à¸„à¹‰à¸²à¹€à¸«à¹‡à¸™à¸—à¸±à¸™à¸—à¸µà¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸ªà¸¥à¸±à¸š tab)
-- **Evidence:** `docs/vitest_run_2026-12-02_v2.log` Â· `docs/tsc_run_2026-12-02_v2.log` Â· `docs/build_run_2026-12-02.log`
+- **ที่มา (Owner):** แอดมินอัพเดทเมนู/schedule/theater แล้วลูกค้าไม่เห็นทันที (ต้องสลับ tab หรือรอ 60 วินาที) — ต้อง sync ระหว่าง admin tab กับ customer tab ทันที + ล้าง schedule cache หลัง publish
+- **ต้นเหตุ (จากโค้ดจริง):**
+  - `productSchedule.ts` มี cache 60 วินาที (`CACHE_TTL_MS = 60_000`) แต่ `publishMenuSchedule()` ไม่เรียก `resetProductScheduleCache()` → ลูกค้าเห็นวันจัดส่งผิด 60 วินาทีหลังแอดมิน publish
+  - `HomePage.tsx` + `FoodTheater.tsx` ใช้ `visibilitychange` handler (สลับ tab ถึงจะ refetch) — แต่ถ้าแอดมินกับลูกค้าอยู่ที่ tab ต่างกัน ลูกค้าจะไม่เห็นการเปลี่ยนแปลงจนกว่าจะสลับกลับ
+- **แก้:**
+  - **A (ใหม่ `src/lib/reloadChannel.ts`):** `ReloadChannel` class — wrapper สำหรับ `BroadcastChannel` API (cross-tab communication) — ใช้ `window.BroadcastChannel` (native API) ไม่ใช้ class name เดิม (ป้องกัน infinite recursion) — handle jsdom test environment (try-catch)
+  - **B (schedule cache):** `AdminMenuSchedule.tsx` — หลัง `publishMenuSchedule()` เรียก `resetProductScheduleCache()` → ล้าง 60s cache → ลูกค้าเห็นข้อมูลทันที (0s delay)
+  - **C (cross-tab broadcast):** `AdminMenuSchedule.tsx` + `AdminProducts.tsx` + `TheaterMenuControl.tsx` — หลังทุก operation (create/update/delete/archive/restore/publish/toggle) เรียก `reloadChannel.postMessage({type: 'reload'})` → customer tabs listen → increment `reloadKey` → refetch data
+  - **D (customer listener):** `HomePage.tsx` + `FoodTheater.tsx` — เพิ่ม `ReloadChannel` listener → increment `reloadKey` prop → trigger `useEffect` refetch → ดึงข้อมูลล่าสุดจาก DB (products, menu_schedule, admin_portfolio_items)
+- **Regression:** vitest **289 files/3,285 tests** ผ่าน (289/3,285) · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
+- **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
 
-## R171 â€” 2026-12-02 â€” Food Theater: schedule lookup à¸”à¹‰à¸§à¸¢ name fallback (à¹„à¸¡à¹ˆà¸‚à¸¶à¹‰à¸™à¸à¸±à¸š product_id à¸—à¸µà¹ˆà¸•à¸£à¸‡à¸à¸±à¸™)
+## R171 — 2026-12-02 — Food Theater: schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน)
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** à¹€à¸¡à¸™à¸¹ "à¸›à¸¥à¸² nilà¸™à¸¶à¹ˆà¸‡à¸ªà¸¡à¸¸à¸™à¹„à¸žà¸£" à¹ƒà¸™ FoodTheater à¸¢à¸±à¸‡à¹‚à¸Šà¸§à¹Œ "à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™" à¸—à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¹‰à¸‡à¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¹à¸¥à¹‰à¸§ Â· à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ `product_id` à¹ƒà¸™ 3 à¸•à¸²à¸£à¸²à¸‡ (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) à¹„à¸¡à¹ˆà¸ªà¸­à¸”à¸„à¸¥à¹‰à¸­à¸‡à¸à¸±à¸™ â†’ schedule lookup à¸”à¹‰à¸§à¸¢ product_id à¸¥à¹‰à¸¡à¹€à¸«à¸¥à¸§
-- **à¹à¸à¹‰:** `src/components/theater/FoodTheater.tsx`
-  - **A (name-to-schedule map):** à¹€à¸žà¸´à¹ˆà¸¡ `nameToScheduleMap` useMemo â€” à¸ªà¸£à¹‰à¸²à¸‡ map à¸ˆà¸²à¸ `schedule` (ProductScheduleMap) + `products` array â†’ map à¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹ â†’ à¸§à¸±à¸™à¸ˆà¸±à¸”à¸ªà¹ˆà¸‡
-  - **B (fallback lookup):** à¹ƒà¸™ JSX à¹à¸—à¸™à¸—à¸µà¹ˆà¸ˆà¸°à¹ƒà¸Šà¹‰ `schedule[product_id]` à¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§ â†’ à¹ƒà¸Šà¹‰ `schedule[product_id] || nameToScheduleMap[product.name]` â†’ à¸–à¹‰à¸² product_id à¹„à¸¡à¹ˆà¸•à¸£à¸‡ à¹ƒà¸«à¹‰à¸¥à¸­à¸‡à¸«à¸²à¹‚à¸”à¸¢à¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹à¹à¸—à¸™
-  - **C (auto-sync):** à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹à¸à¹‰ DB à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡ â€” à¸–à¹‰à¸² `menu_schedule.product_id` â‰  `products.id` à¹à¸•à¹ˆà¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹à¸•à¸£à¸‡à¸à¸±à¸™ â†’ à¸¢à¸±à¸‡èƒ½æ‰¾åˆ°à¸§à¸±à¸™à¸ˆà¸±à¸”à¸ªà¹ˆà¸‡à¹„à¸”à¹‰ (auto-sync à¹‚à¸”à¸¢à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹‚à¸„à¹‰à¸”à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡)
-- **Regression:** vitest **289 files/3,285 tests** à¸œà¹ˆà¸²à¸™ Â· `tsc` 0 error Â· `lint` OK Â· `build` PASS (PWA v1.3.0)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **289/3,285** Â· build OK (PWA v1.3.0) Â· client-only (à¹„à¸¡à¹ˆà¸¡à¸µ migration)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **DEPLOYED** (client-only â€” CF Pages auto-deploy à¸«à¸¥à¸±à¸‡ push) Â· LIVE_TEST_PENDING (Owner: à¹€à¸¡à¸™à¸¹à¸—à¸µà¹ˆ product_id à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¹à¸•à¹ˆà¸Šà¸·à¹ˆà¸­à¸•à¸£à¸‡ â†’ à¸¢à¸±à¸‡à¹‚à¸Šà¸§à¹Œà¸§à¸±à¸™à¸›à¸à¸´à¸—à¸´à¸™à¸–à¸¹à¸à¸•à¹‰à¸­à¸‡)
-- **Evidence:** `docs/vitest_run_2026-12-02_r171.log` Â· `docs/tsc_run_2026-12-02_r171.log` Â· `docs/build_run_2026-12-02_r171.log`
+- **ที่มา (Owner):** เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheater ยังโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตาราง (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) ไม่สอดคล้องกัน → schedule lookup ด้วย product_id ล้มเหลว
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (name-to-schedule map):** เพิ่ม `nameToScheduleMap` useMemo — สร้าง map จาก `schedule` (ProductScheduleMap) + `products` array → map ชื่อเมนู → วันจัดส่ง
+  - **B (fallback lookup):** ใน JSX ใช้ `schedule[product_id] || nameToScheduleMap[product.name]` → ถ้า product_id ไม่ตรง ให้ลองหาโดยชื่อเมนูแทน
+  - **C (auto-sync):** ไม่ต้องแก้ DB ทุกครั้ง — ถ้า `menu_schedule.product_id` ≠ `products.id` แต่ชื่อเมนูตรงกัน → ยังสามารถหาวันจัดส่งได้ (auto-sync โดยไม่ต้องโค้ดทุกครั้ง)
+- **Regression:** vitest **289 files/3,285 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: เมนูที่ product_id ไม่ตรงแต่ชื่อตรง → ยังโชว์วันปฏิทินถูกต้อง)
+- **Evidence:** `docs/vitest_run_2026-12-02_r171.log` · `docs/tsc_run_2026-12-02_r171.log` · `docs/build_run_2026-12-02_r171.log`
 
-## R168 â€” 2026-12-01 â€” Food Theater: à¸‹à¸´à¹‰à¸‡à¸£à¸²à¸¢à¸à¸²à¸£à¹€à¸¡à¸·à¹ˆà¸­à¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ + seed à¸§à¸±à¸™à¸—à¸µà¹ˆà¹€à¸›à¹‡à¸™à¹€à¸§à¸¥à¸²à¸à¸£à¸¸à¸‡à¹€à¸—à¸ž (à¹„à¸¡à¹ˆà¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”)
+## R172 — 2026-12-02 — Food Theater: name fallback ครอบคลุมทุกเมนู + auto-slide 1 วินาที
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** à¸”à¸¿à¹ƒà¸™à¸£à¸¹à¸› à¹€à¸˜à¸µà¸¢à¹€à¸•à¸­à¸£à¹Œà¹€à¸§à¸¥à¸²à¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¹‰à¸‡à¸«à¸£à¸·à¸­à¸›à¸£à¸±à¸šà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸‚à¹‰à¸­à¸¡à¸¹à¸¥ à¹ƒà¸«à¹‰à¸‹à¸´à¹‰à¸‡à¸­à¸±à¸žà¹€à¸”à¸—à¸•à¸²à¸¡à¸ˆà¸£à¸´à¸‡ à¹€à¸ªà¸¡à¸­à¸›à¸±à¸ˆà¸ˆà¸¸à¸šà¸±à¸™à¹à¸¥à¸°à¸­à¸™à¸²à¸„à¸•à¸”à¹‰à¸§à¸¢à¸«à¹‰à¸²à¸¡à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”à¹‚à¸›à¸£à¹à¸à¸£à¸¡à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™à¸•à¹‰à¸­à¹à¸ªà¸”à¸‡à¹€à¸à¸«à¸·à¸­à¸™à¸à¸±à¸™à¸ªà¸´à¹ˆ
-- **à¹à¸à¹‰:** `src/components/theater/FoodTheater.tsx`
-  - **A (sync without reload):** à¹€à¸žà¸´à¹ˆà¸¡ `window focus` + `document visibilitychange` handler â€” à¹€à¸£à¸µà¸¢à¸ `fetchTheaterItems()` à¹ƒà¸«à¸¡à¹ˆà¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¹à¸—à¹‡à¸šà¸à¸¥à¸±à¸šà¸¡à¸²à¹‚à¸Ÿà¸à¸±à¸ª (à¹‚à¸›à¸£à¹€à¸ˆà¸à¸•à¹Œà¸›à¸´à¸” realtime â€” freshness à¹ƒà¸Šà¹‰ focus/visibility à¹€à¸«à¸¡à¸·à¸­à¸™ `AdminOrders`/`AdminRounds`/`RiderPwaPage`/`MenuPage`/`HomePage`) à¸¢à¸à¹€à¸¥à¸´à¸ fetch à¹€à¸à¹ˆà¸²à¸à¹ˆà¸­à¸™à¹€à¸£à¸´à¹ˆà¸¡à¹ƒà¸«à¸¡à¹ˆà¸à¸±à¸™ race
-  - **B (Bangkok date seed):** à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ `getDailyTheaterPicks()` à¸ˆà¸²à¸ `new Date().toISOString().split('T')[0]` (à¹€à¸§à¸¥à¸²à¸à¸±à¹ˆà¸‡à¸¥à¸¹à¸à¸„à¹‰à¸² à¸­à¸²à¸ˆà¸•à¹ˆà¸²à¸‡à¸ˆà¸²à¸à¸à¸£à¸¸à¸‡à¹€à¸—à¸ž â†’ seed à¸„à¸™à¸¥à¸°à¸Šà¸¸à¸”) à¹€à¸›à¹‡à¸™ `bangkokTodayISO()` à¸ˆà¸²à¸ `@/lib/productSchedule` â€” deterministic à¸—à¸¸à¸ timezone à¸ªà¸­à¸”à¸„à¸¥à¹‰à¸­à¸‡à¸à¸±à¸š `menu_schedule`/`productSchedule` à¸—à¸±à¹ˆà¸§à¹à¸­à¸›
-  - **C (consistency):** `FoodTheater` + `TheaterMenuControl` à¸­à¹ˆà¸²à¸™à¸ˆà¸²à¸ canonical à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™ (`admin_portfolio_items`, `is_theater_carousel && is_active`) â†’ à¹‚à¸›à¸£à¹à¸à¸£à¸¡à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™à¹à¸ªà¸”à¸‡à¹€à¸«à¸¡à¸·à¸­à¸™à¸à¸±à¸™à¸—à¸¸à¸à¸«à¸™à¹‰à¸² à¹„à¸¡à¹ˆà¸¡à¸µà¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”
-- **Regression:** `theaterStage.test.ts` (14) + `theaterMenuControl.test.ts` (4) + `theaterReasons.test.ts` (8) + `theaterDailyCopy.test.ts` (15) + `r131TheaterScheduleGate.test.ts` (9) + `r128TheaterModeBadges.test.ts` (7) + `productSchedule.test.ts` (9) = **66 à¸œà¹ˆà¸²à¸™** Â· `tsc` 0 error Â· `vitest` à¸œà¹ˆà¸²à¸™à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” (à¸£à¸±à¸™à¹€à¸•à¹‡à¸¡ suite)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest à¸œà¹ˆà¸²à¸™à¸—à¸¸à¸à¹„à¸Ÿà¸¥à¹Œà¸—à¸µà¹ˆà¹€à¸à¸µà¹ˆà¸¢à¸§à¸‚à¹‰à¸­à¸‡ Â· build PWA
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· client-only Â· à¸žà¸£à¹‰à¸­à¸¡ deploy à¹„à¸¥à¸Ÿà¹Œ (CF Pages auto-deploy à¸«à¸¥à¸±à¸‡ push)
+- **ที่มา (Owner):** (1) R171 แก้ได้แค่เมนูเดียว เมนูพรีอออเดอร์/เซมเดย์อื่นๆที่ตั้งก็ต้องทำให้เหมือนกัน (2) เพิ่มงานใหม่: เมนูในเธียเตอร์สลับอัตโนมัติทุก 1 วินาทีและหมุนวนด้วย
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (name map ครอบคลุมทุกเมนู):** เปลี่ยน `nameToScheduleMap` จาก build ผ่าน `schedule` entries → build จาก `products` ทั้งหมด (ทุกเมนูที่มี schedule จะถูก map ตามชื่อ) + fallback lookup เพิ่ม `nameToScheduleMap[item.title]` (รองรับ portfolio title ที่ไม่ตรงกับ products.name)
+  - **B (auto-slide 1 วินาที):** เปลี่ยน autoplay interval จาก 5000ms → 1000ms (หมุนวนทุก 1 วินาที, loop กลับตัวแรกเมื่อถึงท้าย)
+- **Regression:** vitest **289 files/3,285 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: ทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + เธียเตอร์สลับอัตโนมัติทุก 1 วินาที)
+- **Evidence:** `docs/vitest_run_2026-12-02_r172.log` · `docs/tsc_run_2026-12-02_r172.log` · `docs/build_run_2026-12-02_r172.log`
 
-## R167 â€” 2026-12-01 â€” LINE login: map provider à¹€à¸›à¹‡à¸™ custom OIDC key `custom:line` (+ ledger repair 243â€“245)
+## R168 — 2026-12-01 — Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ (ไม่ฮาร์ดโค้ด)
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** LINE login à¹„à¸”à¹‰ 400 `Unsupported provider: Provider line could not be found` â€” Custom OIDC Provider à¸Šà¸·à¹ˆà¸­à¹à¸ªà¸”à¸‡ `line` à¹à¸•à¹ˆ key à¸ˆà¸£à¸´à¸‡à¸„à¸·à¸­ `custom:line`
-- **à¹à¸à¹‰:** `src/lib/socialLogin.ts` â€” à¹€à¸¡à¸·à¹ˆà¸­ provider à¹€à¸›à¹‡à¸™ line à¸ªà¹ˆà¸‡ `custom:line` à¹à¸—à¸™ `line` (google/facebook à¸„à¸‡à¹€à¸”à¸´à¸¡)
-- **Regression:** `src/__tests__/socialLogin.test.ts` +2 tests (LINEâ†’`custom:line` + scopes `openid profile email`; google à¸„à¸‡à¹€à¸”à¸´à¸¡) Â· 14 à¸œà¹ˆà¸²à¸™
-- **Ledger repair (Â§18.4):** remote ledger à¹€à¸”à¸´à¸¡ 242 (max 242) à¹à¸•à¹ˆ schema 243/244/245 live (`products.brand_id` Â· `customer_channel_identities.brand_id` Â· `social_handoff_tokens` + `consume_social_handoff_token`) â†’ `supabase migration repair --status applied 243 244 245` â†’ ledger **245/245**
-- **Gates:** tsc 0 Â· lint OK Â· vitest 289 files/3,285 tests Â· build PWA v1.3.0
-- **Deploy:** frontend (CF Pages auto-deploy à¸«à¸¥à¸±à¸‡ push) Â· client-only
-- **Live test:** Owner à¸—à¸”à¸ªà¸­à¸š LINE login à¸šà¸™à¹„à¸¥à¸Ÿà¹Œ
+- **ที่มา (Owner):** ด฿ในรูป เธียเตอร์เวลาแอดมินตั้งหรือปรับเปลี่ยนข้อมูล ให้ซิ้งอัพเดทตามจริง เสมอปัจจุบันและอนาคตด้วยห้ามฮาร์ดโค้ดโปรแกรมเดียวกันต้อแสดงเกหือนกันสิ่
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (sync without reload):** เพิ่ม `window focus` + `document visibilitychange` handler — เรียก `fetchTheaterItems()` ใหม่ทุกครั้งที่แท็บกลับมาโฟกัส (โปรเจกต์ปิด realtime — freshness ใช้ focus/visibility เหมือน `AdminOrders`/`AdminRounds`/`RiderPwaPage`/`MenuPage`/`HomePage`) ยกเลิก fetch เก่าก่อนเริ่มใหม่กัน race
+  - **B (Bangkok date seed):** เปลี่ยน `getDailyTheaterPicks()` จาก `new Date().toISOString().split('T')[0]` (เวลาฝั่งลูกค้า อาจต่างจากกรุงเทพ → seed คนละชุด) เป็น `bangkokTodayISO()` จาก `@/lib/productSchedule` — deterministic ทุก timezone สอดคล้องกับ `menu_schedule`/`productSchedule` ทั่วแอป
+  - **C (consistency):** `FoodTheater` + `TheaterMenuControl` อ่านจาก canonical เดียวกัน (`admin_portfolio_items`, `is_theater_carousel && is_active`) → โปรแกรมเดียวกันแสดงเหมือนกันทุกหน้า ไม่มีฮาร์ดโค้ด
+- **Regression:** `theaterStage.test.ts` (14) + `theaterMenuControl.test.ts` (4) + `theaterReasons.test.ts` (8) + `theaterDailyCopy.test.ts` (15) + `r131TheaterScheduleGate.test.ts` (9) + `r128TheaterModeBadges.test.ts` (7) + `productSchedule.test.ts` (9) = **66 ผ่าน** · `tsc` 0 error · `vitest` ผ่านทั้งหมด (รันเต็ม suite)
+- **ตรวจ:** tsc 0 · lint OK · vitest ผ่านทุกไฟล์ที่เกี่ยวข้อง · build PWA
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only · พร้อม deploy ไลฟ์ (CF Pages auto-deploy หลัง push)
+
+## R167 — 2026-12-01 — LINE login: map provider เป็น custom OIDC key `custom:line` (+ ledger repair 243–245)
+
+- **ที่มา (Owner):** LINE login ได้ 400 `Unsupported provider: Provider line could not be found` — Custom OIDC Provider ชื่อแสดง `line` แต่ key จริงคือ `custom:line`
+- **แก้:** `src/lib/socialLogin.ts` — เมื่อ provider เป็น line ส่ง `custom:line` แทน `line` (google/facebook คงเดิม)
+- **Regression:** `src/__tests__/socialLogin.test.ts` +2 tests (LINE→`custom:line` + scopes `openid profile email`; google คงเดิม) · 14 ผ่าน
+- **Ledger repair (§18.4):** remote ledger เดิม 242 (max 242) แต่ schema 243/244/245 live (`products.brand_id` · `customer_channel_identities.brand_id` · `social_handoff_tokens` + `consume_social_handoff_token`) → `supabase migration repair --status applied 243 244 245` → ledger **245/245**
+- **Gates:** tsc 0 · lint OK · vitest 289 files/3,285 tests · build PWA v1.3.0
+- **Deploy:** frontend (CF Pages auto-deploy หลัง push) · client-only
+- **Live test:** Owner ทดสอบ LINE login บนไลฟ์
 
 ---
 
-## R166-P8 â€” 2026-12-01 â€” F-B3: PSID Auto-Link à¸œà¹ˆà¸²à¸™ opaque handoff token (à¹„à¸¡à¹ˆà¹ƒà¸ªà¹ˆ PSID à¸”à¸´à¸šà¹ƒà¸™ URL)
+## R166-P8 — 2026-12-01 — F-B3: PSID Auto-Link ผ่าน opaque handoff token (ไม่ใส่ PSID ดิบใน URL)
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** un-defer F-B3 Â· 3 à¸„à¸³à¸•à¸±à¸”à¸ªà¸´à¸™: (1) à¹„à¸¡à¹ˆà¸­à¸™à¸¸à¸¡à¸±à¸•à¸´ PSID à¸”à¸´à¸šà¹ƒà¸™ `?s=` â†’ à¹ƒà¸Šà¹‰ opaque token `?h=` (TTL à¸ªà¸±à¹‰à¸™ Â· single-use Â· à¸«à¹‰à¸²à¸¡ log Â· Referrer-Policy: no-referrer) (2) hook à¸«à¸¥à¸±à¸ = à¸ªà¸£à¹‰à¸²à¸‡à¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸ªà¸³à¹€à¸£à¹‡à¸ˆ + fallback = à¸¥à¹‡à¸­à¸à¸­à¸´à¸™à¸„à¸£à¸±à¹‰à¸‡à¹à¸£à¸à¸«à¸¥à¸±à¸‡ handoff (upsert) (3) à¸„à¸­à¸¡à¹€à¸¡à¸™à¸•à¹Œ FB â†’ map à¹€à¸›à¹‡à¸™ 'messenger' + is_comment=true (à¸¢à¸·à¸™à¸¢à¸±à¸™ m179: channel CHECK IN messenger/line à¹„à¸¡à¹ˆà¸¡à¸µ comment)
-- **1 (migration 245):** `social_handoff_tokens` (token PK Â· channel Â· external_id=PSID server-side Â· is_comment Â· expires_at Â· used_at) + RLS deny client + RPC `consume_social_handoff_token(p_token)` (JWT Â· single-use Â· TTL Â· à¸œà¸¹à¸ PSID à¹€à¸‚à¹‰à¸² channel_identities source='order_link')
-- **2 (server encode):** `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` à¹€à¸‚à¸µà¸¢à¸™ `{v:1,src,t,h}` (h=opaque, 8â€“128, à¹„à¸¡à¹ˆà¸¡à¸µ URL)
-- **3 (worker):** `social-ai-worker` à¸ªà¸£à¹‰à¸²à¸‡ `crypto.randomUUID()` token + insert `social_handoff_tokens` (channel=socialSrc, external_id=ev.sender_id, is_comment, expires 15 à¸™à¸²à¸—à¸µ) + à¸ªà¹ˆà¸‡ h à¹€à¸‰à¸žà¸²à¸°à¹€à¸¡à¸·à¹ˆà¸­ insert 201
-- **4 (web decode):** `socialHandoff` `decodeSocialContextParam` à¸„à¸·à¸™ h (fail-closed) + `saveSocialHandoff` à¹€à¸à¹‡à¸š h + `Layout` à¸ªà¹ˆà¸‡ `socialCtx?.h`
-- **5 (client hook):** `notificationManager` `consumeSocialHandoffToken` + `linkSocialHandoffAfterOrder` (à¸­à¹ˆà¸²à¸™ handoff.h â†’ consume) Â· hook à¹ƒà¸™ `createOrderDetailed` (à¸—à¸±à¹‰à¸‡ pickup/à¸›à¸à¸•à¸´)
-- **6 (test):** à¹ƒà¸«à¸¡à¹ˆ `f-b3PsidAutolink.test.ts` (10) â€” token round-trip Â· migration 245 contract Â· worker Â· client hook
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **289 à¹„à¸Ÿà¸¥à¹Œ/3,283 à¸œà¹ˆà¸²à¸™** (+1 à¹„à¸Ÿà¸¥à¹Œ/+10 tests) Â· build OK (PWA v1.3.0) Â· **migration 245 APPLIED (DB à¸¢à¸·à¸™à¸¢à¸±à¸™)** Â· ledger **245/245**
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **MIGRATION_APPLIED (245)** Â· **DEPLOYED `social-ai-worker` (112kB) + web build (2026-12-01, exit=0)** Â· LIVE_TEST_PENDING
+- **ที่มา (Owner):** un-defer F-B3 · 3 คำตัดสิน: (1) ไม่อนุมัติ PSID ดิบใน `?s=` → ใช้ opaque token `?h=` (TTL สั้น · single-use · ห้าม log · Referrer-Policy: no-referrer) (2) hook หลัก = สร้างออเดอร์สำเร็จ + fallback = ล็อกอินครั้งแรกหลัง handoff (upsert) (3) คอมเมนต์ FB → map เป็น 'messenger' + is_comment=true (ยืนยัน m179: channel CHECK IN messenger/line ไม่มี comment)
+- **1 (migration 245):** `social_handoff_tokens` (token PK · channel · external_id=PSID server-side · is_comment · expires_at · used_at) + RLS deny client + RPC `consume_social_handoff_token(p_token)` (JWT · single-use · TTL · ผูก PSID เข้า channel_identities source='order_link')
+- **2 (server encode):** `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` เขียน `{v:1,src,t,h}` (h=opaque, 8–128, ไม่มี URL)
+- **3 (worker):** `social-ai-worker` สร้าง `crypto.randomUUID()` token + insert `social_handoff_tokens` (channel=socialSrc, external_id=ev.sender_id, is_comment, expires 15 นาที) + ส่ง h เฉพาะเมื่อ insert 201
+- **4 (web decode):** `socialHandoff` `decodeSocialContextParam` คืน h (fail-closed) + `saveSocialHandoff` เก็บ h + `Layout` ส่ง `socialCtx?.h`
+- **5 (client hook):** `notificationManager` `consumeSocialHandoffToken` + `linkSocialHandoffAfterOrder` (อ่าน handoff.h → consume) · hook ใน `createOrderDetailed` (ทั้ง pickup/ปกติ)
+- **6 (test):** ใหม่ `f-b3PsidAutolink.test.ts` (10) — token round-trip · migration 245 contract · worker · client hook
+- **ตรวจ:** tsc 0 · lint OK · vitest **289 ไฟล์/3,283 ผ่าน** (+1 ไฟล์/+10 tests) · build OK (PWA v1.3.0) · **migration 245 APPLIED (DB ยืนยัน)** · ledger **245/245**
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (245)** · **DEPLOYED `social-ai-worker` (112kB) + web build (2026-12-01, exit=0)** · LIVE_TEST_PENDING
 - **Evidence:** `docs/PROD_DEPLOYMENT_RECORD_2026-12-01_F-B3.md`
 
-## R166-P7 â€” 2026-12-01 â€” F-TEN1: Brand-scoped menu + social tenant scoping + slug robustness
+## R166-P7 — 2026-12-01 — F-TEN1: Brand-scoped menu + social tenant scoping + slug robustness
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** (1) `?brand=crymebaby` à¹„à¸¡à¹ˆà¸•à¸£à¸‡ slug (brand = `cry-me-baby`, tenant = `crymebaby`) (2) à¸—à¸¸à¸ brand à¹€à¸«à¹‡à¸™à¹€à¸¡à¸™à¸¹à¸‚à¸­à¸‡à¸•à¸±à¸§à¹€à¸­à¸‡ (3) `customer_channel_identities.brand_id` à¸•à¹‰à¸­à¸‡à¸—à¸³ social scoping à¹ƒà¸«à¹‰à¸„à¸£à¸š Â· à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´ `brand_id` nullable (NULL = à¸£à¹ˆà¸§à¸¡à¸—à¸¸à¸ brand) + à¸ªà¸£à¹‰à¸²à¸‡ migration 243/244 (apply à¹‚à¸”à¸¢ Owner)
-- **1 (slug robustness):** `brandResolver.ts` à¹€à¸žà¸´à¹ˆà¸¡ `resolveTenantIdBySlug` + fallback 1b à¹ƒà¸™ `resolveBrand` â€” à¸–à¹‰à¸² brand slug à¹„à¸¡à¹ˆà¸žà¸š à¸¥à¸­à¸‡à¸«à¸² tenant slug â†’ default/first active brand (à¸£à¸­à¸‡à¸£à¸±à¸š `?brand=crymebaby` à¹à¸¥à¸°à¸­à¸™à¸²à¸„à¸•)
-- **2 (migration 243):** `ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_id TEXT` (nullable) + `idx_products_brand_id` + `idx_products_tenant_brand` â€” NULL = shared (46 à¹€à¸¡à¸™à¸¹à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¸«à¸²à¸¢)
-- **3 (migration 244):** `ALTER TABLE customer_channel_identities ADD COLUMN IF NOT EXISTS brand_id TEXT` (nullable) + `idx_cci_brand_id` â€” RLS à¹€à¸”à¸´à¸¡ (deny-all + admin read) à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™
-- **4 (helper):** à¹ƒà¸«à¸¡à¹ˆ `src/lib/tenantScopedReads.ts` â€” `resolveActiveBrandId`/`resolveActiveTenantId`/`brandScopeOr`/`scopeByBrand` (generic, à¹ƒà¸Šà¹‰à¹„à¸”à¹‰à¸—à¸±à¹‰à¸‡ client/server)
-- **5 (wire reads):** `getProducts`/`getSameDayProducts`/`getPreorderProducts`/`getFeaturedProducts` (scopeByBrand) Â· `aiDbContext` (in-memory filter + brand_id in select/cache) Â· `shopContext` (brandId param + cache key + `or=(brand_id.eq.X,brand_id.is.null)`) Â· `social-ai-worker`/`social-post-worker` à¸ªà¹ˆà¸‡ brandId
-- **6 (social identity):** `resolveOrCreateChannelIdentity` à¸£à¸±à¸š brandId + à¸šà¸±à¸™à¸—à¸¶à¸ `brand_id` à¸•à¸­à¸™ insert (lookup à¸„à¸‡à¹€à¸”à¸´à¸¡ channel+extUser à¸à¸±à¸™à¸‹à¹‰à¸³)
-- **7 (test):** à¹ƒà¸«à¸¡à¹ˆ `contracts_243_244_brand_scoping.test.ts` (9) + `phase7BrandScoping.test.ts` (9) Â· à¹à¸à¹‰ `crossAiConsistency.test.ts` regex à¸£à¸­à¸‡à¸£à¸±à¸š `.ts`
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **288 à¹„à¸Ÿà¸¥à¹Œ/3,273 à¸œà¹ˆà¸²à¸™** (+2 à¹„à¸Ÿà¸¥à¹Œ/+15 tests) Â· build OK (PWA v1.3.0) Â· **migration 243/244 APPLIED (DB à¸¢à¸·à¸™à¸¢à¸±à¸™ brand_id à¸„à¸£à¸š 3 à¸•à¸²à¸£à¸²à¸‡)** Â· ledger **244/244**
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **MIGRATION_APPLIED (243/244)** Â· **DEPLOYED `social-ai-worker`+`social-post-worker` (2026-12-01, exit=0)** Â· LIVE_TEST_PENDING (Owner: `?brand=cry-me-baby` + à¸ªà¸£à¹‰à¸²à¸‡à¹€à¸¡à¸™à¸¹ Cry Me Baby à¸•à¸±à¹‰à¸‡ brand_id à¹à¸¥à¹‰à¸§à¹€à¸«à¹‡à¸™à¹€à¸‰à¸žà¸²à¸°à¸‚à¸­à¸‡à¸•à¸±à¸§à¹€à¸­à¸‡)
+- **ที่มา (Owner):** (1) `?brand=crymebaby` ไม่ตรง slug (brand = `cry-me-baby`, tenant = `crymebaby`) (2) ทุก brand เห็นเมนูของตัวเอง (3) `customer_channel_identities.brand_id` ต้องทำ social scoping ให้ครบ · อนุมัติ `brand_id` nullable (NULL = ร่วมทุก brand) + สร้าง migration 243/244 (apply โดย Owner)
+- **1 (slug robustness):** `brandResolver.ts` เพิ่ม `resolveTenantIdBySlug` + fallback 1b ใน `resolveBrand` — ถ้า brand slug ไม่พบ ลองหา tenant slug → default/first active brand (รองรับ `?brand=crymebaby` และอนาคต)
+- **2 (migration 243):** `ALTER TABLE products ADD COLUMN IF NOT EXISTS brand_id TEXT` (nullable) + `idx_products_brand_id` + `idx_products_tenant_brand` — NULL = shared (46 เมนูเดิมไม่หาย)
+- **3 (migration 244):** `ALTER TABLE customer_channel_identities ADD COLUMN IF NOT EXISTS brand_id TEXT` (nullable) + `idx_cci_brand_id` — RLS เดิม (deny-all + admin read) ไม่ต้องเปลี่ยน
+- **4 (helper):** ใหม่ `src/lib/tenantScopedReads.ts` — `resolveActiveBrandId`/`resolveActiveTenantId`/`brandScopeOr`/`scopeByBrand` (generic, ใช้ได้ทั้ง client/server)
+- **5 (wire reads):** `getProducts`/`getSameDayProducts`/`getPreorderProducts`/`getFeaturedProducts` (scopeByBrand) · `aiDbContext` (in-memory filter + brand_id in select/cache) · `shopContext` (brandId param + cache key + `or=(brand_id.eq.X,brand_id.is.null)`) · `social-ai-worker`/`social-post-worker` ส่ง brandId
+- **6 (social identity):** `resolveOrCreateChannelIdentity` รับ brandId + บันทึก `brand_id` ตอน insert (lookup คงเดิม channel+extUser กันซ้ำ)
+- **7 (test):** ใหม่ `contracts_243_244_brand_scoping.test.ts` (9) + `phase7BrandScoping.test.ts` (9) · แก้ `crossAiConsistency.test.ts` regex รองรับ `.ts`
+- **ตรวจ:** tsc 0 · lint OK · vitest **288 ไฟล์/3,273 ผ่าน** (+2 ไฟล์/+15 tests) · build OK (PWA v1.3.0) · **migration 243/244 APPLIED (DB ยืนยัน brand_id ครบ 3 ตาราง)** · ledger **244/244**
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (243/244)** · **DEPLOYED `social-ai-worker`+`social-post-worker` (2026-12-01, exit=0)** · LIVE_TEST_PENDING (Owner: `?brand=cry-me-baby` + สร้างเมนู Cry Me Baby ตั้ง brand_id แล้วเห็นเฉพาะของตัวเอง)
 
-## R166 â€” 2026-12-01 â€” Cross-AI Consistency: upsell_config à¸„à¸£à¸šà¸—à¸¸à¸à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡ + single-source pure core
+## R166 — 2026-12-01 — Cross-AI Consistency: upsell_config ครบทุกช่องทาง + single-source pure core
 
-- **à¸—à¸µà¹ˆà¸¡à¸² (Owner):** "à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸•à¹‰à¸­à¸‡à¸•à¸£à¸‡à¸à¸±à¸™à¸—à¸¸à¸ AI à¸—à¸µà¹ˆà¸•à¸­à¸šà¸¥à¸¹à¸à¸„à¹‰à¸²à¸—à¸±à¹‰à¸‡à¸£à¸°à¸šà¸š ... à¸•à¸±à¹‰à¸‡à¹à¸•à¹ˆà¹‚à¸žà¸ª à¸•à¸­à¸šà¸–à¸²à¸¡à¹ƒà¸™à¹‚à¸žà¸ª à¹ƒà¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ à¸ªà¸£à¸¸à¸›à¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸ªà¹ˆà¸‡à¸•à¹ˆà¸­à¸•à¸°à¸à¸£à¹‰à¸² à¹à¸¥à¸°à¹€à¸§à¹‡à¸š à¸—à¸³à¸‡à¸²à¸™à¸•à¹ˆà¸­à¹€à¸™à¸·à¹ˆà¸­à¸‡à¸à¸±à¸™" Â· à¸•à¸£à¸§à¸ˆ audit à¸žà¸š divergence à¹€à¸”à¸µà¸¢à¸§ = **upsell_config à¸¡à¸µà¹à¸„à¹ˆà¹€à¸§à¹‡à¸š (R160) à¹„à¸¡à¹ˆà¸¡à¸µ server** (order-window/cart/`?s=`/persona à¸•à¸£à¸‡à¸à¸±à¸™à¹à¸¥à¹‰à¸§) Â· Owner à¸¢à¸·à¸™à¸¢à¸±à¸™ inject à¸—à¸¸à¸à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡
-- **A (single-source pure core):** à¸¢à¹‰à¸²à¸¢ pure à¸ˆà¸²à¸ `src/lib/upsellConfig.ts` â†’ **à¹ƒà¸«à¸¡à¹ˆ `supabase/functions/_shared/upsellConfig.ts`** (generic `<T extends UpsellProductLike>` à¸„à¸‡à¸Šà¸™à¸´à¸” caller: client à¹„à¸”à¹‰ `Product[]` à¸„à¸·à¸™, server à¹„à¸”à¹‰à¸Šà¸™à¸´à¸”à¸•à¸±à¸§à¹€à¸­à¸‡) Â· `src/lib/upsellConfig.ts` à¹€à¸›à¹‡à¸™ re-export + à¸„à¸‡ helper à¹à¸­à¸”à¸¡à¸´à¸™ `collectAddonGroups`
-- **B (single-source AI context):** à¸¢à¹‰à¸²à¸¢ `buildUpsellContext` â†’ **à¹ƒà¸«à¸¡à¹ˆ `_shared/aiUpsellContext.ts`** (generic) Â· `src/lib/aiUpsellContext.ts` à¹€à¸›à¹‡à¸™ re-export
-- **C (server loader):** **à¹ƒà¸«à¸¡à¹ˆ `_shared/upsellServer.ts`** (pure orchestration â€” à¸£à¸±à¸š `fetchJson` à¸ˆà¸²à¸ worker) Â· `loadUpsellContext(fetchJson, cartProductIds)` (cart-based) + `loadUpsellPromoLine(fetchJson)` (config-based à¸ªà¸³à¸«à¸£à¸±à¸šà¹‚à¸žà¸ªà¸•à¹Œà¹„à¸¡à¹ˆà¸¡à¸µà¸•à¸°à¸à¸£à¹‰à¸²) à¸­à¹ˆà¸²à¸™ products (à¸¡à¸µ price) + `business_settings.upsell_config`
-- **D (wire server):** `social-ai-worker` inject `loadUpsellContext(..., relevantProductIds)` à¸•à¹ˆà¸­à¸—à¹‰à¸²à¸¢ `crossSellPrompt` à¹ƒà¸™ `draftSystem` (à¸„à¸­à¸¡à¹€à¸¡à¸™à¸•à¹Œ + Messenger) Â· `social-post-worker` inject `loadUpsellPromoLine` à¹€à¸‚à¹‰à¸² `userMsg` (à¹‚à¸žà¸ªà¸•à¹Œà¹€à¸ˆà¸™)
-- **E (parity test):** à¹ƒà¸«à¸¡à¹ˆ `src/__tests__/crossAiConsistency.test.ts` (13) â€” order-window parity (client+server) Â· upsell parity (web+worker+post) Â· single-source re-export Â· persona "à¸„à¸£à¸±à¸š" Â· cart v1/v2 + `?s=` {v:1,src,t} round-trip Â· à¸«à¹‰à¸²à¸¡ "Omise"
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **286 à¹„à¸Ÿà¸¥à¹Œ/3,256 à¸œà¹ˆà¸²à¸™** (+1 à¹„à¸Ÿà¸¥à¹Œ/+13 tests) Â· build OK (PWA v1.3.0) Â· à¹„à¸¡à¹ˆà¸¡à¸µ migration à¹ƒà¸«à¸¡à¹ˆ (ledger à¸„à¸‡ 242/242) Â· pure `_shared` typecheck à¹à¸¢à¸ 0
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **DEPLOYED `social-ai-worker`+`social-post-worker` (2026-12-01, exit=0)** Â· LIVE_TEST_PENDING (Owner: à¹€à¸—à¸µà¸¢à¸š 4 à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡ â€” à¹€à¸§à¹‡à¸š / à¸„à¸­à¸¡à¹€à¸¡à¸™à¸•à¹Œà¹‚à¸žà¸ªà¸•à¹Œ / Messenger / à¹‚à¸žà¸ªà¸•à¹Œà¹€à¸ˆà¸™ â€” à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹€à¸¡à¸™à¸¹/à¸£à¸²à¸„à¸²/à¸£à¸­à¸š/upsell à¸•à¸£à¸‡à¸à¸±à¸™)
+- **ที่มา (Owner):** "ข้อมูลต้องตรงกันทุก AI ที่ตอบลูกค้าทั้งระบบ ... ตั้งแต่โพส ตอบถามในโพส ในข้อความ สรุปออเดอร์ส่งต่อตะกร้า และเว็บ ทำงานต่อเนื่องกัน" · ตรวจ audit พบ divergence เดียว = **upsell_config มีแค่เว็บ (R160) ไม่มี server** (order-window/cart/`?s=`/persona ตรงกันแล้ว) · Owner ยืนยัน inject ทุกช่องทาง
+- **A (single-source pure core):** ย้าย pure จาก `src/lib/upsellConfig.ts` → **ใหม่ `supabase/functions/_shared/upsellConfig.ts`** (generic `<T extends UpsellProductLike>` คงชนิด caller: client ได้ `Product[]` คืน, server ได้ชนิดตัวเอง) · `src/lib/upsellConfig.ts` เป็น re-export + คง helper แอดมิน `collectAddonGroups`
+- **B (single-source AI context):** ย้าย `buildUpsellContext` → **ใหม่ `_shared/aiUpsellContext.ts`** (generic) · `src/lib/aiUpsellContext.ts` เป็น re-export
+- **C (server loader):** **ใหม่ `_shared/upsellServer.ts`** (pure orchestration — รับ `fetchJson` จาก worker) · `loadUpsellContext(fetchJson, cartProductIds)` (cart-based) + `loadUpsellPromoLine(fetchJson)` (config-based สำหรับโพสต์ไม่มีตะกร้า) อ่าน products (มี price) + `business_settings.upsell_config`
+- **D (wire server):** `social-ai-worker` inject `loadUpsellContext(..., relevantProductIds)` ต่อท้าย `crossSellPrompt` ใน `draftSystem` (คอมเมนต์ + Messenger) · `social-post-worker` inject `loadUpsellPromoLine` เข้า `userMsg` (โพสต์เจน)
+- **E (parity test):** ใหม่ `src/__tests__/crossAiConsistency.test.ts` (13) — order-window parity (client+server) · upsell parity (web+worker+post) · single-source re-export · persona "ครับ" · cart v1/v2 + `?s=` {v:1,src,t} round-trip · ห้าม "Omise"
+- **ตรวจ:** tsc 0 · lint OK · vitest **286 ไฟล์/3,256 ผ่าน** (+1 ไฟล์/+13 tests) · build OK (PWA v1.3.0) · ไม่มี migration ใหม่ (ledger คง 242/242) · pure `_shared` typecheck แยก 0
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED `social-ai-worker`+`social-post-worker` (2026-12-01, exit=0)** · LIVE_TEST_PENDING (Owner: เทียบ 4 ช่องทาง — เว็บ / คอมเมนต์โพสต์ / Messenger / โพสต์เจน — ข้อมูลเมนู/ราคา/รอบ/upsell ตรงกัน)
 
-## R165 â€” 2026-12-01 â€” Fix: /talk-to-bite à¹à¸™à¸°à¸™à¸³à¹€à¸¡à¸™à¸¹à¸—à¸µà¹ˆà¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¸§à¹ˆà¸² "à¸‚à¸²à¸¢à¹„à¸”à¹‰à¸§à¸±à¸™à¸™à¸µà¹‰" (à¸œà¸´à¸”à¸›à¸£à¸°à¹€à¸ à¸—/à¸ªà¸±à¹ˆà¸‡à¹„à¸¡à¹ˆà¹„à¸”à¹‰)
+## R165 — 2026-12-01 — Fix: /talk-to-bite แนะนำเมนูที่ยังไม่ลงปฏิทินว่า "ขายได้วันนี้" (ผิดประเภท/สั่งไม่ได้)
 
-- **à¸­à¸²à¸à¸²à¸£ (Owner live):** `/talk-to-bite` à¹à¸™à¸°à¸™à¸³à¸ªà¸´à¸™à¸„à¹‰à¸²à¸œà¸´à¸”à¸›à¸£à¸°à¹€à¸ à¸— + à¸–à¸²à¸¡ "à¸ªà¸±à¹ˆà¸‡à¸­à¸°à¹„à¸£à¹„à¸”à¹‰à¸šà¹‰à¸²à¸‡à¸§à¸±à¸™à¸™à¸µà¹‰" à¸¢à¸±à¸‡à¹„à¸›à¸žà¸¹à¸”à¸–à¸¶à¸‡à¹€à¸¡à¸™à¸¹à¸—à¸µà¹ˆà¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™ (à¸‹à¸¶à¹ˆà¸‡à¸ªà¸±à¹ˆà¸‡à¹„à¸¡à¹ˆà¹„à¸”à¹‰)
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸:** `src/lib/aiDbContext.ts` MENU à¹€à¸”à¸´à¸¡à¸¥à¸´à¸ªà¸ªà¸´à¸™à¸„à¹‰à¸² `is_available` à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”à¸ à¸²à¸¢à¹ƒà¸•à¹‰ "MENU (à¸‚à¸²à¸¢à¹„à¸”à¹‰à¸§à¸±à¸™à¸™à¸µà¹‰)" à¹‚à¸”à¸¢à¹„à¸¡à¹ˆà¸à¸£à¸­à¸‡à¸•à¸²à¸¡à¸£à¸­à¸šà¸ˆà¸±à¸”à¸ªà¹ˆà¸‡/à¸›à¸à¸´à¸—à¸´à¸™ â†’ à¹€à¸¡à¸™à¸¹à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¸¡à¸µà¹à¸–à¸§ `menu_schedule` (à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™) à¹‚à¸œà¸¥à¹ˆà¹€à¸›à¹‡à¸™à¸ªà¸±à¹ˆà¸‡à¹„à¸”à¹‰à¸§à¸±à¸™à¸™à¸µà¹‰ (server `shopContext.ts` à¸¡à¸µ `filterCatalogByOrderWindow`/`assessProductWindows` R100 à¹à¸•à¹ˆ client à¹„à¸¡à¹ˆà¸¡à¸µ)
-- **à¹à¸à¹‰:** à¸™à¸³ `assessProductWindows` (pure à¸ˆà¸²à¸ `_shared/orderWindow.ts`) à¹€à¸‚à¹‰à¸² `aiDbContext.ts` à¹à¸¢à¸ MENU à¹€à¸›à¹‡à¸™ 3 à¸à¸¥à¸¸à¹ˆà¸¡à¸•à¸£à¸‡ server: **à¸ªà¹ˆà¸‡à¸§à¸±à¸™à¸™à¸µà¹‰ (Same-Day)** / **à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ (Pre-Order â€” à¸•à¸²à¸¡à¸§à¸±à¸™à¹ƒà¸™à¸›à¸à¸´à¸—à¸´à¸™)** / **à¸œà¹ˆà¸²à¸™à¸£à¸­à¸š/à¸§à¸±à¸™à¸™à¸µà¹‰à¹„à¸¡à¹ˆà¸¡à¸µà¸£à¸­à¸š (à¸ªà¸±à¹ˆà¸‡à¹„à¸¡à¹ˆà¹„à¸”à¹‰)** Â· à¸–à¹‰à¸²à¸”à¸¶à¸‡à¸£à¸­à¸š/à¸›à¸à¸´à¸—à¸´à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰ = à¸«à¹‰à¸²à¸¡à¹€à¸„à¸¥à¸¡ "à¸§à¸±à¸™à¸™à¸µà¹‰" (ZERO-FAKE)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **285/3,243** (+1 R165) Â· build OK (PWA v1.3.0) Â· à¹€à¸—à¸ª `aiDbContext.test.ts` à¹€à¸žà¸´à¹ˆà¸¡ R165 (14)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· LIVE_TEST_PENDING (Owner: `/talk-to-bite` à¸–à¸²à¸¡ "à¸ªà¸±à¹ˆà¸‡à¸­à¸°à¹„à¸£à¹„à¸”à¹‰à¸§à¸±à¸™à¸™à¸µà¹‰" â†’ à¸•à¹‰à¸­à¸‡à¹„à¸¡à¹ˆà¹à¸™à¸°à¸™à¸³à¹€à¸¡à¸™à¸¹à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™)
+- **อาการ (Owner live):** `/talk-to-bite` แนะนำสินค้าผิดประเภท + ถาม "สั่งอะไรได้บ้างวันนี้" ยังไปพูดถึงเมนูที่ยังไม่ลงปฏิทิน (ซึ่งสั่งไม่ได้)
+- **ต้นเหตุ:** `src/lib/aiDbContext.ts` MENU เดิมลิสสินค้า `is_available` ทั้งหมดภายใต้ "MENU (ขายได้วันนี้)" โดยไม่กรองตามรอบจัดส่ง/ปฏิทิน → เมนูพรีออเดอร์ที่ไม่มีแถว `menu_schedule` (ยังไม่ลงปฏิทิน) โผล่เป็นสั่งได้วันนี้ (server `shopContext.ts` มี `filterCatalogByOrderWindow`/`assessProductWindows` R100 แต่ client ไม่มี)
+- **แก้:** นำ `assessProductWindows` (pure จาก `_shared/orderWindow.ts`) เข้า `aiDbContext.ts` แยก MENU เป็น 3 กลุ่มตรง server: **ส่งวันนี้ (Same-Day)** / **พรีออเดอร์ (Pre-Order — ตามวันในปฏิทิน)** / **ผ่านรอบ/วันนี้ไม่มีรอบ (สั่งไม่ได้)** · ถ้าดึงรอบ/ปฏิทินไม่ได้ = ห้ามเคลม "วันนี้" (ZERO-FAKE)
+- **ตรวจ:** tsc 0 · lint OK · vitest **285/3,243** (+1 R165) · build OK (PWA v1.3.0) · เทส `aiDbContext.test.ts` เพิ่ม R165 (14)
+- **สถานะ:** CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING (Owner: `/talk-to-bite` ถาม "สั่งอะไรได้วันนี้" → ต้องไม่แนะนำเมนูยังไม่ลงปฏิทิน)
 
-## R159â€“R164 â€” 2026-12-01 â€” AI Context Closure (BiteMeBaby context à¸ªà¸¡à¸šà¸¹à¸£à¸“à¹Œà¸à¹ˆà¸­à¸™ tenant)
+## R159–R164 — 2026-12-01 — AI Context Closure (BiteMeBaby context สมบูรณ์ก่อน tenant)
 
-- **à¸—à¸µà¹ˆà¸¡à¸²:** Owner "context à¸‚à¸­à¸‡ BiteMeBaby à¹€à¸­à¸‡à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸ªà¸¡à¸šà¸¹à¸£à¸“à¹Œà¸•à¸²à¸¡ 8 à¸ˆà¸¸à¸” (G1-G8) â†’ à¸žà¹ˆà¸§à¸‡à¹„à¸›à¸–à¸¶à¸‡ tenant isolation" Â· à¸›à¸´à¸”à¸—à¸µà¸¥à¸°à¹„à¸Ÿà¸¥à¹Œ atomic
-- **R159 (G5):** à¹ƒà¸«à¸¡à¹ˆ `supabase/functions/_shared/storeStatusLines.ts` (pure â€” buildStoreStatusLines/buildMenuCalendarLines à¸¢à¹‰à¸²à¸¢à¸ˆà¸²à¸ shopContext.ts) Â· `src/lib/aiDbContext.ts` à¹€à¸žà¸´à¹ˆà¸¡ query `delivery_rounds`+`menu_schedule` + inject STORE STATUS (à¸ªà¸”) + MENU CALENDAR (cap 3,500â†’4,500) à¹ƒà¸«à¹‰à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹€à¸—à¹ˆà¸² server `shopContext.ts` (à¸›à¸´à¸”à¸Šà¹ˆà¸­à¸‡à¸§à¹ˆà¸²à¸‡ "context builder à¸ªà¸­à¸‡à¸—à¸²à¸‡")
-- **R160 (G7):** à¹ƒà¸«à¸¡à¹ˆ `src/lib/aiUpsellContext.ts` (pure `buildUpsellContext`) Â· `TalkToBite.tsx.composeRealContext()` à¹€à¸›à¹‡à¸™ async à¸­à¹ˆà¸²à¸™ `getBusinessSettings()[UPSELL_CONFIG_KEY]` â†’ `parseUpsellConfig` â†’ `resolveUpsellProducts` â†’ inject à¸šà¸£à¸£à¸—à¸±à¸” UPSELL (à¸•à¸±à¸”à¸ªà¸´à¸™à¸„à¹‰à¸²à¹ƒà¸™à¸•à¸°à¸à¸£à¹‰à¸²/à¸‹à¹‰à¸³à¸­à¸­à¸) â€” AI à¹€à¸«à¹‡à¸™ upsell à¸—à¸µà¹ˆà¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¹‰à¸‡ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹à¸„à¹ˆ cross-sell coupon
-- **R161 (G8):** `aiService.ts` SYSTEM_PROMPT à¸¥à¸š "Omise"â†’"QR PromptPay", à¸¥à¸š "delivery rounds (morning, midday, evening)"/"5km radius" à¹ƒà¸«à¹‰à¸”à¸¶à¸‡à¸ˆà¸²à¸ context Â· `shopContext.ts` SHOP_FACTS_TH à¹€à¸›à¹‡à¸™ fallback + comment à¸¢à¸·à¸™à¸¢à¸±à¸™ STORE STATUS (à¸ªà¸”)=authority
-- **R162 (G2 â€” verified):** social-ai-worker à¹‚à¸«à¸¥à¸” orderHistory (958-967) + inject draftSystem (1068) + order_cancel/order_modify canonical RPC (1012-1044) â€” à¸„à¸£à¸šà¸•à¸²à¸¡ R97 à¹à¸¥à¹‰à¸§ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹à¸à¹‰
-- **R163 (G3/G6 â€” verified):** memory continuity â€” guest=local aiMemory + sessionStorage handoff (R63 by-design), authenticated=server timeline (fetchSocialTimelineForWeb) + hydrateMemoryFromServer + sessionStorage fallback â€” à¸„à¸£à¸šà¸•à¸²à¸¡à¸­à¸­à¸à¹à¸šà¸š
-- **R164 (G1/G4):** à¸‚à¸¢à¸²à¸¢ `socialAiContinuity.test.ts` à¸„à¸£à¸­à¸š VOICE_MODE_DIRECTIVE (aiService.ts) â€” persona "à¸„à¸£à¸±à¸š"/à¸Šà¸·à¹ˆà¸­ Bite à¸•à¸£à¸‡à¸—à¸¸à¸à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡ à¸«à¹‰à¸²à¸¡ "à¸„à¹ˆà¸°"
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **285 à¹„à¸Ÿà¸¥à¹Œ/3,242 à¸œà¹ˆà¸²à¸™** (+1 à¹„à¸Ÿà¸¥à¹Œ `aiUpsellContext.test.ts`/+10 tests) Â· build OK (PWA v1.3.0) Â· à¹„à¸¡à¹ˆà¸¡à¸µ migration à¹ƒà¸«à¸¡à¹ˆ
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· LIVE_TEST_PENDING (Owner) Â· Phase 7 (tenant F-TEN1) GATED (brand flag OFF + schema `brand_id` unconfirmed)
+- **ที่มา:** Owner "context ของ BiteMeBaby เองยังไม่สมบูรณ์ตาม 8 จุด (G1-G8) → พ่วงไปถึง tenant isolation" · ปิดทีละไฟล์ atomic
+- **R159 (G5):** ใหม่ `supabase/functions/_shared/storeStatusLines.ts` (pure — buildStoreStatusLines/buildMenuCalendarLines ย้ายจาก shopContext.ts) · `src/lib/aiDbContext.ts` เพิ่ม query `delivery_rounds`+`menu_schedule` + inject STORE STATUS (สด) + MENU CALENDAR (cap 3,500→4,500) ให้ข้อมูลเท่า server `shopContext.ts` (ปิดช่องว่าง "context builder สองทาง")
+- **R160 (G7):** ใหม่ `src/lib/aiUpsellContext.ts` (pure `buildUpsellContext`) · `TalkToBite.tsx.composeRealContext()` เป็น async อ่าน `getBusinessSettings()[UPSELL_CONFIG_KEY]` → `parseUpsellConfig` → `resolveUpsellProducts` → inject บรรทัด UPSELL (ตัดสินค้าในตะกร้า/ซ้ำออก) — AI เห็น upsell ที่แอดมินตั้ง ไม่ใช่แค่ cross-sell coupon
+- **R161 (G8):** `aiService.ts` SYSTEM_PROMPT ลบ "Omise"→"QR PromptPay", ลบ "delivery rounds (morning, midday, evening)"/"5km radius" ให้ดึงจาก context · `shopContext.ts` SHOP_FACTS_TH เป็น fallback + comment ยืนยัน STORE STATUS (สด)=authority
+- **R162 (G2 — verified):** social-ai-worker โหลด orderHistory (958-967) + inject draftSystem (1068) + order_cancel/order_modify canonical RPC (1012-1044) — ครบตาม R97 แล้ว ไม่ต้องแก้
+- **R163 (G3/G6 — verified):** memory continuity — guest=local aiMemory + sessionStorage handoff (R63 by-design), authenticated=server timeline (fetchSocialTimelineForWeb) + hydrateMemoryFromServer + sessionStorage fallback — ครบตามออกแบบ
+- **R164 (G1/G4):** ขยาย `socialAiContinuity.test.ts` ครอบ VOICE_MODE_DIRECTIVE (aiService.ts) — persona "ครับ"/ชื่อ Bite ตรงทุกช่องทาง ห้าม "ค่ะ"
+- **ตรวจ:** tsc 0 · lint OK · vitest **285 ไฟล์/3,242 ผ่าน** (+1 ไฟล์ `aiUpsellContext.test.ts`/+10 tests) · build OK (PWA v1.3.0) · ไม่มี migration ใหม่
+- **สถานะ:** CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING (Owner) · Phase 7 (tenant F-TEN1) GATED (brand flag OFF + schema `brand_id` unconfirmed)
 
-## R158 â€” 2026-11-30 â€” Fix: AdminTenants list à¸§à¹ˆà¸²à¸‡à¹€à¸›à¸¥à¹ˆà¸² (à¸‚à¸²à¸” useEffect) + à¸¢à¸·à¸™à¸¢à¸±à¸™ migration 242
+## R158 — 2026-11-30 — Fix: AdminTenants list ว่างเปล่า (ขาด useEffect) + ยืนยัน migration 242
 
-- **à¸ªà¸²à¹€à¸«à¸•à¸¸à¸ˆà¸£à¸´à¸‡:** `AdminTenants` à¹„à¸¡à¹ˆà¸¡à¸µ `useEffect` à¹€à¸£à¸µà¸¢à¸ `loadAll()` à¸•à¸­à¸™ mount â†’ `loading` à¸„à¹‰à¸²à¸‡ `true` à¸•à¸¥à¸­à¸” â†’ à¸«à¸™à¹‰à¸²à¸ˆà¸­à¸§à¹ˆà¸²à¸‡à¹€à¸›à¸¥à¹ˆà¸² à¹„à¸¡à¹ˆà¹€à¸„à¸¢à¹„à¸›à¹€à¸£à¸µà¸¢à¸ `tenant_list_admin` à¹€à¸¥à¸¢ (à¸›à¸±à¸à¸«à¸²à¸•à¸±à¹‰à¸‡à¹à¸•à¹ˆ R157, à¸•à¹ˆà¸²à¸‡à¸ˆà¸²à¸ `AdminBrands` à¸—à¸µà¹ˆà¹à¸à¹‰à¹„à¸§à¹‰à¹à¸¥à¹‰à¸§)
-- **à¹à¸à¹‰:** à¹ƒà¸™ `src/pages/admin/AdminTenants.tsx` à¹€à¸žà¸´à¹ˆà¸¡ `import { useEffect } from 'react'` + `useEffect(() => { void loadAll() }, [])` à¸«à¸¥à¸±à¸‡à¸Ÿà¸±à¸‡à¸à¹Œà¸Šà¸±à¸™ `loadAll()` Â· à¸•à¹ˆà¸²à¸‡à¸ˆà¸²à¸ `listTenantsStrict()`/`LoadErrorBanner` (R158 à¹à¸¥à¹‰à¸§) à¸—à¸µà¹ˆà¹€à¸­à¸²à¹„à¸§à¹‰à¸§à¸´à¸™à¸´à¸ˆà¸‰à¸±à¸¢ error à¸ˆà¸£à¸´à¸‡
-- **à¹à¸¢à¸à¸à¸±à¸š migration 242:** `tenant_list_admin` à¸—à¸µà¹ˆà¸¢à¸±à¸‡à¹„à¸¡à¹ˆ bypass RLS â†’ à¸•à¹‰à¸­à¸‡ apply `supabase/migrations/242_tenant_rpc_canonical_repair.sql` à¹€à¸žà¸·à¹ˆà¸­à¹ƒà¸«à¹‰ list à¸‚à¸¶à¹‰à¸™ `crymebaby`, `bmb` + à¸›à¸¸à¹ˆà¸¡à¹à¸à¹‰à¹„à¸‚/à¸ªà¸¥à¸±à¸šà¸ªà¸–à¸²à¸™à¸° (à¹à¸à¹‰ ambiguous `id` + role broaden)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest **284/3,232 à¸œà¹ˆà¸²à¸™** Â· build OK
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **MIGRATION 242 APPLIED PROD âœ…** Â· **LIVE TEST R158 PASSED âœ…** (list à¸‚à¸¶à¹‰à¸™ `crymebaby`, `bmb` Â· à¹à¸à¹‰à¹„à¸‚/à¸ªà¸¥à¸±à¸šà¸ªà¸–à¸²à¸™à¸°à¹„à¸”à¹‰) Â· **Cry Me Baby PUBLISHED âœ…** Â· **PENDING Owner:** à¸£à¸±à¸™ `scripts/create_tenant_owner.sql` (à¸ªà¸£à¹‰à¸²à¸‡ Auth user selfprint.pwa@gmail.com â†’ à¸£à¸±à¸™ DO block) + à¸•à¸±à¹‰à¸‡ `VITE_FEATURE_BRAND_ROUTING=true` à¹ƒà¸™à¹‚à¸®à¸ªà¸•à¸´à¹‰à¸‡ + à¸—à¸”à¸ªà¸­à¸š `?brand=crymebaby`
+- **สาเหตุจริง:** `AdminTenants` ไม่มี `useEffect` เรียก `loadAll()` ตอน mount → `loading` ค้าง `true` ตลอด → หน้าจอว่างเปล่า ไม่เคยไปเรียก `tenant_list_admin` เลย (ปัญหาตั้งแต่ R157, ต่างจาก `AdminBrands` ที่แก้ไว้แล้ว)
+- **แก้:** ใน `src/pages/admin/AdminTenants.tsx` เพิ่ม `import { useEffect } from 'react'` + `useEffect(() => { void loadAll() }, [])` หลังฟังก์ชัน `loadAll()` · ต่างจาก `listTenantsStrict()`/`LoadErrorBanner` (R158 แล้ว) ที่เอาไว้วินิจฉัย error จริง
+- **แยกกับ migration 242:** `tenant_list_admin` ที่ยังไม่ bypass RLS → ต้อง apply `supabase/migrations/242_tenant_rpc_canonical_repair.sql` เพื่อให้ list ขึ้น `crymebaby`, `bmb` + ปุ่มแก้ไข/สลับสถานะ (แก้ ambiguous `id` + role broaden)
+- **ตรวจ:** tsc 0 · lint OK · vitest **284/3,232 ผ่าน** · build OK
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION 242 APPLIED PROD ✅** · **LIVE TEST R158 PASSED ✅** (list ขึ้น `crymebaby`, `bmb` · แก้ไข/สลับสถานะได้) · **Cry Me Baby PUBLISHED ✅** · **PENDING Owner:** รัน `scripts/create_tenant_owner.sql` (สร้าง Auth user selfprint.pwa@gmail.com → รัน DO block) + ตั้ง `VITE_FEATURE_BRAND_ROUTING=true` ในโฮสติ้ง + ทดสอบ `?brand=crymebaby`
 
-## R157 â€” 2026-11-30 â€” Tenant UX (stay on BMB) + default brand + crymebaby owner + brand flag
+## R157 — 2026-11-30 — Tenant UX (stay on BMB) + default brand + crymebaby owner + brand flag
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner):** à¸ªà¸£à¹‰à¸²à¸‡ tenant à¹à¸¥à¹‰à¸§à¸­à¸¢à¸¹à¹ˆ BMB + default brand à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ (unpublished) + à¸šà¸±à¸à¸Šà¸µà¹€à¸ˆà¹‰à¸²à¸‚à¸­à¸‡ crymebaby + à¹€à¸›à¸´à¸” brand routing
-- **à¹à¸à¹‰à¹„à¸‚:** migration 241 (`tenant_create_admin` à¸ªà¸£à¹‰à¸²à¸‡ default brand + set default_brand_id, `is_published=false`) Â· `AdminTenants` à¹„à¸¡à¹ˆà¸ªà¸¥à¸±à¸šà¸šà¸£à¸´à¸šà¸—à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ + à¸›à¸¸à¹ˆà¸¡à¸à¸¥à¸±à¸š BMB Â· `TenantSelector` default BMB Â· `scripts/create_tenant_owner.sql` Â· `.env` à¹€à¸›à¸´à¸” flag Â· `tenantContextDefault`(3) + `contracts_241`(5)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest 283/3,226 Â· build OK Â· PENDING Owner: apply 241 + à¸£à¸±à¸™à¸ªà¸„à¸£à¸´à¸›à¸•à¹Œà¸šà¸±à¸à¸Šà¸µ + à¸•à¸±à¹‰à¸‡ env flag
+- **เป้าหมาย (Owner):** สร้าง tenant แล้วอยู่ BMB + default brand อัตโนมัติ (unpublished) + บัญชีเจ้าของ crymebaby + เปิด brand routing
+- **แก้ไข:** migration 241 (`tenant_create_admin` สร้าง default brand + set default_brand_id, `is_published=false`) · `AdminTenants` ไม่สลับบริบทอัตโนมัติ + ปุ่มกลับ BMB · `TenantSelector` default BMB · `scripts/create_tenant_owner.sql` · `.env` เปิด flag · `tenantContextDefault`(3) + `contracts_241`(5)
+- **ตรวจ:** tsc 0 · lint OK · vitest 283/3,226 · build OK · PENDING Owner: apply 241 + รันสคริปต์บัญชี + ตั้ง env flag
 
-## R156 â€” 2026-11-30 â€” Fix tenant_create_admin "query has no destination for result data" (migration 240)
+## R156 — 2026-11-30 — Fix tenant_create_admin "query has no destination for result data" (migration 240)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner):** à¸«à¸¥à¸±à¸‡ apply 239 à¸ªà¸£à¹‰à¸²à¸‡ tenant à¸‚à¸¶à¹‰à¸™ `query has no destination for result data`
-- **à¸ªà¸²à¹€à¸«à¸•à¸¸:** `tenant_create_admin` à¸ˆà¸š bare `INSERT ... RETURNING` (à¹„à¸¡à¹ˆà¸¡à¸µ destination à¹ƒà¸™ PL/pgSQL)
-- **à¹à¸à¹‰à¹„à¸‚:** migration 240 `CREATE OR REPLACE` à¹ƒà¸Šà¹‰ `RETURN QUERY INSERT ... RETURNING ...` (à¸„à¸‡ use_column + à¸ªà¸´à¸—à¸˜à¸´à¹Œà¹€à¸”à¸´à¸¡) + `contracts_240`(5)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest 281/3,218 Â· build OK Â· PENDING Owner apply 240
+- **เป้าหมาย (Owner):** หลัง apply 239 สร้าง tenant ขึ้น `query has no destination for result data`
+- **สาเหตุ:** `tenant_create_admin` จบ bare `INSERT ... RETURNING` (ไม่มี destination ใน PL/pgSQL)
+- **แก้ไข:** migration 240 `CREATE OR REPLACE` ใช้ `RETURN QUERY INSERT ... RETURNING ...` (คง use_column + สิทธิ์เดิม) + `contracts_240`(5)
+- **ตรวจ:** tsc 0 · lint OK · vitest 281/3,218 · build OK · PENDING Owner apply 240
 
-## R155 â€” 2026-11-30 â€” Dual Workstream (Storefront UX + BITE foundation) + migration 239
+## R155 — 2026-11-30 — Dual Workstream (Storefront UX + BITE foundation) + migration 239
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner):** à¸›à¸´à¸”à¸‡à¸²à¸™ Master Plan 2 à¸”à¹‰à¸²à¸™à¸—à¸µà¹ˆà¸›à¸¥à¸­à¸”à¸ à¸±à¸¢à¸•à¹ˆà¸­à¸£à¹‰à¸²à¸™à¸—à¸µà¹ˆà¹€à¸›à¸´à¸”à¸­à¸¢à¸¹à¹ˆ (à¹à¸­à¸”à¸¡à¸´à¸™à¸£à¸­à¸—à¸”à¸ªà¸­à¸šà¹„à¸¥à¸Ÿà¹Œ)
-- **F-TEN2 (à¸šà¸¥à¹‡à¸­à¸):** migration 239 à¹ƒà¸«à¸¡à¹ˆ `CREATE OR REPLACE` `tenant_create_admin`(079)+`tenant_self_register`(235) à¹€à¸•à¸´à¸¡ `#variable_conflict use_column` â†’ à¹à¸à¹‰ runtime `column reference "id" is ambiguous` (à¸«à¹‰à¸²à¸¡à¹à¸à¹‰ 235/079) + `contracts_239`(6)
-- **F-PAY:** `CheckoutPage` à¸‹à¹ˆà¸­à¸™à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸à¸šà¸±à¸•à¸£à¹€à¸¡à¸·à¹ˆà¸­ `!isOmiseConfigured()` â†’ à¹€à¸«à¸¥à¸·à¸­ QR PromptPay à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ (à¹‚à¸„à¹‰à¸”à¸šà¸±à¸•à¸£à¸­à¸¢à¸¹à¹ˆà¸„à¸£à¸š)
-- **F-A1:** `/` à¸ˆà¸²à¸ full-screen AI â†’ à¸«à¸™à¹‰à¸²à¸£à¹‰à¸²à¸™ `HomePage` (Theater inline preview + CTA `/talk-to-bite`) Â· à¸¥à¸š lazy import `TalkToBiteHomePage` Â· à¸­à¸±à¸›à¹€à¸”à¸• `shopRoute.test.ts`
-- **F-A3:** à¸„à¸­à¸¡à¹‚à¸žà¹€à¸™à¸™à¸•à¹Œà¹ƒà¸«à¸¡à¹ˆ `CategoryBannerNav` (à¸ à¸²à¸žà¹€à¸¡à¸™à¸¹ `product.image_url` + gradient) à¸šà¸™ HomePage + `categoryBannerNav`(2)
-- **à¸•à¸£à¸§à¸ˆ:** tsc 0 Â· lint OK Â· vitest 280/3,213 à¸œà¹ˆà¸²à¸™ Â· build OK Â· REPLAY à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¸£à¸±à¸™ (harness container à¹„à¸¡à¹ˆà¸•à¸£à¸‡ + manifest à¹„à¸¡à¹ˆà¸¡à¸µ 239)
-- **à¹€à¸¥à¸·à¹ˆà¸­à¸™ (à¸“ R155):** F-TEN1 (tenant scoping â€” à¹€à¸ªà¸µà¹ˆà¸¢à¸‡ live) Â· F-B2 (context parity) Â· F-B3 (PSID â€” Owner à¹€à¸¥à¸·à¹ˆà¸­à¸™) â†’ **à¸­à¸±à¸›à¹€à¸”à¸•à¸ à¸²à¸¢à¸«à¸¥à¸±à¸‡: F-TEN1 à¸›à¸´à¸” R166-P7 Â· F-B2 à¸›à¸´à¸” R159â€“R164 Â· F-B3 à¸¢à¸±à¸‡ DEFERRED (à¹à¸œà¸™à¸›à¸´à¸”à¹ƒà¸™ `.kilo/plans/*-f-b3-psid-autolink-plan.md`)**
-- **PENDING Owner apply:** 239 + LIVE_TEST à¸ªà¸£à¹‰à¸²à¸‡ tenant/Cry Me Baby
+- **เป้าหมาย (Owner):** ปิดงาน Master Plan 2 ด้านที่ปลอดภัยต่อร้านที่เปิดอยู่ (แอดมินรอทดสอบไลฟ์)
+- **F-TEN2 (บล็อก):** migration 239 ใหม่ `CREATE OR REPLACE` `tenant_create_admin`(079)+`tenant_self_register`(235) เติม `#variable_conflict use_column` → แก้ runtime `column reference "id" is ambiguous` (ห้ามแก้ 235/079) + `contracts_239`(6)
+- **F-PAY:** `CheckoutPage` ซ่อนตัวเลือกบัตรเมื่อ `!isOmiseConfigured()` → เหลือ QR PromptPay เท่านั้น (โค้ดบัตรอยู่ครบ)
+- **F-A1:** `/` จาก full-screen AI → หน้าร้าน `HomePage` (Theater inline preview + CTA `/talk-to-bite`) · ลบ lazy import `TalkToBiteHomePage` · อัปเดต `shopRoute.test.ts`
+- **F-A3:** คอมโพเนนต์ใหม่ `CategoryBannerNav` (ภาพเมนู `product.image_url` + gradient) บน HomePage + `categoryBannerNav`(2)
+- **ตรวจ:** tsc 0 · lint OK · vitest 280/3,213 ผ่าน · build OK · REPLAY ไม่ได้รัน (harness container ไม่ตรง + manifest ไม่มี 239)
+- **เลื่อน (ณ R155):** F-TEN1 (tenant scoping — เสี่ยง live) · F-B2 (context parity) · F-B3 (PSID — Owner เลื่อน) → **อัปเดตภายหลัง: F-TEN1 ปิด R166-P7 · F-B2 ปิด R159–R164 · F-B3 ยัง DEFERRED (แผนปิดใน `.kilo/plans/*-f-b3-psid-autolink-plan.md`)**
+- **PENDING Owner apply:** 239 + LIVE_TEST สร้าง tenant/Cry Me Baby
 
-## R154 â€” 2026-11-30 â€” Add-on Library (Relational, Option A) + Click-to-Toggle UX (à¸¡à¸µ migration 238)
+## R154 — 2026-11-30 — Add-on Library (Relational, Option A) + Click-to-Toggle UX (มี migration 238)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner):** à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸à¸²à¸£ â€œà¸žà¸´à¸¡à¸žà¹Œà¹à¸­à¸”à¸­à¸­à¸™à¹ƒà¸™à¹à¸•à¹ˆà¸¥à¸°à¹€à¸¡à¸™à¸¹â€ à¹ƒà¸«à¹‰à¹€à¸›à¹‡à¸™ **à¸„à¸¥à¸±à¸‡à¹à¸­à¸”à¸­à¸­à¸™à¸à¸¥à¸²à¸‡à¸‚à¸­à¸‡ tenant** (`addon_groups`/`addons`/`product_addon_groups`) + à¹ƒà¸«à¹‰à¹à¸­à¸”à¸¡à¸´à¸™à¸à¸”à¸Šà¸´à¸›à¸œà¸¹à¸à¹à¸­à¸”à¸­à¸­à¸™/à¸­à¸±à¸žà¹€à¸‹à¸¥à¹€à¸‚à¹‰à¸²à¹€à¸¡à¸™à¸¹ Â· `products.addons` (JSON) à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™ snapshot à¸£à¸²à¸„à¸²à¸ˆà¸£à¸´à¸‡à¸•à¸­à¸™à¸‚à¸²à¸¢ (237) â†’ à¹„à¸¡à¹ˆà¸à¸£à¸°à¸—à¸šà¸£à¸²à¸„à¸²/à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ
-- **à¸à¸²à¸£à¸•à¸±à¸”à¸ªà¸´à¸™à¹ƒà¸ˆ:** authoring = relational library Â· runtime pricing = `products.addons` (write-through à¸œà¹ˆà¸²à¸™ compose à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™) Â· schema à¸‚à¸¢à¸²à¸¢à¹ƒà¸™ migration 238 à¹ƒà¸«à¸¡à¹ˆ (à¸«à¹‰à¸²à¸¡à¹à¸•à¸° 067/070/071/158/237) Â· à¸—à¸¸à¸à¹à¸–à¸§à¸¡à¸µ `tenant_id` (`resolveAdminTenantId`) Â· à¹€à¸‚à¸µà¸¢à¸™ = admin/tenant_admin Â· import JSON à¹€à¸”à¸´à¸¡ = idempotent (dedupe à¸•à¸²à¸¡à¸Šà¸·à¹ˆà¸­à¸à¸¥à¸¸à¹ˆà¸¡à¸•à¹ˆà¸­ tenant)
-- **Migration 238 (`238_addon_library_relational.sql`):** à¹€à¸žà¸´à¹ˆà¸¡à¸„à¸­à¸¥à¸±à¸¡à¸™à¹Œ `addon_groups` (type/price/max_selections/promo_price/cost/margin_weight/cross_sell/max_len) Â· `addons` (promo_price/cost/margin_weight) Â· `product_addon_groups` (sort_order/is_active) Â· backfill tenant_id + SET NOT NULL Â· index 2 à¸•à¸±à¸§ Â· idempotent (IF NOT EXISTS) Â· **APPLIED à¸šà¸™ fresh replay 001â†’238 ALL GREEN** Â· **APPLIED (Owner 2026-11-30) Â· backup daily-backup #48 OK**
-- **à¹‚à¸„à¹‰à¸”à¹ƒà¸«à¸¡à¹ˆ:** `src/lib/addonCompose.ts` (`composeProductAddons` pure â€” mapping libraryâ†’JSON) Â· `src/lib/bmbAdminApi_addonLibrary.ts` (list/create/update/softDelete groupÂ·optionÂ·link + `recomposeProductAddons` + `importAddonsFromProducts` idempotent à¹ƒà¸Šà¹‰ tenant+audit) Â· `src/components/admin/ProductAddonChips.tsx` (à¸Šà¸´à¸›à¸à¸²à¸£à¹Œà¸”à¹€à¸¡à¸™à¸¹) Â· types à¹€à¸žà¸´à¹ˆà¸¡ `AddonGroup`/`AddonOption`/`ProductAddonLink`
-- **à¹à¸à¹‰:** `AddonUpsellManager.tsx` à¹‚à¸‹à¸™ A = à¸„à¸¥à¸±à¸‡+à¸Šà¸´à¸›à¸œà¸¹à¸à¹€à¸¡à¸™à¸¹+à¸›à¸¸à¹ˆà¸¡à¸™à¸³à¹€à¸‚à¹‰à¸² (à¸„à¸‡ testid à¹€à¸”à¸´à¸¡à¸„à¸£à¸š, à¹‚à¸‹à¸™ B à¸„à¸‡à¹€à¸”à¸´à¸¡) Â· `AdminProducts.tsx` à¸–à¸­à¸” inline `AddonsEditor` à¸­à¸­à¸à¸ˆà¸²à¸à¸Ÿà¸­à¸£à¹Œà¸¡à¹€à¸¡à¸™à¸¹ (à¹€à¸«à¸¥à¸·à¸­ summary à¸­à¹ˆà¸²à¸™à¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§) + à¸à¸²à¸£à¹Œà¸”à¹ƒà¸ªà¹ˆ `ProductAddonChips` Â· create/update à¹€à¸¡à¸™à¸¹à¹„à¸¡à¹ˆà¸žà¸ addons à¸ˆà¸²à¸ JSON à¸­à¸µà¸ (à¸„à¸¥à¸±à¸‡à¹€à¸›à¹‡à¸™à¹€à¸ˆà¹‰à¸²à¸‚à¸­à¸‡)
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹ƒà¸«à¸¡à¹ˆ 4 (`238_addon_library_relational.sql` Â· `addonCompose.ts` Â· `bmbAdminApi_addonLibrary.ts` Â· `ProductAddonChips.tsx`) + à¹à¸à¹‰ `types/index.ts` Â· `AddonUpsellManager.tsx` Â· `AdminProducts.tsx` + à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `r154AddonCompose.test.ts` (9) Â· `r154AddonLibrary.test.ts` (7)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (brandNameGuard 682 Â· languageSanity 2,204) Â· vitest **278 à¹„à¸Ÿà¸¥à¹Œ/3,205 tests** 0 fail Â· build 0 (PWA v1.3.0) Â· **fresh replay 001â†’238 ALL GREEN** (migrations=238 + phase1/phase2/wp2/wp4/wp6/wp7wp8/ocr233 contracts PASS) Â· à¸„à¸­à¸¥à¸±à¸¡à¸™à¹Œà¹ƒà¸«à¸¡à¹ˆ 13 à¸•à¸±à¸§à¸¢à¸·à¸™à¸¢à¸±à¸™à¹ƒà¸™ replay DB
-- **Deploy:** migration 238 = **APPLIED (Owner 2026-11-30)** Â· backup daily-backup #48 OK Â· client-only (à¹„à¸¡à¹ˆ deploy EF)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **MIGRATION_PENDING (238)** Â· **LIVE_TEST_PENDING (Owner):** `/admin/products` à¸à¸²à¸£à¹Œà¸” â€œâž• à¸ˆà¸´à¹‰à¸¡à¹à¸­à¸”à¸­à¸­à¸™â€ à¸œà¸¹à¸/à¸–à¸­à¸”à¹„à¸”à¹‰ Â· à¹à¸—à¹‡à¸š â€œâž• à¹à¸­à¸”à¸­à¸­à¸™ & à¸­à¸±à¸žà¹€à¸‹à¸¥â€ â†’ à¸„à¸¥à¸±à¸‡ à¸ªà¸£à¹‰à¸²à¸‡/à¹à¸à¹‰/à¸—à¸³à¸‹à¹‰à¸³/à¸¥à¸š + à¸™à¸³à¹€à¸‚à¹‰à¸²à¸ˆà¸²à¸ products.addons Â· à¸£à¸²à¸„à¸²à¸«à¸™à¹‰à¸²à¸£à¹‰à¸²à¸™à¸•à¸£à¸‡à¸à¸±à¸š 237 snapshot Â· kitchen/inventory à¸­à¹ˆà¸²à¸™à¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§
+- **เป้าหมาย (Owner):** เปลี่ยนการ “พิมพ์แอดออนในแต่ละเมนู” ให้เป็น **คลังแอดออนกลางของ tenant** (`addon_groups`/`addons`/`product_addon_groups`) + ให้แอดมินกดชิปผูกแอดออน/อัพเซลเข้าเมนู · `products.addons` (JSON) ยังเป็น snapshot ราคาจริงตอนขาย (237) → ไม่กระทบราคา/ออเดอร์
+- **การตัดสินใจ:** authoring = relational library · runtime pricing = `products.addons` (write-through ผ่าน compose เท่านั้น) · schema ขยายใน migration 238 ใหม่ (ห้ามแตะ 067/070/071/158/237) · ทุกแถวมี `tenant_id` (`resolveAdminTenantId`) · เขียน = admin/tenant_admin · import JSON เดิม = idempotent (dedupe ตามชื่อกลุ่มต่อ tenant)
+- **Migration 238 (`238_addon_library_relational.sql`):** เพิ่มคอลัมน์ `addon_groups` (type/price/max_selections/promo_price/cost/margin_weight/cross_sell/max_len) · `addons` (promo_price/cost/margin_weight) · `product_addon_groups` (sort_order/is_active) · backfill tenant_id + SET NOT NULL · index 2 ตัว · idempotent (IF NOT EXISTS) · **APPLIED บน fresh replay 001→238 ALL GREEN** · **APPLIED (Owner 2026-11-30) · backup daily-backup #48 OK**
+- **โค้ดใหม่:** `src/lib/addonCompose.ts` (`composeProductAddons` pure — mapping library→JSON) · `src/lib/bmbAdminApi_addonLibrary.ts` (list/create/update/softDelete group·option·link + `recomposeProductAddons` + `importAddonsFromProducts` idempotent ใช้ tenant+audit) · `src/components/admin/ProductAddonChips.tsx` (ชิปการ์ดเมนู) · types เพิ่ม `AddonGroup`/`AddonOption`/`ProductAddonLink`
+- **แก้:** `AddonUpsellManager.tsx` โซน A = คลัง+ชิปผูกเมนู+ปุ่มนำเข้า (คง testid เดิมครบ, โซน B คงเดิม) · `AdminProducts.tsx` ถอด inline `AddonsEditor` ออกจากฟอร์มเมนู (เหลือ summary อ่านอย่างเดียว) + การ์ดใส่ `ProductAddonChips` · create/update เมนูไม่พก addons จาก JSON อีก (คลังเป็นเจ้าของ)
+- **ไฟล์:** ใหม่ 4 (`238_addon_library_relational.sql` · `addonCompose.ts` · `bmbAdminApi_addonLibrary.ts` · `ProductAddonChips.tsx`) + แก้ `types/index.ts` · `AddonUpsellManager.tsx` · `AdminProducts.tsx` + เทสใหม่ `r154AddonCompose.test.ts` (9) · `r154AddonLibrary.test.ts` (7)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (brandNameGuard 682 · languageSanity 2,204) · vitest **278 ไฟล์/3,205 tests** 0 fail · build 0 (PWA v1.3.0) · **fresh replay 001→238 ALL GREEN** (migrations=238 + phase1/phase2/wp2/wp4/wp6/wp7wp8/ocr233 contracts PASS) · คอลัมน์ใหม่ 13 ตัวยืนยันใน replay DB
+- **Deploy:** migration 238 = **APPLIED (Owner 2026-11-30)** · backup daily-backup #48 OK · client-only (ไม่ deploy EF)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (238)** · **LIVE_TEST_PENDING (Owner):** `/admin/products` การ์ด “➕ จิ้มแอดออน” ผูก/ถอดได้ · แท็บ “➕ แอดออน & อัพเซล” → คลัง สร้าง/แก้/ทำซ้ำ/ลบ + นำเข้าจาก products.addons · ราคาหน้าร้านตรงกับ 237 snapshot · kitchen/inventory อ่านอย่างเดียว
 
-## R153 â€” 2026-11-30 â€” Landing dropdown: à¹€à¸›à¸´à¸”à¸‚à¸¶à¹‰à¸™à¸šà¸™à¹à¸—à¸™à¸¥à¸‡à¸¥à¹ˆà¸²à¸‡ + scroll à¹„à¸¡à¹ˆà¹‚à¸”à¸™à¸•à¸±à¸” (debug follow-up, client-only)
+## R153 — 2026-11-30 — Landing dropdown: เปิดขึ้นบนแทนลงล่าง + scroll ไม่โดนตัด (debug follow-up, client-only)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-30):** dropdown "à¸«à¸£à¸·à¸­ à¸—à¸²à¸‡à¸¥à¸±à¸”à¸ªà¸³à¸«à¸£à¸±à¸šà¸„à¸™à¸‚à¸µà¹‰à¹€à¸à¸µà¸¢à¸ˆà¸žà¸´à¸¡à¸žà¹Œ" à¸¢à¸±à¸‡à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰/à¹€à¸«à¹‡à¸™à¹„à¸¡à¹ˆà¸«à¸¡à¸” â€” à¹€à¸›à¸´à¸”à¸¥à¸‡à¸¥à¹ˆà¸²à¸‡à¹à¸¥à¹‰à¸§à¸–à¸¹à¸à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ `overflow-hidden` (à¸šà¸£à¸£à¸—à¸±à¸” 1385) à¸•à¸±à¸” panel à¸—à¸µà¹ˆà¸¥à¹‰à¸™à¸‚à¸­à¸šà¸¥à¹ˆà¸²à¸‡
-- **à¹à¸à¹‰à¹„à¸‚ (`src/components/ai/TalkToBite.tsx` â€” 1 à¹„à¸Ÿà¸¥à¹Œ):** à¹à¸œà¸‡ dropdown à¹€à¸›à¸´à¸” **à¸‚à¸¶à¹‰à¸™à¸šà¸™** (`top-full mt-2` â†’ `bottom-full mb-2`) à¹à¸¥à¸°à¸ˆà¸³à¸à¸±à¸”à¸„à¸§à¸²à¸¡à¸ªà¸¹à¸‡ `max-h-[55vh]` + `overflow-y-auto` (à¹€à¸”à¸´à¸¡ `max-h-[85vh]` à¸ªà¸¹à¸‡à¹€à¸à¸´à¸™ + à¹€à¸›à¸´à¸”à¸¥à¸‡à¸¥à¹ˆà¸²à¸‡) â€” à¸­à¸¢à¸¹à¹ˆà¸ à¸²à¸¢à¹ƒà¸™à¸ˆà¸­ à¹à¸¥à¹‰à¸§à¸«à¸¥à¸²à¸¢à¸£à¸²à¸¢à¸à¸²à¸£à¸à¸§à¸²à¸” scroll à¹„à¸”à¹‰
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `.mascot-badge--lg` (index.css) Â· `MascotBadge.tsx` Â· migration Â· `supabase/functions/*`
-- **à¹à¸à¹‰à¹„à¸‚:** `src/components/ai/TalkToBite.tsx` (1 à¹„à¸Ÿà¸¥à¹Œ)
-- **à¸œà¸¥ (gates 4/4):** tsc 0 Â· lint OK (677 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **276 à¹„à¸Ÿà¸¥à¹Œ/3,188 tests** 0 fail Â· build 0 Â· ledger 237/237 Local=Remote à¹„à¸¡à¹ˆà¸¡à¸µ drift
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** à¹€à¸›à¸´à¸” dropdown à¸šà¸™à¸¡à¸·à¸­à¸–à¸·à¸­/à¹€à¸”à¸ªà¸à¹Œà¸—à¹‡à¸­à¸›à¹à¸¥à¹‰à¸§à¹€à¸«à¹‡à¸™à¸„à¸£à¸šà¸—à¸¸à¸à¸£à¸²à¸¢à¸à¸²à¸£ à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹„à¸”à¹‰ à¹„à¸¡à¹ˆà¸–à¸¹à¸à¸•à¸±à¸”à¸‚à¸­à¸šà¸¥à¹ˆà¸²à¸‡
+- **เป้าหมาย (Owner 2026-11-30):** dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" ยังเลื่อนไม่ได้/เห็นไม่หมด — เปิดลงล่างแล้วถูกต้นเหตุ `overflow-hidden` (บรรทัด 1385) ตัด panel ที่ล้นขอบล่าง
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):** แผง dropdown เปิด **ขึ้นบน** (`top-full mt-2` → `bottom-full mb-2`) และจำกัดความสูง `max-h-[55vh]` + `overflow-y-auto` (เดิม `max-h-[85vh]` สูงเกิน + เปิดลงล่าง) — อยู่ภายในจอ แล้วหลายรายการกวาด scroll ได้
+- **ห้ามแตะ:** `.mascot-badge--lg` (index.css) · `MascotBadge.tsx` · migration · `supabase/functions/*`
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (677 ไฟล์) · vitest **276 ไฟล์/3,188 tests** 0 fail · build 0 · ledger 237/237 Local=Remote ไม่มี drift
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** เปิด dropdown บนมือถือ/เดสก์ท็อปแล้วเห็นครบทุกรายการ เลื่อนได้ ไม่ถูกตัดขอบล่าง
 
-## R152 â€” 2026-11-30 â€” Landing: à¸¥à¸šà¸›à¸¸à¹ˆà¸¡à¸”à¸¹à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”à¸‹à¹‰à¸³ + à¸”à¸£à¸­à¸›à¸”à¸²à¸§à¸™à¹Œà¹€à¸¥à¸·à¹ˆà¸­à¸™à¹„à¸”à¹‰ + à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¸°à¸šà¸š/à¸£à¹‰à¸²à¸™à¸•à¸²à¸¡à¸ªà¸–à¸²à¸™à¸° (client-only)
+## R152 — 2026-11-30 — Landing: ลบปุ่มดูเมนูทั้งหมดซ้ำ + ดรอปดาวน์เลื่อนได้ + เข้าสู่ระบบ/ร้านตามสถานะ (client-only)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-30):** à¸«à¸™à¹‰à¸²à¹à¸¥à¸™à¸”à¸´à¹‰à¸‡à¹à¸£à¸ `/` â€” (1) à¸‹à¹ˆà¸­à¸™/à¸¥à¸šà¸›à¸¸à¹ˆà¸¡ "à¸”à¸¹à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”" à¸ªà¹ˆà¸§à¸™à¸¥à¹ˆà¸²à¸‡ (à¸‹à¹‰à¸³à¸à¸±à¸š "à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”" à¹ƒà¸™ dropdown) à¸„à¸‡ "à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™ â†’" à¹€à¸›à¹‡à¸™à¸›à¸¸à¹ˆà¸¡à¸«à¸¥à¸±à¸ (2) dropdown à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¸šà¸™à¹€à¸”à¸ªà¸à¹Œà¸—à¹‡à¸­à¸› (3) à¸¥à¸¹à¸à¸„à¹‰à¸²à¹„à¸¡à¹ˆà¹€à¸„à¸¢à¸¥à¹‡à¸­à¸à¸­à¸´à¸™ = à¹à¸ªà¸”à¸‡à¸—à¸±à¹‰à¸‡à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¸°à¸šà¸š+à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™ Â· à¹€à¸„à¸¢à¸¥à¹‡à¸­à¸à¸­à¸´à¸™à¹à¸¥à¹‰à¸§ = à¹à¸ªà¸”à¸‡à¹à¸„à¹ˆà¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™ Â· à¸›à¸¸à¹ˆà¸¡à¹„à¸£à¹€à¸”à¸­à¸£à¹Œà¹à¸ªà¸”à¸‡à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡
-- **à¹à¸à¹‰à¹„à¸‚ (`src/components/ai/TalkToBite.tsx` â€” 1 à¹„à¸Ÿà¸¥à¹Œ):**
-  - à¸¥à¸šà¸šà¸¥à¹‡à¸­à¸ `<div className="relative inline-block">` (à¸¡à¸²à¸ªà¸„à¸­à¸•à¸Šà¸µà¹‰ + à¸›à¸¸à¹ˆà¸¡ `home-menu-cta` ðŸ½ï¸ à¸”à¸¹à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”) à¸­à¸­à¸à¸ˆà¸²à¸à¸ªà¹ˆà¸§à¸™à¸¥à¹ˆà¸²à¸‡ Â· à¸„à¸‡à¸›à¸¸à¹ˆà¸¡ `ttb-enter-store` (ðŸ›ï¸ à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™ â†’) à¹€à¸›à¹‡à¸™à¸›à¸¸à¹ˆà¸¡à¸«à¸¥à¸±à¸à¸•à¸²à¸¡à¹€à¸”à¸´à¸¡
-  - à¹à¸œà¸‡ dropdown à¹€à¸žà¸´à¹ˆà¸¡ `max-h-[85vh] overflow-y-auto` (à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¸ˆà¸³à¸à¸±à¸”à¸„à¸§à¸²à¸¡à¸ªà¸¹à¸‡ â†’ à¹€à¸”à¸ªà¸à¹Œà¸—à¹‡à¸­à¸›à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰)
-  - à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¸°à¸šà¸š/à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™/à¹„à¸£à¹€à¸”à¸­à¸£à¹Œ: à¹‚à¸„à¹‰à¸”à¹€à¸”à¸´à¸¡ `!customer` + `riderIdentity.driver` à¸–à¸¹à¸à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹à¸à¹‰ (à¹„à¸¡à¹ˆà¹€à¸„à¸¢à¸¥à¹‡à¸­à¸à¸­à¸´à¸™=à¹à¸ªà¸”à¸‡à¸—à¸±à¹‰à¸‡à¸„à¸¹à¹ˆ Â· à¸¥à¹‡à¸­à¸à¸­à¸´à¸™à¹à¸¥à¹‰à¸§=à¹€à¸«à¸¥à¸·à¸­à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™ Â· à¹„à¸£à¹€à¸”à¸­à¸£à¹Œà¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡)
-- **à¸­à¸±à¸›à¹€à¸”à¸•à¹€à¸—à¸ªà¸„à¸§à¸šà¸„à¸¸à¸¡:** `src/__tests__/r67Contracts.test.ts` à¸¥à¸šà¸šà¸¥à¹‡à¸­à¸ `it` à¸—à¸µà¹ˆà¸¢à¸·à¸™à¸¢à¸±à¸™ `home-menu-cta` (à¸›à¸¸à¹ˆà¸¡à¸–à¸¹à¸à¸¥à¸šà¸•à¸²à¸¡ requirement à¹ƒà¸«à¸¡à¹ˆ â€” à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸¥à¸”à¸—à¸­à¸™à¹€à¸—à¸ªà¹€à¸žà¸·à¹ˆà¸­à¹ƒà¸«à¹‰à¸œà¹ˆà¸²à¸™) Â· `talkSrc` à¸¢à¸±à¸‡à¸–à¸¹à¸à¹ƒà¸Šà¹‰à¹ƒà¸™à¹€à¸—à¸ªà¸­à¸·à¹ˆà¸™
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `.mascot-badge--lg` (index.css) Â· `MascotBadge.tsx` Â· migration Â· `supabase/functions/*` Â· conversation view
-- **à¹à¸à¹‰à¹„à¸‚:** `src/components/ai/TalkToBite.tsx` Â· `src/__tests__/r67Contracts.test.ts` (2 à¹„à¸Ÿà¸¥à¹Œ)
-- **à¸œà¸¥ (gates 4/4):** tsc 0 Â· lint OK (674 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,195) Â· vitest **275 à¹„à¸Ÿà¸¥à¹Œ/3,173 tests** 0 fail Â· build 0 Â· ledger 237/237 (001â€“237) Local=Remote à¹„à¸¡à¹ˆà¸¡à¸µ drift
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** `/` à¹„à¸¡à¹ˆà¸¡à¸µà¸›à¸¸à¹ˆà¸¡à¸”à¸¹à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”à¸ªà¹ˆà¸§à¸™à¸¥à¹ˆà¸²à¸‡ (à¹€à¸«à¸¥à¸·à¸­à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™â†’) Â· dropdown à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹„à¸”à¹‰à¸šà¸™à¹€à¸”à¸ªà¸à¹Œà¸—à¹‡à¸­à¸› Â· à¹„à¸¡à¹ˆà¹€à¸„à¸¢à¸¥à¹‡à¸­à¸à¸­à¸´à¸™=à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¸°à¸šà¸š+à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™ Â· à¸¥à¹‡à¸­à¸à¸­à¸´à¸™à¹à¸¥à¹‰à¸§=à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¹‰à¸²à¸™à¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§ Â· à¹„à¸£à¹€à¸”à¸­à¸£à¹Œà¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡
+- **เป้าหมาย (Owner 2026-11-30):** หน้าแลนดิ้งแรก `/` — (1) ซ่อน/ลบปุ่ม "ดูเมนูทั้งหมด" ส่วนล่าง (ซ้ำกับ "เมนูทั้งหมด" ใน dropdown) คง "เข้าสู่ร้าน →" เป็นปุ่มหลัก (2) dropdown เลื่อนไม่ได้บนเดสก์ท็อป (3) ลูกค้าไม่เคยล็อกอิน = แสดงทั้งเข้าสู่ระบบ+เข้าสู่ร้าน · เคยล็อกอินแล้ว = แสดงแค่เข้าสู่ร้าน · ปุ่มไรเดอร์แสดงเหมือนเดิม
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):**
+  - ลบบล็อก `<div className="relative inline-block">` (มาสคอตชี้ + ปุ่ม `home-menu-cta` 🍽️ ดูเมนูทั้งหมด) ออกจากส่วนล่าง · คงปุ่ม `ttb-enter-store` (🛍️ เข้าสู่ร้าน →) เป็นปุ่มหลักตามเดิม
+  - แผง dropdown เพิ่ม `max-h-[85vh] overflow-y-auto` (เดิมไม่จำกัดความสูง → เดสก์ท็อปเลื่อนไม่ได้)
+  - เข้าสู่ระบบ/เข้าสู่ร้าน/ไรเดอร์: โค้ดเดิม `!customer` + `riderIdentity.driver` ถูกอยู่แล้ว ไม่ต้องแก้ (ไม่เคยล็อกอิน=แสดงทั้งคู่ · ล็อกอินแล้ว=เหลือเข้าสู่ร้าน · ไรเดอร์เหมือนเดิม)
+- **อัปเดตเทสควบคุม:** `src/__tests__/r67Contracts.test.ts` ลบบล็อก `it` ที่ยืนยัน `home-menu-cta` (ปุ่มถูกลบตาม requirement ใหม่ — ไม่ใช่ลดทอนเทสเพื่อให้ผ่าน) · `talkSrc` ยังถูกใช้ในเทสอื่น
+- **ห้ามแตะ:** `.mascot-badge--lg` (index.css) · `MascotBadge.tsx` · migration · `supabase/functions/*` · conversation view
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` · `src/__tests__/r67Contracts.test.ts` (2 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (674 ไฟล์ · languageSanity 2,195) · vitest **275 ไฟล์/3,173 tests** 0 fail · build 0 · ledger 237/237 (001–237) Local=Remote ไม่มี drift
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/` ไม่มีปุ่มดูเมนูทั้งหมดส่วนล่าง (เหลือเข้าสู่ร้าน→) · dropdown เลื่อนได้บนเดสก์ท็อป · ไม่เคยล็อกอิน=เข้าสู่ระบบ+เข้าสู่ร้าน · ล็อกอินแล้ว=เข้าสู่ร้านอย่างเดียว · ไรเดอร์เหมือนเดิม
 
-## R153 â€” 2026-11-30 â€” à¸„à¸³à¸§à¹ˆà¸² â€œà¹à¸­à¸”à¸­à¸­à¸™â€ à¸—à¸±à¹‰à¸‡à¸£à¸°à¸šà¸š + à¹„à¸­à¸„à¸­à¸™ âž• (à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰ ðŸ§) + à¸›à¸¸à¹ˆà¸¡à¸„à¸·à¸™à¸„à¹ˆà¸²à¹€à¸£à¸´à¹ˆà¸¡à¸•à¹‰à¸™ (à¸•à¸±à¸”à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”)
+## R153 — 2026-11-30 — คำว่า “แอดออน” ทั้งระบบ + ไอคอน ➕ (ไม่ใช้ 🧁) + ปุ่มคืนค่าเริ่มต้น (ตัดฮาร์ดโค้ด)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-30):** à¹ƒà¸Šà¹‰à¸„à¸³à¸§à¹ˆà¸² â€œà¹à¸­à¸”à¸­à¸­à¸™â€ à¹à¸—à¸™ â€œà¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡â€ à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” (à¸ªà¸±à¸šà¸ªà¸™) Â· à¹€à¸­à¸²à¸­à¸µà¹‚à¸¡à¸ˆà¸´à¹€à¸„à¹‰à¸ ðŸ§ à¸­à¸­à¸ à¹ƒà¸Šà¹‰à¹„à¸­à¸„à¸­à¸™à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¸ˆà¸³à¸à¸±à¸”à¸‚à¸™à¸¡à¸«à¸§à¸²à¸™ Â· à¸‡à¸²à¸™à¸«à¹‰à¸²à¸¡à¸¡à¸µà¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸” Â· à¸­à¸˜à¸´à¸šà¸²à¸¢à¸§à¸´à¸˜à¸µà¹à¸à¹‰à¸£à¸²à¸¢à¸à¸²à¸£à¸—à¸µà¹ˆà¹‚à¸„à¹‰à¸”à¹€à¸„à¸¢à¸—à¸³à¹„à¸§à¹‰à¸à¹ˆà¸­à¸™ (à¸•à¸­à¸š: à¹à¸à¹‰à¹„à¸”à¹‰à¸—à¸µà¹ˆà¹‚à¸‹à¸™ A à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” à¹€à¸žà¸£à¸²à¸°à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸­à¸¢à¸¹à¹ˆ `products.addons`)
-- **à¸—à¸µà¹ˆà¸¡à¸²à¸‚à¸­à¸‡à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹€à¸”à¸´à¸¡:** `016_addons_and_banner.sql` seed à¹à¸­à¸”à¸­à¸­à¸™à¹ƒà¸™ `products.addons` (4 à¹€à¸¡à¸™à¸¹) + à¸£à¸²à¸¢à¸à¸²à¸£à¸—à¸µà¹ˆà¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸„à¸¢à¸à¸£à¸­à¸à¹ƒà¸™à¸Ÿà¸­à¸£à¹Œà¸¡à¹€à¸”à¸´à¸¡ = à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹ƒà¸™ DB à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹‚à¸„à¹‰à¸” â†’ à¹à¸à¹‰/à¸¥à¸š/à¹€à¸žà¸´à¹ˆà¸¡à¹„à¸”à¹‰à¹ƒà¸™à¹à¸—à¹‡à¸šà¹‚à¸”à¸¢à¹„à¸¡à¹ˆà¸£à¸±à¸™ SQL; à¸•à¸²à¸£à¸²à¸‡ `addon_groups/addons/product_addon_groups` (m067) à¹€à¸›à¹‡à¸™à¹‚à¸„à¸£à¸‡à¸ªà¸£à¹‰à¸²à¸‡à¹€à¸à¹ˆà¸²à¸—à¸µà¹ˆ UI à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰
-- **A (à¸„à¸³):** â€œà¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡â€ â†’ â€œà¹à¸­à¸”à¸­à¸­à¸™â€ à¸—à¸±à¹‰à¸‡ src (UI + à¸„à¸­à¸¡à¹€à¸¡à¸™à¸•à¹Œ + à¹€à¸—à¸ª) Â· â€œtoppingsâ€ à¹ƒà¸™à¸›à¹‰à¸²à¸¢/à¸„à¸­à¸¡à¹€à¸¡à¸™à¸•à¹Œ â†’ â€œà¹à¸­à¸”à¸­à¸­à¸™/add-onsâ€ Â· à¸„à¸‡à¸„à¸µà¸¢à¹Œà¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¹ƒà¸™ DB/JSON (`addons`, `customizations.topping`) à¹„à¸§à¹‰à¹€à¸›à¹‡à¸™à¸Šà¸·à¹ˆà¸­à¸—à¸²à¸‡à¹€à¸—à¸„à¸™à¸´à¸„
-- **B (à¹„à¸­à¸„à¸­à¸™):** ðŸ§ â†’ **âž•** 9 à¹à¸«à¹ˆà¸‡ (à¹à¸—à¹‡à¸š MenuHub, à¸«à¸±à¸§à¸‚à¹‰à¸­à¹‚à¸‹à¸™ A, à¸«à¸±à¸§à¸‚à¹‰à¸­ AddonsEditor, à¸›à¹‰à¸²à¸¢à¸à¸²à¸£à¹Œà¸”à¹€à¸¡à¸™à¸¹, à¸„à¸­à¸¡à¹€à¸¡à¸™à¸•à¹Œ, à¹€à¸—à¸ª) Â· à¸›à¹‰à¸²à¸¢à¹à¸—à¹‡à¸š â€œâž• à¹à¸­à¸”à¸­à¸­à¸™ & à¸­à¸±à¸žà¹€à¸‹à¸¥â€
-- **C (à¸•à¸±à¸”à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”):** à¹€à¸žà¸´à¹ˆà¸¡à¸›à¸¸à¹ˆà¸¡ **â€œâ†º à¸„à¸·à¸™à¸„à¹ˆà¸²à¹€à¸£à¸´à¹ˆà¸¡à¸•à¹‰à¸™â€** à¹‚à¸‹à¸™à¸­à¸±à¸žà¹€à¸‹à¸¥ (`data-testid="upsell-reset"`) à¸­à¹ˆà¸²à¸™à¸„à¹ˆà¸²à¸ˆà¸²à¸ `parseUpsellConfig(null)` à¹ƒà¸™ lib à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ (à¹„à¸¡à¹ˆà¸¡à¸µà¸„à¹ˆà¸²à¸•à¸²à¸¢à¸•à¸±à¸§à¹ƒà¸™ UI) Â· à¸„à¹ˆà¸²à¸«à¸±à¸§à¸‚à¹‰à¸­/à¹‚à¸«à¸¡à¸”/à¸£à¸²à¸¢à¸à¸²à¸£à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”à¸¡à¸²à¸ˆà¸²à¸ `business_settings.upsell_config`
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `AdminHubs.tsx` Â· `AddonUpsellManager.tsx` Â· `AddonsEditor.tsx` Â· `AdminProducts.tsx` Â· `OrderBuilderModal.tsx` Â· `AddonCrossSellStrip.tsx` Â· `HomePage.tsx` Â· `MenuPage.tsx` Â· `AddonMarginPolicyCard.tsx` Â· `CheckoutPage.tsx` Â· `OrderTrackPage.tsx` Â· `cartPersistence.ts` Â· `upsellConfig.ts` Â· `kitchenQueueView.ts` Â· `stickerForm.ts` Â· `orderEntry.ts` Â· `bmbAdminApi_orders.ts` Â· `addonDisplay.ts` Â· `types/index.ts` Â· à¹€à¸—à¸ª `r152AddonUpsellTab.test.ts` (à¹€à¸žà¸´à¹ˆà¸¡ 1 à¹€à¸—à¸ª) + `r151AddonClosure.test.ts`
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (677 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,198) Â· vitest **276 à¹„à¸Ÿà¸¥à¹Œ/3,189 tests** 0 fail Â· build 0 (PWA v1.3.0) Â· **à¹„à¸¡à¹ˆà¸¡à¸µ migration à¹ƒà¸«à¸¡à¹ˆ** Â· ledger à¸¢à¸·à¸™à¸¢à¸±à¸™ 237/237
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· APPLIED PROD (client-only) Â· **LIVE_TEST_PENDING (Owner):** à¹€à¸›à¸´à¸”à¹à¸—à¹‡à¸š â€œâž• à¹à¸­à¸”à¸­à¸­à¸™ & à¸­à¸±à¸žà¹€à¸‹à¸¥â€ à¹€à¸«à¹‡à¸™à¸„à¸³à¹€à¸›à¹‡à¸™ â€œà¹à¸­à¸”à¸­à¸­à¸™â€ à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”/à¹„à¸­à¸„à¸­à¸™ âž• Â· à¸à¸” â€œà¸„à¸·à¸™à¸„à¹ˆà¸²à¹€à¸£à¸´à¹ˆà¸¡à¸•à¹‰à¸™â€ à¹à¸¥à¹‰à¸§à¸šà¸±à¸™à¸—à¸¶à¸ Â· à¸à¸²à¸£à¹Œà¸”à¹€à¸¡à¸™à¸¹à¸›à¹‰à¸²à¸¢ â€œ+N à¹à¸­à¸”à¸­à¸­à¸™â€
-
----
-
-## R152 â€” 2026-11-30 â€” à¹à¸—à¹‡à¸š "ðŸ§ à¹à¸­à¸”à¸­à¸­à¸™ & à¸­à¸±à¸žà¹€à¸‹à¸¥" à¸£à¸§à¸¡à¸ˆà¸±à¸”à¸à¸²à¸£ + à¸­à¸±à¸žà¹€à¸‹à¸¥à¸—à¸µà¹ˆà¹à¸­à¸”à¸¡à¸´à¸™à¸„à¸¸à¸¡à¹„à¸”à¹‰ + deep-link à¸¥à¸´à¸‡à¸à¹Œà¸ˆà¸£à¸´à¸‡
-
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-30):** à¸—à¸²à¸‡à¹€à¸‚à¹‰à¸²à¸›à¸£à¸±à¸šà¹à¸­à¸”à¸­à¸­à¸™/à¸­à¸±à¸žà¹€à¸‹à¸¥à¸•à¹‰à¸­à¸‡à¸‡à¹ˆà¸²à¸¢à¸à¸§à¹ˆà¸²à¹€à¸”à¸´à¸¡ (à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸‚à¸¸à¸”à¹ƒà¸™à¸Ÿà¸­à¸£à¹Œà¸¡à¹€à¸¡à¸™à¸¹à¸—à¸µà¸¥à¸°à¸­à¸±à¸™) Â· à¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸«à¸±à¸§à¸‚à¹‰à¸­/à¹€à¸žà¸´à¹ˆà¸¡-à¹à¸à¹‰-à¸¥à¸šà¸£à¸²à¸¢à¸à¸²à¸£à¹„à¸”à¹‰à¹€à¸­à¸‡ Â· à¸¥à¸´à¸‡à¸à¹Œà¸•à¹‰à¸­à¸‡à¹ƒà¸Šà¹‰à¸‡à¸²à¸™à¹„à¸”à¹‰à¸ˆà¸£à¸´à¸‡à¸—à¸±à¹‰à¸‡à¸ªà¸´à¸™à¸„à¹‰à¸²à¸›à¸±à¸ˆà¸ˆà¸¸à¸šà¸±à¸™à¹à¸¥à¸°à¸ªà¸´à¸™à¸„à¹‰à¸²à¸—à¸µà¹ˆà¸ˆà¸°à¹€à¸žà¸´à¹ˆà¸¡à¹ƒà¸™à¸­à¸™à¸²à¸„à¸• Â· à¸›à¸£à¸±à¸šà¸ˆà¸²à¸à¸‚à¸­à¸‡à¹€à¸”à¸´à¸¡ à¸«à¹‰à¸²à¸¡à¸ªà¸£à¹‰à¸²à¸‡à¹ƒà¸«à¸¡à¹ˆ
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸:** add-on à¸à¸±à¸‡à¹ƒà¸™à¸Ÿà¸­à¸£à¹Œà¸¡à¹€à¸¡à¸™à¸¹ (à¸¥à¸¶à¸ 4-5 à¸„à¸¥à¸´à¸) Â· â€œà¸­à¸±à¸žà¹€à¸‹à¸¥â€ à¹„à¸¡à¹ˆà¸¡à¸µà¸—à¸µà¹ˆà¹€à¸à¹‡à¸š/à¹„à¸¡à¹ˆà¸¡à¸µ UI (à¸„à¸³à¸™à¸§à¸“à¸ªà¸”à¸”à¹‰à¸§à¸¢ `pickRecommendations`) Â· cross-sell à¸œà¸¹à¸à¸à¸±à¸šà¸ªà¸§à¸´à¸•à¸Šà¹Œà¸•à¹ˆà¸­ addon à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ Â· kitchen/inventory à¹€à¸«à¹‡à¸™ nav à¹à¸•à¹ˆ RLS à¹€à¸‚à¸µà¸¢à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰
-- **A (à¹à¸—à¹‡à¸šà¹€à¸”à¸µà¸¢à¸§):** `AdminHubs` MenuHub à¹€à¸žà¸´à¹ˆà¸¡à¹à¸—à¹‡à¸š `addons` à¸›à¹‰à¸²à¸¢ â€œðŸ§ à¹à¸­à¸”à¸­à¸­à¸™ & à¸­à¸±à¸žà¹€à¸‹à¸¥â€ (à¹ƒà¸Šà¹‰ HubShell à¹€à¸”à¸´à¸¡ à¸­à¹ˆà¸²à¸™ `?tab=` à¹€à¸”à¸´à¸¡)
-- **B (à¹‚à¸‹à¸™à¹à¸­à¸”à¸­à¸­à¸™):** `AddonUpsellManager` à¹€à¸¥à¸·à¸­à¸à¹€à¸¡à¸™à¸¹ â†’ `AddonsEditor` à¹€à¸”à¸´à¸¡ + `AddonMarginPolicyCard` à¹€à¸”à¸´à¸¡à¸¢à¹‰à¸²à¸¢à¸¡à¸²à¹„à¸§à¹‰à¸—à¸µà¹ˆà¹€à¸”à¸µà¸¢à¸§ + à¸šà¸±à¸™à¸—à¸¶à¸à¸œà¹ˆà¸²à¸™ `updateProduct({addons})` + audit + deep-link `à¹„à¸›à¸—à¸µà¹ˆà¸à¸²à¸£à¹Œà¸”à¹€à¸¡à¸™à¸¹`
-- **C (à¹‚à¸‹à¸™à¸­à¸±à¸žà¹€à¸‹à¸¥):** à¹ƒà¸Šà¹‰à¹à¸žà¸•à¹€à¸—à¸´à¸£à¹Œà¸™ `HomePopularManager` à¹€à¸”à¸´à¸¡ â€” `business_settings.upsell_config` (enabled/mode auto|manual/title/maxItems/productIds/disabledIds/perProduct/crossSellAddonIds) + à¸œà¸¹à¸à¹€à¸¡à¸™à¸¹à¸«à¸¥à¸±à¸à¹€à¸›à¹‡à¸™à¸£à¸²à¸¢à¸„à¸¹à¹ˆ + allowlist cross-sell
-- **D (à¸à¸±à¹ˆà¸‡à¸¥à¸¹à¸à¸„à¹‰à¸²):** `OrderBuilderModal` à¸­à¹ˆà¸²à¸™ config à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¹€à¸›à¸´à¸” (à¸«à¸±à¸§à¸‚à¹‰à¸­ + à¸£à¸²à¸¢à¸à¸²à¸£à¸œà¹ˆà¸²à¸™ `resolveUpsellProducts`) Â· `AddonCrossSellStrip` à¹ƒà¸Šà¹‰ `crossSellDecision` (allowlist à¸¡à¸²à¸à¹ˆà¸­à¸™, à¸§à¹ˆà¸²à¸‡ = à¸ªà¸§à¸´à¸•à¸Šà¹Œà¹€à¸”à¸´à¸¡) Â· `pickRecommendations` à¸£à¸±à¸š cfg à¹€à¸›à¹‡à¸™ optional (à¹„à¸¡à¹ˆà¸¡à¸µ = rule à¹€à¸”à¸´à¸¡)
-- **E (à¸¥à¸´à¸‡à¸à¹Œà¸ˆà¸£à¸´à¸‡):** `AdminProducts` à¸­à¹ˆà¸²à¸™ `?edit=<productId>` à¹€à¸›à¸´à¸”à¸à¸²à¸£à¹Œà¸”à¹€à¸¡à¸™à¸¹à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ Â· à¸­à¹‰à¸²à¸‡à¸”à¹‰à¸§à¸¢ `product.id` à¸ˆà¸£à¸´à¸‡ + à¸•à¸±à¸”à¸ªà¸´à¸™à¸„à¹‰à¸² archived/à¸«à¸²à¸¢à¹à¸¥à¹‰à¸§à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ (à¹„à¸¡à¹ˆà¸¡à¸µà¸¥à¸´à¸‡à¸à¹Œà¸•à¸²à¸¢) Â· à¹‚à¸«à¸¡à¸” auto = à¸ªà¸´à¸™à¸„à¹‰à¸²à¹ƒà¸«à¸¡à¹ˆà¹‚à¸œà¸¥à¹ˆà¹€à¸­à¸‡
-- **F (à¸ªà¸´à¸—à¸˜à¸´à¹Œ/à¸„à¸¸à¸“à¸ à¸²à¸ž):** à¹‚à¸«à¸¡à¸”à¸­à¹ˆà¸²à¸™à¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§à¸•à¸²à¸¡ role (admin/tenant_admin à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™à¸—à¸µà¹ˆà¹à¸à¹‰à¹„à¸”à¹‰ à¸•à¸£à¸‡à¸à¸±à¸š RLS m071) Â· `AddonsEditor` à¹€à¸žà¸´à¹ˆà¸¡ validation à¹€à¸•à¸·à¸­à¸™ (à¸Šà¸·à¹ˆà¸­à¸à¸¥à¸¸à¹ˆà¸¡à¸§à¹ˆà¸²à¸‡/à¸‹à¹‰à¸³, à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸à¸§à¹ˆà¸²à¸‡/à¸‹à¹‰à¸³, max à¹€à¸à¸´à¸™à¸ˆà¸³à¸™à¸§à¸™à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸)
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹ƒà¸«à¸¡à¹ˆ `src/lib/upsellConfig.ts` + `src/components/admin/AddonUpsellManager.tsx` + `src/__tests__/r152AddonUpsellTab.test.ts` (15) Â· à¹à¸à¹‰ `AdminHubs.tsx` Â· `AdminProducts.tsx` Â· `orderBuilderStore.ts` Â· `OrderBuilderModal.tsx` Â· `AddonCrossSellStrip.tsx` Â· `AddonsEditor.tsx`
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (677 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,198) Â· vitest **276 à¹„à¸Ÿà¸¥à¹Œ/3,188 tests** 0 fail Â· build 0 (PWA v1.3.0) Â· **à¹„à¸¡à¹ˆà¸¡à¸µ migration à¹ƒà¸«à¸¡à¹ˆ** (à¹ƒà¸Šà¹‰ `business_settings` à¹€à¸”à¸´à¸¡) Â· ledger à¸¢à¸·à¸™à¸¢à¸±à¸™ 237/237
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· APPLIED PROD (client-only) Â· **LIVE_TEST_PENDING (Owner):** à¹€à¸›à¸´à¸” `/admin/products?tab=addons` â†’ à¹€à¸¥à¸·à¸­à¸à¹€à¸¡à¸™à¸¹à¹à¸à¹‰à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡/à¸šà¸±à¸™à¸—à¸¶à¸ Â· à¸•à¸±à¹‰à¸‡à¸­à¸±à¸žà¹€à¸‹à¸¥ auto/manual + à¸œà¸¹à¸à¹€à¸¡à¸™à¸¹à¸«à¸¥à¸±à¸ + à¸šà¸±à¸™à¸—à¸¶à¸ Â· à¸«à¸™à¹‰à¸²à¸£à¹‰à¸²à¸™à¹€à¸«à¹‡à¸™à¸«à¸±à¸§à¸‚à¹‰à¸­/à¸£à¸²à¸¢à¸à¸²à¸£à¸•à¸²à¸¡à¸„à¹ˆà¸² Â· à¸›à¸¸à¹ˆà¸¡ â€œà¹„à¸›à¸—à¸µà¹ˆà¸à¸²à¸£à¹Œà¸”à¹€à¸¡à¸™à¸¹â€ à¹€à¸›à¸´à¸”à¹€à¸¡à¸™à¸¹à¸–à¸¹à¸ Â· à¸šà¸±à¸à¸Šà¸µ kitchen = à¸­à¹ˆà¸²à¸™à¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§
+- **เป้าหมาย (Owner 2026-11-30):** ใช้คำว่า “แอดออน” แทน “ท็อปปิ้ง” ทั้งหมด (สับสน) · เอาอีโมจิเค้ก 🧁 ออก ใช้ไอคอนที่ไม่จำกัดขนมหวาน · งานห้ามมีฮาร์ดโค้ด · อธิบายวิธีแก้รายการที่โค้ดเคยทำไว้ก่อน (ตอบ: แก้ได้ที่โซน A ทั้งหมด เพราะข้อมูลอยู่ `products.addons`)
+- **ที่มาของข้อมูลเดิม:** `016_addons_and_banner.sql` seed แอดออนใน `products.addons` (4 เมนู) + รายการที่แอดมินเคยกรอกในฟอร์มเดิม = ข้อมูลใน DB ไม่ใช่โค้ด → แก้/ลบ/เพิ่มได้ในแท็บโดยไม่รัน SQL; ตาราง `addon_groups/addons/product_addon_groups` (m067) เป็นโครงสร้างเก่าที่ UI ไม่ใช้
+- **A (คำ):** “ท็อปปิ้ง” → “แอดออน” ทั้ง src (UI + คอมเมนต์ + เทส) · “toppings” ในป้าย/คอมเมนต์ → “แอดออน/add-ons” · คงคีย์ข้อมูลใน DB/JSON (`addons`, `customizations.topping`) ไว้เป็นชื่อทางเทคนิค
+- **B (ไอคอน):** 🧁 → **➕** 9 แห่ง (แท็บ MenuHub, หัวข้อโซน A, หัวข้อ AddonsEditor, ป้ายการ์ดเมนู, คอมเมนต์, เทส) · ป้ายแท็บ “➕ แอดออน & อัพเซล”
+- **C (ตัดฮาร์ดโค้ด):** เพิ่มปุ่ม **“↺ คืนค่าเริ่มต้น”** โซนอัพเซล (`data-testid="upsell-reset"`) อ่านค่าจาก `parseUpsellConfig(null)` ใน lib เท่านั้น (ไม่มีค่าตายตัวใน UI) · ค่าหัวข้อ/โหมด/รายการทั้งหมดมาจาก `business_settings.upsell_config`
+- **ไฟล์:** แก้ `AdminHubs.tsx` · `AddonUpsellManager.tsx` · `AddonsEditor.tsx` · `AdminProducts.tsx` · `OrderBuilderModal.tsx` · `AddonCrossSellStrip.tsx` · `HomePage.tsx` · `MenuPage.tsx` · `AddonMarginPolicyCard.tsx` · `CheckoutPage.tsx` · `OrderTrackPage.tsx` · `cartPersistence.ts` · `upsellConfig.ts` · `kitchenQueueView.ts` · `stickerForm.ts` · `orderEntry.ts` · `bmbAdminApi_orders.ts` · `addonDisplay.ts` · `types/index.ts` · เทส `r152AddonUpsellTab.test.ts` (เพิ่ม 1 เทส) + `r151AddonClosure.test.ts`
+- **ประตู (gates 4/4):** tsc 0 · lint OK (677 ไฟล์ · languageSanity 2,198) · vitest **276 ไฟล์/3,189 tests** 0 fail · build 0 (PWA v1.3.0) · **ไม่มี migration ใหม่** · ledger ยืนยัน 237/237
+- **สถานะ:** CODE_CLOSED + GATES PASS · APPLIED PROD (client-only) · **LIVE_TEST_PENDING (Owner):** เปิดแท็บ “➕ แอดออน & อัพเซล” เห็นคำเป็น “แอดออน” ทั้งหมด/ไอคอน ➕ · กด “คืนค่าเริ่มต้น” แล้วบันทึก · การ์ดเมนูป้าย “+N แอดออน”
 
 ---
 
-## R151 â€” 2026-11-30 â€” Add-on / Topping / Upsell closure (à¸£à¸²à¸„à¸²à¸•à¸£à¸‡à¸—à¸¸à¸à¹€à¸ªà¹‰à¸™à¸—à¸²à¸‡ + à¸„à¸£à¸±à¸§/à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¹€à¸«à¹‡à¸™à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡ + à¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¹‰à¸‡à¹€à¸­à¸‡ à¹„à¸¡à¹ˆà¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”)
+## R152 — 2026-11-30 — แท็บ "🧁 แอดออน & อัพเซล" รวมจัดการ + อัพเซลที่แอดมินคุมได้ + deep-link ลิงก์จริง
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-30):** à¸›à¸´à¸”à¸Šà¹ˆà¸­à¸‡à¸§à¹ˆà¸²à¸‡à¸—à¸¸à¸à¹€à¸ªà¹‰à¸™à¸—à¸²à¸‡à¸‚à¸­à¸‡ add-on/à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡/à¸­à¸±à¸žà¹€à¸‹à¸¥ Â· à¹ƒà¸Šà¹‰à¹‚à¸„à¸£à¸‡à¸ªà¸£à¹‰à¸²à¸‡/JSON à¹€à¸”à¸´à¸¡ (products.addons) Â· à¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸žà¸´à¹ˆà¸¡/à¹à¸à¹‰/à¸¥à¸š/à¸›à¸´à¸”à¹ƒà¸Šà¹‰à¸‡à¸²à¸™/à¸•à¸±à¹‰à¸‡à¸£à¸²à¸„à¸²à¸•à¹ˆà¸­à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸à¹„à¸”à¹‰à¹€à¸­à¸‡à¹„à¸¡à¹ˆà¸¡à¸µà¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸” Â· à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸” add-on/upsell à¸žà¸´à¸¡à¸žà¹Œà¸¥à¸‡ ORDER LIST à¸‚à¸­à¸‡à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¸•à¸²à¸¡à¸à¸•à¸´à¸à¸² 4 à¸šà¸£à¸£à¸—à¸±à¸” (24 à¸•à¸±à¸§/à¸šà¸£à¸£à¸—à¸±à¸” + à¸•à¸±à¸” 'â€¦')
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸à¸—à¸µà¹ˆà¸žà¸š (à¸«à¸¥à¸±à¸à¸à¸²à¸™à¹‚à¸„à¹‰à¸”):** (1) `addonDisplay` à¹ƒà¸Šà¹‰ `addon.price` à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰ `promo_price` â†’ à¸•à¸°à¸à¸£à¹‰à¸²/à¹€à¸Šà¹‡à¸„à¹€à¸­à¸²à¸—à¹Œà¹„à¸¡à¹ˆà¸•à¸£à¸‡à¸à¸±à¸š server (m181) (2) à¸£à¸²à¸„à¸²à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡à¹„à¸¡à¹ˆà¸„à¸¹à¸“ `quantity` à¸—à¸³à¹ƒà¸«à¹‰à¸•à¸±à¸§à¹€à¸¥à¸‚à¹„à¸¡à¹ˆà¸¥à¸‡à¸•à¸±à¸§ (3) `kitchenQueueView.flattenAddonChoices` à¸§à¸™ object â†’ à¸„à¸£à¸±à¸§à¹€à¸«à¹‡à¸™ `addOns: [object Object]` (4) à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œ/à¹ƒà¸šà¸„à¸£à¸±à¸§à¹„à¸¡à¹ˆà¸žà¸´à¸¡à¸žà¹Œà¸Šà¸·à¹ˆà¸­ add-on (5) `AddonCrossSellStrip` à¸—à¸´à¹‰à¸‡ cost/margin_weight â†’ à¹€à¸£à¸µà¸¢à¸‡à¸•à¸²à¸¡à¸£à¸²à¸„à¸²à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸à¸³à¹„à¸£ + à¸à¸”à¸Šà¸´à¸›à¹à¸¥à¹‰à¸§à¹„à¸¡à¹ˆà¹ƒà¸ªà¹ˆà¸•à¸°à¸à¸£à¹‰à¸² (6) `addonGuard` à¸„à¸³à¸™à¸§à¸“à¹à¸•à¹ˆà¹„à¸¡à¹ˆà¸–à¸¹à¸à¹ƒà¸Šà¹‰ + `addonCostTotal=0` à¸•à¸¥à¸­à¸” (7) `main_dish_required` à¹à¸—à¸šà¹„à¸¡à¹ˆà¸¡à¸µà¸œà¸¥ (8) `cartPersistence` à¸”à¸£à¸­à¸› addOns à¸«à¸¥à¸±à¸‡ reload (9) server à¹„à¸¡à¹ˆà¸šà¸±à¸‡à¸„à¸±à¸š max_selections/à¹„à¸¡à¹ˆà¸•à¸£à¸§à¸ˆ options
-- **A (addonDisplay.ts):** à¸£à¸²à¸„à¸²à¹ƒà¸Šà¹‰ `effectiveAddonPrice` (promo) + `option_prices` à¸—à¸±à¸šà¸£à¸²à¸„à¸²à¸à¸¥à¸¸à¹ˆà¸¡ Â· à¹€à¸žà¸´à¹ˆà¸¡ `addonOptionPrice`/`addonSelectionsPrice`/`addonLineTotalFor`/`addonId` Â· `linePrice` = à¸•à¹ˆà¸­à¸«à¸™à¹ˆà¸§à¸¢ Â· `lineTotal` = à¸„à¸¹à¸“ quantity Â· à¸„à¸‡à¸Ÿà¸±à¸‡à¸à¹Œà¸Šà¸±à¸™à¹€à¸”à¸´à¸¡à¸„à¸£à¸š (backward compatible)
-- **B (types):** `ProductAddon` à¹€à¸žà¸´à¹ˆà¸¡ `option_prices`/`is_active`/`cross_sell`/`max_len` (optional) Â· à¹ƒà¸«à¸¡à¹ˆ `OrderItemCustomizations` Â· `OrderItem`/`CartItem.customizations` à¹ƒà¸Šà¹‰ type à¹ƒà¸«à¸¡à¹ˆ
-- **C (à¸•à¸°à¸à¸£à¹‰à¸²/à¹€à¸Šà¹‡à¸„à¹€à¸­à¸²à¸—à¹Œ):** `CartPage`/`CheckoutPage` à¹‚à¸Šà¸§à¹Œà¸£à¸²à¸„à¸²à¸šà¸£à¸£à¸—à¸±à¸”à¸ˆà¸£à¸´à¸‡ (`lineTotal`) Â· `CheckoutPage` à¸ªà¹ˆà¸‡ `addonCostTotal` à¸ˆà¸²à¸ `addon.cost` à¹€à¸‚à¹‰à¸² guard (à¸›à¸¥à¸” dead code)
-- **D (à¸„à¸£à¸±à¸§):** `kitchenQueueView` à¸­à¹ˆà¸²à¸™ snapshot `addOns` (à¸Šà¸·à¹ˆà¸­+à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸+à¹‚à¸™à¹‰à¸•) à¹à¸—à¸™ `[object Object]`
-- **E (cross-sell):** à¹€à¸à¹‡à¸š `cost`/`margin_weight` â†’ à¹€à¸£à¸µà¸¢à¸‡à¸à¸³à¹„à¸£à¸ˆà¸£à¸´à¸‡ Â· à¸à¸”à¸Šà¸´à¸› = à¹€à¸›à¸´à¸” OrderBuilder à¸žà¸£à¹‰à¸­à¸¡à¸žà¸£à¸µà¸•à¸´à¹Šà¸ (`preselectAddonId` à¹ƒà¸«à¸¡à¹ˆà¹ƒà¸™ store) Â· `useEffect` à¹à¸—à¸™ `useMemo` Â· à¸­à¹ˆà¸²à¸™ `is_active`/`cross_sell`
-- **F (OrderBuilderModal):** à¹ƒà¸Šà¹‰à¸£à¸²à¸„à¸²à¸Šà¸¸à¸”à¹€à¸”à¸µà¸¢à¸§ (option_prices) Â· à¹‚à¸Šà¸§à¹Œà¹€à¸‰à¸žà¸²à¸°à¸à¸¥à¸¸à¹ˆà¸¡à¸—à¸µà¹ˆ `is_active` Â· à¹„à¸—à¸¢ + `aria-pressed` à¸„à¸£à¸šà¸—à¸¸à¸à¸Šà¸´à¸› Â· à¸£à¸­à¸‡à¸£à¸±à¸š preselect Â· à¸„à¸‡à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸—à¸µà¹ˆà¸¡à¸µ contract test à¸¥à¹‡à¸­à¸à¹„à¸§à¹‰à¹€à¸”à¸´à¸¡
-- **G (à¹à¸­à¸”à¸¡à¸´à¸™ AddonsEditor):** à¸£à¸²à¸„à¸²à¸•à¹ˆà¸­à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸ (`option_prices`) Â· toggle `is_active`/`cross_sell` Â· `max_len` Â· à¹€à¸žà¸´à¹ˆà¸¡/à¸¥à¸šà¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸/à¸à¸¥à¸¸à¹ˆà¸¡à¹„à¸”à¹‰à¹€à¸­à¸‡ Â· `addonDraftsToJson` à¹€à¸à¹‡à¸šà¹€à¸‰à¸žà¸²à¸°à¸„à¹ˆà¸²à¸—à¸µà¹ˆà¸•à¹ˆà¸²à¸‡à¸ˆà¸²à¸à¸„à¹ˆà¸²à¹€à¸£à¸´à¹ˆà¸¡à¸•à¹‰à¸™
-- **H (à¸žà¸´à¸¡à¸žà¹Œ/à¸•à¸´à¸”à¸•à¸²à¸¡):** `orderEntry` snapshot à¸¡à¸µ `addonName` Â· `stickerForm.addonSummaryForPrint` + ORDER LIST à¸žà¸´à¸¡à¸žà¹Œà¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡à¸•à¹ˆà¸­à¹€à¸™à¸·à¹ˆà¸­à¸‡ 4 à¸šà¸£à¸£à¸—à¸±à¸”à¸•à¸²à¸¡à¸à¸•à¸´à¸à¸²à¹€à¸”à¸´à¸¡ Â· `OrderTrackPage` à¹‚à¸Šà¸§à¹Œà¸šà¸£à¸£à¸—à¸±à¸” add-on
-- **I (persistence):** `cartPersistence.plainCustomizations` à¸„à¸‡ `addOns`/`notice`/`addOnTotal` (à¹€à¸”à¸´à¸¡à¸”à¸£à¸­à¸› = à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡à¸«à¸²à¸¢à¸«à¸¥à¸±à¸‡ reload)
-- **J (server):** migration 237 `compute_addons_price` v2 (option_prices Â· max_selections clamp Â· whitelist options Â· is_active Â· promo) + contract `e2e/contracts_237_addon_pricing.sql` (9 à¹€à¸„à¸ª) â€” **APPLIED PROD (`db push` 2026-11-30) + LEDGER 237/237**
-- **à¹„à¸Ÿà¸¥à¹Œ:** `addonDisplay.ts` Â· `types/index.ts` Â· `cartStore.ts`(à¸•à¸£à¸§à¸ˆ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹à¸à¹‰) Â· `CartPage.tsx` Â· `CheckoutPage.tsx` Â· `kitchenQueueView.ts` Â· `AddonCrossSellStrip.tsx` Â· `orderBuilderStore.ts` Â· `OrderBuilderModal.tsx` Â· `AddonsEditor.tsx` Â· `orderEntry.ts` Â· `OrderTrackPage.tsx` Â· `stickerForm.ts` Â· `cartPersistence.ts` Â· `237_addon_pricing_v2.sql`(à¹ƒà¸«à¸¡à¹ˆ) Â· `contracts_237_addon_pricing.sql`(à¹ƒà¸«à¸¡à¹ˆ) Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `r151AddonClosure.test.ts` (12)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 (build `tsc` à¸œà¹ˆà¸²à¸™) Â· lint OK (674 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,195) Â· vitest **275 à¹„à¸Ÿà¸¥à¹Œ/3,174 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **APPLIED PROD + LEDGER 237/237** Â· **LIVE_TEST_PENDING (Owner):** à¸•à¸°à¸à¸£à¹‰à¸²/à¹€à¸Šà¹‡à¸„à¹€à¸­à¸²à¸—à¹Œà¸£à¸²à¸„à¸²à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡à¸•à¸£à¸‡à¸à¸±à¸šà¸šà¸´à¸¥ (promoÃ—qty) Â· à¸„à¸£à¸±à¸§à¹€à¸«à¹‡à¸™à¸Šà¸·à¹ˆà¸­à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡ Â· à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œ ORDER LIST à¸¡à¸µà¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡à¹ƒà¸™ 4 à¸šà¸£à¸£à¸—à¸±à¸” Â· `/track` à¹€à¸«à¹‡à¸™à¸—à¹‡à¸­à¸›à¸›à¸´à¹‰à¸‡ Â· cross-sell à¸à¸”à¸Šà¸´à¸›à¹à¸¥à¹‰à¸§à¸•à¸´à¹Šà¸à¹ƒà¸«à¹‰ Â· à¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¹‰à¸‡ option_prices/à¸›à¸´à¸”à¸à¸¥à¸¸à¹ˆà¸¡à¹„à¸”à¹‰à¹€à¸­à¸‡
+- **เป้าหมาย (Owner 2026-11-30):** ทางเข้าปรับแอดออน/อัพเซลต้องง่ายกว่าเดิม (ไม่ต้องขุดในฟอร์มเมนูทีละอัน) · แอดมินเปลี่ยนหัวข้อ/เพิ่ม-แก้-ลบรายการได้เอง · ลิงก์ต้องใช้งานได้จริงทั้งสินค้าปัจจุบันและสินค้าที่จะเพิ่มในอนาคต · ปรับจากของเดิม ห้ามสร้างใหม่
+- **ต้นเหตุ:** add-on ฝังในฟอร์มเมนู (ลึก 4-5 คลิก) · “อัพเซล” ไม่มีที่เก็บ/ไม่มี UI (คำนวณสดด้วย `pickRecommendations`) · cross-sell ผูกกับสวิตช์ต่อ addon เท่านั้น · kitchen/inventory เห็น nav แต่ RLS เขียนไม่ได้
+- **A (แท็บเดียว):** `AdminHubs` MenuHub เพิ่มแท็บ `addons` ป้าย “🧁 แอดออน & อัพเซล” (ใช้ HubShell เดิม อ่าน `?tab=` เดิม)
+- **B (โซนแอดออน):** `AddonUpsellManager` เลือกเมนู → `AddonsEditor` เดิม + `AddonMarginPolicyCard` เดิมย้ายมาไว้ที่เดียว + บันทึกผ่าน `updateProduct({addons})` + audit + deep-link `ไปที่การ์ดเมนู`
+- **C (โซนอัพเซล):** ใช้แพตเทิร์น `HomePopularManager` เดิม — `business_settings.upsell_config` (enabled/mode auto|manual/title/maxItems/productIds/disabledIds/perProduct/crossSellAddonIds) + ผูกเมนูหลักเป็นรายคู่ + allowlist cross-sell
+- **D (ฝั่งลูกค้า):** `OrderBuilderModal` อ่าน config ทุกครั้งที่เปิด (หัวข้อ + รายการผ่าน `resolveUpsellProducts`) · `AddonCrossSellStrip` ใช้ `crossSellDecision` (allowlist มาก่อน, ว่าง = สวิตช์เดิม) · `pickRecommendations` รับ cfg เป็น optional (ไม่มี = rule เดิม)
+- **E (ลิงก์จริง):** `AdminProducts` อ่าน `?edit=<productId>` เปิดการ์ดเมนูอัตโนมัติ · อ้างด้วย `product.id` จริง + ตัดสินค้า archived/หายแล้วอัตโนมัติ (ไม่มีลิงก์ตาย) · โหมด auto = สินค้าใหม่โผล่เอง
+- **F (สิทธิ์/คุณภาพ):** โหมดอ่านอย่างเดียวตาม role (admin/tenant_admin เท่านั้นที่แก้ได้ ตรงกับ RLS m071) · `AddonsEditor` เพิ่ม validation เตือน (ชื่อกลุ่มว่าง/ซ้ำ, ตัวเลือกว่าง/ซ้ำ, max เกินจำนวนตัวเลือก)
+- **ไฟล์:** ใหม่ `src/lib/upsellConfig.ts` + `src/components/admin/AddonUpsellManager.tsx` + `src/__tests__/r152AddonUpsellTab.test.ts` (15) · แก้ `AdminHubs.tsx` · `AdminProducts.tsx` · `orderBuilderStore.ts` · `OrderBuilderModal.tsx` · `AddonCrossSellStrip.tsx` · `AddonsEditor.tsx`
+- **ประตู (gates 4/4):** tsc 0 · lint OK (677 ไฟล์ · languageSanity 2,198) · vitest **276 ไฟล์/3,188 tests** 0 fail · build 0 (PWA v1.3.0) · **ไม่มี migration ใหม่** (ใช้ `business_settings` เดิม) · ledger ยืนยัน 237/237
+- **สถานะ:** CODE_CLOSED + GATES PASS · APPLIED PROD (client-only) · **LIVE_TEST_PENDING (Owner):** เปิด `/admin/products?tab=addons` → เลือกเมนูแก้ท็อปปิ้ง/บันทึก · ตั้งอัพเซล auto/manual + ผูกเมนูหลัก + บันทึก · หน้าร้านเห็นหัวข้อ/รายการตามค่า · ปุ่ม “ไปที่การ์ดเมนู” เปิดเมนูถูก · บัญชี kitchen = อ่านอย่างเดียว
 
 ---
 
-## R74 â€” 2026-11-29 â€” à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œ: à¸šà¸£à¸£à¸—à¸±à¸”à¸ªà¸–à¸²à¸™à¸°à¸£à¸­à¸š + NOTICE 2 à¸šà¸£à¸£à¸—à¸±à¸” + à¸„à¸´à¸§à¸žà¸´à¸¡à¸žà¹Œà¹€à¸£à¸µà¸¢à¸‡à¸•à¸±à¸§ + à¸ªà¸–à¸²à¸™à¸°à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¹ƒà¸™à¸«à¸™à¹‰à¸²à¸ªà¸£à¸¸à¸› (à¸¡à¸µ migration 236)
+## R151 — 2026-11-30 — Add-on / Topping / Upsell closure (ราคาตรงทุกเส้นทาง + ครัว/สติกเกอร์เห็นท็อปปิ้ง + แอดมินตั้งเอง ไม่ฮาร์ดโค้ด)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** â‘  à¹€à¸žà¸´à¹ˆà¸¡à¸šà¸£à¸£à¸—à¸±à¸”à¸ªà¸–à¸²à¸™à¸°à¸£à¸­à¸šà¸ˆà¸±à¸”à¸ªà¹ˆà¸‡ `â—‹ à¸£à¸­à¸šà¹€à¸Šà¹‰à¸² â—‹ à¸à¸¥à¸²à¸‡à¸§à¸±à¸™ â—‹ à¸£à¸­à¸šà¹€à¸¢à¹‡à¸™` (à¸•à¸´à¹Šà¸ â— à¸•à¸£à¸‡à¸£à¸­à¸šà¸ˆà¸£à¸´à¸‡) à¹ƒà¸•à¹‰à¸šà¸£à¸£à¸—à¸±à¸” service â‘¡ NOTICE à¸žà¸´à¸¡à¸žà¹Œ 2 à¸šà¸£à¸£à¸—à¸±à¸” (à¸¢à¸²à¸§à¹€à¸à¸´à¸™à¸•à¸±à¸”) â‘¢ à¸£à¸±à¸šà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸«à¸¥à¸²à¸¢à¹ƒà¸”à¸žà¸£à¹‰à¸­à¸¡à¸à¸±à¸™à¹à¸¥à¹‰à¸§à¸ªà¸±à¹ˆà¸‡à¸žà¸´à¸¡à¸žà¹Œà¸•à¹‰à¸­à¸‡à¹„à¸¡à¹ˆà¹€à¸­à¹‹à¸­/à¸„à¹‰à¸²à¸‡ â‘£ à¸«à¸™à¹‰à¸²à¸ªà¸£à¸¸à¸›à¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¹‚à¸Šà¸§à¹Œà¸ªà¸–à¸²à¸™à¸° "à¸žà¸´à¸¡à¸žà¹Œà¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¹„à¸›à¹à¸¥à¹‰à¸§" (à¹à¸šà¸š B = +2 à¸šà¸£à¸£à¸—à¸±à¸”, QR à¹€à¸«à¸¥à¸·à¸­ ~94px)
-- **A (stickerForm.ts):** `STICKER_SHIFT_LABELS`/`StickerShiftKey`/`STICKER_SHIFT_KEYS` Â· `StickerFormFields.shift` + `noticeLines` Â· `detectStickerShift` (à¸­à¹ˆà¸²à¸™ `delivery_shift`) Â· `splitNoticeLines` (perLine 28 Â· max 2 Â· à¹€à¸à¸´à¸™à¸•à¸±à¸” â€¦) Â· `stickerFormFields` à¹€à¸•à¸´à¸¡ shift + noticeLines
-- **B (stickerPng.ts):** à¸§à¸²à¸”à¸šà¸£à¸£à¸—à¸±à¸”à¸ªà¸–à¸²à¸™à¸°à¸£à¸­à¸š (26px à¹€à¸—à¹ˆà¸²à¸«à¸±à¸§à¸‚à¹‰à¸­) à¹ƒà¸•à¹‰ service Â· NOTICE 2 à¸šà¸£à¸£à¸—à¸±à¸” (`noticeLines[0]/[1]`) Â· QR à¸„à¸³à¸™à¸§à¸“à¸žà¸·à¹‰à¸™à¸—à¸µà¹ˆà¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ (N-6c)
-- **C (printService.ts):** `PrintOrderData`/`PrintableOrder` + `delivery_round_id`/`delivery_shift` Â· `buildPrintOrderData` map Â· `buildBmbStickerHtml` à¹€à¸žà¸´à¹ˆà¸¡ `.opts.shift` + NOTICE 2 à¸šà¸£à¸£à¸—à¸±à¸” Â· `PrintJobType` + `'sticker'` Â· helper `resolveStickerShift`/`enqueueStickerJob`/`fetchStickerJobStatuses`
-- **D (stickerQueue.ts â€” à¹à¸à¹‰à¹€à¸­à¹‹à¸­/à¸„à¹‰à¸²à¸‡):** `printStickerRoll` à¹€à¸‚à¹‰à¸²à¸„à¸´à¸§à¹€à¸£à¸µà¸¢à¸‡à¸•à¸±à¸§ (in-memory promise chain) â€” BLE GATT à¸•à¸±à¸§à¹€à¸”à¸µà¸¢à¸§à¹ƒà¸Šà¹‰à¸—à¸µà¸¥à¸°à¸‡à¸²à¸™ à¹„à¸¡à¹ˆà¸Šà¸™à¹€à¸¡à¸·à¹ˆà¸­à¸£à¸±à¸šà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸«à¸¥à¸²à¸¢à¹ƒà¸” Â· à¸‡à¸²à¸™à¸¥à¹‰à¸¡à¹„à¸¡à¹ˆà¸šà¸¥à¹‡à¸­à¸à¸‡à¸²à¸™à¸–à¸±à¸”à¹„à¸›
-- **E (AdminOrders.tsx / AdminPos.tsx):** à¸ˆà¸±à¸šà¸„à¸¹à¹ˆà¸£à¸­à¸šâ†’shift à¸à¹ˆà¸­à¸™à¹€à¸£à¸™à¹€à¸”à¸­à¸£à¹Œ Â· enqueue print_jobs `sticker` â†’ `sent`/`printed`/`failed` (honesty) Â· à¸›à¹‰à¸²à¸¢à¸ªà¸–à¸²à¸™à¸°à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¹ƒà¸™à¸à¸²à¸£à¹Œà¸”à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ (`admin-order-sticker-status`)
-- **F (migration 236_print_jobs_sticker_type.sql):** à¸‚à¸¢à¸²à¸¢ `print_jobs.job_type` CHECK à¹€à¸›à¹‡à¸™ `('receipt','kitchen_ticket','sticker')` + `enqueue_print_job` à¸£à¸±à¸š `sticker` (idempotent id `pj-<order>-sticker`) â€” à¸„à¸‡ RLS/grants/mark_print_job à¹€à¸”à¸´à¸¡
-- **à¹„à¸Ÿà¸¥à¹Œ:** `stickerForm.ts` Â· `stickerPng.ts` Â· `printService.ts` Â· `stickerQueue.ts` Â· `AdminOrders.tsx` Â· `AdminPos.tsx` Â· `236_print_jobs_sticker_type.sql` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `r74StickerShiftStatus.test.ts` (7) Â· à¸­à¸±à¸›à¹€à¸”à¸• `bmbSticker`/`stickerPng`/`r73StickerLayoutNotice`/`stickerQueueR31`/`printTemplates`/`r35Contracts`/`r41Contracts`
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (673 Â· languageSanity 2,191) Â· vitest **274 à¹„à¸Ÿà¸¥à¹Œ/3,162 tests** 0 fail Â· build 0
-- **Deploy:** migration 236 = **PENDING APPLY (Owner)** (à¹„à¸Ÿà¸¥à¹Œà¸žà¸£à¹‰à¸­à¸¡ Â· à¸¢à¸±à¸‡à¹„à¸¡à¹ˆ apply à¸¥à¸‡ prod) Â· client-only à¸ˆà¸¶à¸‡à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡ deploy EF
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** à¸£à¸±à¸šà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸—à¸µà¹ˆà¸¡à¸µà¸£à¸­à¸š â†’ à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¹‚à¸Šà¸§à¹Œà¸•à¸´à¹Šà¸à¸£à¸­à¸šà¸–à¸¹à¸ + NOTICE 2 à¸šà¸£à¸£à¸—à¸±à¸” Â· à¸£à¸±à¸š/à¸žà¸´à¸¡à¸žà¹Œà¸«à¸¥à¸²à¸¢à¹ƒà¸”à¸•à¹ˆà¸­à¹€à¸™à¸·à¹ˆà¸­à¸‡ = à¸žà¸´à¸¡à¸žà¹Œà¸—à¸µà¸¥à¸°à¹ƒà¸šà¹„à¸¡à¹ˆà¸„à¹‰à¸²à¸‡ Â· `/admin/orders` à¸›à¹‰à¸²à¸¢ "à¸žà¸´à¸¡à¸žà¹Œà¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œà¹à¸¥à¹‰à¸§" à¹‚à¸Šà¸§à¹Œà¸–à¸¹à¸à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ
+- **เป้าหมาย (Owner 2026-11-30):** ปิดช่องว่างทุกเส้นทางของ add-on/ท็อปปิ้ง/อัพเซล · ใช้โครงสร้าง/JSON เดิม (products.addons) · แอดมินเพิ่ม/แก้/ลบ/ปิดใช้งาน/ตั้งราคาต่อตัวเลือกได้เองไม่มีฮาร์ดโค้ด · รายละเอียด add-on/upsell พิมพ์ลง ORDER LIST ของสติกเกอร์ตามกติกา 4 บรรทัด (24 ตัว/บรรทัด + ตัด '…')
+- **ต้นเหตุที่พบ (หลักฐานโค้ด):** (1) `addonDisplay` ใช้ `addon.price` ไม่ใช้ `promo_price` → ตะกร้า/เช็คเอาท์ไม่ตรงกับ server (m181) (2) ราคาท็อปปิ้งไม่คูณ `quantity` ทำให้ตัวเลขไม่ลงตัว (3) `kitchenQueueView.flattenAddonChoices` วน object → ครัวเห็น `addOns: [object Object]` (4) สติกเกอร์/ใบครัวไม่พิมพ์ชื่อ add-on (5) `AddonCrossSellStrip` ทิ้ง cost/margin_weight → เรียงตามราคาไม่ใช่กำไร + กดชิปแล้วไม่ใส่ตะกร้า (6) `addonGuard` คำนวณแต่ไม่ถูกใช้ + `addonCostTotal=0` ตลอด (7) `main_dish_required` แทบไม่มีผล (8) `cartPersistence` ดรอป addOns หลัง reload (9) server ไม่บังคับ max_selections/ไม่ตรวจ options
+- **A (addonDisplay.ts):** ราคาใช้ `effectiveAddonPrice` (promo) + `option_prices` ทับราคากลุ่ม · เพิ่ม `addonOptionPrice`/`addonSelectionsPrice`/`addonLineTotalFor`/`addonId` · `linePrice` = ต่อหน่วย · `lineTotal` = คูณ quantity · คงฟังก์ชันเดิมครบ (backward compatible)
+- **B (types):** `ProductAddon` เพิ่ม `option_prices`/`is_active`/`cross_sell`/`max_len` (optional) · ใหม่ `OrderItemCustomizations` · `OrderItem`/`CartItem.customizations` ใช้ type ใหม่
+- **C (ตะกร้า/เช็คเอาท์):** `CartPage`/`CheckoutPage` โชว์ราคาบรรทัดจริง (`lineTotal`) · `CheckoutPage` ส่ง `addonCostTotal` จาก `addon.cost` เข้า guard (ปลด dead code)
+- **D (ครัว):** `kitchenQueueView` อ่าน snapshot `addOns` (ชื่อ+ตัวเลือก+โน้ต) แทน `[object Object]`
+- **E (cross-sell):** เก็บ `cost`/`margin_weight` → เรียงกำไรจริง · กดชิป = เปิด OrderBuilder พร้อมพรีติ๊ก (`preselectAddonId` ใหม่ใน store) · `useEffect` แทน `useMemo` · อ่าน `is_active`/`cross_sell`
+- **F (OrderBuilderModal):** ใช้ราคาชุดเดียว (option_prices) · โชว์เฉพาะกลุ่มที่ `is_active` · ไทย + `aria-pressed` ครบทุกชิป · รองรับ preselect · คงข้อความที่มี contract test ล็อกไว้เดิม
+- **G (แอดมิน AddonsEditor):** ราคาต่อตัวเลือก (`option_prices`) · toggle `is_active`/`cross_sell` · `max_len` · เพิ่ม/ลบตัวเลือก/กลุ่มได้เอง · `addonDraftsToJson` เก็บเฉพาะค่าที่ต่างจากค่าเริ่มต้น
+- **H (พิมพ์/ติดตาม):** `orderEntry` snapshot มี `addonName` · `stickerForm.addonSummaryForPrint` + ORDER LIST พิมพ์ท็อปปิ้งต่อเนื่อง 4 บรรทัดตามกติกาเดิม · `OrderTrackPage` โชว์บรรทัด add-on
+- **I (persistence):** `cartPersistence.plainCustomizations` คง `addOns`/`notice`/`addOnTotal` (เดิมดรอป = ท็อปปิ้งหายหลัง reload)
+- **J (server):** migration 237 `compute_addons_price` v2 (option_prices · max_selections clamp · whitelist options · is_active · promo) + contract `e2e/contracts_237_addon_pricing.sql` (9 เคส) — **APPLIED PROD (`db push` 2026-11-30) + LEDGER 237/237**
+- **ไฟล์:** `addonDisplay.ts` · `types/index.ts` · `cartStore.ts`(ตรวจ ไม่ต้องแก้) · `CartPage.tsx` · `CheckoutPage.tsx` · `kitchenQueueView.ts` · `AddonCrossSellStrip.tsx` · `orderBuilderStore.ts` · `OrderBuilderModal.tsx` · `AddonsEditor.tsx` · `orderEntry.ts` · `OrderTrackPage.tsx` · `stickerForm.ts` · `cartPersistence.ts` · `237_addon_pricing_v2.sql`(ใหม่) · `contracts_237_addon_pricing.sql`(ใหม่) · เทสใหม่ `r151AddonClosure.test.ts` (12)
+- **ประตู (gates 4/4):** tsc 0 (build `tsc` ผ่าน) · lint OK (674 ไฟล์ · languageSanity 2,195) · vitest **275 ไฟล์/3,174 tests** 0 fail · build 0 (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **APPLIED PROD + LEDGER 237/237** · **LIVE_TEST_PENDING (Owner):** ตะกร้า/เช็คเอาท์ราคาท็อปปิ้งตรงกับบิล (promo×qty) · ครัวเห็นชื่อท็อปปิ้ง · สติกเกอร์ ORDER LIST มีท็อปปิ้งใน 4 บรรทัด · `/track` เห็นท็อปปิ้ง · cross-sell กดชิปแล้วติ๊กให้ · แอดมินตั้ง option_prices/ปิดกลุ่มได้เอง
 
 ---
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** UI à¸‹à¹‰à¸³à¸‹à¹‰à¸­à¸™ â€” à¹€à¸”à¸´à¸¡ voice mode à¸à¸±à¸š typing mode à¹à¸¢à¸ 2 view (`showTyping` toggle) à¹à¸¥à¸°à¹‚à¸«à¸¡à¸”à¹€à¸ªà¸µà¸¢à¸‡à¹„à¸¡à¹ˆà¸¡à¸µà¸›à¸¸à¹ˆà¸¡ "à¸ªà¹ˆà¸‡" â†’ à¸žà¸¹à¸”à¹à¸¥à¹‰à¸§à¸•à¹‰à¸­à¸‡à¸à¸” âŒ¨ï¸ à¸ªà¸¥à¸±à¸šà¹„à¸›à¹‚à¸«à¸¡à¸”à¸žà¸´à¸¡à¸žà¹Œà¹€à¸žà¸·à¹ˆà¸­à¸à¸”à¸ªà¹ˆà¸‡ Â· **à¸›à¸£à¸±à¸šà¸‚à¸­à¸‡à¹€à¸”à¸´à¸¡à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ à¹„à¸¡à¹ˆà¸ªà¸£à¹‰à¸²à¸‡ component/à¹„à¸Ÿà¸¥à¹Œà¹ƒà¸«à¸¡à¹ˆ**
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸:** `TalkToBite.tsx` à¸šà¸²à¸£à¹Œà¹à¸¢à¸ `showTyping ? (input+à¸ªà¹ˆà¸‡) : (à¹„à¸¡à¸„à¹Œ+âŒ¨ï¸+ðŸ”Š)` Â· `onTranscript` à¹€à¸•à¸´à¸¡ `input` à¹à¸•à¹ˆà¹„à¸¡à¹ˆà¸ªà¹ˆà¸‡ Â· à¸›à¸¸à¹ˆà¸¡à¸ªà¹ˆà¸‡à¸­à¸¢à¸¹à¹ˆà¹€à¸‰à¸žà¸²à¸°à¸šà¸¥à¹‡à¸­à¸ typing
-- **à¹à¸à¹‰à¹„à¸‚ (`src/components/ai/TalkToBite.tsx`):**
-  - **à¸£à¸§à¸¡à¸šà¸²à¸£à¹Œà¹€à¸›à¹‡à¸™à¸Šà¸¸à¸”à¹€à¸”à¸µà¸¢à¸§** â€” à¹„à¸¡à¸„à¹Œ + input + à¸›à¸¸à¹ˆà¸¡ "à¸ªà¹ˆà¸‡" + ðŸ”Š à¸­à¸¢à¸¹à¹ˆà¸•à¸¥à¸­à¸” (à¸•à¸±à¸” `showTyping` toggle/à¸ªà¸–à¸²à¸™à¸°à¸­à¸­à¸à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”) â†’ à¸žà¸¹à¸”à¹à¸¥à¹‰à¸§à¸à¸”à¸ªà¹ˆà¸‡à¹„à¸”à¹‰à¹€à¸¥à¸¢ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸ªà¸¥à¸±à¸šà¹‚à¸«à¸¡à¸”
-  - **à¸ªà¹ˆà¸‡à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´à¹€à¸¡à¸·à¹ˆà¸­à¸«à¸¢à¸¸à¸”à¸žà¸¹à¸”** â€” `toggleMic()` à¹€à¸¡à¸·à¹ˆà¸­à¹à¸•à¸°à¸«à¸¢à¸¸à¸”à¸Ÿà¸±à¸‡à¹à¸¥à¸° `input` à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸„à¹ˆà¸²à¸§à¹ˆà¸²à¸‡à¹à¸¥à¸°à¹„à¸¡à¹ˆ `typing` à¸ˆà¸°à¹€à¸£à¸µà¸¢à¸ `handleSend()` à¸—à¸±à¸™à¸—à¸µ (handleSend à¸à¸±à¸™ typing + à¹€à¸„à¸¥à¸µà¸¢à¸£à¹Œ input à¸«à¸¥à¸±à¸‡à¸ªà¹ˆà¸‡à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ = à¸à¸±à¸™à¸ªà¹ˆà¸‡à¸‹à¹‰à¸³)
-  - à¸„à¸‡ `data-testid` à¹ƒà¸Šà¹‰à¹„à¸”à¹‰ (`ttb-mic`/`ttb-input`/`ttb-send`/`ttb-listening-hint`) Â· à¸„à¸‡ `try/finally` + time-box à¸‚à¸­à¸‡ `handleSend` (r67) Â· à¸„à¸‡ `aiVoice` final-only semantics (à¸«à¹‰à¸²à¸¡à¹à¸•à¸°)
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `src/lib/aiVoice.ts` (final-only transcript) Â· `confirmDraft`/social timeline Â· migration Â· `supabase/functions/*`
-- **à¹à¸à¹‰à¹„à¸‚:** `src/components/ai/TalkToBite.tsx` (1 à¹„à¸Ÿà¸¥à¹Œ)
-- **à¸œà¸¥ (gates 4/4):** tsc 0 Â· lint OK (672 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,189) Â· vitest **273 à¹„à¸Ÿà¸¥à¹Œ/3,155 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS + PUSHED (à¹ƒà¸™ commit 0517c47 à¸—à¸µà¹ˆà¸£à¸§à¸¡ landing mascot) Â· **LIVE_TEST_PENDING (Owner):** `/talk-to-bite` à¸žà¸¹à¸”à¹à¸¥à¹‰à¸§à¸«à¸¢à¸¸à¸” = à¸ªà¹ˆà¸‡à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ Â· à¹€à¸«à¹‡à¸™à¸Šà¹ˆà¸­à¸‡à¸žà¸´à¸¡à¸žà¹Œ+à¸›à¸¸à¹ˆà¸¡à¸ªà¹ˆà¸‡à¸•à¸¥à¸­à¸”à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸à¸” âŒ¨ï¸ à¸ªà¸¥à¸±à¸šà¹‚à¸«à¸¡à¸”
+## R74 — 2026-11-29 — สติกเกอร์: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป (มี migration 236)
 
-## R150 â€” 2026-11-29 â€” Landing à¸¡à¸²à¸ªà¸„à¸­à¸•à¸›à¸¥à¸”à¸¥à¹‡à¸­à¸à¸‚à¸™à¸²à¸” + à¸ˆà¸±à¸”à¸£à¸°à¸¢à¸°à¸žà¸­à¸”à¸µà¸ˆà¸­ mobile-first (client-only)
+- **เป้าหมาย (Owner 2026-11-29):** ① เพิ่มบรรทัดสถานะรอบจัดส่ง `○ รอบเช้า ○ กลางวัน ○ รอบเย็น` (ติ๊ก ● ตรงรอบจริง) ใต้บรรทัด service ② NOTICE พิมพ์ 2 บรรทัด (ยาวเกินตัด) ③ รับออเดอร์หลายใดพร้อมกันแล้วสั่งพิมพ์ต้องไม่เอ๋อ/ค้าง ④ หน้าสรุปออเดอร์โชว์สถานะ "พิมพ์สติกเกอร์ไปแล้ว" (แบบ B = +2 บรรทัด, QR เหลือ ~94px)
+- **A (stickerForm.ts):** `STICKER_SHIFT_LABELS`/`StickerShiftKey`/`STICKER_SHIFT_KEYS` · `StickerFormFields.shift` + `noticeLines` · `detectStickerShift` (อ่าน `delivery_shift`) · `splitNoticeLines` (perLine 28 · max 2 · เกินตัด …) · `stickerFormFields` เติม shift + noticeLines
+- **B (stickerPng.ts):** วาดบรรทัดสถานะรอบ (26px เท่าหัวข้อ) ใต้ service · NOTICE 2 บรรทัด (`noticeLines[0]/[1]`) · QR คำนวณพื้นที่อัตโนมัติ (N-6c)
+- **C (printService.ts):** `PrintOrderData`/`PrintableOrder` + `delivery_round_id`/`delivery_shift` · `buildPrintOrderData` map · `buildBmbStickerHtml` เพิ่ม `.opts.shift` + NOTICE 2 บรรทัด · `PrintJobType` + `'sticker'` · helper `resolveStickerShift`/`enqueueStickerJob`/`fetchStickerJobStatuses`
+- **D (stickerQueue.ts — แก้เอ๋อ/ค้าง):** `printStickerRoll` เข้าคิวเรียงตัว (in-memory promise chain) — BLE GATT ตัวเดียวใช้ทีละงาน ไม่ชนเมื่อรับออเดอร์หลายใด · งานล้มไม่บล็อกงานถัดไป
+- **E (AdminOrders.tsx / AdminPos.tsx):** จับคู่รอบ→shift ก่อนเรนเดอร์ · enqueue print_jobs `sticker` → `sent`/`printed`/`failed` (honesty) · ป้ายสถานะสติกเกอร์ในการ์ดออเดอร์ (`admin-order-sticker-status`)
+- **F (migration 236_print_jobs_sticker_type.sql):** ขยาย `print_jobs.job_type` CHECK เป็น `('receipt','kitchen_ticket','sticker')` + `enqueue_print_job` รับ `sticker` (idempotent id `pj-<order>-sticker`) — คง RLS/grants/mark_print_job เดิม
+- **ไฟล์:** `stickerForm.ts` · `stickerPng.ts` · `printService.ts` · `stickerQueue.ts` · `AdminOrders.tsx` · `AdminPos.tsx` · `236_print_jobs_sticker_type.sql` · เทสใหม่ `r74StickerShiftStatus.test.ts` (7) · อัปเดต `bmbSticker`/`stickerPng`/`r73StickerLayoutNotice`/`stickerQueueR31`/`printTemplates`/`r35Contracts`/`r41Contracts`
+- **ประตู (gates 4/4):** tsc 0 · lint OK (673 · languageSanity 2,191) · vitest **274 ไฟล์/3,162 tests** 0 fail · build 0
+- **Deploy:** migration 236 = **PENDING APPLY (Owner)** (ไฟล์พร้อม · ยังไม่ apply ลง prod) · client-only จึงไม่ต้อง deploy EF
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** รับออเดอร์ที่มีรอบ → สติกเกอร์โชว์ติ๊กรอบถูก + NOTICE 2 บรรทัด · รับ/พิมพ์หลายใดต่อเนื่อง = พิมพ์ทีละใบไม่ค้าง · `/admin/orders` ป้าย "พิมพ์สติกเกอร์แล้ว" โชว์ถูกออเดอร์
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¸¡à¸²à¸ªà¸„à¸­à¸•à¸«à¸™à¹‰à¸²à¹à¸£à¸ `/` à¹„à¸¡à¹ˆà¸‚à¸¢à¸²à¸¢à¹ƒà¸«à¸à¹ˆà¸•à¸²à¸¡à¸—à¸µà¹ˆà¸•à¸±à¹‰à¸‡à¹„à¸§à¹‰ (à¸ªà¸±à¸”à¸ªà¹ˆà¸§à¸™à¹‚à¸”à¸¢à¸£à¸§à¸¡à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™) â€” à¸•à¹‰à¸­à¸‡à¸›à¸¥à¸”à¸¥à¹‡à¸­à¸à¸‚à¸™à¸²à¸”à¸—à¸µà¹ˆà¸–à¸¹à¸à¸¥à¹‡à¸­à¸à¸”à¹‰à¸§à¸¢ CSS à¹à¸¥à¹‰à¸§à¸ˆà¸±à¸”à¸£à¸°à¸¢à¸°/à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹ƒà¸«à¹‰à¸žà¸­à¸”à¸µà¸žà¸·à¹‰à¸™à¸—à¸µà¹ˆà¹à¸™à¸§à¸•à¸±à¹‰à¸‡à¸—à¸¸à¸à¸­à¸¸à¸›à¸à¸£à¸“à¹Œ à¹à¸šà¸š mobile-first
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸:** `.mascot-badge--lg { width:104px; height:104px }` (index.css à¸­à¸¢à¸¹à¹ˆà¸™à¸­à¸ `@layer`) à¸Šà¸™à¸° utility Tailwind (`w-48`) à¸•à¸²à¸¡ cascade layers â†’ className à¹„à¸¡à¹ˆà¸¡à¸µà¸œà¸¥à¸šà¸™à¸¡à¸²à¸ªà¸„à¸­à¸• Â· `min-h-[80vh]` à¸šà¸±à¸‡à¸„à¸±à¸šà¸„à¸§à¸²à¸¡à¸ªà¸¹à¸‡à¹€à¸à¸´à¸™à¹ƒà¸™ wrapper `overflow-hidden` (à¸šà¸£à¸£à¸—à¸±à¸” 1391) à¸—à¸³à¹ƒà¸«à¹‰à¸”à¹‰à¸²à¸™à¸¥à¹ˆà¸²à¸‡à¸–à¸¹à¸à¸•à¸±à¸”
-- **à¹à¸à¹‰à¹„à¸‚ (`src/components/ai/TalkToBite.tsx` â€” 1 à¹„à¸Ÿà¸¥à¹Œ):**
-  - à¸›à¸¥à¸”à¸¥à¹‡à¸­à¸à¸‚à¸™à¸²à¸”: `size="lg"` â†’ `size="fluid"` (à¸–à¸­à¸” class à¸¥à¹‡à¸­à¸ 104px à¹ƒà¸«à¹‰ className à¸„à¸§à¸šà¸„à¸¸à¸¡à¹€à¸­à¸‡) Â· className `w-44 h-44 sm:w-48 sm:h-48 md:w-56 md:h-56` (mobile-first 176â†’192â†’224px)
-  - à¸ˆà¸±à¸”à¸£à¸°à¸¢à¸°à¹à¸™à¸§à¸•à¸±à¹‰à¸‡: content `py-6 min-h-[80vh]` â†’ `py-4` (à¸¥à¸š min-h à¸—à¸µà¹ˆà¸”à¸±à¸™à¹ƒà¸«à¹‰à¸¥à¹‰à¸™) Â· greeting `mt-4`â†’`mt-3` Â· CTA `mt-6`â†’`mt-4` Â· subtext `mt-2`â†’`mt-1.5` Â· dropdown `mt-4`â†’`mt-3` Â· bottom `pb-8`â†’`pb-6`
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `.mascot-badge--lg` (index.css â€” à¹ƒà¸Šà¹‰à¸£à¹ˆà¸§à¸¡ 10 à¸ˆà¸¸à¸” à¸«à¹‰à¸²à¸¡à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¹à¸šà¸š global) Â· `MascotBadge.tsx` Â· migration Â· `supabase/functions/*` Â· conversation view
-- **à¸œà¸¥ (gates à¸‚à¸­à¸‡à¸‡à¸²à¸™à¸™à¸µà¹‰):** tsc 0 Â· lint OK Â· build 0 Â· vitest à¹„à¸¡à¹ˆà¸¡à¸µà¹„à¸Ÿà¸¥à¹Œà¹€à¸—à¸ªà¸­à¹‰à¸²à¸‡ `ttb-*` (à¸‡à¸²à¸™à¸™à¸µà¹‰à¹„à¸¡à¹ˆà¸¡à¸µà¹€à¸—à¸ª) Â· **à¸«à¸¡à¸²à¸¢à¹€à¸«à¸•à¸¸:** full suite à¸¡à¸µ 12 fail à¸ˆà¸²à¸ sticker work stream à¸„à¸¹à¹ˆà¸‚à¸™à¸²à¸™ (à¸¢à¸±à¸‡à¹„à¸¡à¹ˆ commit â€” à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸‚à¸­à¸‡à¸‡à¸²à¸™à¸™à¸µà¹‰ Â· committed tree = à¹€à¸‚à¸µà¸¢à¸§)
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS (à¸‡à¸²à¸™ landing) Â· **LIVE_TEST_PENDING (Owner):** `/` à¸¡à¸²à¸ªà¸„à¸­à¸•à¹ƒà¸«à¸à¹ˆà¸‚à¸¶à¹‰à¸™à¸ˆà¸£à¸´à¸‡ (176â€“224px) Â· à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡/à¸›à¸¸à¹ˆà¸¡/à¸£à¸°à¸¢à¸°à¸žà¸­à¸”à¸µà¸ˆà¸­ à¹„à¸¡à¹ˆà¸•à¸±à¸”à¸—à¸¸à¸à¸­à¸¸à¸›à¸à¸£à¸“à¹Œ
+---
 
-## R149 â€” 2026-11-29 â€” Landing (Talk to Bite Home): à¸¡à¸²à¸ªà¸„à¸­à¸•à¹ƒà¸«à¸à¹ˆà¸‚à¸¶à¹‰à¸™ + à¸›à¸¸à¹ˆà¸¡à¸—à¸²à¸‡à¸¥à¸±à¸”à¹€à¸›à¹‡à¸™ dropdown + à¹à¸à¹‰à¸•à¸±à¸”à¸ˆà¸­ Firefox (client-only)
+- **เป้าหมาย (Owner 2026-11-29):** UI ซ้ำซ้อน — เดิม voice mode กับ typing mode แยก 2 view (`showTyping` toggle) และโหมดเสียงไม่มีปุ่ม "ส่ง" → พูดแล้วต้องกด ⌨️ สลับไปโหมดพิมพ์เพื่อกดส่ง · **ปรับของเดิมเท่านั้น ไม่สร้าง component/ไฟล์ใหม่**
+- **ต้นเหตุ:** `TalkToBite.tsx` บาร์แยก `showTyping ? (input+ส่ง) : (ไมค์+⌨️+🔊)` · `onTranscript` เติม `input` แต่ไม่ส่ง · ปุ่มส่งอยู่เฉพาะบล็อก typing
+- **แก้ไข (`src/components/ai/TalkToBite.tsx`):**
+  - **รวมบาร์เป็นชุดเดียว** — ไมค์ + input + ปุ่ม "ส่ง" + 🔊 อยู่ตลอด (ตัด `showTyping` toggle/สถานะออกทั้งหมด) → พูดแล้วกดส่งได้เลย ไม่ต้องสลับโหมด
+  - **ส่งอัตโนมัติเมื่อหยุดพูด** — `toggleMic()` เมื่อแตะหยุดฟังและ `input` ไม่ใช่ค่าว่างและไม่ `typing` จะเรียก `handleSend()` ทันที (handleSend กัน typing + เคลียร์ input หลังส่งอยู่แล้ว = กันส่งซ้ำ)
+  - คง `data-testid` ใช้ได้ (`ttb-mic`/`ttb-input`/`ttb-send`/`ttb-listening-hint`) · คง `try/finally` + time-box ของ `handleSend` (r67) · คง `aiVoice` final-only semantics (ห้ามแตะ)
+- **ห้ามแตะ:** `src/lib/aiVoice.ts` (final-only transcript) · `confirmDraft`/social timeline · migration · `supabase/functions/*`
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED (ใน commit 0517c47 ที่รวม landing mascot) · **LIVE_TEST_PENDING (Owner):** `/talk-to-bite` พูดแล้วหยุด = ส่งอัตโนมัติ · เห็นช่องพิมพ์+ปุ่มส่งตลอดไม่ต้องกด ⌨️ สลับโหมด
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¸«à¸™à¹‰à¸²à¹à¸£à¸ `/` (TalkToBiteHomePage â†’ `TalkToBite mode="home"`) â€” (1) à¸‚à¸¢à¸²à¸¢à¸¡à¸²à¸ªà¸„à¸­à¸•à¹ƒà¸«à¹‰à¹ƒà¸«à¸à¹ˆà¸‚à¸¶à¹‰à¸™ (2) à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸›à¸¸à¹ˆà¸¡à¸«à¸¥à¸±à¸à¹€à¸›à¹‡à¸™ "à¸ªà¸±à¹ˆà¸‡à¸­à¸²à¸«à¸²à¸£à¸à¸±à¸š BITE" (3) à¸‹à¹ˆà¸­à¸™ quick actions 5 à¸›à¸¸à¹ˆà¸¡à¹„à¸§à¹‰à¹ƒà¸™ dropdown "à¸«à¸£à¸·à¸­ à¸—à¸²à¸‡à¸¥à¸±à¸”à¸ªà¸³à¸«à¸£à¸±à¸šà¸„à¸™à¸‚à¸µà¹‰à¹€à¸à¸µà¸¢à¸ˆà¸žà¸´à¸¡à¸žà¹Œ" à¹€à¸žà¸·à¹ˆà¸­à¸¥à¸”à¸„à¸§à¸²à¸¡à¸ªà¸¹à¸‡à¸£à¸§à¸¡à¹à¸¥à¸°à¸à¸±à¸™à¹€à¸™à¸·à¹‰à¸­à¸«à¸²à¸–à¸¹à¸à¸•à¸±à¸”à¹ƒà¸™ Firefox
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ (à¸•à¸±à¸”à¸ˆà¸­ Firefox):** à¹€à¸™à¸·à¹‰à¸­à¸«à¸²à¸£à¸§à¸¡à¹€à¸à¸´à¸™ viewport (Firefox à¸„à¸³à¸™à¸§à¸“ viewport/à¹à¸–à¸šà¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸¡à¸·à¸­à¸•à¹ˆà¸²à¸‡à¸ˆà¸²à¸ Opera) + quick actions 5 à¸›à¸¸à¹ˆà¸¡à¸à¸´à¸™à¸žà¸·à¹‰à¸™à¸—à¸µà¹ˆà¹à¸™à¸§à¸•à¸±à¹‰à¸‡
-- **à¹à¸à¹‰à¹„à¸‚ (`src/components/ai/TalkToBite.tsx` â€” 1 à¹„à¸Ÿà¸¥à¹Œ):**
-  - à¸¡à¸²à¸ªà¸„à¸­à¸• `className` `w-36 h-36 md:w-44 md:h-44` â†’ `w-48 h-48 md:w-56 md:h-56` (192px/224px)
-  - à¸›à¸¸à¹ˆà¸¡à¸«à¸¥à¸±à¸ `ðŸŽ™ à¸„à¸¸à¸¢à¸à¸±à¸š Bite à¹„à¸”à¹‰à¹€à¸¥à¸¢` â†’ `ðŸŽ™ à¸ªà¸±à¹ˆà¸‡à¸­à¸²à¸«à¸²à¸£à¸à¸±à¸š BITE` (à¸„à¸‡ `data-testid="ttb-talk"`)
-  - Quick actions 5 à¸›à¸¸à¹ˆà¸¡ (à¸ªà¸±à¹ˆà¸‡à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡/à¹à¸™à¸°à¸™à¸³à¹ƒà¸«à¹‰à¸«à¸™à¹ˆà¸­à¸¢/à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”/à¸‚à¸²à¸¢à¸”à¸µà¸§à¸±à¸™à¸™à¸µà¹‰/à¸‚à¸­à¸‡à¹‚à¸›à¸£à¸”) à¸¢à¹‰à¸²à¸¢à¹€à¸‚à¹‰à¸² dropdown à¹ƒà¸«à¸¡à¹ˆà¸›à¸¸à¹ˆà¸¡ `ttb-quick-toggle` "à¸«à¸£à¸·à¸­ à¸—à¸²à¸‡à¸¥à¸±à¸”à¸ªà¸³à¸«à¸£à¸±à¸šà¸„à¸™à¸‚à¸µà¹‰à¹€à¸à¸µà¸¢à¸ˆà¸žà¸´à¸¡à¸žà¹Œ" (à¸„à¸‡ testid à¹€à¸”à¸´à¸¡à¸—à¸¸à¸à¸›à¸¸à¹ˆà¸¡ + à¸„à¸‡ `openConversation(...)` à¹€à¸”à¸´à¸¡ Â· à¸›à¸´à¸” dropdown à¹€à¸¡à¸·à¹ˆà¸­à¸à¸” Â· `aria-expanded`)
-  - à¹€à¸žà¸´à¹ˆà¸¡ state `quickOpen` Â· container à¸«à¸¥à¸±à¸ `flex-1 ... px-6 py-6` â†’ `... min-h-[80vh]` (à¸à¸±à¸™à¹€à¸™à¸·à¹‰à¸­à¸«à¸²à¸–à¸¹à¸à¸•à¸±à¸”)
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `MascotBadge.tsx` Â· `MascotWrapper.tsx` Â· `.mascot-badge--lg` (index.css) Â· migration Â· `supabase/functions/*` Â· conversation view (à¸›à¸¸à¹ˆà¸¡à¹„à¸¡à¸„à¹Œà¹ƒà¸™à¹à¸Šà¸—à¸„à¸‡à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹€à¸”à¸´à¸¡)
-- **à¹à¸à¹‰à¹„à¸‚:** `src/components/ai/TalkToBite.tsx` (1 à¹„à¸Ÿà¸¥à¹Œ)
-- **à¸œà¸¥ (gates 4/4):** tsc 0 Â· lint OK (672 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,189) Â· vitest **273 à¹„à¸Ÿà¸¥à¹Œ/3,155 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** `/` à¸¡à¸²à¸ªà¸„à¸­à¸•à¹ƒà¸«à¸à¹ˆà¸‚à¸¶à¹‰à¸™ Â· à¸›à¸¸à¹ˆà¸¡ "à¸ªà¸±à¹ˆà¸‡à¸­à¸²à¸«à¸²à¸£à¸à¸±à¸š BITE" Â· dropdown "à¸«à¸£à¸·à¸­ à¸—à¸²à¸‡à¸¥à¸±à¸”à¸ªà¸³à¸«à¸£à¸±à¸šà¸„à¸™à¸‚à¸µà¹‰à¹€à¸à¸µà¸¢à¸ˆà¸žà¸´à¸¡à¸žà¹Œ" à¹€à¸›à¸´à¸”à¹à¸¥à¹‰à¸§à¹€à¸¥à¸·à¸­à¸ 5 à¸›à¸¸à¹ˆà¸¡à¹„à¸”à¹‰ Â· Firefox à¹„à¸¡à¹ˆà¸•à¸±à¸”à¸ˆà¸­
+## R150 — 2026-11-29 — Landing มาสคอตปลดล็อกขนาด + จัดระยะพอดีจอ mobile-first (client-only)
 
-## R148 â€” 2026-11-29 â€” Order Timeline: à¹à¸à¹‰à¸¥à¹‰à¸™à¸‚à¸­à¸šà¸¡à¸·à¸­à¸–à¸·à¸­ + à¸¢à¹ˆà¸­/à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹à¸™à¸§à¸™à¸­à¸™ (client-only)
+- **เป้าหมาย (Owner 2026-11-29):** มาสคอตหน้าแรก `/` ไม่ขยายใหญ่ตามที่ตั้งไว้ (สัดส่วนโดยรวมไม่เปลี่ยน) — ต้องปลดล็อกขนาดที่ถูกล็อกด้วย CSS แล้วจัดระยะ/ข้อความให้พอดีพื้นที่แนวตั้งทุกอุปกรณ์ แบบ mobile-first
+- **ต้นเหตุ:** `.mascot-badge--lg { width:104px; height:104px }` (index.css อยู่นอก `@layer`) ชนะ utility Tailwind (`w-48`) ตาม cascade layers → className ไม่มีผลบนมาสคอต · `min-h-[80vh]` บังคับความสูงเกินใน wrapper `overflow-hidden` (บรรทัด 1391) ทำให้ด้านล่างถูกตัด
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):**
+  - ปลดล็อกขนาด: `size="lg"` → `size="fluid"` (ถอด class ล็อก 104px ให้ className ควบคุมเอง) · className `w-44 h-44 sm:w-48 sm:h-48 md:w-56 md:h-56` (mobile-first 176→192→224px)
+  - จัดระยะแนวตั้ง: content `py-6 min-h-[80vh]` → `py-4` (ลบ min-h ที่ดันให้ล้น) · greeting `mt-4`→`mt-3` · CTA `mt-6`→`mt-4` · subtext `mt-2`→`mt-1.5` · dropdown `mt-4`→`mt-3` · bottom `pb-8`→`pb-6`
+- **ห้ามแตะ:** `.mascot-badge--lg` (index.css — ใช้ร่วม 10 จุด ห้ามเปลี่ยนแบบ global) · `MascotBadge.tsx` · migration · `supabase/functions/*` · conversation view
+- **ผล (gates ของงานนี้):** tsc 0 · lint OK · build 0 · vitest ไม่มีไฟล์เทสอ้าง `ttb-*` (งานนี้ไม่มีเทส) · **หมายเหตุ:** full suite มี 12 fail จาก sticker work stream คู่ขนาน (ยังไม่ commit — ไม่ใช่ของงานนี้ · committed tree = เขียว)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS (งาน landing) · **LIVE_TEST_PENDING (Owner):** `/` มาสคอตใหญ่ขึ้นจริง (176–224px) · ข้อความ/ปุ่ม/ระยะพอดีจอ ไม่ตัดทุกอุปกรณ์
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¸«à¸™à¹‰à¸² `/track` à¸¥à¹‰à¸™à¸‚à¸­à¸šà¸¡à¸·à¸­à¸–à¸·à¸­ (iPhone 16 393px / Samsung 360px) â€” à¹€à¸”à¸´à¸¡ `OrderTimeline` render 8 à¸‚à¸±à¹‰à¸™à¹ƒà¸™à¹à¸–à¸§à¹€à¸”à¸µà¸¢à¸§ (`flex justify-between`) à¹„à¸­à¸„à¸­à¸™ `w-12 h-12` + à¸›à¹‰à¸²à¸¢ `text-xs` à¹„à¸¡à¹ˆà¸¡à¸µ clamp â†’ à¸›à¹‰à¸²à¸¢à¸—à¸±à¸šà¸à¸±à¸™ à¸­à¹ˆà¸²à¸™à¹„à¸¡à¹ˆà¸­à¸­à¸ (à¸£à¸¹à¸› PO-20261130-472 à¹‚à¸‹à¹ˆà¸ˆà¸±à¸”à¸ªà¹ˆà¸‡ 7â€“8 à¸‚à¸±à¹‰à¸™à¹€à¸šà¸µà¸¢à¸”) Â· **à¸•à¹‰à¸­à¸‡à¸„à¸‡à¸ªà¸–à¸²à¸™à¸°/à¸ˆà¸³à¸™à¸§à¸™à¸‚à¸±à¹‰à¸™/à¸›à¹‰à¸²à¸¢/testid à¹„à¸§à¹‰à¸„à¸£à¸š** (orderVocabulary = single source of truth Â· test à¸¥à¹‡à¸­à¸)
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸:** `OrderTimeline.tsx` flex row à¹„à¸¡à¹ˆà¸¡à¸µ overflow handling + à¹„à¸­à¸„à¸­à¸™/à¸•à¸±à¸§à¸­à¸±à¸à¸©à¸£à¹ƒà¸«à¸à¹ˆà¹€à¸à¸´à¸™à¸ˆà¸­à¹à¸„à¸š
-- **à¹à¸à¹‰à¹„à¸‚ (`src/components/customer/OrderTimeline.tsx`):** à¸„à¸£à¸­à¸š inner à¸”à¹‰à¸§à¸¢ `overflow-x-auto` + inner `min-w-max` (à¸ˆà¸­à¹à¸„à¸šà¹€à¸¥à¸·à¹ˆà¸­à¸™à¹à¸™à¸§à¸™à¸­à¸™à¹„à¸”à¹‰ à¹„à¸¡à¹ˆà¸¥à¹‰à¸™ viewport) Â· à¹„à¸­à¸„à¸­à¸™ `w-9 h-9 sm:w-12 sm:h-12` + `text-lg sm:text-xl` Â· à¸›à¹‰à¸²à¸¢ `text-[10px] sm:text-xs` + `max-w-[64px] sm:max-w-none break-words` Â· à¹€à¸ªà¹‰à¸™à¹€à¸Šà¸·à¹ˆà¸­à¸¡ `top-4 sm:top-6` Â· **à¸„à¸‡** `data-testid="order-timeline"`/`order-timeline-step` Â· à¸ˆà¸³à¸™à¸§à¸™à¸‚à¸±à¹‰à¸™ (delivery 8 / pickup 4) Â· `getServerStatusLabel(step, mode, fulfillment)` Â· `arrived: 'ðŸ“'` Â· comment `SERVER_STATUS_LABEL_TH` à¸„à¸£à¸š (r46/orderTimeline/statusTruthMatrix à¸œà¹ˆà¸²à¸™)
-- **à¸›à¹‰à¸²à¸¢à¸ªà¸–à¸²à¸™à¸°:** à¸„à¸‡à¹€à¸”à¸´à¸¡à¸—à¸¸à¸à¸­à¸¢à¹ˆà¸²à¸‡ â€” `orderVocabulary` à¹à¸¢à¸ mode (SAME_DAY/PRE_ORDER) + fulfillment (delivery/pickup) à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ (preorder "à¸ˆà¸­à¸‡à¹à¸¥à¹‰à¸§ (à¸£à¸­à¸¢à¸·à¸™à¸¢à¸±à¸™)"/"à¸ˆà¸±à¸”à¸—à¸³à¸£à¸­à¸šà¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ" Â· pickup "à¸žà¸£à¹‰à¸­à¸¡à¸£à¸±à¸šà¸—à¸µà¹ˆà¸£à¹‰à¸²à¸™"/"à¸£à¸±à¸šà¸ªà¸´à¸™à¸„à¹‰à¸²à¹à¸¥à¹‰à¸§") Â· à¸à¸±à¹ˆà¸‡à¹„à¸£à¹€à¸”à¸­à¸£à¹Œ `STATUS_LABEL` (assigned/accepted/picked_up/in_transit/arrived/delivered) à¸¥à¹‡à¸­à¸à¹‚à¸”à¸¢ r13/r46 à¹€à¸”à¸´à¸¡ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹à¸à¹‰
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `orderVocabulary` Â· `RiderPwaPage` STATUS_LABEL Â· migration Â· `supabase/functions/*`
-- **à¹à¸à¹‰à¹„à¸‚:** `src/components/customer/OrderTimeline.tsx` (1 à¹„à¸Ÿà¸¥à¹Œ)
-- **à¸œà¸¥ (gates 4/4):** tsc 0 Â· lint OK (672 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,189) Â· vitest **273 à¹„à¸Ÿà¸¥à¹Œ/3,155 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS + PUSHED Â· **LIVE_TEST_PENDING (Owner):** `/track/<order>` à¸šà¸™à¸¡à¸·à¸­à¸–à¸·à¸­à¹€à¸¥à¹‡à¸ (360â€“393px) à¹„à¸—à¸¡à¹Œà¹„à¸¥à¸™à¹Œà¹„à¸¡à¹ˆà¸¥à¹‰à¸™à¸‚à¸­à¸š à¹€à¸¥à¸·à¹ˆà¸­à¸™à¹à¸™à¸§à¸™à¸­à¸™à¹„à¸”à¹‰ à¸­à¹ˆà¸²à¸™à¸„à¸£à¸šà¸—à¸¸à¸à¸‚à¸±à¹‰à¸™
+## R149 — 2026-11-29 — Landing (Talk to Bite Home): มาสคอตใหญ่ขึ้น + ปุ่มทางลัดเป็น dropdown + แก้ตัดจอ Firefox (client-only)
 
-## R147 â€” 2026-11-29 â€” Checkout/Track/Notification UX: à¸‹à¹ˆà¸­à¸™à¹€à¸žà¸”à¸²à¸™à¸ªà¹ˆà¸§à¸™à¸¥à¸” + à¸ªà¸–à¸²à¸™à¸°à¸•à¸²à¸¡à¸›à¸£à¸°à¹€à¸ à¸—à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ + à¹à¸ˆà¹‰à¸‡à¹€à¸•à¸·à¸­à¸™à¹€à¸‰à¸žà¸²à¸°à¹€à¸ˆà¹‰à¸²à¸‚à¸­à¸‡ (client-only)
+- **เป้าหมาย (Owner 2026-11-29):** หน้าแรก `/` (TalkToBiteHomePage → `TalkToBite mode="home"`) — (1) ขยายมาสคอตให้ใหญ่ขึ้น (2) เปลี่ยนข้อความปุ่มหลักเป็น "สั่งอาหารกับ BITE" (3) ซ่อน quick actions 5 ปุ่มไว้ใน dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" เพื่อลดความสูงรวมและกันเนื้อหาถูกตัดใน Firefox
+- **ต้นเหตุ (ตัดจอ Firefox):** เนื้อหารวมเกิน viewport (Firefox คำนวณ viewport/แถบเครื่องมือต่างจาก Opera) + quick actions 5 ปุ่มกินพื้นที่แนวตั้ง
+- **แก้ไข (`src/components/ai/TalkToBite.tsx` — 1 ไฟล์):**
+  - มาสคอต `className` `w-36 h-36 md:w-44 md:h-44` → `w-48 h-48 md:w-56 md:h-56` (192px/224px)
+  - ปุ่มหลัก `🎙 คุยกับ Bite ได้เลย` → `🎙 สั่งอาหารกับ BITE` (คง `data-testid="ttb-talk"`)
+  - Quick actions 5 ปุ่ม (สั่งเหมือนเดิม/แนะนำให้หน่อย/เมนูทั้งหมด/ขายดีวันนี้/ของโปรด) ย้ายเข้า dropdown ใหม่ปุ่ม `ttb-quick-toggle` "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" (คง testid เดิมทุกปุ่ม + คง `openConversation(...)` เดิม · ปิด dropdown เมื่อกด · `aria-expanded`)
+  - เพิ่ม state `quickOpen` · container หลัก `flex-1 ... px-6 py-6` → `... min-h-[80vh]` (กันเนื้อหาถูกตัด)
+- **ห้ามแตะ:** `MascotBadge.tsx` · `MascotWrapper.tsx` · `.mascot-badge--lg` (index.css) · migration · `supabase/functions/*` · conversation view (ปุ่มไมค์ในแชทคงข้อความเดิม)
+- **แก้ไข:** `src/components/ai/TalkToBite.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/` มาสคอตใหญ่ขึ้น · ปุ่ม "สั่งอาหารกับ BITE" · dropdown "หรือ ทางลัดสำหรับคนขี้เกียจพิมพ์" เปิดแล้วเลือก 5 ปุ่มได้ · Firefox ไม่ตัดจอ
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¸•à¸£à¸§à¸ˆ UI à¸à¸±à¹ˆà¸‡à¸¥à¸¹à¸à¸„à¹‰à¸² 3 à¸«à¸±à¸§à¸‚à¹‰à¸­ â€” (1) à¸«à¸™à¹‰à¸²à¹€à¸Šà¹‡à¸„à¹€à¸­à¸²à¸—à¹Œ **à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¹à¸ªà¸”à¸‡à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹€à¸žà¸”à¸²à¸™à¸ªà¹ˆà¸§à¸™à¸¥à¸”** à¸«à¸£à¸·à¸­à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸—à¸µà¹ˆà¸¥à¸¹à¸à¸„à¹‰à¸²à¹„à¸¡à¹ˆà¸ˆà¸³à¹€à¸›à¹‡à¸™à¸•à¹‰à¸­à¸‡à¹€à¸«à¹‡à¸™ (2) à¸«à¸™à¹‰à¸²à¸•à¸´à¸”à¸•à¸²à¸¡à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ **à¸›à¸£à¸±à¸šà¸ªà¸–à¸²à¸™à¸°à¸•à¸²à¸¡à¸›à¸£à¸°à¹€à¸ à¸—à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ** (3) **à¹à¸ˆà¹‰à¸‡à¹€à¸•à¸·à¸­à¸™à¹à¸ˆà¹‰à¸‡à¹€à¸‰à¸žà¸²à¸°à¸—à¸µà¹ˆà¸œà¸¹à¹‰à¹ƒà¸Šà¹‰à¸™à¸±à¹‰à¸™à¸•à¹‰à¸­à¸‡à¸£à¸¹à¹‰** â€” à¸­à¹ˆà¸²à¸™ bootstrap/master rules à¸à¹ˆà¸­à¸™ (platformConfigBootstrap/platformConfig/orderPolicy/orderVocabulary/cartStore/authStore/notificationStore) Â· **à¸«à¹‰à¸²à¸¡à¸ªà¸£à¹‰à¸²à¸‡à¸‚à¸­à¸‡à¹ƒà¸«à¸¡à¹ˆ à¸›à¸£à¸±à¸šà¸‚à¸­à¸‡à¹€à¸”à¸´à¸¡à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™**
-- **A (Checkout `src/pages/CheckoutPage.tsx`):** à¸¥à¸šà¸šà¸¥à¹‡à¸­à¸ guardrail 5 à¸ˆà¸¸à¸”à¸­à¸­à¸à¸ˆà¸²à¸ Order Summary â€” `discountGuard` (à¸ªà¹ˆà¸§à¸™à¸¥à¸”à¸£à¸§à¸¡à¹€à¸à¸´à¸™à¹€à¸žà¸”à¸²à¸™ 15%), à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ "à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™à¹€à¸žà¸”à¸²à¸™ X%", `stackGuard` (à¸„à¸¹à¸›à¸­à¸‡+à¹à¸•à¹‰à¸¡à¸‹à¹‰à¸­à¸™), `addonGuard` (à¸à¸³à¹„à¸£à¹à¸­à¸”à¸­à¸­à¸™à¹€à¸à¸´à¸™à¹€à¸žà¸”à¸²à¸™), "à¸à¸³à¹„à¸£à¹à¸­à¸”à¸­à¸­à¸™à¸›à¸¥à¸­à¸”à¸ à¸±à¸¢" Â· à¸›à¸¸à¹ˆà¸¡à¸¢à¸·à¸™à¸¢à¸±à¸™ `disabled` à¹€à¸«à¸¥à¸·à¸­ `isProcessing || !selectedRoundId` + à¹€à¸­à¸² text à¹€à¸•à¸·à¸­à¸™à¸ªà¹ˆà¸§à¸™à¸¥à¸”à¸­à¸­à¸à¸ˆà¸²à¸à¸›à¸¸à¹ˆà¸¡ (à¹€à¸‹à¸´à¸£à¹Œà¸Ÿà¹€à¸§à¸­à¸£à¹Œ re-price à¹€à¸­à¸‡ + `revalidateCouponForSubmit` à¸à¸±à¸™ stack à¸—à¸µà¹ˆ submit à¸šà¸£à¸£à¸—à¸±à¸” 701) Â· à¹€à¸à¹‡à¸šà¸¢à¸­à¸”à¸—à¸µà¹ˆà¸¥à¸¹à¸à¸„à¹‰à¸²à¸•à¹‰à¸­à¸‡à¹€à¸«à¹‡à¸™ (à¸ªà¸´à¸™à¸„à¹‰à¸²/à¸ªà¹ˆà¸§à¸™à¸¥à¸”à¸ˆà¸£à¸´à¸‡/à¸„à¹ˆà¸²à¸ªà¹ˆà¸‡/à¸£à¸§à¸¡)
-- **B (Track `src/pages/OrderTrackPage.tsx`):** inline description à¸—à¸³ mode-aware â€” `pending`/`preparing`/`dispatched` à¹à¸¢à¸ `PRE_ORDER` (à¸ˆà¸­à¸‡à¹à¸¥à¹‰à¸§ â€” à¸£à¸­à¸£à¹‰à¸²à¸™à¸¢à¸·à¸™à¸¢à¸±à¸™à¸£à¸­à¸šà¸ˆà¸±à¸”à¸ªà¹ˆà¸‡ / à¸ˆà¸±à¸”à¸—à¸³à¸£à¸­à¸šà¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ / à¸„à¸™à¸ªà¹ˆà¸‡à¸à¸³à¸¥à¸±à¸‡à¸™à¸³à¸ªà¹ˆà¸‡à¸£à¸­à¸šà¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ) à¸à¸±à¸š `SAME_DAY` Â· à¸„à¸‡ pickup handling à¹€à¸”à¸´à¸¡ (`isPickup` Â· à¸‹à¹ˆà¸­à¸™à¸ªà¹€à¸•à¹‡à¸›à¸ˆà¸±à¸”à¸ªà¹ˆà¸‡à¹ƒà¸™ timeline à¸•à¸²à¸¡ `PICKUP_FORWARD_CHAIN`) Â· à¹ƒà¸Šà¹‰ `mode`+`isPickup` à¸•à¸±à¸§à¹€à¸”à¸´à¸¡ à¹„à¸¡à¹ˆà¸ªà¸£à¹‰à¸²à¸‡ component à¹ƒà¸«à¸¡à¹ˆ
-- **C (Notification `NotificationDropdown.tsx` + `NotificationCenterPage.tsx`):** à¹€à¸žà¸´à¹ˆà¸¡à¸Ÿà¸´à¸¥à¹€à¸•à¸­à¸£à¹Œà¸‹à¹ˆà¸­à¸™à¸ªà¸²à¸¢à¸‡à¸²à¸™/à¸ à¸²à¸¢à¹ƒà¸™ (`LOW_STOCK_ALERT`, `DRIVER_ASSIGNED/ACCEPTED/PICKED_UP`, `ORDER_PICKED_UP`) à¹€à¸¡à¸·à¹ˆà¸­ `role=null|customer` (defense-in-depth à¹€à¸«à¸™à¸·à¸­ RLS à¸—à¸µà¹ˆ `getMyNotifications()` à¸à¸£à¸­à¸‡ own rows à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§) Â· badge à¸ˆà¸³à¸™à¸§à¸™à¸­à¹ˆà¸²à¸™ + à¸£à¸²à¸¢à¸à¸²à¸£ + empty state à¹ƒà¸Šà¹‰ `visibleNotifications`/`visibleUnreadCount` à¸—à¸µà¹ˆà¸à¸£à¸­à¸‡à¹à¸¥à¹‰à¸§ Â· role à¸­à¸·à¹ˆà¸™ (à¹à¸­à¸”à¸¡à¸´à¸™/à¸„à¸£à¸±à¸§/à¹„à¸£à¹€à¸”à¸­à¸£à¹Œ) à¹€à¸«à¹‡à¸™à¸„à¸£à¸š
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°:** `supabase/functions/*` Â· migration Â· approval/review/schedule Â· RLS/`getMyNotifications` Â· `orderVocabulary` Â· `discountGuardrail` lib (à¸¢à¸±à¸‡à¹ƒà¸Šà¹‰à¹ƒà¸™ CouponBox)
-- **à¹à¸à¹‰à¹„à¸‚:** `src/pages/CheckoutPage.tsx` Â· `src/pages/OrderTrackPage.tsx` Â· `src/components/notification/NotificationDropdown.tsx` Â· `src/pages/NotificationCenterPage.tsx` (4 à¹„à¸Ÿà¸¥à¹Œ)
-- **à¸œà¸¥ (gates 4/4):** tsc 0 Â· lint OK (672 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,189 à¹„à¸¡à¹ˆà¸žà¸š BOM/à¸•à¹ˆà¸²à¸‡à¸”à¸²à¸§) Â· vitest **273 à¹„à¸Ÿà¸¥à¹Œ/3,155 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only â€” à¹„à¸¡à¹ˆà¸¡à¸µ EF/migration/prod DB)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS + PUSHED Â· **LIVE_TEST_PENDING (Owner):** `/checkout` à¹„à¸¡à¹ˆà¸¡à¸µà¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹€à¸žà¸”à¸²à¸™à¸ªà¹ˆà¸§à¸™à¸¥à¸” Â· `/track/<order>` à¸›à¹‰à¸²à¸¢à¸ªà¸–à¸²à¸™à¸°à¸•à¸£à¸‡à¸›à¸£à¸°à¹€à¸ à¸— (preorder/pickup) Â· `/notifications` à¸¥à¸¹à¸à¸„à¹‰à¸²à¹„à¸¡à¹ˆà¹€à¸«à¹‡à¸™à¹à¸ˆà¹‰à¸‡à¸ªà¸²à¸¢à¸‡à¸²à¸™
+## R148 — 2026-11-29 — Order Timeline: แก้ล้นขอบมือถือ + ย่อ/เลื่อนแนวนอน (client-only)
 
-## R146 â€” 2026-11-29 â€” Floating Ad: à¹€à¸¥à¸·à¸­à¸à¸ à¸²à¸žà¸—à¸µà¹ˆ AI à¹€à¸ˆà¸™à¸—à¸¸à¸à¸«à¸¡à¸§à¸”à¹ƒà¸ªà¹ˆà¸à¸²à¸£à¹Œà¸”à¹„à¸”à¹‰ (à¸„à¸‡à¸à¸à¸«à¸¡à¸¸à¸™à¸ªà¸¥à¸±à¸šà¹€à¸”à¸´à¸¡ Â· client-only)
+- **เป้าหมาย (Owner 2026-11-29):** หน้า `/track` ล้นขอบมือถือ (iPhone 16 393px / Samsung 360px) — เดิม `OrderTimeline` render 8 ขั้นในแถวเดียว (`flex justify-between`) ไอคอน `w-12 h-12` + ป้าย `text-xs` ไม่มี clamp → ป้ายทับกัน อ่านไม่ออก (รูป PO-20261130-472 โซ่จัดส่ง 7–8 ขั้นเบียด) · **ต้องคงสถานะ/จำนวนขั้น/ป้าย/testid ไว้ครบ** (orderVocabulary = single source of truth · test ล็อก)
+- **ต้นเหตุ:** `OrderTimeline.tsx` flex row ไม่มี overflow handling + ไอคอน/ตัวอักษรใหญ่เกินจอแคบ
+- **แก้ไข (`src/components/customer/OrderTimeline.tsx`):** ครอบ inner ด้วย `overflow-x-auto` + inner `min-w-max` (จอแคบเลื่อนแนวนอนได้ ไม่ล้น viewport) · ไอคอน `w-9 h-9 sm:w-12 sm:h-12` + `text-lg sm:text-xl` · ป้าย `text-[10px] sm:text-xs` + `max-w-[64px] sm:max-w-none break-words` · เส้นเชื่อม `top-4 sm:top-6` · **คง** `data-testid="order-timeline"`/`order-timeline-step` · จำนวนขั้น (delivery 8 / pickup 4) · `getServerStatusLabel(step, mode, fulfillment)` · `arrived: '📍'` · comment `SERVER_STATUS_LABEL_TH` ครบ (r46/orderTimeline/statusTruthMatrix ผ่าน)
+- **ป้ายสถานะ:** คงเดิมทุกอย่าง — `orderVocabulary` แยก mode (SAME_DAY/PRE_ORDER) + fulfillment (delivery/pickup) อยู่แล้ว (preorder "จองแล้ว (รอยืนยัน)"/"จัดทำรอบพรีออเดอร์" · pickup "พร้อมรับที่ร้าน"/"รับสินค้าแล้ว") · ฝั่งไรเดอร์ `STATUS_LABEL` (assigned/accepted/picked_up/in_transit/arrived/delivered) ล็อกโดย r13/r46 เดิม ไม่ต้องแก้
+- **ห้ามแตะ:** `orderVocabulary` · `RiderPwaPage` STATUS_LABEL · migration · `supabase/functions/*`
+- **แก้ไข:** `src/components/customer/OrderTimeline.tsx` (1 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only)
+- **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED · **LIVE_TEST_PENDING (Owner):** `/track/<order>` บนมือถือเล็ก (360–393px) ไทม์ไลน์ไม่ล้นขอบ เลื่อนแนวนอนได้ อ่านครบทุกขั้น
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¸ à¸²à¸ž AI à¹€à¸ˆà¸™à¹à¸šà¹ˆà¸‡à¸•à¸²à¸¡à¸›à¸£à¸°à¹€à¸ à¸—à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ (menu/studio/promo/festival + à¸£à¸¹à¸•) â†’ à¹ƒà¸«à¹‰à¹€à¸¥à¸·à¸­à¸à¹ƒà¸ªà¹ˆà¸à¸à¹à¸ªà¸”à¸‡à¹‚à¸Ÿà¸¥à¸•à¸•à¸´à¹‰à¸‡à¹„à¸”à¹‰à¸ˆà¸²à¸ **à¸—à¸¸à¸à¹à¸«à¸¥à¹ˆà¸‡** à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹à¸„à¹ˆà¹€à¸¡à¸™à¸¹ Â· **à¸—à¸³à¸‡à¸²à¸™à¸•à¸²à¸¡à¸à¸à¹€à¸”à¸´à¸¡** = à¹à¸ªà¸”à¸‡à¸—à¸µà¸¥à¸° 1 à¸­à¸±à¸™ à¸«à¸¡à¸¸à¸™à¸ªà¸¥à¸±à¸šà¸•à¹ˆà¸­ user (R142) Â· à¸‚à¸™à¸²à¸”/à¸•à¸³à¹à¸«à¸™à¹ˆà¸‡à¸à¸²à¸£à¹Œà¸”à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸:** `FloatingAdTab` à¹€à¸•à¸´à¸¡ pool `menu` à¸ˆà¸²à¸ `ai-generated/menu/` à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ à¹à¸¥à¸° `FloatingAdSourceType` à¹„à¸¡à¹ˆà¸¡à¸µ `ai` â†’ à¸ à¸²à¸ž studio/promo/festival/à¸£à¸¹à¸• à¹€à¸¥à¸·à¸­à¸à¹ƒà¸ªà¹ˆà¸à¸²à¸£à¹Œà¸”à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¹€à¸¥à¸¢ (à¸—à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¸¡à¸µà¹ƒà¸™à¸­à¸±à¸¥à¸šà¸±à¹‰à¸¡)
-- **A (types `src/types/index.ts`):** `FloatingAdSourceType` à¹€à¸žà¸´à¹ˆà¸¡ `'ai'` Â· `FloatingAdConfig.sources.ai?: FloatingAdSourceConfig` (optional â€” config à¹€à¸à¹ˆà¸²à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¸¡à¸µà¸„à¹ˆà¸²à¸™à¸µà¹‰ = à¹ƒà¸Šà¹‰ default)
-- **B (settings `src/lib/bmbAdminApi_settings.ts`):** `DEFAULT_FLOATING_AD_CONFIG` + `migrateLegacyFloatingAd` + `getFloatingAdConfig` + `setFloatingAdConfig` à¹€à¸žà¸´à¹ˆà¸¡ `ai { enabled, maxItems }` (à¸­à¹ˆà¸²à¸™/à¹€à¸‚à¸µà¸¢à¸™ `business_settings.floating_ad_config`)
-- **C (resolver `src/lib/floatingAdResolver.ts`):** `FloatingAdCatalog.ai?: {id,name,url}[]` Â· à¸ªà¸²à¸‚à¸² `item.type === 'ai'` (à¸«à¸²à¹„à¸Ÿà¸¥à¹Œà¹ƒà¸™ `catalog.ai` Â· à¹„à¸¡à¹ˆà¸¡à¸µà¹„à¸Ÿà¸¥à¹Œ = à¸‚à¹‰à¸²à¸¡ Â· à¹„à¸¡à¹ˆ fallback à¸£à¸¹à¸›à¸­à¸·à¹ˆà¸™) Â· `prefixOf('ai') = 'ai'` (id `ai-<path>`) Â· `aiHref()` = path à¹€à¸›à¹‡à¸™ `/menu/` à¸«à¸£à¸·à¸­ `/studio/` â†’ `/menu` à¸¡à¸´à¸‰à¸°à¸™à¸±à¹‰à¸™ `/promotions`
-- **D (à¹à¸­à¸”à¸¡à¸´à¸™ `src/components/admin/FloatingAdTab.tsx`):** `toSourceItemAi()` (id = path à¸ˆà¸£à¸´à¸‡ à¸à¸±à¸™à¸Šà¸™à¸‚à¹‰à¸²à¸¡à¸«à¸¡à¸§à¸” Â· meta à¸šà¸­à¸à¸«à¸¡à¸§à¸”) Â· pool `ai` = `listAiAlbumFiles()` à¸—à¸¸à¸à¸«à¸¡à¸§à¸” (media lib à¸•à¸±à¸” `_disabled` à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§) Â· à¸à¸²à¸£à¹Œà¸”à¸•à¸±à¹‰à¸‡à¸„à¹ˆà¸²à¹à¸«à¸¥à¹ˆà¸‡ `ai` (à¹€à¸›à¸´à¸”/à¸›à¸´à¸” + à¸ˆà¸³à¸™à¸§à¸™à¸ªà¸¹à¸‡à¸ªà¸¸à¸”) Â· **à¹à¸à¹‰ bug à¹€à¸”à¸´à¸¡** `updateSourceConfig` à¸—à¸µà¹ˆ map `menu`/`ai` â†’ `products` à¸œà¸´à¸”à¸«à¸¡à¸§à¸” (toggle à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¸«à¸¡à¸§à¸”) Â· "à¸£à¸²à¸¢à¸à¸²à¸£à¸§à¹ˆà¸²à¸‡" à¸„à¸£à¸š 5 à¹à¸«à¸¥à¹ˆà¸‡ (promotion/post/product/menu/ai) Â· preview à¹ƒà¸Šà¹‰ `previewHref()` à¸•à¸²à¸¡à¹‚à¸Ÿà¸¥à¹€à¸”à¸­à¸£à¹Œ
-- **E (à¸«à¸™à¹‰à¸²à¹à¸£à¸ `src/pages/HomePage.tsx`):** state `floatingAiImages` à¹‚à¸«à¸¥à¸”à¸ˆà¸²à¸ `listAiAlbumFiles()` à¸„à¸£à¸±à¹‰à¸‡à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸šà¸ à¸²à¸žà¹€à¸¡à¸™à¸¹ (id = path) â†’ à¸ªà¹ˆà¸‡à¹€à¸‚à¹‰à¸² `catalog.ai` à¸‚à¸­à¸‡ resolver
-- **F (à¸à¸²à¸£à¹Œà¸” `src/components/home/FloatingAdBanners.tsx`):** `BADGE_LABELS.ai = 'à¸ à¸²à¸ž AI'` Â· `BADGE_COLORS.ai = 'bg-gray-500 text-white'` Â· `sourceTypeOf` à¸ˆà¸³à¹à¸™à¸° prefix `ai-`
-- **à¸«à¹‰à¸²à¸¡à¹à¸•à¸° (à¸„à¸‡à¸à¸à¹€à¸”à¸´à¸¡):** à¸à¸¥à¹„à¸à¸«à¸¡à¸¸à¸™à¸ªà¸¥à¸±à¸š R142 (`bmb_floating_ad_rot:<userId|guest>` Â· à¸—à¸µà¸¥à¸° 1 à¸­à¸±à¸™) Â· à¸‚à¸™à¸²à¸”/à¸•à¸³à¹à¸«à¸™à¹ˆà¸‡à¸à¸²à¸£à¹Œà¸”à¹ƒà¸™ `index.css` Â· `floating_ad_image` (à¸¡à¸²à¸ªà¸„à¸­à¸•à¹€à¸”à¸µà¹ˆà¸¢à¸§à¹ƒà¸™ AdminMarketing) Â· approval/review/schedule Â· `supabase/functions/*` Â· migration
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `src/types/index.ts` Â· `src/lib/bmbAdminApi_settings.ts` Â· `src/lib/floatingAdResolver.ts` Â· `src/components/admin/FloatingAdTab.tsx` Â· `src/components/home/FloatingAdBanners.tsx` Â· `src/pages/HomePage.tsx` Â· à¹€à¸—à¸ª `src/__tests__/floatingAdResolver.test.ts` (+5)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (672 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,189 à¹„à¸¡à¹ˆà¸žà¸š BOM/à¸•à¹ˆà¸²à¸‡à¸”à¸²à¸§) Â· vitest **273 à¹„à¸Ÿà¸¥à¹Œ/3,155 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only â€” à¹„à¸¡à¹ˆà¹à¸•à¸° EF/migration/prod DB)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** `/admin` â†’ Floating Ad â†’ "à¸£à¸²à¸¢à¸à¸²à¸£à¸§à¹ˆà¸²à¸‡" à¸¡à¸µ ðŸ–¼ï¸ à¸ à¸²à¸ž AI à¹€à¸ˆà¸™ (à¸—à¸¸à¸à¸«à¸¡à¸§à¸”) â†’ à¹€à¸žà¸´à¹ˆà¸¡à¸«à¸¥à¸²à¸¢à¹ƒà¸š â†’ à¸šà¸±à¸™à¸—à¸¶à¸ â†’ `/shop` à¹€à¸«à¹‡à¸™ 1 à¸­à¸±à¸™à¹à¸™à¸§à¸•à¸±à¹‰à¸‡à¸à¸¥à¸²à¸‡à¸ˆà¸­ â†’ à¸£à¸µà¹€à¸Ÿà¸£à¸Š = à¸ªà¸¥à¸±à¸šà¸­à¸±à¸™à¸–à¸±à¸”à¹„à¸› â†’ à¸à¸”à¸›à¸´à¸” = à¸«à¸²à¸¢à¸ˆà¸™à¸ˆà¸š session
+## R147 — 2026-11-29 — Checkout/Track/Notification UX: ซ่อนเพดานส่วนลด + สถานะตามประเภทออเดอร์ + แจ้งเตือนเฉพาะเจ้าของ (client-only)
 
-## R145 â€” 2026-11-29 â€” Auto Reference Ingredients: à¸ªà¸à¸±à¸”à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š/à¸¥à¸±à¸à¸©à¸“à¸°à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ + à¹à¸¢à¸à¹à¸žà¸à¹€à¸à¸ˆ (client-only)
+- **เป้าหมาย (Owner 2026-11-29):** ตรวจ UI ฝั่งลูกค้า 3 หัวข้อ — (1) หน้าเช็คเอาท์ **ไม่ต้องแสดงข้อความเพดานส่วนลด** หรือข้อความที่ลูกค้าไม่จำเป็นต้องเห็น (2) หน้าติดตามออเดอร์ **ปรับสถานะตามประเภทออเดอร์** (3) **แจ้งเตือนแจ้งเฉพาะที่ผู้ใช้นั้นต้องรู้** — อ่าน bootstrap/master rules ก่อน (platformConfigBootstrap/platformConfig/orderPolicy/orderVocabulary/cartStore/authStore/notificationStore) · **ห้ามสร้างของใหม่ ปรับของเดิมเท่านั้น**
+- **A (Checkout `src/pages/CheckoutPage.tsx`):** ลบบล็อก guardrail 5 จุดออกจาก Order Summary — `discountGuard` (ส่วนลดรวมเกินเพดาน 15%), ข้อความ "อยู่ในเพดาน X%", `stackGuard` (คูปอง+แต้มซ้อน), `addonGuard` (กำไรแอดออนเกินเพดาน), "กำไรแอดออนปลอดภัย" · ปุ่มยืนยัน `disabled` เหลือ `isProcessing || !selectedRoundId` + เอา text เตือนส่วนลดออกจากปุ่ม (เซิร์ฟเวอร์ re-price เอง + `revalidateCouponForSubmit` กัน stack ที่ submit บรรทัด 701) · เก็บยอดที่ลูกค้าต้องเห็น (สินค้า/ส่วนลดจริง/ค่าส่ง/รวม)
+- **B (Track `src/pages/OrderTrackPage.tsx`):** inline description ทำ mode-aware — `pending`/`preparing`/`dispatched` แยก `PRE_ORDER` (จองแล้ว — รอร้านยืนยันรอบจัดส่ง / จัดทำรอบพรีออเดอร์ / คนส่งกำลังนำส่งรอบพรีออเดอร์) กับ `SAME_DAY` · คง pickup handling เดิม (`isPickup` · ซ่อนสเต็ปจัดส่งใน timeline ตาม `PICKUP_FORWARD_CHAIN`) · ใช้ `mode`+`isPickup` ตัวเดิม ไม่สร้าง component ใหม่
+- **C (Notification `NotificationDropdown.tsx` + `NotificationCenterPage.tsx`):** เพิ่มฟิลเตอร์ซ่อนสายงาน/ภายใน (`LOW_STOCK_ALERT`, `DRIVER_ASSIGNED/ACCEPTED/PICKED_UP`, `ORDER_PICKED_UP`) เมื่อ `role=null|customer` (defense-in-depth เหนือ RLS ที่ `getMyNotifications()` กรอง own rows อยู่แล้ว) · badge จำนวนอ่าน + รายการ + empty state ใช้ `visibleNotifications`/`visibleUnreadCount` ที่กรองแล้ว · role อื่น (แอดมิน/ครัว/ไรเดอร์) เห็นครบ
+- **ห้ามแตะ:** `supabase/functions/*` · migration · approval/review/schedule · RLS/`getMyNotifications` · `orderVocabulary` · `discountGuardrail` lib (ยังใช้ใน CouponBox)
+- **แก้ไข:** `src/pages/CheckoutPage.tsx` · `src/pages/OrderTrackPage.tsx` · `src/components/notification/NotificationDropdown.tsx` · `src/pages/NotificationCenterPage.tsx` (4 ไฟล์)
+- **ผล (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189 ไม่พบ BOM/ต่างดาว) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only — ไม่มี EF/migration/prod DB)
+- **สถานะ:** CODE_CLOSED + GATES PASS + PUSHED · **LIVE_TEST_PENDING (Owner):** `/checkout` ไม่มีข้อความเพดานส่วนลด · `/track/<order>` ป้ายสถานะตรงประเภท (preorder/pickup) · `/notifications` ลูกค้าไม่เห็นแจ้งสายงาน
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¹€à¸¡à¸·à¹ˆà¸­à¸¡à¸µà¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š + à¹‚à¸«à¸¡à¸” studio/menu (refModeâ‰ style) â†’ à¸£à¸°à¸šà¸šà¸ªà¸à¸±à¸”à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š+à¸¥à¸±à¸à¸©à¸“à¸°à¸­à¸²à¸«à¸²à¸£à¸šà¸™à¸ˆà¸²à¸™à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ à¸ˆà¸²à¸ vision (à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸à¸”à¸›à¸¸à¹ˆà¸¡) à¹à¸¥à¹‰à¸§à¹€à¸•à¸´à¸¡à¸¥à¸‡à¸Šà¹ˆà¸­à¸‡à¹à¸à¹‰à¹„à¸‚à¹„à¸”à¹‰ Â· **à¹à¸žà¸à¹€à¸à¸ˆ/à¸ à¸²à¸Šà¸™à¸°à¹€à¸›à¹‡à¸™ field à¹à¸¢à¸** à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰à¸à¸³à¸«à¸™à¸”à¹€à¸­à¸‡ (à¹„à¸¡à¹ˆà¸„à¸±à¸”à¸¥à¸­à¸à¸ˆà¸²à¸ appearance à¹„à¸¡à¹ˆà¸›à¸™à¸à¸±à¸™) Â· à¸—à¸¸à¸à¹€à¸¡à¸™à¸¹à¹€à¸›à¹‡à¸™à¹à¸šà¸š generic (à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹à¸„à¹ˆ "à¹à¸à¸‡à¸„à¸±à¹ˆà¸§à¸Šà¸°à¸­à¸¡à¹„à¸‚à¹ˆà¹€à¸›à¹‡à¸”") à¹ƒà¸Šà¹‰ `menuName` à¹€à¸›à¹‡à¸™ grounding Â· à¸¥à¸”à¸‚à¸±à¹‰à¸™à¸•à¸­à¸™à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰
-- **A (helper `imageIngredients.ts`):** à¹€à¸žà¸´à¹ˆà¸¡ `shouldAutoExtract(kind, refMode, imageUrl)` (pure) â€” studio/menu + refModeâ‰ style + à¸¡à¸µà¸£à¸¹à¸› = true (à¹ƒà¸Šà¹‰à¸ˆà¸£à¸´à¸‡à¹ƒà¸™ hook)
-- **B (hook à¹ƒà¸«à¸¡à¹ˆ `src/hooks/useReferenceIngredients.ts`):** shared hook à¹à¸—à¸™ state/à¸Ÿà¸±à¸‡à¸à¹Œà¸Šà¸±à¸™à¸‹à¹‰à¸³à¹ƒà¸™ 2 à¸«à¸™à¹‰à¸² â€” auto-trigger à¹€à¸¡à¸·à¹ˆà¸­ `imageUrl` à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ (guard `lastRef` + debounce 400ms + `busy` rate-limit) Â· `menuName` à¹€à¸›à¹‡à¸™ grounding à¸­à¹ˆà¸²à¸™à¸ˆà¸²à¸ ref (menuName à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸„à¸™à¹€à¸”à¸µà¸¢à¸§à¹„à¸¡à¹ˆà¸£à¸µ-extract à¸à¸±à¸™à¸§à¸™à¸¥à¸¹à¸›) Â· fail-closed (error à¸„à¸‡à¸„à¹ˆà¸²à¹€à¸”à¸´à¸¡ + status/reason à¹„à¸¡à¹ˆà¹ƒà¸ªà¹ˆà¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸›à¸¥à¸­à¸¡) Â· `reextract()` à¸ªà¸³à¸«à¸£à¸±à¸š retry
-- **C (UI `AdminMarketing` + `ContentTab`):** à¸¥à¸š state `ingIngredients/ingAppearance/ingBusy` + `handleExtractIngredients` â†’ à¹ƒà¸Šà¹‰ hook Â· à¸›à¸¸à¹ˆà¸¡à¹€à¸”à¸´à¸¡ â†’ `ðŸ” à¸ªà¸à¸±à¸”à¹ƒà¸«à¸¡à¹ˆ` (`reextract`) + à¸šà¸£à¸£à¸—à¸±à¸”à¸ªà¸–à¸²à¸™à¸° (`à¸à¸³à¸¥à¸±à¸‡à¸ªà¸à¸±à¸”â€¦` / `à¸ªà¸à¸±à¸”à¹à¸¥à¹‰à¸§ â€” à¹à¸à¹‰à¹„à¸‚à¹„à¸”à¹‰` / `à¸ªà¸à¸±à¸”à¹„à¸¡à¹ˆà¸ªà¸³à¹€à¸£à¹‡à¸ˆ (reason) â€” à¹ƒà¸ªà¹ˆà¹€à¸­à¸‡à¹„à¸”à¹‰`) Â· label/placeholder à¹ƒà¸«à¸¡à¹ˆ (`à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š (à¹à¸à¹‰à¹„à¸‚à¹„à¸”à¹‰)` / `à¸¥à¸±à¸à¸©à¸“à¸°à¸­à¸²à¸«à¸²à¸£à¸šà¸™à¸ˆà¸²à¸™ (à¹à¸à¹‰à¹„à¸‚à¹„à¸”à¹‰)`) Â· package â†’ `à¹à¸žà¸à¹€à¸à¸ˆ/à¸ à¸²à¸Šà¸™à¸° (à¸à¸³à¸«à¸™à¸”à¹€à¸­à¸‡)` + help text à¹à¸¢à¸à¹à¸žà¸à¹€à¸à¸ˆà¸­à¸­à¸à¸ˆà¸²à¸à¸¥à¸±à¸à¸©à¸“à¸°à¸­à¸²à¸«à¸²à¸£à¸Šà¸±à¸”à¹€à¸ˆà¸™
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `src/lib/imageIngredients.ts`(+shouldAutoExtract) Â· à¹ƒà¸«à¸¡à¹ˆ `src/hooks/useReferenceIngredients.ts` Â· `src/pages/admin/AdminMarketing.tsx` Â· `src/components/admin/ContentTab.tsx` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `r145AutoReferenceIngredients.test.ts`(7) Â· à¸­à¸±à¸›à¹€à¸”à¸• `r144ReferenceIngredients.test.ts`(source-contract à¹ƒà¸Šà¹‰ hook)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc/build 0 Â· lint OK (672 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,189) Â· vitest **273 à¹„à¸Ÿà¸¥à¹Œ** 0 fail Â· build 0
-- **Deploy:** à¹„à¸¡à¹ˆà¸¡à¸µ (client-only â€” **à¹„à¸¡à¹ˆà¹à¸•à¸°** `supabase/functions/*` (image-gen/ai-proxy/aiPolicy à¸„à¸‡à¹€à¸”à¸´à¸¡), migration, approval/review/schedule)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` â†’ à¹€à¸¥à¸·à¸­à¸ kind=studio/menu + à¹à¸™à¸šà¸£à¸¹à¸›à¹€à¸¡à¸™à¸¹ (à¸—à¸¸à¸à¹€à¸¡à¸™à¸¹ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹à¸„à¹ˆà¸Šà¸°à¸­à¸¡) â†’ **à¹€à¸«à¹‡à¸™à¸ªà¸–à¸²à¸™à¸° "à¸à¸³à¸¥à¸±à¸‡à¸ªà¸à¸±à¸”â€¦" à¹à¸¥à¹‰à¸§à¹€à¸•à¸´à¸¡ ingredients/appearance à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´** â†’ à¹à¸à¹‰à¹„à¸”à¹‰ â†’ à¸•à¸±à¹‰à¸‡à¹à¸žà¸à¹€à¸à¸ˆà¹€à¸­à¸‡ â†’ à¸ªà¸£à¹‰à¸²à¸‡à¸ à¸²à¸ž â†’ à¸ à¸²à¸žà¹ƒà¸«à¹‰à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸ˆà¸²à¸™à¸ˆà¸£à¸´à¸‡à¹ƒà¸™à¹à¸žà¸à¹€à¸à¸ˆà¸—à¸µà¹ˆà¸£à¸°à¸šà¸¸ (à¸¢à¸·à¸™à¸¢à¸±à¸™: à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸à¸”à¸ªà¸à¸±à¸”à¸à¹ˆà¸­à¸™ Â· package à¹„à¸¡à¹ˆà¹‚à¸”à¸™ copy à¸ˆà¸²à¸ appearance)
+## R146 — 2026-11-29 — Floating Ad: เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ (คงกฏหมุนสลับเดิม · client-only)
 
-## R144 â€” 2026-11-29 â€” Image-Gen: à¸ªà¸à¸±à¸”à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š (vision) à¸à¹ˆà¸­à¸™à¹€à¸ˆà¸™
+- **เป้าหมาย (Owner 2026-11-29):** ภาพ AI เจนแบ่งตามประเภทอยู่แล้ว (menu/studio/promo/festival + รูต) → ให้เลือกใส่กฏแสดงโฟลตติ้งได้จาก **ทุกแหล่ง** ไม่ใช่แค่เมนู · **ทำงานตามกฏเดิม** = แสดงทีละ 1 อัน หมุนสลับต่อ user (R142) · ขนาด/ตำแหน่งการ์ดเดิมไม่เปลี่ยน
+- **ต้นเหตุ:** `FloatingAdTab` เติม pool `menu` จาก `ai-generated/menu/` เท่านั้น และ `FloatingAdSourceType` ไม่มี `ai` → ภาพ studio/promo/festival/รูต เลือกใส่การ์ดไม่ได้เลย (ทั้งที่มีในอัลบั้ม)
+- **A (types `src/types/index.ts`):** `FloatingAdSourceType` เพิ่ม `'ai'` · `FloatingAdConfig.sources.ai?: FloatingAdSourceConfig` (optional — config เก่าที่ไม่มีค่านี้ = ใช้ default)
+- **B (settings `src/lib/bmbAdminApi_settings.ts`):** `DEFAULT_FLOATING_AD_CONFIG` + `migrateLegacyFloatingAd` + `getFloatingAdConfig` + `setFloatingAdConfig` เพิ่ม `ai { enabled, maxItems }` (อ่าน/เขียน `business_settings.floating_ad_config`)
+- **C (resolver `src/lib/floatingAdResolver.ts`):** `FloatingAdCatalog.ai?: {id,name,url}[]` · สาขา `item.type === 'ai'` (หาไฟล์ใน `catalog.ai` · ไม่มีไฟล์ = ข้าม · ไม่ fallback รูปอื่น) · `prefixOf('ai') = 'ai'` (id `ai-<path>`) · `aiHref()` = path เป็น `/menu/` หรือ `/studio/` → `/menu` มิฉะนั้น `/promotions`
+- **D (แอดมิน `src/components/admin/FloatingAdTab.tsx`):** `toSourceItemAi()` (id = path จริง กันชนข้ามหมวด · meta บอกหมวด) · pool `ai` = `listAiAlbumFiles()` ทุกหมวด (media lib ตัด `_disabled` อยู่แล้ว) · การ์ดตั้งค่าแหล่ง `ai` (เปิด/ปิด + จำนวนสูงสุด) · **แก้ bug เดิม** `updateSourceConfig` ที่ map `menu`/`ai` → `products` ผิดหมวด (toggle เดิมไม่ตรงหมวด) · "รายการว่าง" ครบ 5 แหล่ง (promotion/post/product/menu/ai) · preview ใช้ `previewHref()` ตามโฟลเดอร์
+- **E (หน้าแรก `src/pages/HomePage.tsx`):** state `floatingAiImages` โหลดจาก `listAiAlbumFiles()` ครั้งเดียวกับภาพเมนู (id = path) → ส่งเข้า `catalog.ai` ของ resolver
+- **F (การ์ด `src/components/home/FloatingAdBanners.tsx`):** `BADGE_LABELS.ai = 'ภาพ AI'` · `BADGE_COLORS.ai = 'bg-gray-500 text-white'` · `sourceTypeOf` จำแนะ prefix `ai-`
+- **ห้ามแตะ (คงกฏเดิม):** กลไกหมุนสลับ R142 (`bmb_floating_ad_rot:<userId|guest>` · ทีละ 1 อัน) · ขนาด/ตำแหน่งการ์ดใน `index.css` · `floating_ad_image` (มาสคอตเดี่ยวใน AdminMarketing) · approval/review/schedule · `supabase/functions/*` · migration
+- **ไฟล์:** แก้ `src/types/index.ts` · `src/lib/bmbAdminApi_settings.ts` · `src/lib/floatingAdResolver.ts` · `src/components/admin/FloatingAdTab.tsx` · `src/components/home/FloatingAdBanners.tsx` · `src/pages/HomePage.tsx` · เทส `src/__tests__/floatingAdResolver.test.ts` (+5)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (672 ไฟล์ · languageSanity 2,189 ไม่พบ BOM/ต่างดาว) · vitest **273 ไฟล์/3,155 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** ไม่มี (client-only — ไม่แตะ EF/migration/prod DB)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/admin` → Floating Ad → "รายการว่าง" มี 🖼️ ภาพ AI เจน (ทุกหมวด) → เพิ่มหลายใบ → บันทึก → `/shop` เห็น 1 อันแนวตั้งกลางจอ → รีเฟรช = สลับอันถัดไป → กดปิด = หายจนจบ session
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¹€à¸ˆà¸™à¸ à¸²à¸žà¹à¸¥à¹‰à¸§à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š (à¹à¸à¸‡à¸„à¸±à¹ˆà¸§à¸Šà¸°à¸­à¸¡à¹„à¸‚à¹ˆà¹€à¸›à¹‡à¸” à¹„à¸”à¹‰à¹„à¸‚à¹ˆà¹€à¸ˆà¸µà¸¢à¸§+à¸à¸¸à¹‰à¸‡ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸ˆà¸²à¸™à¸ˆà¸£à¸´à¸‡) â€” à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ = à¹‚à¸¡à¹€à¸”à¸¥à¸ à¸²à¸ž (images API) à¹„à¸¡à¹ˆà¹€à¸„à¸¢à¹€à¸«à¹‡à¸™à¸£à¸¹à¸›à¸­à¹‰à¸²à¸‡à¸­à¸´à¸‡ (text-only pass) directive ingredients à¹€à¸›à¹‡à¸™à¹à¸„à¹ˆà¸•à¸±à¸§à¸­à¸±à¸à¸©à¸£
-- **A (aiPolicy):** task `image_ingredients` ACTIVE (vision primary `z-ai/glm-5.3-flash` / fallback `qwen/qwen3.7-flash` Â· maxTokens 800 Â· 30s Â· à¹„à¸¡à¹ˆà¸­à¸¢à¸¹à¹ˆ `PROXY_BLOCKED_TASKS`)
-- **B (ai-proxy):** `IMAGE_INGREDIENTS_PROMPT` (à¸ªà¸à¸±à¸”à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸£à¸´à¸‡ + à¸¥à¸±à¸à¸©à¸“à¸°à¸ˆà¸²à¸™ â†’ JSON `{ingredients[],appearance}` Â· à¸«à¹‰à¸²à¸¡à¹à¸•à¹ˆà¸‡à¸‚à¸­à¸‡à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¹€à¸«à¹‡à¸™) + à¸ªà¸²à¸‚à¸² `image_ingredients` (requireImage, temp 0, json_object)
-- **C (client helper à¹ƒà¸«à¸¡à¹ˆ `src/lib/imageIngredients.ts`):** `extractReferenceIngredients({imageUrl,menuName})` + `parseIngredientsContent` (fail-closed) â€” à¹ƒà¸Šà¹‰ `urlToBase64` shared à¸ˆà¸²à¸ `marketingPostText`
-- **D (image-gen):** à¸£à¸±à¸š `ingredients?: string[]` + `appearance?: string` â†’ à¸šà¸¥à¹‡à¸­à¸ `à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š: â€¦ Â· à¸¥à¸±à¸à¸©à¸“à¸°: â€¦` à¹ƒà¸™ studio/menu prompt (à¸à¹ˆà¸­à¸™ ref clause)
-- **E (UI `AdminMarketing` + `ContentTab`):** à¸›à¸¸à¹ˆà¸¡ `ðŸ” à¸ªà¸à¸±à¸”à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š` (`mk-ref-ingredients-btn`) + à¸Šà¹ˆà¸­à¸‡à¹à¸à¹‰à¹„à¸‚ `à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š`/`à¸¥à¸±à¸à¸©à¸“à¸°` (`mk-ref-ingredients-input`/`mk-ref-appearance-input`) à¹à¸ªà¸”à¸‡à¹€à¸¡à¸·à¹ˆà¸­ studio/menu + mode â‰  style Â· à¸ªà¹ˆà¸‡ `ingredients`/`appearance` à¹€à¸‚à¹‰à¸² image-gen
-- **à¹„à¸Ÿà¸¥à¹Œ:** `aiPolicy.ts` Â· `ai-proxy/index.ts` Â· `src/lib/imageIngredients.ts`(à¹ƒà¸«à¸¡à¹ˆ) Â· `src/lib/marketingPostText.ts`(export urlToBase64) Â· `image-gen/index.ts` Â· `AdminMarketing.tsx` Â· `ContentTab.tsx` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `r144ReferenceIngredients.test.ts`(7)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc/build 0 Â· lint OK (670 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **272 à¹„à¸Ÿà¸¥à¹Œ/3,144 tests** 0 fail Â· build 0
+## R145 — 2026-11-29 — Auto Reference Ingredients: สกัดวัตถุดิบ/ลักษณะอัตโนมัติ + แยกแพกเกจ (client-only)
+
+- **เป้าหมาย (Owner 2026-11-29):** เมื่อมีรูปต้นแบบ + โหมด studio/menu (refMode≠style) → ระบบสกัดวัตถุดิบ+ลักษณะอาหารบนจานอัตโนมัติ จาก vision (ไม่ต้องกดปุ่ม) แล้วเติมลงช่องแก้ไขได้ · **แพกเกจ/ภาชนะเป็น field แยก** ผู้ใช้กำหนดเอง (ไม่คัดลอกจาก appearance ไม่ปนกัน) · ทุกเมนูเป็นแบบ generic (ไม่ใช่แค่ "แกงคั่วชะอมไข่เป็ด") ใช้ `menuName` เป็น grounding · ลดขั้นตอนผู้ใช้
+- **A (helper `imageIngredients.ts`):** เพิ่ม `shouldAutoExtract(kind, refMode, imageUrl)` (pure) — studio/menu + refMode≠style + มีรูป = true (ใช้จริงใน hook)
+- **B (hook ใหม่ `src/hooks/useReferenceIngredients.ts`):** shared hook แทน state/ฟังก์ชันซ้ำใน 2 หน้า — auto-trigger เมื่อ `imageUrl` เปลี่ยน (guard `lastRef` + debounce 400ms + `busy` rate-limit) · `menuName` เป็น grounding อ่านจาก ref (menuName เปลี่ยนคนเดียวไม่รี-extract กันวนลูป) · fail-closed (error คงค่าเดิม + status/reason ไม่ใส่ข้อความปลอม) · `reextract()` สำหรับ retry
+- **C (UI `AdminMarketing` + `ContentTab`):** ลบ state `ingIngredients/ingAppearance/ingBusy` + `handleExtractIngredients` → ใช้ hook · ปุ่มเดิม → `🔍 สกัดใหม่` (`reextract`) + บรรทัดสถานะ (`กำลังสกัด…` / `สกัดแล้ว — แก้ไขได้` / `สกัดไม่สำเร็จ (reason) — ใส่เองได้`) · label/placeholder ใหม่ (`วัตถุดิบจากรูปต้นแบบ (แก้ไขได้)` / `ลักษณะอาหารบนจาน (แก้ไขได้)`) · package → `แพกเกจ/ภาชนะ (กำหนดเอง)` + help text แยกแพกเกจออกจากลักษณะอาหารชัดเจน
+- **ไฟล์:** แก้ `src/lib/imageIngredients.ts`(+shouldAutoExtract) · ใหม่ `src/hooks/useReferenceIngredients.ts` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทสใหม่ `r145AutoReferenceIngredients.test.ts`(7) · อัปเดต `r144ReferenceIngredients.test.ts`(source-contract ใช้ hook)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (672 ไฟล์ · languageSanity 2,189) · vitest **273 ไฟล์** 0 fail · build 0
+- **Deploy:** ไม่มี (client-only — **ไม่แตะ** `supabase/functions/*` (image-gen/ai-proxy/aiPolicy คงเดิม), migration, approval/review/schedule)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → เลือก kind=studio/menu + แนบรูปเมนู (ทุกเมนู ไม่ใช่แค่ชะอม) → **เห็นสถานะ "กำลังสกัด…" แล้วเติม ingredients/appearance อัตโนมัติ** → แก้ได้ → ตั้งแพกเกจเอง → สร้างภาพ → ภาพให้วัตถุดิบจากจานจริงในแพกเกจที่ระบุ (ยืนยัน: ไม่ต้องกดสกัดก่อน · package ไม่โดน copy จาก appearance)
+
+## R144 — 2026-11-29 — Image-Gen: สกัดวัตถุดิบจากรูปต้นแบบ (vision) ก่อนเจน
+
+- **เป้าหมาย (Owner 2026-11-29):** เจนภาพแล้วไม่ตรงรูปต้นแบบ (แกงคั่วชะอมไข่เป็ด ได้ไข่เจียว+กุ้ง ไม่ใช่วัตถุดิบจากจานจริง) — ต้นเหตุ = โมเดลภาพ (images API) ไม่เคยเห็นรูปอ้างอิง (text-only pass) directive ingredients เป็นแค่ตัวอักษร
+- **A (aiPolicy):** task `image_ingredients` ACTIVE (vision primary `z-ai/glm-5.3-flash` / fallback `qwen/qwen3.7-flash` · maxTokens 800 · 30s · ไม่อยู่ `PROXY_BLOCKED_TASKS`)
+- **B (ai-proxy):** `IMAGE_INGREDIENTS_PROMPT` (สกัดวัตถุดิบจริง + ลักษณะจาน → JSON `{ingredients[],appearance}` · ห้ามแต่งของที่ไม่เห็น) + สาขา `image_ingredients` (requireImage, temp 0, json_object)
+- **C (client helper ใหม่ `src/lib/imageIngredients.ts`):** `extractReferenceIngredients({imageUrl,menuName})` + `parseIngredientsContent` (fail-closed) — ใช้ `urlToBase64` shared จาก `marketingPostText`
+- **D (image-gen):** รับ `ingredients?: string[]` + `appearance?: string` → บล็อก `วัตถุดิบจากรูปต้นแบบ: … · ลักษณะ: …` ใน studio/menu prompt (ก่อน ref clause)
+- **E (UI `AdminMarketing` + `ContentTab`):** ปุ่ม `🔍 สกัดวัตถุดิบจากรูปต้นแบบ` (`mk-ref-ingredients-btn`) + ช่องแก้ไข `วัตถุดิบ`/`ลักษณะ` (`mk-ref-ingredients-input`/`mk-ref-appearance-input`) แสดงเมื่อ studio/menu + mode ≠ style · ส่ง `ingredients`/`appearance` เข้า image-gen
+- **ไฟล์:** `aiPolicy.ts` · `ai-proxy/index.ts` · `src/lib/imageIngredients.ts`(ใหม่) · `src/lib/marketingPostText.ts`(export urlToBase64) · `image-gen/index.ts` · `AdminMarketing.tsx` · `ContentTab.tsx` · เทสใหม่ `r144ReferenceIngredients.test.ts`(7)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (670 ไฟล์) · vitest **272 ไฟล์/3,144 tests** 0 fail · build 0
 - **Deploy:** `ai-proxy` exit=0 + `image-gen` exit=0 (Management API)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + DEPLOYED Â· **LIVE_TEST_PENDING (Owner):** `/admin/marketing` Studio â†’ à¹à¸™à¸šà¸£à¸¹à¸›à¹€à¸¡à¸™à¸¹ + `reference_mode=ingredients` â†’ à¸à¸” `à¸ªà¸à¸±à¸”à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š` â†’ à¸•à¸£à¸§à¸ˆ/à¹à¸à¹‰à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š â†’ à¸ªà¸£à¹‰à¸²à¸‡à¸ à¸²à¸ž â†’ à¸•à¹‰à¸­à¸‡à¹ƒà¸«à¹‰à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸ˆà¸²à¸™à¸ˆà¸£à¸´à¸‡à¹ƒà¸™à¸à¸¥à¹ˆà¸­à¸‡à¸—à¸µà¹ˆà¸£à¸°à¸šà¸¸
+- **สถานะ:** CODE_CLOSED + DEPLOYED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` Studio → แนบรูปเมนู + `reference_mode=ingredients` → กด `สกัดวัตถุดิบ` → ตรวจ/แก้วัตถุดิบ → สร้างภาพ → ต้องให้วัตถุดิบจากจานจริงในกล่องที่ระบุ
 
-## R143 â€” 2026-11-29 â€” Image-Gen: prompt à¹à¸¢à¸à¸•à¸²à¸¡à¸›à¸£à¸°à¹€à¸ à¸—à¸ à¸²à¸ž + à¸«à¹‰à¸²à¸¡à¹‚à¸—à¸™à¸žà¸²à¸ªà¹€à¸—à¸¥ + reference=à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š + à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”à¹„à¸¡à¹ˆà¸‚à¸±à¸”à¸à¸±à¸™
+## R143 — 2026-11-29 — Image-Gen: prompt แยกตามประเภทภาพ + ห้ามโทนพาสเทล + reference=วัตถุดิบ + รายละเอียดไม่ขัดกัน
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¸ à¸²à¸žà¹€à¸ˆà¸™à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¹€à¸¡à¸™à¸¹/à¹à¸žà¸à¹€à¸à¸ˆ (à¹€à¸Šà¹ˆà¸™ à¹à¸à¸‡à¸„à¸±à¹ˆà¸§à¸Šà¸°à¸­à¸¡à¹„à¸‚à¹ˆà¹€à¸›à¹‡à¸” à¸­à¸­à¸à¸¡à¸²à¹€à¸›à¹‡à¸™à¸‚à¸­à¸‡à¸—à¸­à¸”à¹ƒà¸™à¸à¸¥à¹ˆà¸­à¸‡à¸„à¸£à¸µà¸¡ à¹„à¸¡à¹ˆà¸¡à¸µà¸à¸²à¸”à¸³) â€” à¸•à¹‰à¸­à¸‡à¹à¸à¹‰à¸—à¸µà¹ˆà¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ = à¸žà¸£à¸­à¸¡à¸›à¹Œà¸ªà¹ˆà¸‡à¸•à¹ˆà¸­à¹‚à¸¡à¹€à¸”à¸¥ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹à¸à¹‰à¸ à¸²à¸ž
-- **A (EF `image-gen` â€” prompt à¹à¸¢à¸ 4 à¸›à¸£à¸°à¹€à¸ à¸—):** `KIND_PRESETS` à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¹€à¸›à¹‡à¸™ `buildUserPrompt` à¸•à¹ˆà¸­ kind (`menu`/`promo`/`festival`/`studio`) à¹à¸•à¹ˆà¸¥à¸°à¹à¸šà¸šà¸”à¸¶à¸‡à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”à¸ˆà¸£à¸´à¸‡à¸ˆà¸²à¸à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸—à¸µà¹ˆà¸¡à¸µ (subject/note/package/size/category/texture/reference)
-- **B (à¸«à¹‰à¸²à¸¡à¹‚à¸—à¸™à¸žà¸²à¸ªà¹€à¸—à¸¥):** studio preset à¸¥à¸š `à¹‚à¸—à¸™à¸žà¸²à¸ªà¹€à¸—à¸¥` à¸­à¸­à¸ â€” à¸„à¸‡à¸¡à¸¸à¸¡ 45Â° Â· à¹à¸ªà¸‡à¸ªà¸•à¸¹à¸”à¸´à¹‚à¸­ 45Â° Â· à¸žà¸·à¹‰à¸™à¸‚à¸²à¸§ #FFFFFF Â· 100mm macro (à¸•à¸£à¸‡à¸à¸±à¸š `STUDIO_SYSTEM_RULES`)
-- **C (reference_mode):** à¹€à¸žà¸´à¹ˆà¸¡ `reference_mode: auto|ingredients|style` â€” `auto` = ingredients à¹€à¸¡à¸·à¹ˆà¸­à¸¡à¸µ package (à¹ƒà¸Šà¹‰à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¸ˆà¸²à¸à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¹à¸žà¸à¹€à¸à¸ˆ) à¸¡à¸´à¸‰à¸°à¸™à¸±à¹‰à¸™ style Â· `ingredients` = à¸„à¸‡à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸š à¸«à¹‰à¸²à¸¡à¸„à¸‡à¸ à¸²à¸Šà¸™à¸°/à¸žà¸·à¹‰à¸™à¸«à¸¥à¸±à¸‡à¹€à¸”à¸´à¸¡
-- **D (à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”à¹„à¸¡à¹ˆà¸‚à¸±à¸”à¸à¸±à¸™):** studio + package â†’ à¹ƒà¸Šà¹‰ `à¹à¸žà¸à¹€à¸à¸ˆ/à¸ à¸²à¸Šà¸™à¸°` à¸„à¸³à¸ªà¸±à¹ˆà¸‡à¹€à¸”à¸µà¸¢à¸§ (à¸•à¸±à¸” container auto) Â· `singleProductRule` à¹à¸¢à¸à¸•à¸²à¸¡ reference_mode
-- **E (à¸«à¸¡à¸§à¸”à¹à¸à¸‡/à¸ˆà¸²à¸™à¸£à¹‰à¸­à¸™):** `TEXTURE_BY_CATEGORY` à¹€à¸žà¸´à¹ˆà¸¡ regex `/à¹à¸à¸‡|à¸„à¸±à¹ˆà¸§|à¹€à¸œà¹‡à¸”|à¸Šà¸°à¸­à¸¡|à¹„à¸‚à¹ˆà¹€à¸›à¹‡à¸”|à¸™à¹‰à¸³à¸à¸°à¸—à¸´|à¸•à¹‰à¸¡|à¸œà¸±à¸”à¸à¸°à¹€à¸žà¸£à¸²/` â†’ `à¹à¸à¸‡/à¸ˆà¸²à¸™à¸£à¹‰à¸­à¸™` + `à¸Šà¸²à¸¡à¹à¸à¸‡/à¸Šà¸²à¸¡à¹€à¸‹à¸£à¸²à¸¡à¸´à¸` + `thick creamy curry, fluffy omelet, cha-om leaves, steam rising`
-- **F (UI):** `AdminMarketing` + `ContentTab` â€” select à¸šà¸—à¸šà¸²à¸—à¸£à¸¹à¸›à¸•à¹‰à¸™à¹à¸šà¸š (`mk-studio-refmode`) Â· à¸ªà¹ˆà¸‡ `reference_mode` Â· à¹‚à¸Šà¸§à¹Œà¸žà¸£à¸­à¸¡à¸›à¹Œà¸—à¸µà¹ˆà¸ªà¹ˆà¸‡à¹„à¸› (`mk-gen-prompt` collapsible) Â· à¸•à¸´à¹Šà¸à¸¢à¸·à¸™à¸¢à¸±à¸™ "à¸•à¸£à¸‡à¸à¸±à¸šà¹€à¸¡à¸™à¸¹" à¹à¸šà¸šà¹„à¸¡à¹ˆà¸šà¸±à¸‡à¸„à¸±à¸š (`mk-gen-confirm`)
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `supabase/functions/image-gen/index.ts` Â· `src/lib/aiImageStudio.ts` Â· `src/pages/admin/AdminMarketing.tsx` Â· `src/components/admin/ContentTab.tsx` Â· à¹€à¸—à¸ª `r130StudioPipeline.test.ts` (+2) Â· à¹ƒà¸«à¸¡à¹ˆ `r143ImagePromptKinds.test.ts` (13)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc/build 0 Â· lint OK (668 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,182) Â· vitest **271 à¹„à¸Ÿà¸¥à¹Œ/3,137 tests** 0 fail Â· build 0 (PWA v1.3.0)
-- **Deploy:** `supabase functions deploy image-gen` (project ivkdfognyiwjcmrhcnwz Â· Management API) exit=0 â€” `ai-proxy` à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡ deploy
-- **à¸«à¸¥à¸±à¸à¸à¸²à¸™ live:** `_r129ImageGenKindProbe.cjs` = NEW_DEPLOYED (4 kinds) ALL_PASS Â· `_r143StudioSmoke.cjs` = status 200 Â· model `qwen/qwen-image-2.1-pro [images-api]` Â· promptOk=true (package/size/à¸«à¸¡à¸§à¸”à¹à¸à¸‡/à¸‚à¸²à¸§ #FFFFFF/45Â° Â· à¹„à¸¡à¹ˆà¸¡à¸µà¸žà¸²à¸ªà¹€à¸—à¸¥) Â· bg_removed=false fallback=manual Â· cleanup DELETED Â· ALL_PASS=true (`e2e/_r143_studio_smoke.json`)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + DEPLOYED Â· **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` â†’ à¹€à¸¡à¸™à¸¹ `à¹à¸à¸‡à¸„à¸±à¹ˆà¸§à¸Šà¸°à¸­à¸¡à¹„à¸‚à¹ˆà¹€à¸›à¹‡à¸”` + à¹à¸žà¸à¹€à¸à¸ˆ `à¸à¸¥à¹ˆà¸­à¸‡à¸žà¸¥à¸²à¸ªà¸•à¸´à¸PP à¸ªà¸µà¹€à¸«à¸¥à¸µà¹ˆà¸¢à¸¡ à¸à¸²à¸›à¸´à¸”à¸ªà¸µà¸”à¸³` + à¸‚à¸™à¸²à¸” `750 ml` + à¹à¸™à¸šà¸£à¸¹à¸›à¹€à¸¡à¸™à¸¹ â†’ à¸ à¸²à¸žà¹ƒà¸«à¹‰à¸§à¸±à¸•à¸–à¸¸à¸”à¸´à¸šà¹à¸à¸‡à¸Šà¸°à¸­à¸¡/à¹„à¸‚à¹ˆà¹€à¸›à¹‡à¸”à¹ƒà¸™à¸à¸¥à¹ˆà¸­à¸‡ PP à¸à¸²à¸”à¸³ à¸žà¸·à¹‰à¸™à¸‚à¸²à¸§à¸ªà¸•à¸¹à¸”à¸´à¹‚à¸­ à¸¡à¸¸à¸¡ 45Â° à¸«à¸™à¸¶à¹ˆà¸‡à¸ªà¸´à¸™à¸„à¹‰à¸²à¸«à¸™à¸¶à¹ˆà¸‡à¸Šà¸¸à¸” Â· à¹€à¸›à¸´à¸” "à¸”à¸¹à¸žà¸£à¸­à¸¡à¸›à¹Œà¸—à¸µà¹ˆà¸ªà¹ˆà¸‡à¹„à¸›" à¸•à¸£à¸§à¸ˆà¹„à¸”à¹‰
+- **เป้าหมาย (Owner 2026-11-29):** ภาพเจนไม่ตรงเมนู/แพกเกจ (เช่น แกงคั่วชะอมไข่เป็ด ออกมาเป็นของทอดในกล่องครีม ไม่มีฝาดำ) — ต้องแก้ที่ต้นเหตุ = พรอมป์ส่งต่อโมเดล ไม่ใช่แก้ภาพ
+- **A (EF `image-gen` — prompt แยก 4 ประเภท):** `KIND_PRESETS` เปลี่ยนเป็น `buildUserPrompt` ต่อ kind (`menu`/`promo`/`festival`/`studio`) แต่ละแบบดึงรายละเอียดจริงจากข้อมูลที่มี (subject/note/package/size/category/texture/reference)
+- **B (ห้ามโทนพาสเทล):** studio preset ลบ `โทนพาสเทล` ออก — คงมุม 45° · แสงสตูดิโอ 45° · พื้นขาว #FFFFFF · 100mm macro (ตรงกับ `STUDIO_SYSTEM_RULES`)
+- **C (reference_mode):** เพิ่ม `reference_mode: auto|ingredients|style` — `auto` = ingredients เมื่อมี package (ใช้วัตถุดิบจากรูปต้นแบบ เปลี่ยนแพกเกจ) มิฉะนั้น style · `ingredients` = คงวัตถุดิบ ห้ามคงภาชนะ/พื้นหลังเดิม
+- **D (รายละเอียดไม่ขัดกัน):** studio + package → ใช้ `แพกเกจ/ภาชนะ` คำสั่งเดียว (ตัด container auto) · `singleProductRule` แยกตาม reference_mode
+- **E (หมวดแกง/จานร้อน):** `TEXTURE_BY_CATEGORY` เพิ่ม regex `/แกง|คั่ว|เผ็ด|ชะอม|ไข่เป็ด|น้ำกะทิ|ต้ม|ผัดกะเพรา/` → `แกง/จานร้อน` + `ชามแกง/ชามเซรามิก` + `thick creamy curry, fluffy omelet, cha-om leaves, steam rising`
+- **F (UI):** `AdminMarketing` + `ContentTab` — select บทบาทรูปต้นแบบ (`mk-studio-refmode`) · ส่ง `reference_mode` · โชว์พรอมป์ที่ส่งไป (`mk-gen-prompt` collapsible) · ติ๊กยืนยัน "ตรงกับเมนู" แบบไม่บังคับ (`mk-gen-confirm`)
+- **ไฟล์:** แก้ `supabase/functions/image-gen/index.ts` · `src/lib/aiImageStudio.ts` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทส `r130StudioPipeline.test.ts` (+2) · ใหม่ `r143ImagePromptKinds.test.ts` (13)
+- **ประตู (gates 4/4):** tsc/build 0 · lint OK (668 ไฟล์ · languageSanity 2,182) · vitest **271 ไฟล์/3,137 tests** 0 fail · build 0 (PWA v1.3.0)
+- **Deploy:** `supabase functions deploy image-gen` (project ivkdfognyiwjcmrhcnwz · Management API) exit=0 — `ai-proxy` ไม่ต้อง deploy
+- **หลักฐาน live:** `_r129ImageGenKindProbe.cjs` = NEW_DEPLOYED (4 kinds) ALL_PASS · `_r143StudioSmoke.cjs` = status 200 · model `qwen/qwen-image-2.1-pro [images-api]` · promptOk=true (package/size/หมวดแกง/ขาว #FFFFFF/45° · ไม่มีพาสเทล) · bg_removed=false fallback=manual · cleanup DELETED · ALL_PASS=true (`e2e/_r143_studio_smoke.json`)
+- **สถานะ:** CODE_CLOSED + DEPLOYED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) + `/admin/marketing-promotions` → เมนู `แกงคั่วชะอมไข่เป็ด` + แพกเกจ `กล่องพลาสติกPP สีเหลี่ยม ฝาปิดสีดำ` + ขนาด `750 ml` + แนบรูปเมนู → ภาพให้วัตถุดิบแกงชะอม/ไข่เป็ดในกล่อง PP ฝาดำ พื้นขาวสตูดิโอ มุม 45° หนึ่งสินค้าหนึ่งชุด · เปิด "ดูพรอมป์ที่ส่งไป" ตรวจได้
 
-## R142 â€” 2026-11-29 â€” Floating Ad: à¹à¸ªà¸”à¸‡à¸—à¸µà¸¥à¸° 1 à¸­à¸±à¸™ à¸«à¸¡à¸¸à¸™à¸ªà¸¥à¸±à¸š 3 à¸­à¸±à¸™à¸•à¹ˆà¸­ user + à¸à¸²à¸£à¹Œà¸”à¹à¸™à¸§à¸•à¸±à¹‰à¸‡à¸à¸¥à¸²à¸‡à¸ˆà¸­ (à¸‚à¸™à¸²à¸”à¸•à¸²à¸¡à¸£à¸¹à¸›à¸ˆà¸£à¸´à¸‡)
+## R142 — 2026-11-29 — Floating Ad: แสดงทีละ 1 อัน หมุนสลับ 3 อันต่อ user + การ์ดแนวตั้งกลางจอ (ขนาดตามรูปจริง)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** Floating Ad à¸¡à¸µ 3 à¸­à¸±à¸™ â†’ à¹à¸ªà¸”à¸‡ **à¸„à¸£à¸±à¹‰à¸‡à¸¥à¸° 1 à¸­à¸±à¸™** à¸ªà¸¥à¸±à¸šà¸«à¸¡à¸¸à¸™à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¸¥à¹‡à¸­à¸à¸­à¸´à¸™/à¹‚à¸«à¸¥à¸”à¸«à¸™à¹‰à¸² (à¸§à¸™à¸à¸¥à¸±à¸šà¸­à¸±à¸™à¹à¸£à¸à¹€à¸¡à¸·à¹ˆà¸­à¸„à¸£à¸š) Â· à¸‚à¸™à¸²à¸”/à¸•à¸³à¹à¸«à¸™à¹ˆà¸‡ = **à¸à¸²à¸£à¹Œà¸”à¹à¸™à¸§à¸•à¸±à¹‰à¸‡à¸à¸¥à¸²à¸‡à¸ˆà¸­ à¹„à¸¡à¹ˆà¹€à¸•à¹‡à¸¡à¸ˆà¸­** (à¹€à¸§à¹‰à¸™à¸‚à¸­à¸šà¸‚à¹‰à¸²à¸‡ ~10%) Â· à¸£à¸¹à¸›à¹à¸ªà¸”à¸‡à¸•à¸²à¸¡à¸ªà¸±à¸”à¸ªà¹ˆà¸§à¸™à¸ˆà¸£à¸´à¸‡à¹„à¸¡à¹ˆà¸„à¸£à¸­à¸›
-- **à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸ "à¹à¸à¹‰à¸‚à¸™à¸²à¸”à¹à¸¥à¹‰à¸§à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™":** à¸‚à¸™à¸²à¸”à¸–à¸¹à¸à¸•à¸£à¸¶à¸‡à¹ƒà¸™ CSS `index.css` (`.flad-card width:min(78vw,640px)` Â· `.flad-media 190x124` + `object-fit:cover`) **à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ** à¸£à¸°à¸šà¸šà¹€à¸ˆà¸™à¸£à¸¹à¸› â€” à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¹„à¸Ÿà¸¥à¹Œà¸£à¸¹à¸›à¸ˆà¸¶à¸‡à¹„à¸¡à¹ˆà¸Šà¹ˆà¸§à¸¢ à¸•à¹‰à¸­à¸‡à¹à¸à¹‰ CSS
-- **A (component `FloatingAdBanners.tsx`):** à¹€à¸žà¸´à¹ˆà¸¡ rotation counter à¹ƒà¸™ `localStorage` key à¸•à¹ˆà¸­ user (`bmb_floating_ad_rot:<userId|guest>`) à¸­à¹ˆà¸²à¸™à¸„à¹ˆà¸² + à¹€à¸¥à¸·à¹ˆà¸­à¸™ +1 à¸•à¸­à¸™ mount (lazy useState) Â· à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸ˆà¸²à¸ render à¸—à¸¸à¸à¸à¸²à¸£à¹Œà¸”à¸‹à¹‰à¸­à¸™à¸à¸±à¸™ â†’ **à¹€à¸£à¸™à¹€à¸”à¸­à¸£à¹Œà¸à¸²à¸£à¹Œà¸”à¹€à¸”à¸µà¸¢à¸§** `visible[tick % length]` Â· à¸„à¸‡ `pickVisibleBannerPromos` (à¸à¸£à¸­à¸‡ dismissed session) + à¸›à¸¸à¹ˆà¸¡à¸›à¸´à¸”/backdrop/Esc Â· export helpers à¹ƒà¸«à¸¡à¹ˆ `rotationKey`/`readRotationTick`/`bumpRotationTick`/`pickRotationIndex` (pure)
-- **B (CSS `index.css`):** `.flad-card` â†’ à¹à¸™à¸§à¸•à¸±à¹‰à¸‡ `flex-direction:column; width:min(90vw,460px); max-height:88vh; overflow-y:auto; padding:0` Â· `.flad-media` â†’ `width:100%; height:auto; max-height:min(52vh,360px); border-radius:12px 12px 0 0` + `img object-fit:contain` (à¹„à¸¡à¹ˆà¸„à¸£à¸­à¸› à¸‚à¸™à¸²à¸”à¸•à¸²à¸¡à¸£à¸¹à¸›) Â· `.flad-body` padding 12/16 Â· `.flad-stack align-items:center` Â· à¸–à¸­à¸” media query à¹€à¸”à¸´à¸¡ `.flad-media{width:150;height:98}` à¸—à¸´à¹‰à¸‡
-- **à¹à¸à¹‰à¹€à¸”à¸´à¸¡ (à¸«à¹‰à¸²à¸¡à¹à¸•à¸°):** `floatingAdResolver.ts` (à¸¢à¸±à¸‡à¸„à¸·à¸™à¸à¸²à¸£à¹Œà¸”à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”à¸•à¸²à¸¡ maxCount) Â· `HomePage.tsx` (à¸ªà¹ˆà¸‡ promos à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡) Â· `FloatingAdTab` preview (à¹ƒà¸Šà¹‰à¸à¸²à¸£à¹Œà¸”à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™)
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `src/components/home/FloatingAdBanners.tsx` Â· `src/index.css` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `src/__tests__/r142FloatingAdRotation.test.ts` (7)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (667 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest à¹ƒà¸«à¸¡à¹ˆ 7/7 + regression flad (r58/r61/themeCss/floatingAdResolver) 30/30 Â· build 0 (PWA v1.3.0)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + GATES PASS Â· **LIVE_TEST_PENDING (Owner):** à¹€à¸›à¸´à¸” `/shop` â†’ à¹€à¸«à¹‡à¸™à¹‚à¸†à¸©à¸“à¸²à¸¥à¸­à¸¢ 1 à¸­à¸±à¸™à¹à¸™à¸§à¸•à¸±à¹‰à¸‡à¸à¸¥à¸²à¸‡à¸ˆà¸­ (à¹€à¸§à¹‰à¸™à¸‚à¸­à¸šà¸ˆà¸­) â†’ à¸£à¸µà¹€à¸Ÿà¸£à¸Š/à¹‚à¸«à¸¥à¸”à¹ƒà¸«à¸¡à¹ˆ â†’ à¸ªà¸¥à¸±à¸šà¹„à¸›à¸­à¸±à¸™à¸–à¸±à¸”à¹„à¸› à¸§à¸™ 3 à¸­à¸±à¸™ â†’ à¸à¸”à¸›à¸´à¸” = à¸«à¸²à¸¢à¸ˆà¸™à¸ˆà¸š session
+- **เป้าหมาย (Owner 2026-11-29):** Floating Ad มี 3 อัน → แสดง **ครั้งละ 1 อัน** สลับหมุนทุกครั้งที่ล็อกอิน/โหลดหน้า (วนกลับอันแรกเมื่อครบ) · ขนาด/ตำแหน่ง = **การ์ดแนวตั้งกลางจอ ไม่เต็มจอ** (เว้นขอบข้าง ~10%) · รูปแสดงตามสัดส่วนจริงไม่ครอป
+- **ต้นเหตุ "แก้ขนาดแล้วไม่เปลี่ยน":** ขนาดถูกตรึงใน CSS `index.css` (`.flad-card width:min(78vw,640px)` · `.flad-media 190x124` + `object-fit:cover`) **ไม่ใช่** ระบบเจนรูป — เปลี่ยนไฟล์รูปจึงไม่ช่วย ต้องแก้ CSS
+- **A (component `FloatingAdBanners.tsx`):** เพิ่ม rotation counter ใน `localStorage` key ต่อ user (`bmb_floating_ad_rot:<userId|guest>`) อ่านค่า + เลื่อน +1 ตอน mount (lazy useState) · เปลี่ยนจาก render ทุกการ์ดซ้อนกัน → **เรนเดอร์การ์ดเดียว** `visible[tick % length]` · คง `pickVisibleBannerPromos` (กรอง dismissed session) + ปุ่มปิด/backdrop/Esc · export helpers ใหม่ `rotationKey`/`readRotationTick`/`bumpRotationTick`/`pickRotationIndex` (pure)
+- **B (CSS `index.css`):** `.flad-card` → แนวตั้ง `flex-direction:column; width:min(90vw,460px); max-height:88vh; overflow-y:auto; padding:0` · `.flad-media` → `width:100%; height:auto; max-height:min(52vh,360px); border-radius:12px 12px 0 0` + `img object-fit:contain` (ไม่ครอป ขนาดตามรูป) · `.flad-body` padding 12/16 · `.flad-stack align-items:center` · ถอด media query เดิม `.flad-media{width:150;height:98}` ทิ้ง
+- **แก้เดิม (ห้ามแตะ):** `floatingAdResolver.ts` (ยังคืนการ์ดทั้งหมดตาม maxCount) · `HomePage.tsx` (ส่ง promos เหมือนเดิม) · `FloatingAdTab` preview (ใช้การ์ดเดียวกัน)
+- **ไฟล์:** แก้ `src/components/home/FloatingAdBanners.tsx` · `src/index.css` · เทสใหม่ `src/__tests__/r142FloatingAdRotation.test.ts` (7)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (667 ไฟล์) · vitest ใหม่ 7/7 + regression flad (r58/r61/themeCss/floatingAdResolver) 30/30 · build 0 (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **LIVE_TEST_PENDING (Owner):** เปิด `/shop` → เห็นโฆษณาลอย 1 อันแนวตั้งกลางจอ (เว้นขอบจอ) → รีเฟรช/โหลดใหม่ → สลับไปอันถัดไป วน 3 อัน → กดปิด = หายจนจบ session
 
-## R141 â€” 2026-11-29 â€” AI à¹€à¸ˆà¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹‚à¸žà¸ªà¸•à¹Œ (Studio) à¸ˆà¸²à¸à¸ à¸²à¸ž + à¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹ + à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”
+## R141 — 2026-11-29 — AI เจนข้อความโพสต์ (Studio) จากภาพ + ชื่อเมนู + รายละเอียด
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¹ƒà¸™à¹à¸—à¹‡à¸š "âœï¸ à¸ªà¸£à¹‰à¸²à¸‡à¹‚à¸žà¸ªà¸•à¹Œ (à¸ªà¹ˆà¸‡à¹€à¸‚à¹‰à¸²à¸à¸¥à¹ˆà¸­à¸‡à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´)" à¹ƒà¸«à¹‰à¸¡à¸µà¸›à¸¸à¹ˆà¸¡ **"âœ¨ à¹€à¸­à¹„à¸­à¹€à¸ˆà¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹‚à¸žà¸ªà¸•à¹Œ"** à¸­à¹ˆà¸²à¸™ **à¸£à¸¹à¸›à¸—à¸µà¹ˆà¹à¸™à¸š/à¹€à¸¥à¸·à¸­à¸ + à¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹ + à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”** à¹à¸¥à¹‰à¸§à¹€à¸ˆà¸™ **à¸«à¸±à¸§à¸‚à¹‰à¸­ + à¹€à¸™à¸·à¹‰à¸­à¸«à¸²à¹‚à¸žà¸ªà¸•à¹Œà¸‚à¸²à¸¢ + CTA (à¸—à¸±à¸à¹à¸Šà¸—/à¸ªà¸±à¹ˆà¸‡à¹€à¸§à¹‡à¸š QR) + à¹à¸®à¸Šà¹à¸—à¹‡à¸** à¸¡à¸²à¹€à¸•à¸´à¸¡à¹ƒà¸™à¸Ÿà¸­à¸£à¹Œà¸¡ (à¹à¸à¹‰à¸•à¹ˆà¸­à¹„à¸”à¹‰) à¸à¹ˆà¸­à¸™à¸à¸”à¸›à¸¸à¹ˆà¸¡à¹€à¸”à¸´à¸¡ "ðŸ“¨ à¸ªà¸£à¹‰à¸²à¸‡à¹‚à¸žà¸ªà¸•à¹Œ (à¸£à¸­à¸„à¸™à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´)" â†’ `createMarketingPost` â†’ `content_approvals` (à¸à¸¥à¹ˆà¸­à¸‡à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´à¹€à¸”à¸´à¸¡)
-- **à¹ƒà¸Šà¹‰à¸£à¹ˆà¸§à¸¡à¸—à¸±à¹‰à¸‡ 2 à¸«à¸™à¹‰à¸²à¹€à¸”à¸´à¸¡ (à¸«à¹‰à¸²à¸¡à¸ªà¸£à¹‰à¸²à¸‡à¸£à¸°à¸šà¸šà¹ƒà¸«à¸¡à¹ˆ):** `/admin/marketing` (AdminMarketing â€” inline PostForm) + `/admin/marketing-promotions` (ContentTab â€” à¸Ÿà¸­à¸£à¹Œà¸¡à¹‚à¸žà¸ªà¸•à¹Œ inline) Â· à¸›à¸¸à¹ˆà¸¡à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™ `mk-ai-post-text`
-- **A (aiPolicy):** à¹€à¸žà¸´à¹ˆà¸¡ task `marketing_post_draft` (ACTIVE Â· vision primary `z-ai/glm-5.3-flash` / fallback `qwen/qwen3.7-flash` Â· maxTokens 1200 Â· 30s) Â· **à¹„à¸¡à¹ˆà¸­à¸¢à¸¹à¹ˆà¹ƒà¸™ `PROXY_BLOCKED_TASKS`** (client à¹€à¸£à¸µà¸¢à¸à¹€à¸­à¸‡à¹„à¸”à¹‰)
-- **B (ai-proxy):** à¸¢à¸ `ocrExtract` â†’ `visionExtract` (à¸„à¸‡à¸žà¸¤à¸•à¸´à¸à¸£à¸£à¸¡ ocr à¹„à¸§à¹‰à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡: prompt/json_object/temp 0/timeout/fallback) + à¹€à¸žà¸´à¹ˆà¸¡ `MARKETING_POST_PROMPT` (à¸«à¹‰à¸²à¸¡à¹à¸•à¹ˆà¸‡à¸£à¸²à¸„à¸²/à¸ªà¸•à¹‡à¸­à¸ + à¸«à¹‰à¸²à¸¡à¹€à¸‚à¸µà¸¢à¸™ URL à¹€à¸­à¸‡ + CTA `biteme-baby.com/shop` + à¹à¸®à¸Šà¹à¸—à¹‡à¸) + à¸ªà¸²à¸‚à¸² `marketing_post_draft` (à¸£à¸¹à¸›à¹„à¸¡à¹ˆà¸šà¸±à¸‡à¸„à¸±à¸š Â· `context` à¹ƒà¸™ payload Â· temp 0.7 Â· json_object)
-- **C (helper à¹ƒà¸«à¸¡à¹ˆ shared):** `src/lib/marketingPostText.ts` â€” `generateMarketingPostText` (à¹€à¸¥à¸·à¸­à¸à¸£à¸¹à¸› `/ai-generated/` à¸à¹ˆà¸­à¸™ â†’ base64 à¸šà¸µà¸”à¸–à¹‰à¸²à¹ƒà¸«à¸à¹ˆ â†’ ai-proxy â†’ parse `{title,body,tags}` **fail-closed**) + `buildMenuContextFromCatalog` (grounding à¸£à¸²à¸„à¸²/à¸ªà¸•à¹‡à¸­à¸à¸ˆà¸£à¸´à¸‡) + `pickPostDraftImage`/`parsePostDraftContent`
-- **D (UI):** shared `PostForm` + inline `PostForm` (AdminMarketing) + ContentTab â€” props `onAiGenerate`/`aiBusy` + à¸›à¸¸à¹ˆà¸¡ `mk-ai-post-text` Â· wire `handleAiPostText` à¸—à¸±à¹‰à¸‡à¸ªà¸­à¸‡à¸«à¸™à¹‰à¸² (subject=`genSubject||title`, note=`[genNote,genExtra]`, menuContext à¸ˆà¸²à¸ catalog) â†’ `setTitle/setBodyText` (AdminMarketing) Â· `setPostTitle/setPostBody` (ContentTab) Â· **à¸«à¹‰à¸²à¸¡à¹à¸•à¸°** `createMarketingPost`/approval/review/schedule
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `supabase/functions/_shared/aiPolicy.ts` Â· `supabase/functions/ai-proxy/index.ts` Â· à¹ƒà¸«à¸¡à¹ˆ `src/lib/marketingPostText.ts` Â· `src/components/admin/PostForm.tsx` Â· `src/pages/admin/AdminMarketing.tsx` Â· `src/components/admin/ContentTab.tsx` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `r141AiPostText.test.ts` (15)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK (666 à¹„à¸Ÿà¸¥à¹Œ Â· languageSanity 2,180 à¹„à¸¡à¹ˆà¸žà¸š BOM/à¸•à¹ˆà¸²à¸‡à¸”à¸²à¸§) Â· vitest **269 à¹„à¸Ÿà¸¥à¹Œ/3,120 tests** 0 fail Â· build 0
-- **Deploy:** `supabase functions deploy ai-proxy` (project ivkdfognyiwjcmrhcnwz Â· Management API) exit=0 â€” `image-gen` à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡ deploy
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + DEPLOYED + PUSHED Â· **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) à¹à¸¥à¸° `/admin/marketing-promotions` (Content) â†’ à¹à¸™à¸šà¸£à¸¹à¸›à¹€à¸¡à¸™à¸¹/à¸à¸£à¸­à¸à¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹+à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸” â†’ à¸à¸” "âœ¨ à¹€à¸­à¹„à¸­à¹€à¸ˆà¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹‚à¸žà¸ªà¸•à¹Œ" â†’ à¹„à¸”à¹‰à¸«à¸±à¸§à¸‚à¹‰à¸­+à¹€à¸™à¸·à¹‰à¸­à¸«à¸²+CTA+tags â†’ à¹à¸à¹‰à¹„à¸”à¹‰ â†’ "à¸ªà¸£à¹‰à¸²à¸‡à¹‚à¸žà¸ªà¸•à¹Œ (à¸£à¸­à¸„à¸™à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´)" â†’ à¹€à¸‚à¹‰à¸²à¸„à¸´à¸§à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡
+- **เป้าหมาย (Owner 2026-11-29):** ในแท็บ "✍️ สร้างโพสต์ (ส่งเข้ากล่องอนุมัติ)" ให้มีปุ่ม **"✨ เอไอเจนข้อความโพสต์"** อ่าน **รูปที่แนบ/เลือก + ชื่อเมนู + รายละเอียด** แล้วเจน **หัวข้อ + เนื้อหาโพสต์ขาย + CTA (ทักแชท/สั่งเว็บ QR) + แฮชแท็ก** มาเติมในฟอร์ม (แก้ต่อได้) ก่อนกดปุ่มเดิม "📨 สร้างโพสต์ (รอคนอนุมัติ)" → `createMarketingPost` → `content_approvals` (กล่องอนุมัติเดิม)
+- **ใช้ร่วมทั้ง 2 หน้าเดิม (ห้ามสร้างระบบใหม่):** `/admin/marketing` (AdminMarketing — inline PostForm) + `/admin/marketing-promotions` (ContentTab — ฟอร์มโพสต์ inline) · ปุ่มเดียวกัน `mk-ai-post-text`
+- **A (aiPolicy):** เพิ่ม task `marketing_post_draft` (ACTIVE · vision primary `z-ai/glm-5.3-flash` / fallback `qwen/qwen3.7-flash` · maxTokens 1200 · 30s) · **ไม่อยู่ใน `PROXY_BLOCKED_TASKS`** (client เรียกเองได้)
+- **B (ai-proxy):** ยก `ocrExtract` → `visionExtract` (คงพฤติกรรม ocr ไว้เหมือนเดิม: prompt/json_object/temp 0/timeout/fallback) + เพิ่ม `MARKETING_POST_PROMPT` (ห้ามแต่งราคา/สต็อก + ห้ามเขียน URL เอง + CTA `biteme-baby.com/shop` + แฮชแท็ก) + สาขา `marketing_post_draft` (รูปไม่บังคับ · `context` ใน payload · temp 0.7 · json_object)
+- **C (helper ใหม่ shared):** `src/lib/marketingPostText.ts` — `generateMarketingPostText` (เลือกรูป `/ai-generated/` ก่อน → base64 บีดถ้าใหญ่ → ai-proxy → parse `{title,body,tags}` **fail-closed**) + `buildMenuContextFromCatalog` (grounding ราคา/สต็อกจริง) + `pickPostDraftImage`/`parsePostDraftContent`
+- **D (UI):** shared `PostForm` + inline `PostForm` (AdminMarketing) + ContentTab — props `onAiGenerate`/`aiBusy` + ปุ่ม `mk-ai-post-text` · wire `handleAiPostText` ทั้งสองหน้า (subject=`genSubject||title`, note=`[genNote,genExtra]`, menuContext จาก catalog) → `setTitle/setBodyText` (AdminMarketing) · `setPostTitle/setPostBody` (ContentTab) · **ห้ามแตะ** `createMarketingPost`/approval/review/schedule
+- **ไฟล์:** แก้ `supabase/functions/_shared/aiPolicy.ts` · `supabase/functions/ai-proxy/index.ts` · ใหม่ `src/lib/marketingPostText.ts` · `src/components/admin/PostForm.tsx` · `src/pages/admin/AdminMarketing.tsx` · `src/components/admin/ContentTab.tsx` · เทสใหม่ `r141AiPostText.test.ts` (15)
+- **ประตู (gates 4/4):** tsc 0 · lint OK (666 ไฟล์ · languageSanity 2,180 ไม่พบ BOM/ต่างดาว) · vitest **269 ไฟล์/3,120 tests** 0 fail · build 0
+- **Deploy:** `supabase functions deploy ai-proxy` (project ivkdfognyiwjcmrhcnwz · Management API) exit=0 — `image-gen` ไม่ต้อง deploy
+- **สถานะ:** CODE_CLOSED + DEPLOYED + PUSHED · **LIVE_TEST_PENDING (Owner):** `/admin/marketing` (Studio) และ `/admin/marketing-promotions` (Content) → แนบรูปเมนู/กรอกชื่อเมนู+รายละเอียด → กด "✨ เอไอเจนข้อความโพสต์" → ได้หัวข้อ+เนื้อหา+CTA+tags → แก้ได้ → "สร้างโพสต์ (รอคนอนุมัติ)" → เข้าคิวอนุมัติเหมือนเดิม
 
-## R140 â€” 2026-11-29 â€” IMG Studio: à¹à¸à¹‰ "à¸ªà¸­à¸‡à¹à¸žà¸à¹€à¸à¸ˆ/à¸ªà¸­à¸‡à¸ªà¸´à¸™à¸„à¹‰à¸²à¹ƒà¸™à¸£à¸¹à¸›à¹€à¸”à¸µà¸¢à¸§" (package à¹à¸—à¸™ container + à¸à¸Žà¸«à¸™à¸¶à¹ˆà¸‡à¸Šà¸¸à¸” + reference=à¸ªà¹„à¸•à¸¥à¹Œ)
+## R140 — 2026-11-29 — IMG Studio: แก้ "สองแพกเกจ/สองสินค้าในรูปเดียว" (package แทน container + กฎหนึ่งชุด + reference=สไตล์)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¹€à¸ˆà¸™ Studio à¹à¸¥à¹‰à¸§à¹„à¸”à¹‰à¸ªà¸´à¸™à¸„à¹‰à¸²/à¹à¸žà¸à¹€à¸à¸ˆà¸ªà¸­à¸‡à¸­à¸±à¸™à¹ƒà¸™à¸£à¸¹à¸›à¹€à¸”à¸µà¸¢à¸§ â€” à¸•à¹‰à¸™à¹€à¸«à¸•à¸¸à¸„à¸·à¸­à¸žà¸£à¸­à¸¡à¸›à¹Œà¸¡à¸µà¸„à¹ˆà¸²à¸‚à¸±à¸”à¸à¸±à¸™ (`à¸ à¸²à¸Šà¸™à¸°` auto + `à¹à¸žà¸à¹€à¸à¸ˆ` à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰) à¹à¸¥à¸° `reference` à¸à¸¥à¸²à¸¢à¹€à¸›à¹‡à¸™à¸ªà¸´à¸™à¸„à¹‰à¸²à¸—à¸µà¹ˆà¸ªà¸­à¸‡
-- **A (override):** `image-gen` â€” studio: à¸–à¹‰à¸²à¸¡à¸µ `package` â†’ à¹à¸—à¸™ `container_type` auto à¸”à¹‰à¸§à¸¢ `à¹à¸žà¸à¹€à¸à¸ˆ/à¸ à¸²à¸Šà¸™à¸°: {package}` (à¹€à¸«à¸¥à¸·à¸­à¸„à¸³à¸ªà¸±à¹ˆà¸‡à¸ à¸²à¸Šà¸™à¸°/à¹à¸žà¸à¹€à¸à¸ˆà¹€à¸”à¸µà¸¢à¸§) Â· à¹€à¸‰à¸žà¸²à¸° studio
-- **B (single-product):** à¹€à¸žà¸´à¹ˆà¸¡ `singleProductRule` à¹ƒà¸™ system prompt (studio) â€” "à¸ªà¸£à¹‰à¸²à¸‡à¸ªà¸´à¸™à¸„à¹‰à¸² 1 à¸Šà¸´à¹‰à¸™/1 à¸Šà¸¸à¸” à¸«à¹‰à¸²à¸¡à¸‹à¹‰à¸³/à¸ªà¸­à¸‡à¹à¸žà¸à¹€à¸à¸ˆ/à¸ªà¸­à¸‡à¸ˆà¸²à¸™"
-- **C (reference=style):** studio preset â€” à¸ à¸²à¸žà¸­à¹‰à¸²à¸‡à¸­à¸´à¸‡ = à¸•à¹‰à¸™à¹à¸šà¸šà¸ªà¹„à¸•à¸¥à¹Œ/à¸¡à¸¸à¸¡à¸à¸¥à¹‰à¸­à¸‡à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸„à¸‡à¸ªà¸´à¸™à¸„à¹‰à¸²à¹€à¸”à¸´à¸¡
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹à¸à¹‰ `supabase/functions/image-gen/index.ts` Â· à¹€à¸—à¸ª `r130StudioPipeline.test.ts` (+1)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** tsc 0 Â· lint OK Â· vitest **268 à¹„à¸Ÿà¸¥à¹Œ/3,105 tests** 0 fail Â· build 0
+- **เป้าหมาย (Owner 2026-11-29):** เจน Studio แล้วได้สินค้า/แพกเกจสองอันในรูปเดียว — ต้นเหตุคือพรอมป์มีค่าขัดกัน (`ภาชนะ` auto + `แพกเกจ` ผู้ใช้) และ `reference` กลายเป็นสินค้าที่สอง
+- **A (override):** `image-gen` — studio: ถ้ามี `package` → แทน `container_type` auto ด้วย `แพกเกจ/ภาชนะ: {package}` (เหลือคำสั่งภาชนะ/แพกเกจเดียว) · เฉพาะ studio
+- **B (single-product):** เพิ่ม `singleProductRule` ใน system prompt (studio) — "สร้างสินค้า 1 ชิ้น/1 ชุด ห้ามซ้ำ/สองแพกเกจ/สองจาน"
+- **C (reference=style):** studio preset — ภาพอ้างอิง = ต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม
+- **ไฟล์:** แก้ `supabase/functions/image-gen/index.ts` · เทส `r130StudioPipeline.test.ts` (+1)
+- **ประตู (gates 4/4):** tsc 0 · lint OK · vitest **268 ไฟล์/3,105 tests** 0 fail · build 0
 - **Deploy:** `supabase functions deploy image-gen` (project ivkdfognyiwjcmrhcnwz) exit=0
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + DEPLOYED + PUSHED Â· **LIVE_TEST_PENDING (Owner):** à¹€à¸ˆà¸™ Studio + à¸£à¸°à¸šà¸¸à¹à¸žà¸à¹€à¸à¸ˆ â†’ à¸ à¸²à¸žà¹€à¸”à¸µà¸¢à¸§à¸¡à¸µ 1 à¸ªà¸´à¸™à¸„à¹‰à¸² 1 à¹à¸žà¸à¹€à¸à¸ˆ (à¹„à¸¡à¹ˆà¸‹à¹‰à¸³)
+- **สถานะ:** CODE_CLOSED + DEPLOYED + PUSHED · **LIVE_TEST_PENDING (Owner):** เจน Studio + ระบุแพกเกจ → ภาพเดียวมี 1 สินค้า 1 แพกเกจ (ไม่ซ้ำ)
 
-## R139 â€” 2026-11-29 â€” Multi-Tenant Self Registration + à¹à¸à¹‰ "+ à¸ªà¸£à¹‰à¸²à¸‡ Tenant à¹€à¸‡à¸µà¸¢à¸š" (à¸­à¹ˆà¸²à¸™ is_platform à¹€à¸‚à¹‰à¸² client)
+## R139 — 2026-11-29 — Multi-Tenant Self Registration + แก้ "+ สร้าง Tenant เงียบ" (อ่าน is_platform เข้า client)
 
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢ (Owner 2026-11-29):** à¹€à¸›à¸´à¸” multi-tenant + à¹ƒà¸«à¹‰à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰à¹€à¸›à¸´à¸”à¸£à¹‰à¸²à¸™à¸•à¸±à¸§à¹€à¸­à¸‡à¹„à¸”à¹‰ (self-register) Â· à¸›à¸£à¸±à¸šà¸‚à¸­à¸‡à¹€à¸”à¸´à¸¡ à¹„à¸¡à¹ˆà¸ªà¸£à¹‰à¸²à¸‡à¸£à¸°à¸šà¸šà¹ƒà¸«à¸¡à¹ˆ Â· admin à¸„à¸§à¸£à¸¡à¸µ `is_platform=true`
-- **Root cause "+Tenant à¹€à¸‡à¸µà¸¢à¸š":** `adminTenantContext.setPlatformAdminScope` à¸¡à¸µà¸™à¸´à¸¢à¸²à¸¡à¹à¸•à¹ˆ **à¹„à¸¡à¹ˆà¸¡à¸µ caller** à¸—à¸±à¹‰à¸‡à¹‚à¸›à¸£à¹€à¸ˆà¸à¸•à¹Œ â†’ `isAdminScopePlatform` à¸„à¹‰à¸²à¸‡ false â†’ à¸›à¸¸à¹ˆà¸¡ `disabled` à¹ƒà¸™ `AdminTenants.tsx` â†’ à¸„à¸¥à¸´à¸à¹„à¸¡à¹ˆà¸‚à¸¶à¹‰à¸™ = "à¹€à¸‡à¸µà¸¢à¸š" (à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ validation) Â· `probeProfileRole` (authStore) à¸”à¸¶à¸‡à¹à¸„à¹ˆ `profiles.role` à¹„à¸¡à¹ˆà¸”à¸¶à¸‡ `is_platform`
-- **à¹à¸à¹‰ (à¸›à¸£à¸±à¸šà¸‚à¸­à¸‡à¹€à¸”à¸´à¸¡ à¸¢à¸à¹€à¸§à¹‰à¸™ migration 1 à¹„à¸Ÿà¸¥à¹Œ):**
-  - `store/authStore.ts` â€” `RoleProbe` à¹€à¸žà¸´à¹ˆà¸¡ `isPlatform`; `probeProfileRole` select `role, is_platform` à¸„à¸·à¸™ `{status, role, isPlatform}` (fallback my_role/is_admin â†’ isPlatform=false)
-  - `App.tsx` â€” `AdminRoute` effect à¹€à¸£à¸µà¸¢à¸ `useAdminTenantContextStore.getState().setPlatformAdminScope(probe.isPlatform)` (à¹à¸¥à¸° reset false à¹€à¸¡à¸·à¹ˆà¸­à¹„à¸¡à¹ˆà¸¥à¹‡à¸­à¸à¸­à¸´à¸™) â†’ à¸›à¸¸à¹ˆà¸¡à¸—à¸³à¸‡à¸²à¸™à¸•à¸²à¸¡ DB à¸ˆà¸£à¸´à¸‡ (RLS/RPC à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™à¸›à¸£à¸°à¸•à¸¹à¸ˆà¸£à¸´à¸‡à¸­à¸¢à¸¹à¹ˆà¸à¸±à¹ˆà¸‡ DB)
-  - `lib/adminTenantApi.ts` â€” à¹€à¸žà¸´à¹ˆà¸¡ `selfRegisterTenant(name, slug, color, logoUrl)` à¹€à¸£à¸µà¸¢à¸ RPC 235 à¸„à¸·à¸™ `{tenant, brandId}`
-  - `pages/admin/AdminOnboarding.tsx` â€” à¹ƒà¸Šà¹‰ `selfRegisterTenant` à¹à¸—à¸™ `createTenant` (à¸£à¸§à¸¡ flow à¹€à¸”à¸µà¸¢à¸§: à¸­à¸±à¸›à¹‚à¸«à¸¥à¸”à¹‚à¸¥à¹‚à¸à¹‰â†’à¸ªà¸£à¹‰à¸²à¸‡ tenant+brand à¹ƒà¸™ RPCâ†’best-effort à¹€à¸•à¸´à¸¡ `ai_prompt` (à¸•à¹‰à¸­à¸‡à¸¡à¸µ m175)â†’`refreshRole()` à¹€à¸žà¸·à¹ˆà¸­à¹ƒà¸«à¹‰ role à¹ƒà¸«à¸¡à¹ˆà¹€à¸‚à¹‰à¸² /admin à¹„à¸”à¹‰) Â· platform owner à¸–à¸¹à¸ RPC à¸à¸±à¸™à¹„à¸¡à¹ˆà¹ƒà¸«à¹‰ reassign profile
-  - `pages/admin/AdminTenants.tsx` â€” à¹à¸—à¸™à¸›à¸¸à¹ˆà¸¡ disabled à¹€à¸‡à¸µà¸¢à¸šà¸”à¹‰à¸§à¸¢ hint "à¸•à¹‰à¸­à¸‡à¸¡à¸µà¸ªà¸´à¸—à¸˜à¸´à¹Œ platform admin" + à¸›à¹‰à¸²à¸¢ "à¸­à¸‡à¸„à¹Œà¸à¸£ (Tenant)"
-  - `components/admin/AdminHubs.tsx` â€” à¸›à¹‰à¸²à¸¢à¹à¸—à¹‡à¸š OrgHub: "à¸­à¸‡à¸„à¹Œà¸à¸£ (Tenant)" / "à¹à¸šà¸£à¸™à¸”à¹Œ (Brand)"
-  - `App.tsx` â€” route à¹ƒà¸«à¸¡à¹ˆ `/open-store` (ProtectedRoute â€” authenticated à¹€à¸›à¸´à¸”à¸£à¹‰à¸²à¸™à¸•à¸±à¸§à¹€à¸­à¸‡à¹„à¸”à¹‰ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰ AdminRoute à¹€à¸žà¸£à¸²à¸° role à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™ customer)
-  - à¹ƒà¸«à¸¡à¹ˆ `supabase/migrations/235_tenant_self_register.sql` â€” RPC `tenant_self_register` (SECURITY DEFINER: à¸ªà¸£à¹‰à¸²à¸‡ tenant+default brand à¸­à¸°à¸•à¸­à¸¡à¸¡à¸´à¸ + reassign profile à¹€à¸›à¹‡à¸™ admin à¸‚à¸­à¸‡ tenant à¹€à¸‰à¸žà¸²à¸°à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ platform owner Â· à¹„à¸¡à¹ˆà¹à¸•à¸° is_platform)
-- **à¸«à¸¡à¸²à¸¢à¹€à¸«à¸•à¸¸ is_platform:** m066 à¸•à¸±à¹‰à¸‡ `is_platform=true` à¹ƒà¸«à¹‰ platform owner (`dddf4b57-â€¦`) à¹à¸¥à¹‰à¸§ â†’ à¸šà¸™ production à¸–à¹‰à¸² login à¹€à¸›à¹‡à¸™ owner à¸„à¹ˆà¸²à¸™à¸µà¹‰ = true à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ à¸à¸²à¸£à¹à¸à¹‰ client à¸—à¸³à¹ƒà¸«à¹‰à¸›à¸¸à¹ˆà¸¡à¸—à¸³à¸‡à¸²à¸™à¸—à¸±à¸™à¸—à¸µ Â· à¸«à¸²à¸ admin à¸„à¸™à¸­à¸·à¹ˆà¸™à¸•à¹‰à¸­à¸‡à¸à¸²à¸£à¸ªà¸´à¸—à¸˜à¸´à¹Œ platform à¹ƒà¸«à¹‰ Owner à¸•à¸±à¹‰à¸‡ `UPDATE profiles SET is_platform=true WHERE id=â€¦` à¹ƒà¸™ DB (à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¢à¸·à¸™à¸¢à¸±à¸™à¸à¸±à¹ˆà¸‡ DB â€” LIVE_TEST_PENDING)
-- **Tests (gates 4/4):** tsc 0 Â· lint OK (664 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **268 à¹„à¸Ÿà¸¥à¹Œ/3,105 tests** 0 fail Â· build OK (PWA v1.3.0) Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `contracts_235_tenant_self_register.test.ts` (6) Â· à¸­à¸±à¸›à¹€à¸”à¸• `authProbeRoles.test.ts` (return shape)
-- **à¸ªà¸–à¸²à¸™à¸°:** CODE_CLOSED + PUSHED Â· **APPLIED PROD + LEDGER 235/235 (repaired: schema present à¸¢à¸·à¸™à¸¢à¸±à¸™à¸”à¹‰à¸§à¸¢ RPC probe à¸„à¸·à¸™ 42501 permission denied à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ 404; Remote à¸§à¹ˆà¸²à¸‡ = ledger drift â†’ migration repair --status applied 235)** Â· **LIVE_TEST_PENDING (Owner):** login admin â†’ `/admin/tenants` à¸›à¸¸à¹ˆà¸¡ "+ à¸ªà¸£à¹‰à¸²à¸‡ Tenant" à¸à¸”à¹„à¸”à¹‰ (à¸–à¹‰à¸² is_platform=true) Â· à¹ƒà¸Šà¹‰ `/open-store` à¹€à¸›à¸´à¸”à¸£à¹‰à¸²à¸™à¹ƒà¸«à¸¡à¹ˆ â†’ à¹€à¸›à¹‡à¸™ admin à¸‚à¸­à¸‡ tenant à¸™à¸±à¹‰à¸™
-
----
-
-## R132 â€” 2026-11-28 â€” Order-Mode Notice Popup (Preorder / Same-day) à¸«à¸¥à¸±à¸‡à¸à¸”à¹€à¸žà¸´à¹ˆà¸¡à¸ªà¸´à¸™à¸„à¹‰à¸²
-
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢:** à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¸à¸” "à¹€à¸žà¸´à¹ˆà¸¡à¸ªà¸´à¸™à¸„à¹‰à¸²" (à¸—à¸¸à¸à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡) à¹ƒà¸«à¹‰à¹à¸ªà¸”à¸‡ modal à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸„à¸£à¸±à¹‰à¸‡à¹€à¸”à¸µà¸¢à¸§à¸•à¹ˆà¸­à¹‚à¸«à¸¡à¸” à¹‚à¸”à¸¢à¹€à¸£à¸µà¸¢à¸à¸Šà¸·à¹ˆà¸­à¸¥à¸¹à¸à¸„à¹‰à¸²à¸•à¸²à¸¡à¸Šà¸·à¹ˆà¸­à¸—à¸µà¹ˆ AI à¹ƒà¸Šà¹‰ à¹à¸¥à¹‰à¸§à¸«à¸²à¸¢à¹„à¸›à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´à¸«à¸¥à¸±à¸‡à¸à¸”à¸¢à¸­à¸¡à¸£à¸±à¸š 2 à¸„à¸£à¸±à¹‰à¸‡à¸•à¹ˆà¸­à¹‚à¸«à¸¡à¸”à¸•à¹ˆà¸­à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰ (persisted à¹„à¸¡à¹ˆà¸£à¸µà¹€à¸‹à¹‡à¸•à¹€à¸¡à¸·à¹ˆà¸­ session à¹ƒà¸«à¸¡à¹ˆ)
-- **à¸ˆà¸¸à¸”à¸£à¸§à¸¡à¸à¸²à¸£à¸à¸”à¹€à¸žà¸´à¹ˆà¸¡ (single funnel):** à¸¢à¸´à¸‡ event à¸—à¸µà¹ˆ "à¸ˆà¸¸à¸”à¸à¸”à¸›à¸¸à¹ˆà¸¡à¹€à¸žà¸´à¹ˆà¸¡à¸¥à¸‡à¸•à¸°à¸à¸£à¹‰à¸²" à¸à¹ˆà¸­à¸™à¹€à¸›à¸´à¸”à¸«à¸™à¹‰à¸²à¸•à¹ˆà¸²à¸‡ add-on/add-to-cart â€” `runOrderBuilder` (`src/lib/orderEntry.ts` = à¸›à¸¸à¹ˆà¸¡à¸ªà¸±à¹ˆà¸‡à¸‹à¸·à¹‰à¸­à¸—à¸¸à¸à¸›à¸¸à¹ˆà¸¡à¸‚à¸­à¸‡ HomePage/MenuPage) à¸¢à¸´à¸‡ `emitOrderModeAdd(mode)` à¸à¹ˆà¸­à¸™ `openBuilder` Â· à¸ªà¹ˆà¸§à¸™à¹€à¸ªà¹‰à¸™à¸—à¸²à¸‡ direct-add (FoodTheater.add / HomePage.handleReviewCta / TalkToBite.addToCart+confirmDraft) à¸¢à¸´à¸‡à¸à¹ˆà¸­à¸™ `addItem` Â· **à¹„à¸¡à¹ˆ** à¸¢à¸´à¸‡à¹ƒà¸™ `cartStore.addItem` à¸­à¸µà¸à¹à¸¥à¹‰à¸§ (à¹€à¸”à¸´à¸¡à¸¢à¸´à¸‡à¸•à¸­à¸™ confirm à¸‚à¸­à¸‡ sheet â†’ à¹€à¸•à¸·à¸­à¸™à¸‚à¸¶à¹‰à¸™à¸«à¸¥à¸±à¸‡à¸«à¸™à¹‰à¸²à¸•à¹ˆà¸²à¸‡ = à¸œà¸´à¸”à¸¥à¸³à¸”à¸±à¸š)
-- **à¸•à¸£à¸£à¸à¸°:** `src/lib/orderNotice.ts` (pure helpers) â€” `ORDER_MODE_ADD_EVENT='bmb:order-mode-add'` Â· `NOTICE_MAX=2` Â· key `bmb:order-notice:v1:<subject>:<mode>` (subject = `customer.id || 'guest'`) Â· `shouldShowNotice` à¹€à¸¡à¸·à¹ˆà¸­ count < 2 Â· `bumpNoticeCount` à¸•à¸­à¸™ accept Â· `noticeWho` = `à¸„à¸¸à¸“<name>` à¸«à¸£à¸·à¸­ `à¸„à¸¸à¸“` (guest) Â· `noticeContent` à¸„à¸·à¸™ title/body/button/hint à¸•à¸²à¸¡à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸—à¸µà¹ˆà¸à¸³à¸«à¸™à¸”
-- **à¸à¸²à¸£à¹€à¸Šà¸·à¹ˆà¸­à¸¡à¸•à¹ˆà¸­:** `emitOrderModeAdd(mode)` dispatch `CustomEvent(ORDER_MODE_ADD_EVENT,{detail:{mode}})` à¸“ à¸ˆà¸¸à¸”à¸à¸”à¹€à¸žà¸´à¹ˆà¸¡ (à¸à¹ˆà¸­à¸™ sheet à¹€à¸›à¸´à¸”) Â· `src/components/order/OrderModeNoticeModal.tsx` (à¹ƒà¸«à¸¡à¹ˆ) subscribe event, à¹€à¸›à¸´à¸”à¹€à¸¡à¸·à¹ˆà¸­ `shouldShowNotice`, à¸”à¸¶à¸‡à¸Šà¸·à¹ˆà¸­à¸ˆà¸²à¸ `hydrateMemoryFromServer(customer.id)` â†’ `customer.name`, overlay `z-[60] bg-black/50` role=dialog, à¸›à¸¸à¹ˆà¸¡à¹€à¸”à¸µà¸¢à¸§ "à¹€à¸‚à¹‰à¸²à¹ƒà¸ˆà¹à¸¥à¹‰à¸§ à¸”à¸³à¹€à¸™à¸´à¸™à¸à¸²à¸£à¸•à¹ˆà¸­" + hint à¸ªà¸µà¹€à¸—à¸², accept â†’ `bumpNoticeCount` + à¸›à¸´à¸” Â· mount à¸—à¸µà¹ˆ `Layout.tsx` à¸‚à¹‰à¸²à¸‡ `OrderBuilderModal`
-- **à¹à¸à¹‰à¸¥à¸³à¸”à¸±à¸š (Owner 2026-11-28):** à¹€à¸”à¸´à¸¡ event à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™ `addItem` â†’ à¹€à¸•à¸·à¸­à¸™à¸‚à¸¶à¹‰à¸™ **à¸«à¸¥à¸±à¸‡** à¸«à¸™à¹‰à¸²à¸•à¹ˆà¸²à¸‡ add-on/add-to-cart (à¸¥à¸¹à¸à¸„à¹‰à¸²à¸ªà¸±à¹ˆà¸‡à¹„à¸›à¹à¸¥à¹‰à¸§) â†’ à¸¢à¹‰à¸²à¸¢à¹„à¸›à¸¢à¸´à¸‡à¸—à¸µà¹ˆ add-click à¸à¹ˆà¸­à¸™ `openBuilder`/à¸à¹ˆà¸­à¸™ `addItem` à¸—à¸³à¹ƒà¸«à¹‰à¸¥à¸³à¸”à¸±à¸šà¸–à¸¹à¸: à¸à¸”à¹€à¸žà¸´à¹ˆà¸¡à¸¥à¸‡à¸•à¸°à¸à¸£à¹‰à¸² â†’ **à¹€à¸•à¸·à¸­à¸™à¹‚à¸«à¸¡à¸”à¸à¹ˆà¸­à¸™** â†’ à¹à¸¥à¹‰à¸§à¸„à¹ˆà¸­à¸¢à¸«à¸™à¹‰à¸²à¸•à¹ˆà¸²à¸‡ add-on/add-to-cart
-- **à¹„à¸Ÿà¸¥à¹Œ:** à¹ƒà¸«à¸¡à¹ˆ `src/lib/orderNotice.ts` Â· `src/components/order/OrderModeNoticeModal.tsx` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `src/__tests__/r132OrderModeNotice.test.ts` (13) Â· à¹à¸à¹‰ `src/lib/orderEntry.ts` Â· `src/components/theater/FoodTheater.tsx` Â· `src/pages/HomePage.tsx` Â· `src/components/ai/TalkToBite.tsx` Â· `src/store/cartStore.ts` (à¸–à¸­à¸” dispatch à¸­à¸­à¸) Â· `src/components/layout/Layout.tsx`
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** `tsc --noEmit` 0 Â· `npm run lint` OK Â· `vitest run` **267 à¹„à¸Ÿà¸¥à¹Œ/3,095 tests PASS** Â· `npm run build` PASS
-- **Ledger verify (read-only, 2026-11-28):** `node e2e/prodCheckMigrations.cjs --remote` â†’ remote history **234** = local files **234** (001â€“234) Â· **MISSING=(none) Â· EXTRA=(none) â†’ NO DRIFT** Â· functions 287 Â· tables 81 Â· F1_else=present Â· grant_029=granted Â· evidence `e2e/prod-check-result.json` (docker local stack down â†’ local probe skipped; remote read-only only, à¹„à¸¡à¹ˆà¸¡à¸µ repair)
-- **à¹„à¸¡à¹ˆà¸¡à¸µ migration / à¹„à¸¡à¹ˆ deploy EF** (frontend à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™) Â· **à¸«à¸¡à¸²à¸¢à¹€à¸«à¸•à¸¸:** guestâ†’login à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ subject (guest vs id) â†’ à¸•à¸±à¸§à¸™à¸±à¸šà¹à¸¢à¸à¸à¸±à¸™ (guest à¸­à¸²à¸ˆà¹€à¸«à¹‡à¸™à¸­à¸µà¸à¸„à¸£à¸±à¹‰à¸‡à¸«à¸¥à¸±à¸‡ login) â€” à¸¢à¸­à¸¡à¸£à¸±à¸šà¸•à¸²à¸¡à¸™à¹‚à¸¢à¸šà¸²à¸¢ "à¸•à¹ˆà¸­à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰" Â· **LIVE_TEST_PENDING (Owner):** à¸à¸”à¹€à¸žà¸´à¹ˆà¸¡à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ (count 0) â†’ modal à¹€à¸£à¸µà¸¢à¸à¸Šà¸·à¹ˆà¸­ â†’ accept Â· à¹€à¸žà¸´à¹ˆà¸¡à¸­à¸µà¸à¸„à¸£à¸±à¹‰à¸‡ â†’ modal Â· à¸„à¸£à¸±à¹‰à¸‡à¸—à¸µà¹ˆ 3 â†’ à¹„à¸¡à¹ˆà¸‚à¸¶à¹‰à¸™ Â· reload (browser à¹€à¸”à¸´à¸¡) â†’ count à¸„à¸‡à¸­à¸¢à¸¹à¹ˆ Â· à¹‚à¸«à¸¡à¸”à¸‹à¹‰à¸³à¹€à¸”à¸¢à¹Œà¹€à¸«à¸¡à¸·à¸­à¸™à¸à¸±à¸™ Â· guest â†’ "à¸„à¸¸à¸“"
-
-## R131 â€” 2026-11-28 â€” Theater: à¸£à¸²à¸„à¸²à¸ˆà¸£à¸´à¸‡ + à¸›à¸¸à¹ˆà¸¡à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ/à¸›à¸à¸´à¸—à¸´à¸™à¸•à¸£à¸‡à¸£à¸¹à¸›à¹à¸šà¸š HomeProductCard (à¹à¸à¹‰à¸•à¸²à¸¡à¸œà¸¥à¸—à¸”à¸ªà¸­à¸š R138)
-
-- **à¸›à¸±à¸à¸«à¸² (Owner à¸£à¸²à¸¢à¸‡à¸²à¸™à¸ˆà¸²à¸à¸«à¸™à¹‰à¸² /shop):** à¹€à¸¡à¸™à¸¹à¸—à¸µà¹ˆà¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸¥à¸·à¸­à¸à¸‚à¸¶à¹‰à¸™à¹‚à¸Šà¸§à¹Œà¹€à¸˜à¸µà¸¢à¹€à¸•à¸­à¸£à¹Œà¹à¸ªà¸”à¸‡à¸£à¸²à¸„à¸² **à¸¿0** Â· à¸£à¸¹à¸›à¹à¸šà¸šà¸›à¸¸à¹ˆà¸¡à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¸à¸±à¸šà¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸—à¸µà¹ˆà¸¡à¸µà¸­à¸¢à¸¹à¹ˆ Â· à¹€à¸¡à¸™à¸¹à¸—à¸µà¹ˆà¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¸„à¸§à¸£à¹€à¸›à¹‡à¸™ **à¸›à¸¸à¹ˆà¸¡à¹€à¸—à¸² "à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¸£à¸­à¸šà¸–à¸±à¸”à¹„à¸›"** Â· à¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¹à¸¥à¹‰à¸§à¸ˆà¸¶à¸‡à¸à¸”à¹„à¸”à¹‰ Â· à¹€à¸‹à¸¡à¹€à¸”à¸¢à¹Œà¸•à¹‰à¸­à¸‡à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸‹à¸à¸Šà¸±à¸™à¹€à¸”à¸´à¸¡ Â· à¸•à¹‰à¸­à¸‡à¸à¸²à¸£ reuse à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸à¸²à¸£à¹Œà¸”à¹ƒà¸«à¸¡à¹ˆà¸‹à¹‰à¸­à¸™
-- **Root cause:** `FoodTheater.tsx` à¸šà¸±à¸‡à¸„à¸±à¸š `price: 0` / `category_id: ''` / `is_available: true` à¹ƒà¸™ picks mapping (hack) + à¸à¸²à¸£à¹Œà¸”à¹€à¸˜à¸µà¸¢à¹€à¸•à¸­à¸£à¹Œ (`TheaterCards.tsx`) à¹ƒà¸Šà¹‰ `isPreOrderOnly` à¹„à¸¡à¹ˆà¸•à¸£à¸§à¸ˆà¸›à¸à¸´à¸—à¸´à¸™ â†’ à¸›à¸¸à¹ˆà¸¡à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™à¸›à¸¸à¹ˆà¸¡à¸ªà¸” (à¸à¸”à¹à¸¥à¹‰à¸§ toast) à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸›à¸¸à¹ˆà¸¡à¹€à¸—à¸²
-- **à¹à¸à¹‰:** â‘  `FoodTheater.tsx` picks à¹ƒà¸Šà¹‰ `real?.price ?? 0` Â· `real?.category_id` Â· `real?.is_available ?? false` (à¹„à¸¡à¹ˆà¸œà¸¹à¸ product = à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸žà¸£à¹‰à¸­à¸¡à¸‚à¸²à¸¢ à¹„à¸¡à¹ˆà¸«à¸¥à¸­à¸ à¸¿0) â‘¡ `TheaterCards.tsx` à¸—à¸±à¹‰à¸‡à¸ªà¸­à¸‡à¹ƒà¸šà¹ƒà¸Šà¹‰ `mode === 'PRE_ORDER'` + `preOrderReady = preOrderCta && !!scheduledDate` + `disabledCta` + `btn-locked` + à¸›à¹‰à¸²à¸¢ "ðŸ“… à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¸£à¸­à¸šà¸–à¸±à¸”à¹„à¸›" à¸•à¸£à¸‡ `HomeProductCard` (à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™ = à¸›à¸¸à¹ˆà¸¡à¹€à¸—à¸²à¸à¸”à¹„à¸¡à¹ˆà¹„à¸”à¹‰ Â· à¸¡à¸µà¸›à¸à¸´à¸—à¸´à¸™ = "à¸ˆà¸­à¸‡à¸¥à¹ˆà¸§à¸‡à¸«à¸™à¹‰à¸²" Â· à¹€à¸‹à¸¡à¹€à¸”à¸¢à¹Œ = "à¹€à¸žà¸´à¹ˆà¸¡à¸¥à¸‡à¸•à¸°à¸à¸£à¹‰à¸²")
-- **à¹„à¸Ÿà¸¥à¹Œ:** `src/components/theater/FoodTheater.tsx` Â· `src/components/theater/TheaterCards.tsx` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `src/__tests__/r131TheaterScheduleGate.test.ts` (9) Â· à¸­à¸±à¸›à¹€à¸”à¸• `r44UiTheater.test.ts` (isPreOrderOnly â†’ mode === 'PRE_ORDER')
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** `tsc --noEmit` 0 Â· `npm run lint` OK Â· `vitest run` **266 à¹„à¸Ÿà¸¥à¹Œ/3,082 tests PASS** Â· `npm run build` PASS
-- **à¹„à¸¡à¹ˆà¸¡à¸µ migration / à¹„à¸¡à¹ˆ deploy EF** (frontend à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™) Â· **LIVE_TEST_PENDING (Owner):** à¹€à¸›à¸´à¸” `/shop` à¸”à¸¹à¹‚à¸Šà¸§à¹Œà¹€à¸˜à¸µà¸¢à¹€à¸•à¸­à¸£à¹Œ â€” à¹€à¸¡à¸™à¸¹à¹à¸­à¸”à¸¡à¸´à¸™à¹‚à¸Šà¸§à¹Œà¸£à¸²à¸„à¸²à¸ˆà¸£à¸´à¸‡ + à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™ = à¸›à¸¸à¹ˆà¸¡à¹€à¸—à¸² + à¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¹à¸¥à¹‰à¸§à¸à¸”à¹„à¸”à¹‰
-
-## R138 â€” 2026-11-28 â€” IMG Studio Pipeline: System Prompt + JSON Payload + à¸¥à¸šà¸žà¸·à¹‰à¸™à¸«à¸¥à¸±à¸‡ (BEN2) + alpha WebP + à¸à¸Žà¸¥à¸²à¸¢à¸™à¹‰à¸³
-
-- **à¹€à¸›à¹‰à¸²à¸«à¸¡à¸²à¸¢:** à¸­à¸±à¸›à¹€à¸à¸£à¸”à¸£à¸°à¸šà¸šà¹€à¸ˆà¸™à¸ à¸²à¸žà¹€à¸¡à¸™à¸¹à¸­à¸²à¸«à¸²à¸£ (Studio) à¸•à¸²à¸¡ spec à¹ƒà¸«à¸¡à¹ˆ à¹‚à¸”à¸¢à¸•à¹ˆà¸­à¸¢à¸­à¸”à¹‚à¸„à¹‰à¸”à¹€à¸”à¸´à¸¡ (à¹„à¸¡à¹ˆà¸ªà¸£à¹‰à¸²à¸‡à¸£à¸°à¸šà¸šà¸‹à¹‰à¸³) â€” `image-gen` EF + `aiImageStudio.ts` + UI à¹€à¸”à¸´à¸¡
-- **System Prompt (à¹à¸¢à¸ role):** `supabase/functions/image-gen/index.ts` à¹€à¸žà¸´à¹ˆà¸¡ `STUDIO_SYSTEM_RULES` (Geometry Lock/Zero Hallucination Â· à¸žà¸·à¹‰à¸™à¸‚à¸²à¸§ #FFFFFF Â· à¹à¸ªà¸‡à¸ªà¸•à¸¹à¸”à¸´à¹‚à¸­ 45Â° Â· `100mm macro look, tack-sharp focus` Â· à¸«à¹‰à¸²à¸¡à¸žà¸£à¹‡à¸­à¸žà¹€à¸à¸´à¸™) + `LOGO_RULE` (à¸«à¹‰à¸²à¸¡à¹€à¸ˆà¸™à¹‚à¸¥à¹‚à¸à¹‰à¹€à¸­à¸‡ Â· à¸«à¹‰à¸²à¸¡à¸•à¸µà¸„à¸§à¸²à¸¡à¸§à¹ˆà¸² Bite Me Baby à¹€à¸›à¹‡à¸™à¸£à¹‰à¸²à¸™à¸‚à¸™à¸¡à¸«à¸§à¸²à¸™ â€” à¸ªà¸£à¸¸à¸›à¸›à¸£à¸°à¹€à¸ à¸—à¸ˆà¸²à¸à¸Šà¸·à¹ˆà¸­à¹€à¸¡à¸™à¸¹) Â· à¸ªà¹ˆà¸‡à¹€à¸›à¹‡à¸™ `role:'system'` à¹ƒà¸™ chat path + prepend à¹ƒà¸™ images-API path Â· à¸•à¸±à¸” "à¸£à¹‰à¸²à¸™à¸‚à¸­à¸‡à¸«à¸§à¸²à¸™" à¸­à¸­à¸à¸ˆà¸²à¸ presets à¸—à¸¸à¸à¸«à¸¡à¸§à¸”
-- **JSON Payload:** à¸£à¸±à¸š `menu_name`/`category`/`container_type`/`texture_keywords` Â· à¹à¸­à¸”à¸¡à¸´à¸™à¸ªà¹ˆà¸‡à¸œà¹ˆà¸²à¸™ `buildStudioPayload()` (à¸ˆà¸±à¸šà¸„à¸¹à¹ˆà¸«à¸¡à¸§à¸”: à¸‚à¸­à¸‡à¸—à¸­à¸”/à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸”à¸·à¹ˆà¸¡à¹€à¸¢à¹‡à¸™/à¹€à¸šà¹€à¸à¸­à¸£à¸µà¹ˆ/à¸ªà¸¥à¸±à¸”/à¸‚à¹‰à¸²à¸§à¸«à¸™à¹‰à¸² â†’ container + texture à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´)
-- **à¸¥à¸šà¸žà¸·à¹‰à¸™à¸«à¸¥à¸±à¸‡ (Segmentation):** à¹€à¸£à¸µà¸¢à¸ BEN2 à¸ à¸²à¸¢à¸™à¸­à¸ (primary) à¹ƒà¸™ EF à¹€à¸‰à¸žà¸²à¸° `studio` Â· à¸–à¹‰à¸²à¹„à¸¡à¹ˆà¸•à¸±à¹‰à¸‡ secret `BEN2_ENDPOINT` (Â±`BEN2_API_KEY`) à¸«à¸£à¸·à¸­à¸žà¸±à¸‡ = `fallback:'manual'` (à¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¸”à¹€à¸­à¸‡) Â· à¸«à¹‰à¸²à¸¡à¸šà¸¥à¹‡à¸­à¸à¸à¸²à¸£à¹€à¸ˆà¸™ Â· **TODO(owner): à¸•à¸±à¹‰à¸‡ BEN2 secret + à¸¢à¸·à¸™à¸¢à¸±à¸™ contract**
-- **Post-process (client):** `finalizeStudioImage()` = trim à¹‚à¸›à¸£à¹ˆà¸‡à¹ƒà¸ª â†’ resize+pad à¸à¸¶à¹ˆà¸‡à¸à¸¥à¸²à¸‡ 1024Ã—1024 + margin à¹€à¸—à¹ˆà¸²à¸à¸±à¸™ â†’ webp à¹‚à¸›à¸£à¹ˆà¸‡à¹ƒà¸ª (quality 0.85 à¹€à¸›à¹‰à¸² â‰¤500KB) â†’ à¸­à¸±à¸›à¹‚à¸«à¸¥à¸”à¸—à¸±à¸š `ai-generated/studio/` Â· à¸¥à¸šà¸•à¹‰à¸™à¸‰à¸šà¸±à¸šà¸œà¹ˆà¸²à¸™ `removeGeneratedByUrl()`
-- **à¸à¸Žà¸¥à¸²à¸¢à¸™à¹‰à¸³:** `applyBrandWatermark` â€” `mascot='none'` = à¸„à¸·à¸™à¸ à¸²à¸žà¹€à¸”à¸´à¸¡ à¹„à¸¡à¹ˆà¸§à¸²à¸”à¹‚à¸¥à¹‚à¸à¹‰/à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ (à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰à¸¡à¸²à¸ªà¸„à¸­à¸• = à¹„à¸¡à¹ˆà¹ƒà¸Šà¹‰à¸¥à¸²à¸¢à¸™à¹‰à¸³à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”) Â· à¹‚à¸¥à¹‚à¸à¹‰à¸ˆà¸²à¸à¸£à¸°à¸šà¸š `/Logo_Sticker_Circle.webp` à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™
-- **UI:** à¹€à¸žà¸´à¹ˆà¸¡à¸à¸¥à¹ˆà¸­à¸‡ "à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”à¹€à¸žà¸´à¹ˆà¸¡à¹€à¸•à¸´à¸¡ (Studio)" à¹€à¸‰à¸žà¸²à¸° `genKind==='studio'` à¹€à¸«à¸™à¸·à¸­à¸›à¸¸à¹ˆà¸¡à¸ªà¸£à¹‰à¸²à¸‡à¸ à¸²à¸ž (à¸—à¸±à¹‰à¸‡ `AdminMarketing` + `ContentTab`) + à¸ªà¸–à¸²à¸™à¸°à¸‚à¸±à¹‰à¸™à¸•à¸­à¸™ (à¸¥à¸šà¸žà¸·à¹‰à¸™à¸«à¸¥à¸±à¸‡/à¸•à¸±à¸”à¸‚à¸­à¸š/à¹à¸›à¸¥à¸‡ webp) à¹ƒà¸™ `genStatus` à¹€à¸”à¸´à¸¡ à¹„à¸¡à¹ˆà¸£à¸·à¹‰à¸­ layout
-- **à¹„à¸Ÿà¸¥à¹Œ:** `supabase/functions/image-gen/index.ts` Â· `src/lib/aiImageStudio.ts` Â· `src/components/admin/ContentTab.tsx` Â· `src/pages/admin/AdminMarketing.tsx` Â· à¹€à¸—à¸ªà¹ƒà¸«à¸¡à¹ˆ `src/__tests__/r130StudioPipeline.test.ts` Â· à¸­à¸±à¸›à¹€à¸”à¸• `r47AiStudio.test.ts` (à¸¢à¸·à¸™à¸¢à¸±à¸™ helper à¹ƒà¸«à¸¡à¹ˆ)
-- **à¸›à¸£à¸°à¸•à¸¹ (gates 4/4):** `tsc --noEmit` 0 Â· `npm run lint` OK Â· `vitest run` **265 à¹„à¸Ÿà¸¥à¹Œ/3,073 tests PASS** Â· `npm run build` PASS
-- **Deploy + verify:** `supabase functions deploy image-gen` exit=0 (v28) Â· **ledger 001â€“234 local=remote (à¹„à¸¡à¹ˆà¸¡à¸µ drift/à¸Šà¹ˆà¸­à¸‡à¸§à¹ˆà¸²à¸‡)** Â· **R138 smoke à¸ˆà¸£à¸´à¸‡ ALL_PASS** (`e2e/_r138StudioSmoke.cjs` â†’ `e2e/_r138_studio_smoke.json`): status 200 Â· à¹‚à¸¡à¹€à¸”à¸¥ `qwen/qwen-image-2.1-pro [images-api]` Â· `bg_removed=false` Â· `fallback=manual` (BEN2 à¹„à¸¡à¹ˆà¸žà¸£à¹‰à¸­à¸¡) Â· `newFields=true` Â· à¸­à¸±à¸›à¹‚à¸«à¸¥à¸” `ai-generated/studio/` à¹à¸¥à¹‰à¸§à¸¥à¸šà¸—à¸´à¹‰à¸‡ (cleanup DELETED) â€” à¸žà¸´à¸ªà¸¹à¸ˆà¸™à¹Œ EF à¸£à¸¸à¹ˆà¸™à¹ƒà¸«à¸¡à¹ˆà¸£à¸±à¸š JSON payload + à¸„à¸·à¸™ bg_removed/fallback à¸ˆà¸£à¸´à¸‡
-- **à¹„à¸¡à¹ˆà¸¡à¸µ migration à¹ƒà¸«à¸¡à¹ˆ** (à¸„à¸‡à¸ªà¸–à¸²à¸›à¸±à¸•à¸¢à¸à¸£à¸£à¸¡ storage/flow à¹€à¸”à¸´à¸¡) Â· **BEN2 secret à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸•à¸±à¹‰à¸‡** (`BEN2_ENDPOINT`/`BEN2_API_KEY`) â†’ fallback=à¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¸”à¹€à¸­à¸‡ (TODO owner)
-- **LIVE_TEST_PENDING (Owner):** `/admin/marketing` Studio â†’ à¹€à¸ˆà¸™à¸ à¸²à¸žà¹€à¸¡à¸™à¸¹ â†’ à¸à¸¥à¹ˆà¸­à¸‡à¹€à¸ªà¸£à¸´à¸¡à¹‚à¸œà¸¥à¹ˆà¹€à¸‰à¸žà¸²à¸° studio + à¸ªà¸–à¸²à¸™à¸°à¸¥à¸šà¸žà¸·à¹‰à¸™à¸«à¸¥à¸±à¸‡ + à¸­à¸±à¸¥à¸šà¸±à¹‰à¸¡à¸¡à¸µ webp à¹‚à¸›à¸£à¹ˆà¸‡à¹ƒà¸ª 1024 (à¸–à¹‰à¸² BEN2 à¸žà¸£à¹‰à¸­à¸¡) / à¸‚à¸²à¸§à¸£à¸­à¸•à¸±à¸”à¹€à¸­à¸‡ (à¸–à¹‰à¸²à¹„à¸¡à¹ˆà¸žà¸£à¹‰à¸­à¸¡) Â· mascot=none = à¹„à¸¡à¹ˆà¸¡à¸µà¸¥à¸²à¸¢à¸™à¹‰à¸³
-
-## R137 â€” 2026-11-28 â€” à¹„à¸­à¸„à¸­à¸™ "B" à¸ªà¸µà¸ªà¹‰à¸¡ â†’ à¹‚à¸¥à¹‚à¸à¹‰à¸ˆà¸£à¸´à¸‡ (favicon/apple-touch/PWA à¸•à¸²à¸¡ brandLogoUrl)
-
-- **à¸›à¸±à¸à¸«à¸²:** favicon/apple-touch/PWA icon à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™ "B" à¸ªà¸µà¸ªà¹‰à¸¡ (`public/favicon.svg`, `pwa-192/512x*.png`) â€” à¹à¸­à¸”à¸¡à¸´à¸™à¹à¸à¹‰à¹‚à¸¥à¹‚à¸à¹‰à¹à¸¥à¹‰à¸§à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™
-- **à¹à¸à¹‰:** `lib/runtimeBrandIcons.ts` (applyRuntimeBrandIcons + buildRuntimeManifest) à¸•à¸±à¹‰à¸‡ favicon + apple-touch-icon + PWA manifest (blob) à¸•à¸²à¸¡ `brandLogoUrl` à¸•à¸­à¸™ runtime Â· `components/RuntimeBrandIcons.tsx` à¸§à¸²à¸‡à¹ƒà¸™ App Â· `index.html` default à¹€à¸›à¹‡à¸™ `/Head Logo.webp`
-- **à¸œà¸¥à¸¥à¸±à¸žà¸˜à¹Œ:** à¹à¸­à¸”à¸¡à¸´à¸™à¹à¸à¹‰à¹‚à¸¥à¹‚à¸à¹‰à¸—à¸µà¹ˆ "à¸­à¸‡à¸„à¹Œà¸à¸£à¹à¸¥à¸°à¹à¸šà¸£à¸™à¸”à¹Œ" à¸„à¸£à¸±à¹‰à¸‡à¹€à¸”à¸µà¸¢à¸§ â†’ à¸—à¸¸à¸à¹„à¸­à¸„à¸­à¸™à¸­à¸±à¸›à¹€à¸”à¸•à¸•à¸²à¸¡ à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡ rebuild (installed PWA à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸•à¸­à¸™ reinstall)
-- **Tests (gates 4/4):** lint 0 (658 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **264 files/3,060 tests** 0 fail Â· tsc+build 0 Â· PUSHED
-
-## R136 â€” 2026-11-28 â€” Header à¹‚à¸¥à¹‚à¸à¹‰/à¸Šà¸·à¹ˆà¸­ + à¸®à¸µà¹‚à¸£à¹ˆà¸«à¸™à¹‰à¸²à¹à¸£à¸ (à¸•à¸±à¸”à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”) + à¹à¸à¹‰à¹à¸—à¹‡à¸šà¹à¸šà¸£à¸™à¸”à¹Œ stuck
-
-- **à¸›à¸±à¸à¸«à¸² 1:** `Header.tsx` à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸” `/Head Logo.webp` + "Bite Me Baby" Â· **à¸›à¸±à¸à¸«à¸² 2:** `AdminBrands` import `useEffect` à¹à¸•à¹ˆà¹„à¸¡à¹ˆà¹€à¸£à¸µà¸¢à¸ â†’ `loading` à¸„à¹‰à¸²à¸‡ true â†’ à¹à¸—à¹‡à¸š "à¸­à¸‡à¸„à¹Œà¸à¸£à¹à¸¥à¸°à¹à¸šà¸£à¸™à¸”à¹Œ" à¸à¸”à¸­à¸°à¹„à¸£à¹„à¸¡à¹ˆà¸•à¸­à¸š Â· **à¸›à¸±à¸à¸«à¸² 3:** à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ hero à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”à¹ƒà¸™ `FoodTheater.tsx`
-- **à¹à¸à¹‰:** à¹€à¸žà¸´à¹ˆà¸¡ `brandLogoUrl` + `hero` (HeroConfig/parseHeroConfig) à¹ƒà¸™ platformConfig Â· hydrate à¸ˆà¸²à¸ `brands.logo_url_icon` + `business_settings.hero_config` Â· `Header`/`FoodTheater` à¸­à¹ˆà¸²à¸™à¸ˆà¸²à¸ config (à¸«à¹‰à¸²à¸¡à¸®à¸²à¸£à¹Œà¸”à¹‚à¸„à¹‰à¸”) Â· à¹€à¸žà¸´à¹ˆà¸¡ mount effect à¹ƒà¸™ `AdminBrands` Â· UI à¹ƒà¸«à¸¡à¹ˆ `HeroSettingsPage` (à¹à¸—à¹‡à¸š "ðŸŽ­ à¸®à¸µà¹‚à¸£à¹ˆà¸«à¸™à¹‰à¸²à¹à¸£à¸" à¹ƒà¸™ à¸•à¸±à¹‰à¸‡à¸„à¹ˆà¸²à¸£à¹‰à¸²à¸™) + à¸£à¸¹à¸› hero à¹ƒà¸«à¸à¹ˆ
-- **Tests (gates 4/4):** lint 0 Â· vitest **263 files/3,057 tests** 0 fail Â· tsc+build 0 Â· PUSHED
-- **LIVE_TEST_PENDING (Owner):** à¸—à¸”à¸ªà¸­à¸šà¹à¸—à¹‡à¸šà¹à¸šà¸£à¸™à¸”à¹Œ + à¸®à¸µà¹‚à¸£à¹ˆà¸«à¸™à¹‰à¸²à¹à¸£à¸ + à¹„à¸­à¸„à¸­à¸™à¸šà¸™à¹„à¸¥à¸Ÿà¹Œà¹à¸Šà¸—
-
-## R135 â€” 2026-11-28 â€” à¸„à¸·à¸™ `standard` + à¸—à¸”à¸ªà¸­à¸š 082 (à¸›à¸±à¸à¸«à¸²à¸—à¸µà¹ˆà¹€à¸šà¸­à¸£à¹Œ 081 à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¹‚à¸„à¹‰à¸”)
-
-- **à¸«à¸¥à¸±à¸à¸à¸²à¸™:** Owner à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¹€à¸šà¸­à¸£à¹Œà¹à¸¥à¹‰à¸§à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸–à¸¶à¸‡ â†’ à¸£à¸°à¸šà¸šà¸ªà¹ˆà¸‡à¹„à¸”à¹‰à¸ˆà¸£à¸´à¸‡ Â· à¹€à¸šà¸­à¸£à¹Œ 081 à¸¥à¸‡à¸—à¸°à¹€à¸šà¸µà¸¢à¸™ 2 à¸¢à¸¹à¸‹à¹€à¸‹à¸­à¸£à¹Œ = à¸›à¸±à¸à¸«à¸²à¸à¸±à¹ˆà¸‡à¹€à¸šà¸­à¸£à¹Œ/à¸šà¸±à¸à¸Šà¸µ
-- **à¸›à¸£à¸±à¸šà¹€à¸„à¸£à¸”à¸´à¸•à¸„à¸·à¸™:** secret `SMS_MESSAGE_TYPE=standard` = 201 (1 à¹€à¸„à¸£à¸”à¸´à¸•) Â· evidence `e2e/_r135_standard_082.log`
-- **à¸—à¸”à¸ªà¸­à¸š 082-637-8546:** `sms-send` 200 Â· `credits_used:1` Â· `queued` Â· à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ 56 à¸•à¸±à¸§ 1 à¸—à¹ˆà¸­à¸™
-- **LIVE_TEST_PENDING (Owner):** à¸¢à¸·à¸™à¸¢à¸±à¸™à¸§à¹ˆà¸² 082 à¹„à¸”à¹‰à¸£à¸±à¸š SMS Â· PUSHED (`96a289c`)
-
-## R134 â€” 2026-11-28 â€” SMS_MESSAGE_TYPE â†’ `superfast` (à¹à¸à¹‰ OTP à¹„à¸¡à¹ˆà¸–à¸¶à¸‡à¸¡à¸·à¸­à¸–à¸·à¸­)
-
-- **à¸•à¹‰à¸™à¸•à¸­:** à¸à¸²à¸£à¸ªà¹ˆà¸‡à¸–à¸¶à¸‡à¸—à¸µà¹ˆà¸¢à¸·à¸™à¸¢à¸±à¸™à¸ˆà¸£à¸´à¸‡ (2026-10-07) à¹ƒà¸Šà¹‰ `superfast` Â· à¸£à¸­à¸š 8i à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ `standard` à¹€à¸žà¸·à¹ˆà¸­à¸›à¸£à¸°à¸«à¸¢à¸±à¸”à¹à¸•à¹ˆà¹„à¸¡à¹ˆà¸¡à¸µà¸«à¸¥à¸±à¸à¸à¸²à¸™à¸§à¹ˆà¸²à¸–à¸¶à¸‡à¸«à¸¥à¸±à¸‡à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ â†’ `standard` à¹€à¸ªà¸µà¹ˆà¸¢à¸‡ DND/à¸«à¸™à¹ˆà¸§à¸‡
-- **Fix:** set secret `SMS_MESSAGE_TYPE=superfast` (Management API `POST /secrets` = 201 Â· `PATCH` à¹ƒà¸Šà¹‰à¹„à¸¡à¹ˆà¹„à¸”à¹‰ = 404) Â· evidence `e2e/_r134_superfast.log`
-- **Verify:** `otp-send` 200 `ok:true` Â· à¸ªà¹ˆà¸‡à¸ˆà¸£à¸´à¸‡à¸–à¸¶à¸‡à¹€à¸šà¸­à¸£à¹Œ 081***992
-- **à¸•à¹‰à¸™à¸—à¸¸à¸™:** 3 à¹€à¸„à¸£à¸”à¸´à¸•/à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ (à¹€à¸«à¸¥à¸·à¸­ ~476 â‰ˆ 158 à¸„à¸£à¸±à¹‰à¸‡)
-- **Tests:** lint 0 Â· à¹„à¸¡à¹ˆà¸¡à¸µ src à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ Â· PUSHED (`5ec618e`)
-- **LIVE_TEST_PENDING (Owner):** à¸¢à¸·à¸™à¸¢à¸±à¸™à¸§à¹ˆà¸²à¹„à¸”à¹‰ SMS
-
-## R133 â€” 2026-11-28 â€” OTP SMS 1 à¸—à¹ˆà¸­à¸™: à¸¢à¹ˆà¸­à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ 89â†’56 à¸•à¸±à¸§ (à¹à¸à¹‰ SMS à¹„à¸¡à¹ˆà¸–à¸¶à¸‡)
-
-- **à¸•à¹‰à¸™à¸•à¸­:** à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ OTP 89 à¸•à¸±à¸§ (à¹„à¸—à¸¢ UCS-2 = 70 à¸•à¸±à¸§/à¸—à¹ˆà¸­à¸™) = 2 à¸—à¹ˆà¸­à¸™ â†’ carrier à¸•à¸±à¸”à¸„à¹‰à¸²à¸‡ Â· à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸ªà¸±à¹‰à¸™ 17 à¸•à¸±à¸§ 1 à¸—à¹ˆà¸­à¸™ à¸œà¹ˆà¸²à¸™ `queued` Â· à¹€à¸„à¸£à¸”à¸´à¸• 476 à¸žà¸­ Â· sender `SMSOTP` Â· type `standard`
-- **Fix:** `otpSmsMessage()` à¸¢à¹ˆà¸­à¹€à¸›à¹‡à¸™ 56 à¸•à¸±à¸§ = 1 à¸—à¹ˆà¸­à¸™ + regression test (â‰¤70) Â· deploy `otp-send` exit=0
-- **Verify:** `otp-send` 200 `ok:true` (à¸£à¸­à¸šà¹à¸£à¸ 502 à¸Šà¸±à¹ˆà¸§à¸„à¸£à¸²à¸§à¸ˆà¸²à¸ provider â†’ retry à¸œà¹ˆà¸²à¸™) Â· à¸ªà¹ˆà¸‡à¸ˆà¸£à¸´à¸‡à¸–à¸¶à¸‡à¹€à¸šà¸­à¸£à¹Œ 081***992
-- **Tests (gates 4/4):** lint 0 Â· vitest **263 files/3,051 tests** 0 fail Â· tsc+build 0 Â· PUSHED (`1c590e5`)
-- **LIVE_TEST_PENDING (Owner):** à¸‚à¸­ OTP à¹ƒà¸«à¸¡à¹ˆà¹à¸¥à¹‰à¸§à¸”à¸¹à¸§à¹ˆà¸²à¸–à¸¶à¸‡à¸¡à¸·à¸­à¸–à¸·à¸­
-
-## R132 â€” 2026-11-28 â€” OTP UX: à¸›à¸¸à¹ˆà¸¡à¸ªà¹ˆà¸‡à¸‹à¹‰à¸³ + à¸•à¸±à¸§à¸™à¸±à¸š 30 à¸§à¸´à¸™à¸²à¸—à¸µ + error à¸ˆà¸£à¸´à¸‡ (à¹„à¸¡à¹ˆà¸à¸¥à¸·à¸™à¹€à¸›à¹‡à¸™ generic)
-
-- **à¸­à¸²à¸à¸²à¸£:** Owner à¹à¸ˆà¹‰à¸‡ "OTP à¹„à¸¡à¹ˆà¸ªà¹ˆà¸‡ + à¹„à¸¡à¹ˆà¸¡à¸µà¸›à¸¸à¹ˆà¸¡à¸à¸”à¸ªà¹ˆà¸‡à¸‹à¹‰à¸³" â€” à¸•à¸£à¸§à¸ˆà¸žà¸šà¸§à¹ˆà¸²à¸£à¸°à¸šà¸š **à¸ªà¹ˆà¸‡à¸ˆà¸£à¸´à¸‡** (`sms-send` â†’ thsms_org 200 `credits_used:1, status:queued` Â· `otp_challenges` à¸¡à¸µà¹à¸–à¸§ `phone_login` 03:17:18) â†’ à¸›à¸±à¸à¸«à¸²à¸„à¸·à¸­ **UI à¹„à¸¡à¹ˆà¸¡à¸µà¸›à¸¸à¹ˆà¸¡à¸ªà¹ˆà¸‡à¸‹à¹‰à¸³** à¹à¸¥à¸° error à¸–à¸¹à¸à¹à¸›à¸¥à¸‡à¹€à¸›à¹‡à¸™ generic
-- **Fix:** â‘  à¸›à¸¸à¹ˆà¸¡ "à¸ªà¹ˆà¸‡à¸£à¸«à¸±à¸ªà¹ƒà¸«à¸¡à¹ˆ" + à¸•à¸±à¸§à¸™à¸±à¸š 30 à¸§à¸´à¸™à¸²à¸—à¸µ (à¸à¸±à¸™ rate limit) â‘¡ à¹‚à¸Šà¸§à¹Œ `à¸ªà¹ˆà¸‡à¹„à¸›à¸—à¸µà¹ˆ {masked}` â‘¢ `readFunctionErrorCode()` + `describeOtpSendError/VerifyError` à¹à¸›à¸¥à¸‡ error code à¸ˆà¸£à¸´à¸‡à¹€à¸›à¹‡à¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¹„à¸—à¸¢
-- **Tests (gates 4/4):** lint 0 (653 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **263 files/3,050 tests** 0 fail Â· tsc+build 0 Â· PUSHED (`8c228c3`)
-- **LIVE_TEST_PENDING (Owner):** à¸—à¸”à¸ªà¸­à¸šà¸‚à¸­ OTP + à¸à¸”à¸ªà¹ˆà¸‡à¸‹à¹‰à¸³
-
-## R131 â€” 2026-11-28 â€” MIGRATION 234: otp_challenges à¸£à¸±à¸š `phone_login` (à¸›à¸´à¸”à¸›à¸±à¸à¸«à¸² OTP à¹„à¸¡à¹ˆà¸ªà¹ˆà¸‡ + à¹„à¸¡à¹ˆà¸¡à¸µà¸Šà¹ˆà¸­à¸‡à¸à¸£à¸­à¸à¸£à¸«à¸±à¸ª)
-
-- **Root Cause:** `122_otp_challenges.sql:27` CHECK à¸£à¸±à¸šà¹à¸„à¹ˆ `('quick_login','guest_checkout')` â€” R130 à¹€à¸žà¸´à¹ˆà¸¡ `phone_login` à¹ƒà¸™ EF à¹à¸•à¹ˆà¹„à¸¡à¹ˆà¸¡à¸µ migration â†’ insert à¸Šà¸™ **23514** â†’ `otp-send` 503 `ERR_OTP_STORE_FAILED` â†’ UI generic error + `phoneOtpSent` à¹„à¸¡à¹ˆà¹€à¸›à¹‡à¸™ true = à¹„à¸¡à¹ˆà¸¡à¸µà¸Šà¹ˆà¸­à¸‡ OTP
-- **à¸§à¸´à¸˜à¸µà¸§à¸´à¸™à¸´à¸ˆà¸‰à¸±à¸¢ (probe à¹„à¸¥à¸Ÿà¹Œ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸à¸²à¸£à¹€à¸”à¸²):** à¸«à¸±à¸à¸¥à¹‰à¸²à¸‡ verify_jwt (platform à¸–à¸¶à¸‡ handler 400) Â· à¸«à¸±à¸à¸¥à¹‰à¸²à¸‡ service-key (sms-send auth à¸œà¹ˆà¸²à¸™ Â· `bmb_backend_*` à¸§à¹ˆà¸²à¸‡à¹à¸•à¹ˆ fallback à¹„à¸”à¹‰à¸„à¸µà¸¢à¹Œà¸–à¸¹à¸) Â· `otp_challenges` à¹„à¸¡à¹ˆà¸¡à¸µà¹à¸–à¸§ `phone_login` Â· node probe à¹„à¸”à¹‰ 503 + detail `23514`
-- **Fix:** `234_otp_purpose_phone_login.sql` drop+create CHECK à¸£à¸±à¸š 3 à¸„à¹ˆà¸² (RLS/REVOKE/index à¸„à¸‡à¹€à¸”à¸´à¸¡) Â· apply = 201 Â· constraint à¸¢à¸·à¸™à¸¢à¸±à¸™à¸„à¸£à¸š
-- **Ledger:** repair 234 + `migration list` = **234/234 Local=Remote** (à¹„à¸¡à¹ˆà¸¡à¸µ drift)
-- **Verify:** probe à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ 503 â†’ **502 ERR_SMS_SEND_FAILED** (insert à¸œà¹ˆà¸²à¸™) Â· à¸¥à¸šà¹à¸–à¸§à¸—à¸”à¸ªà¸­à¸šà¹à¸¥à¹‰à¸§
-- **Tests (gates 4/4):** lint 0 (653 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **263 files/3,050 tests** 0 fail Â· tsc+build 0
-- **New files:** `supabase/migrations/234_otp_purpose_phone_login.sql` Â· `e2e/_r131ApplyMigration234.cjs` Â· `e2e/_r131LedgerRepair234.cjs` Â· PUSHED (`a4498a0`)
-- **LIVE_TEST_PENDING (Owner):** OTP login à¸”à¹‰à¸§à¸¢à¹€à¸šà¸­à¸£à¹Œà¸ˆà¸£à¸´à¸‡
-
-## R130 â€” 2026-11-28 â€” PHONE NUMBER MANAGEMENT + OTP LOGIN: à¹€à¸žà¸´à¹ˆà¸¡à¹€à¸šà¸­à¸£à¹Œà¹ƒà¸™à¹‚à¸›à¸£à¹„à¸Ÿà¸¥à¹Œ/à¹à¸­à¸”à¸¡à¸´à¸™ + OTP à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¸°à¸šà¸šà¸”à¹‰à¸§à¸¢à¹€à¸šà¸­à¸£à¹Œ (à¸›à¸£à¸±à¸šà¸‚à¸­à¸‡à¸—à¸µà¹ˆà¸¡à¸µà¸­à¸¢à¸¹à¹ˆ à¹„à¸¡à¹ˆà¹à¸•à¸°/à¸‹à¹‰à¸³)
-
-- **UI à¹€à¸žà¸´à¹ˆà¸¡à¹€à¸šà¸­à¸£à¹Œà¹ƒà¸™ ProfilePage:** à¸à¸²à¸£à¹Œà¸” "ðŸ“± à¹€à¸šà¸­à¸£à¹Œà¹‚à¸—à¸£à¸¨à¸±à¸žà¸—à¹Œ" à¹ƒà¸«à¸¡à¹ˆ â€” `src/lib/phoneProfile.ts` (validate à¹„à¸—à¸¢â†’E.164 Â· `supabase.auth.updateUser({ phone })` à¹€à¸‚à¹‰à¸² `auth.users.phone` à¸ˆà¸£à¸´à¸‡ Â· fallback `user_metadata.phone` à¹€à¸¡à¸·à¹ˆà¸­ Phone Provider à¹„à¸¡à¹ˆà¸žà¸£à¹‰à¸­à¸¡) â€” à¹€à¸”à¸´à¸¡ ProfilePage à¹à¸ªà¸”à¸‡à¹€à¸šà¸­à¸£à¹Œà¹à¸•à¹ˆà¹à¸à¹‰à¹„à¸¡à¹ˆà¹„à¸”à¹‰
-- **AdminCustomers à¹à¸à¹‰à¹€à¸šà¸­à¸£à¹Œà¹€à¸­à¸‡à¹„à¸”à¹‰:** à¸›à¸¸à¹ˆà¸¡ ðŸ“± à¸•à¹ˆà¸­à¹à¸–à¸§ â†’ inline edit + à¸šà¸±à¸™à¸—à¸¶à¸à¸œà¹ˆà¸²à¸™ `updateCustomerPhone` (RLS à¹€à¸”à¸´à¸¡à¸šà¸±à¸‡à¸„à¸±à¸š) â€” à¹€à¸”à¸´à¸¡à¹„à¸”à¹‰à¹à¸„à¹ˆà¸¥à¸š
-- **Phone OTP login (à¸›à¸£à¸±à¸š tab à¹€à¸”à¸´à¸¡):** tab "à¹€à¸šà¸­à¸£à¹Œà¹‚à¸—à¸£/à¸£à¸«à¸±à¸ªà¸œà¹ˆà¸²à¸™" à¹€à¸”à¸´à¸¡ à¹€à¸žà¸´à¹ˆà¸¡à¸‚à¸±à¹‰à¸™ OTP à¸à¹ˆà¸­à¸™ login â€” `otp-send` EF (purpose `phone_login` à¹ƒà¸«à¸¡à¹ˆà¹ƒà¸™ VALID_PURPOSES + OtpPurpose type) â†’ `otp-verify` EF à¹ƒà¸«à¸¡à¹ˆ (reuse `consumeOtpChallenge` à¸ˆà¸²à¸ `_shared/otpVerify.ts` â€” à¹„à¸¡à¹ˆ duplicate) â†’ `loginByPhone` à¹€à¸”à¸´à¸¡ â€” à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¸ªà¸£à¹‰à¸²à¸‡ tab/à¸«à¸™à¹‰à¸²à¹ƒà¸«à¸¡à¹ˆ
-- **EF Deploy:** `otp-send` + `otp-verify` exit=0 (`e2e/_r130_deploy_otp.log`) Â· probe à¸«à¸¥à¸±à¸‡ deploy = 400 `ERR_OTP_NOT_FOUND` à¸ªà¸³à¸«à¸£à¸±à¸šà¹‚à¸„à¹‰à¸”à¸›à¸¥à¸­à¸¡ = live + à¸ªà¸²à¸¢ verify à¸—à¸³à¸‡à¸²à¸™
-- **Tests (gates 4/4):** lint 0 (653 à¹„à¸Ÿà¸¥à¹Œ) Â· vitest **263 files/3,050 tests** 0 fail Â· tsc+build 0 Â· PUSHED (`ac32e42`)
-- **New files:** `src/lib/phoneProfile.ts` Â· `supabase/functions/otp-verify/index.ts` Â· `e2e/_r130DeployOtpFns.cjs` Â· `e2e/_r130OtpVerifyProbe.cjs`
-- **LIVE_TEST_PENDING (Owner):** /profile à¹€à¸žà¸´à¹ˆà¸¡à¹€à¸šà¸­à¸£à¹Œ Â· /admin/customers à¹à¸à¹‰à¹€à¸šà¸­à¸£à¹Œ Â· à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆà¸£à¸°à¸šà¸šà¹à¸—à¹‡à¸šà¹€à¸šà¸­à¸£à¹Œà¹‚à¸—à¸£ à¸‚à¸­ OTP â†’ à¹ƒà¸ªà¹ˆ 6 à¸«à¸¥à¸±à¸ â†’ à¹€à¸‚à¹‰à¸²à¸ªà¸¹à¹ˆ
+- **เป้าหมาย (Owner 2026-11-29):** เปิด multi-tenant + ให้ผู้ใช้เปิดร้านตัวเองได้ (self-register) · ปรับของเดิม ไม่สร้างระบบใหม่ · admin ควรมี `is_platform=true`
+- **Root cause "+Tenant เงียบ":** `adminTenantContext.setPlatformAdminScope` มีนิยามแต่ **ไม่มี caller** ทั้งโปรเจกต์ → `isAdminScopePlatform` ค้าง false → ปุ่ม `disabled` ใน `AdminTenants.tsx` → คลิกไม่ขึ้น = "เงียบ" (ไม่ใช่ validation) · `probeProfileRole` (authStore) ดึงแค่ `profiles.role` ไม่ดึง `is_platform`
+- **แก้ (ปรับของเดิม ยกเว้น migration 1 ไฟล์):**
+  - `store/authStore.ts` — `RoleProbe` เพิ่ม `isPlatform`; `probeProfileRole` select `role, is_platform` คืน `{status, role, isPlatform}` (fallback my_role/is_admin → isPlatform=false)
+  - `App.tsx` — `AdminRoute` effect เรียก `useAdminTenantContextStore.getState().setPlatformAdminScope(probe.isPlatform)` (และ reset false เมื่อไม่ล็อกอิน) → ปุ่มทำงานตาม DB จริง (RLS/RPC ยังเป็นประตูจริงอยู่ฝั่ง DB)
+  - `lib/adminTenantApi.ts` — เพิ่ม `selfRegisterTenant(name, slug, color, logoUrl)` เรียก RPC 235 คืน `{tenant, brandId}`
+  - `pages/admin/AdminOnboarding.tsx` — ใช้ `selfRegisterTenant` แทน `createTenant` (รวม flow เดียว: อัปโหลดโลโก้→สร้าง tenant+brand ใน RPC→best-effort เติม `ai_prompt` (ต้องมี m175)→`refreshRole()` เพื่อให้ role ใหม่เข้า /admin ได้) · platform owner ถูก RPC กันไม่ให้ reassign profile
+  - `pages/admin/AdminTenants.tsx` — แทนปุ่ม disabled เงียบด้วย hint "ต้องมีสิทธิ์ platform admin" + ป้าย "องค์กร (Tenant)"
+  - `components/admin/AdminHubs.tsx` — ป้ายแท็บ OrgHub: "องค์กร (Tenant)" / "แบรนด์ (Brand)"
+  - `App.tsx` — route ใหม่ `/open-store` (ProtectedRoute — authenticated เปิดร้านตัวเองได้ ไม่ใช้ AdminRoute เพราะ role ยังเป็น customer)
+  - ใหม่ `supabase/migrations/235_tenant_self_register.sql` — RPC `tenant_self_register` (SECURITY DEFINER: สร้าง tenant+default brand อะตอมมิก + reassign profile เป็น admin ของ tenant เฉพาะไม่ใช่ platform owner · ไม่แตะ is_platform)
+- **หมายเหตุ is_platform:** m066 ตั้ง `is_platform=true` ให้ platform owner (`dddf4b57-…`) แล้ว → บน production ถ้า login เป็น owner ค่านี้ = true อยู่แล้ว การแก้ client ทำให้ปุ่มทำงานทันที · หาก admin คนอื่นต้องการสิทธิ์ platform ให้ Owner ตั้ง `UPDATE profiles SET is_platform=true WHERE id=…` ใน DB (ยังไม่ยืนยันฝั่ง DB — LIVE_TEST_PENDING)
+- **Tests (gates 4/4):** tsc 0 · lint OK (664 ไฟล์) · vitest **268 ไฟล์/3,105 tests** 0 fail · build OK (PWA v1.3.0) · เทสใหม่ `contracts_235_tenant_self_register.test.ts` (6) · อัปเดต `authProbeRoles.test.ts` (return shape)
+- **สถานะ:** CODE_CLOSED + PUSHED · **APPLIED PROD + LEDGER 235/235 (repaired: schema present ยืนยันด้วย RPC probe คืน 42501 permission denied ไม่ใช่ 404; Remote ว่าง = ledger drift → migration repair --status applied 235)** · **LIVE_TEST_PENDING (Owner):** login admin → `/admin/tenants` ปุ่ม "+ สร้าง Tenant" กดได้ (ถ้า is_platform=true) · ใช้ `/open-store` เปิดร้านใหม่ → เป็น admin ของ tenant นั้น
 
 ---
 
-## R129 â€” 2026-11-27 â€” DEPLOY EF image-gen (4 kinds incl. studio): à¹à¸à¹‰ "à¸ªà¸£à¹‰à¸²à¸‡à¹„à¸¡à¹ˆà¸ªà¸³à¹€à¸£à¹‡à¸ˆ: ERR_INVALID_KIND" à¸šà¸™ production + à¹€à¸—à¸ªà¸„à¸£à¸š + migration ledger à¸•à¸£à¸‡ prod
+## R132 — 2026-11-28 — Order-Mode Notice Popup (Preorder / Same-day) หลังกดเพิ่มสินค้า
 
-- **Root Cause (deploy drift):** commit `ee660ea` à¹€à¸žà¸´à¹ˆà¸¡ kind `studio` à¸žà¸£à¹‰à¸­à¸¡à¸à¸±à¸™à¸—à¸±à¹‰à¸‡ frontend + EF à¹à¸•à¹ˆà¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡ deploy à¸•à¹ˆà¸²à¸‡à¸à¸±à¸™ â€” frontend (Cloudflare Pages auto à¸ˆà¸²à¸ main) à¸‚à¸¶à¹‰à¸™à¹à¸¥à¹‰à¸§ à¸ªà¹ˆà¸§à¸™ Edge Function à¸•à¹‰à¸­à¸‡ deploy à¸¡à¸·à¸­ (CI à¹„à¸¡à¹ˆà¸¡à¸µ job deploy functions) â†’ production EF à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™à¸£à¸¸à¹ˆà¸™ 3 à¸«à¸¡à¸§à¸” (menu/promo/festival) à¸‚à¸“à¸° frontend à¸ªà¹ˆà¸‡ `kind:'studio'` = 400 `ERR_INVALID_KIND` (`index.ts:122`) â€” à¸žà¸´à¸ªà¸¹à¸ˆà¸™à¹Œà¸”à¹‰à¸§à¸¢ live probe à¸à¹ˆà¸­à¸™ deploy: studioâ†’`ERR_INVALID_KIND` à¸ªà¹ˆà¸§à¸™ promoâ†’`ERR_MISSING_SUBJECT` (sanity à¸œà¹ˆà¸²à¸™ = à¸£à¸°à¸šà¸šà¸›à¸à¸•à¸´à¹€à¸‰à¸žà¸²à¸°à¸«à¸¡à¸§à¸”à¹ƒà¸«à¸¡à¹ˆ)
-- **Deploy:** `supabase functions deploy image-gen` exit=0 â€” **à¹„à¸¡à¹ˆà¹à¸•à¸° secret à¹ƒà¸” à¹†** (IMAGE_GEN_MODELS/IMAGE_GEN_MODEL à¸„à¸‡à¸„à¹ˆà¸²à¹€à¸”à¸´à¸¡ Â· à¸ªà¸„à¸£à¸´à¸›à¸•à¹Œ r55 à¹€à¸à¹ˆà¸²à¸—à¸µà¹ˆà¸•à¸±à¹‰à¸‡à¸¥à¸³à¸”à¸±à¸šà¹‚à¸¡à¹€à¸”à¸¥à¸¢à¹‰à¸­à¸™à¸«à¹‰à¸²à¸¡à¹ƒà¸Šà¹‰)
-- **Verify 3 à¸Šà¸±à¹‰à¸™:** â‘  version probe à¸«à¸¥à¸±à¸‡ deploy = `NEW_DEPLOYED` (studio à¸œà¹ˆà¸²à¸™ kind+style à¹à¸¥à¹‰à¸§à¹‚à¸”à¸™ `ERR_MISSING_SUBJECT` à¸ˆà¸²à¸ subject à¸§à¹ˆà¸²à¸‡à¸—à¸µà¹ˆà¸•à¸±à¹‰à¸‡à¹ƒà¸ˆ = 0 cost à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸·à¸­à¸‡à¹€à¸„à¸£à¸”à¸´à¸•) â‘¡ smoke à¸ˆà¸£à¸´à¸‡à¸„à¸£à¸šà¹‚à¸‹à¹ˆ = à¹€à¸ˆà¸™à¸ à¸²à¸ž studio à¸ªà¸³à¹€à¸£à¹‡à¸ˆ 200 Â· à¹‚à¸¡à¹€à¸”à¸¥à¸ˆà¸£à¸´à¸‡ `qwen/qwen-image-2.1-pro [images-api]` Â· à¸­à¸±à¸›à¹‚à¸«à¸¥à¸” `bmb-images/ai-generated/studio/` à¸–à¸¹à¸à¸­à¸±à¸¥à¸šà¸±à¹‰à¸¡ Â· **à¹„à¸Ÿà¸¥à¹Œà¸—à¸”à¸ªà¸­à¸šà¸¥à¸šà¸—à¸´à¹‰à¸‡à¸—à¸±à¸™à¸—à¸µ** (HEAD à¸¢à¸·à¸™à¸¢à¸±à¸™ 404) â‘¢ negative control à¸«à¸¡à¸§à¸”à¸›à¸¥à¸­à¸¡à¸–à¸¹à¸à¸›à¸à¸´à¹€à¸ªà¸˜à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡
-- **Tests (gates 4/4):** lint 0 (brandNameGuard OK) Â· vitest **263 files/3,050 tests** 0 fail Â· tsc+build 0 Â· **Migration ledger = MATCH** local 233 âŸ· remote 233 (001â€“233 Â· localOnly/remoteOnly = [] Â· à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡ repair) Â· PUSHED (`ab388db`)
-- **New files:** `e2e/_r129DeployImageGen.cjs` Â· `e2e/_r129ImageGenKindProbe.cjs` Â· `e2e/_r129ImageGenStudioSmoke.cjs` Â· `e2e/_r129MigrationLedger.cjs` + evidence `_r129_deploy_imagegen.log` Â· `_r129_imagegen_probe.json` Â· `_r129_studio_smoke.json` Â· `_r129_migration_ledger.json`
-- **LIVE_TEST_PENDING (Owner):** `/admin/marketing` â†’ à¸«à¸¡à¸§à¸” "à¸ à¸²à¸žà¹€à¸¡à¸™à¸¹à¸­à¸²à¸«à¸²à¸£ (Studio)" â†’ à¸ªà¸£à¹‰à¸²à¸‡à¸ à¸²à¸ž â†’ à¸•à¹‰à¸­à¸‡à¸ªà¸³à¹€à¸£à¹‡à¸ˆ (à¸›à¸´à¸”à¸­à¸²à¸à¸²à¸£à¹ƒà¸™à¸ à¸²à¸žà¸«à¸™à¹‰à¸²à¸ˆà¸­ 22:48 à¸™.)
+- **เป้าหมาย:** ทุกครั้งที่กด "เพิ่มสินค้า" (ทุกช่องทาง) ให้แสดง modal ข้อมูลครั้งเดียวต่อโหมด โดยเรียกชื่อลูกค้าตามชื่อที่ AI ใช้ แล้วหายไปอัตโนมัติหลังกดยอมรับ 2 ครั้งต่อโหมดต่อผู้ใช้ (persisted ไม่รีเซ็ตเมื่อ session ใหม่)
+- **จุดรวมการกดเพิ่ม (single funnel):** ยิง event ที่ "จุดกดปุ่มเพิ่มลงตะกร้า" ก่อนเปิดหน้าต่าง add-on/add-to-cart — `runOrderBuilder` (`src/lib/orderEntry.ts` = ปุ่มสั่งซื้อทุกปุ่มของ HomePage/MenuPage) ยิง `emitOrderModeAdd(mode)` ก่อน `openBuilder` · ส่วนเส้นทาง direct-add (FoodTheater.add / HomePage.handleReviewCta / TalkToBite.addToCart+confirmDraft) ยิงก่อน `addItem` · **ไม่** ยิงใน `cartStore.addItem` อีกแล้ว (เดิมยิงตอน confirm ของ sheet → เตือนขึ้นหลังหน้าต่าง = ผิดลำดับ)
+- **ตรรกะ:** `src/lib/orderNotice.ts` (pure helpers) — `ORDER_MODE_ADD_EVENT='bmb:order-mode-add'` · `NOTICE_MAX=2` · key `bmb:order-notice:v1:<subject>:<mode>` (subject = `customer.id || 'guest'`) · `shouldShowNotice` เมื่อ count < 2 · `bumpNoticeCount` ตอน accept · `noticeWho` = `คุณ<name>` หรือ `คุณ` (guest) · `noticeContent` คืน title/body/button/hint ตามข้อความที่กำหนด
+- **การเชื่อมต่อ:** `emitOrderModeAdd(mode)` dispatch `CustomEvent(ORDER_MODE_ADD_EVENT,{detail:{mode}})` ณ จุดกดเพิ่ม (ก่อน sheet เปิด) · `src/components/order/OrderModeNoticeModal.tsx` (ใหม่) subscribe event, เปิดเมื่อ `shouldShowNotice`, ดึงชื่อจาก `hydrateMemoryFromServer(customer.id)` → `customer.name`, overlay `z-[60] bg-black/50` role=dialog, ปุ่มเดียว "เข้าใจแล้ว ดำเนินการต่อ" + hint สีเทา, accept → `bumpNoticeCount` + ปิด · mount ที่ `Layout.tsx` ข้าง `OrderBuilderModal`
+- **แก้ลำดับ (Owner 2026-11-28):** เดิม event อยู่ใน `addItem` → เตือนขึ้น **หลัง** หน้าต่าง add-on/add-to-cart (ลูกค้าสั่งไปแล้ว) → ย้ายไปยิงที่ add-click ก่อน `openBuilder`/ก่อน `addItem` ทำให้ลำดับถูก: กดเพิ่มลงตะกร้า → **เตือนโหมดก่อน** → แล้วค่อยหน้าต่าง add-on/add-to-cart
+- **ไฟล์:** ใหม่ `src/lib/orderNotice.ts` · `src/components/order/OrderModeNoticeModal.tsx` · เทสใหม่ `src/__tests__/r132OrderModeNotice.test.ts` (13) · แก้ `src/lib/orderEntry.ts` · `src/components/theater/FoodTheater.tsx` · `src/pages/HomePage.tsx` · `src/components/ai/TalkToBite.tsx` · `src/store/cartStore.ts` (ถอด dispatch ออก) · `src/components/layout/Layout.tsx`
+- **ประตู (gates 4/4):** `tsc --noEmit` 0 · `npm run lint` OK · `vitest run` **267 ไฟล์/3,095 tests PASS** · `npm run build` PASS
+- **Ledger verify (read-only, 2026-11-28):** `node e2e/prodCheckMigrations.cjs --remote` → remote history **234** = local files **234** (001–234) · **MISSING=(none) · EXTRA=(none) → NO DRIFT** · functions 287 · tables 81 · F1_else=present · grant_029=granted · evidence `e2e/prod-check-result.json` (docker local stack down → local probe skipped; remote read-only only, ไม่มี repair)
+- **ไม่มี migration / ไม่ deploy EF** (frontend เท่านั้น) · **หมายเหตุ:** guest→login เปลี่ยน subject (guest vs id) → ตัวนับแยกกัน (guest อาจเห็นอีกครั้งหลัง login) — ยอมรับตามนโยบาย "ต่อผู้ใช้" · **LIVE_TEST_PENDING (Owner):** กดเพิ่มพรีออเดอร์ (count 0) → modal เรียกชื่อ → accept · เพิ่มอีกครั้ง → modal · ครั้งที่ 3 → ไม่ขึ้น · reload (browser เดิม) → count คงอยู่ · โหมดซ้ำเดย์เหมือนกัน · guest → "คุณ"
+
+## R131 — 2026-11-28 — Theater: ราคาจริง + ปุ่มพรีออเดอร์/ปฏิทินตรงรูปแบบ HomeProductCard (แก้ตามผลทดสอบ R138)
+
+- **ปัญหา (Owner รายงานจากหน้า /shop):** เมนูที่แอดมินเลือกขึ้นโชว์เธียเตอร์แสดงราคา **฿0** · รูปแบบปุ่มไม่ตรงกับพรีออเดอร์ที่มีอยู่ · เมนูที่ยังไม่ลงปฏิทินควรเป็น **ปุ่มเทา "ยังไม่ลงปฏิทินรอบถัดไป"** · ลงปฏิทินแล้วจึงกดได้ · เซมเดย์ต้องเหมือนเซกชันเดิม · ต้องการ reuse ไม่ใช่การ์ดใหม่ซ้อน
+- **Root cause:** `FoodTheater.tsx` บังคับ `price: 0` / `category_id: ''` / `is_available: true` ใน picks mapping (hack) + การ์ดเธียเตอร์ (`TheaterCards.tsx`) ใช้ `isPreOrderOnly` ไม่ตรวจปฏิทิน → ปุ่มพรีออเดอร์ไม่ลงปฏิทินยังเป็นปุ่มสด (กดแล้ว toast) ไม่ใช่ปุ่มเทา
+- **แก้:** ① `FoodTheater.tsx` picks ใช้ `real?.price ?? 0` · `real?.category_id` · `real?.is_available ?? false` (ไม่ผูก product = ยังไม่พร้อมขาย ไม่หลอก ฿0) ② `TheaterCards.tsx` ทั้งสองใบใช้ `mode === 'PRE_ORDER'` + `preOrderReady = preOrderCta && !!scheduledDate` + `disabledCta` + `btn-locked` + ป้าย "📅 ยังไม่ลงปฏิทินรอบถัดไป" ตรง `HomeProductCard` (พรีออเดอร์ไม่ลงปฏิทิน = ปุ่มเทากดไม่ได้ · มีปฏิทิน = "จองล่วงหน้า" · เซมเดย์ = "เพิ่มลงตะกร้า")
+- **ไฟล์:** `src/components/theater/FoodTheater.tsx` · `src/components/theater/TheaterCards.tsx` · เทสใหม่ `src/__tests__/r131TheaterScheduleGate.test.ts` (9) · อัปเดต `r44UiTheater.test.ts` (isPreOrderOnly → mode === 'PRE_ORDER')
+- **ประตู (gates 4/4):** `tsc --noEmit` 0 · `npm run lint` OK · `vitest run` **266 ไฟล์/3,082 tests PASS** · `npm run build` PASS
+- **ไม่มี migration / ไม่ deploy EF** (frontend เท่านั้น) · **LIVE_TEST_PENDING (Owner):** เปิด `/shop` ดูโชว์เธียเตอร์ — เมนูแอดมินโชว์ราคาจริง + พรีออเดอร์ไม่ลงปฏิทิน = ปุ่มเทา + ลงปฏิทินแล้วกดได้
+
+## R138 — 2026-11-28 — IMG Studio Pipeline: System Prompt + JSON Payload + ลบพื้นหลัง (BEN2) + alpha WebP + กฎลายน้ำ
+
+- **เป้าหมาย:** อัปเกรดระบบเจนภาพเมนูอาหาร (Studio) ตาม spec ใหม่ โดยต่อยอดโค้ดเดิม (ไม่สร้างระบบซ้ำ) — `image-gen` EF + `aiImageStudio.ts` + UI เดิม
+- **System Prompt (แยก role):** `supabase/functions/image-gen/index.ts` เพิ่ม `STUDIO_SYSTEM_RULES` (Geometry Lock/Zero Hallucination · พื้นขาว #FFFFFF · แสงสตูดิโอ 45° · `100mm macro look, tack-sharp focus` · ห้ามพร็อพเกิน) + `LOGO_RULE` (ห้ามเจนโลโก้เอง · ห้ามตีความว่า Bite Me Baby เป็นร้านขนมหวาน — สรุปประเภทจากชื่อเมนู) · ส่งเป็น `role:'system'` ใน chat path + prepend ใน images-API path · ตัด "ร้านของหวาน" ออกจาก presets ทุกหมวด
+- **JSON Payload:** รับ `menu_name`/`category`/`container_type`/`texture_keywords` · แอดมินส่งผ่าน `buildStudioPayload()` (จับคู่หมวด: ของทอด/เครื่องดื่มเย็น/เบเกอรี่/สลัด/ข้าวหน้า → container + texture อัตโนมัติ)
+- **ลบพื้นหลัง (Segmentation):** เรียก BEN2 ภายนอก (primary) ใน EF เฉพาะ `studio` · ถ้าไม่ตั้ง secret `BEN2_ENDPOINT` (±`BEN2_API_KEY`) หรือพัง = `fallback:'manual'` (แอดมินตัดเอง) · ห้ามบล็อกการเจน · **TODO(owner): ตั้ง BEN2 secret + ยืนยัน contract**
+- **Post-process (client):** `finalizeStudioImage()` = trim โปร่งใส → resize+pad กึ่งกลาง 1024×1024 + margin เท่ากัน → webp โปร่งใส (quality 0.85 เป้า ≤500KB) → อัปโหลดทับ `ai-generated/studio/` · ลบต้นฉบับผ่าน `removeGeneratedByUrl()`
+- **กฎลายน้ำ:** `applyBrandWatermark` — `mascot='none'` = คืนภาพเดิม ไม่วาดโลโก้/ข้อความ (ไม่ใช้มาสคอต = ไม่ใช้ลายน้ำทั้งหมด) · โลโก้จากระบบ `/Logo_Sticker_Circle.webp` เท่านั้น
+- **UI:** เพิ่มกล่อง "รายละเอียดเพิ่มเติม (Studio)" เฉพาะ `genKind==='studio'` เหนือปุ่มสร้างภาพ (ทั้ง `AdminMarketing` + `ContentTab`) + สถานะขั้นตอน (ลบพื้นหลัง/ตัดขอบ/แปลง webp) ใน `genStatus` เดิม ไม่รื้อ layout
+- **ไฟล์:** `supabase/functions/image-gen/index.ts` · `src/lib/aiImageStudio.ts` · `src/components/admin/ContentTab.tsx` · `src/pages/admin/AdminMarketing.tsx` · เทสใหม่ `src/__tests__/r130StudioPipeline.test.ts` · อัปเดต `r47AiStudio.test.ts` (ยืนยัน helper ใหม่)
+- **ประตู (gates 4/4):** `tsc --noEmit` 0 · `npm run lint` OK · `vitest run` **265 ไฟล์/3,073 tests PASS** · `npm run build` PASS
+- **Deploy + verify:** `supabase functions deploy image-gen` exit=0 (v28) · **ledger 001–234 local=remote (ไม่มี drift/ช่องว่าง)** · **R138 smoke จริง ALL_PASS** (`e2e/_r138StudioSmoke.cjs` → `e2e/_r138_studio_smoke.json`): status 200 · โมเดล `qwen/qwen-image-2.1-pro [images-api]` · `bg_removed=false` · `fallback=manual` (BEN2 ไม่พร้อม) · `newFields=true` · อัปโหลด `ai-generated/studio/` แล้วลบทิ้ง (cleanup DELETED) — พิสูจน์ EF รุ่นใหม่รับ JSON payload + คืน bg_removed/fallback จริง
+- **ไม่มี migration ใหม่** (คงสถาปัตยกรรม storage/flow เดิม) · **BEN2 secret ยังไม่ตั้ง** (`BEN2_ENDPOINT`/`BEN2_API_KEY`) → fallback=แอดมินตัดเอง (TODO owner)
+- **LIVE_TEST_PENDING (Owner):** `/admin/marketing` Studio → เจนภาพเมนู → กล่องเสริมโผล่เฉพาะ studio + สถานะลบพื้นหลัง + อัลบั้มมี webp โปร่งใส 1024 (ถ้า BEN2 พร้อม) / ขาวรอตัดเอง (ถ้าไม่พร้อม) · mascot=none = ไม่มีลายน้ำ
+
+## R137 — 2026-11-28 — ไอคอน "B" สีส้ม → โลโก้จริง (favicon/apple-touch/PWA ตาม brandLogoUrl)
+
+- **ปัญหา:** favicon/apple-touch/PWA icon ยังเป็น "B" สีส้ม (`public/favicon.svg`, `pwa-192/512x*.png`) — แอดมินแก้โลโก้แล้วไม่เปลี่ยน
+- **แก้:** `lib/runtimeBrandIcons.ts` (applyRuntimeBrandIcons + buildRuntimeManifest) ตั้ง favicon + apple-touch-icon + PWA manifest (blob) ตาม `brandLogoUrl` ตอน runtime · `components/RuntimeBrandIcons.tsx` วางใน App · `index.html` default เป็น `/Head Logo.webp`
+- **ผลลัพธ์:** แอดมินแก้โลโก้ที่ "องค์กรและแบรนด์" ครั้งเดียว → ทุกไอคอนอัปเดตตาม ไม่ต้อง rebuild (installed PWA เปลี่ยนตอน reinstall)
+- **Tests (gates 4/4):** lint 0 (658 ไฟล์) · vitest **264 files/3,060 tests** 0 fail · tsc+build 0 · PUSHED
+
+## R136 — 2026-11-28 — Header โลโก้/ชื่อ + ฮีโร่หน้าแรก (ตัดฮาร์ดโค้ด) + แก้แท็บแบรนด์ stuck
+
+- **ปัญหา 1:** `Header.tsx` ฮาร์ดโค้ด `/Head Logo.webp` + "Bite Me Baby" · **ปัญหา 2:** `AdminBrands` import `useEffect` แต่ไม่เรียก → `loading` ค้าง true → แท็บ "องค์กรและแบรนด์" กดอะไรไม่ตอบ · **ปัญหา 3:** ข้อความ hero ฮาร์ดโค้ดใน `FoodTheater.tsx`
+- **แก้:** เพิ่ม `brandLogoUrl` + `hero` (HeroConfig/parseHeroConfig) ใน platformConfig · hydrate จาก `brands.logo_url_icon` + `business_settings.hero_config` · `Header`/`FoodTheater` อ่านจาก config (ห้ามฮาร์ดโค้ด) · เพิ่ม mount effect ใน `AdminBrands` · UI ใหม่ `HeroSettingsPage` (แท็บ "🎭 ฮีโร่หน้าแรก" ใน ตั้งค่าร้าน) + รูป hero ใหญ่
+- **Tests (gates 4/4):** lint 0 · vitest **263 files/3,057 tests** 0 fail · tsc+build 0 · PUSHED
+- **LIVE_TEST_PENDING (Owner):** ทดสอบแท็บแบรนด์ + ฮีโร่หน้าแรก + ไอคอนบนไลฟ์แชท
+
+## R135 — 2026-11-28 — คืน `standard` + ทดสอบ 082 (ปัญหาที่เบอร์ 081 ไม่ใช่โค้ด)
+
+- **หลักฐาน:** Owner เปลี่ยนเบอร์แล้วข้อความถึง → ระบบส่งได้จริง · เบอร์ 081 ลงทะเบียน 2 ยูซเซอร์ = ปัญหาฝั่งเบอร์/บัญชี
+- **ปรับเครดิตคืน:** secret `SMS_MESSAGE_TYPE=standard` = 201 (1 เครดิต) · evidence `e2e/_r135_standard_082.log`
+- **ทดสอบ 082-637-8546:** `sms-send` 200 · `credits_used:1` · `queued` · ข้อความ 56 ตัว 1 ท่อน
+- **LIVE_TEST_PENDING (Owner):** ยืนยันว่า 082 ได้รับ SMS · PUSHED (`96a289c`)
+
+## R134 — 2026-11-28 — SMS_MESSAGE_TYPE → `superfast` (แก้ OTP ไม่ถึงมือถือ)
+
+- **ต้นตอ:** การส่งถึงที่ยืนยันจริง (2026-10-07) ใช้ `superfast` · รอบ 8i เปลี่ยน `standard` เพื่อประหยัดแต่ไม่มีหลักฐานว่าถึงหลังเปลี่ยน → `standard` เสี่ยง DND/หน่วง
+- **Fix:** set secret `SMS_MESSAGE_TYPE=superfast` (Management API `POST /secrets` = 201 · `PATCH` ใช้ไม่ได้ = 404) · evidence `e2e/_r134_superfast.log`
+- **Verify:** `otp-send` 200 `ok:true` · ส่งจริงถึงเบอร์ 081***992
+- **ต้นทุน:** 3 เครดิต/ข้อความ (เหลือ ~476 ≈ 158 ครั้ง)
+- **Tests:** lint 0 · ไม่มี src เปลี่ยน · PUSHED (`5ec618e`)
+- **LIVE_TEST_PENDING (Owner):** ยืนยันว่าได้ SMS
+
+## R133 — 2026-11-28 — OTP SMS 1 ท่อน: ย่อข้อความ 89→56 ตัว (แก้ SMS ไม่ถึง)
+
+- **ต้นตอ:** ข้อความ OTP 89 ตัว (ไทย UCS-2 = 70 ตัว/ท่อน) = 2 ท่อน → carrier ตัดค้าง · ข้อความสั้น 17 ตัว 1 ท่อน ผ่าน `queued` · เครดิต 476 พอ · sender `SMSOTP` · type `standard`
+- **Fix:** `otpSmsMessage()` ย่อเป็น 56 ตัว = 1 ท่อน + regression test (≤70) · deploy `otp-send` exit=0
+- **Verify:** `otp-send` 200 `ok:true` (รอบแรก 502 ชั่วคราวจาก provider → retry ผ่าน) · ส่งจริงถึงเบอร์ 081***992
+- **Tests (gates 4/4):** lint 0 · vitest **263 files/3,051 tests** 0 fail · tsc+build 0 · PUSHED (`1c590e5`)
+- **LIVE_TEST_PENDING (Owner):** ขอ OTP ใหม่แล้วดูว่าถึงมือถือ
+
+## R132 — 2026-11-28 — OTP UX: ปุ่มส่งซ้ำ + ตัวนับ 30 วินาที + error จริง (ไม่กลืนเป็น generic)
+
+- **อาการ:** Owner แจ้ง "OTP ไม่ส่ง + ไม่มีปุ่มกดส่งซ้ำ" — ตรวจพบว่าระบบ **ส่งจริง** (`sms-send` → thsms_org 200 `credits_used:1, status:queued` · `otp_challenges` มีแถว `phone_login` 03:17:18) → ปัญหาคือ **UI ไม่มีปุ่มส่งซ้ำ** และ error ถูกแปลงเป็น generic
+- **Fix:** ① ปุ่ม "ส่งรหัสใหม่" + ตัวนับ 30 วินาที (กัน rate limit) ② โชว์ `ส่งไปที่ {masked}` ③ `readFunctionErrorCode()` + `describeOtpSendError/VerifyError` แปลง error code จริงเป็นข้อความไทย
+- **Tests (gates 4/4):** lint 0 (653 ไฟล์) · vitest **263 files/3,050 tests** 0 fail · tsc+build 0 · PUSHED (`8c228c3`)
+- **LIVE_TEST_PENDING (Owner):** ทดสอบขอ OTP + กดส่งซ้ำ
+
+## R131 — 2026-11-28 — MIGRATION 234: otp_challenges รับ `phone_login` (ปิดปัญหา OTP ไม่ส่ง + ไม่มีช่องกรอกรหัส)
+
+- **Root Cause:** `122_otp_challenges.sql:27` CHECK รับแค่ `('quick_login','guest_checkout')` — R130 เพิ่ม `phone_login` ใน EF แต่ไม่มี migration → insert ชน **23514** → `otp-send` 503 `ERR_OTP_STORE_FAILED` → UI generic error + `phoneOtpSent` ไม่เป็น true = ไม่มีช่อง OTP
+- **วิธีวินิจฉัย (probe ไลฟ์ ไม่ใช่การเดา):** หักล้าง verify_jwt (platform ถึง handler 400) · หักล้าง service-key (sms-send auth ผ่าน · `bmb_backend_*` ว่างแต่ fallback ได้คีย์ถูก) · `otp_challenges` ไม่มีแถว `phone_login` · node probe ได้ 503 + detail `23514`
+- **Fix:** `234_otp_purpose_phone_login.sql` drop+create CHECK รับ 3 ค่า (RLS/REVOKE/index คงเดิม) · apply = 201 · constraint ยืนยันครบ
+- **Ledger:** repair 234 + `migration list` = **234/234 Local=Remote** (ไม่มี drift)
+- **Verify:** probe เปลี่ยน 503 → **502 ERR_SMS_SEND_FAILED** (insert ผ่าน) · ลบแถวทดสอบแล้ว
+- **Tests (gates 4/4):** lint 0 (653 ไฟล์) · vitest **263 files/3,050 tests** 0 fail · tsc+build 0
+- **New files:** `supabase/migrations/234_otp_purpose_phone_login.sql` · `e2e/_r131ApplyMigration234.cjs` · `e2e/_r131LedgerRepair234.cjs` · PUSHED (`a4498a0`)
+- **LIVE_TEST_PENDING (Owner):** OTP login ด้วยเบอร์จริง
+
+## R130 — 2026-11-28 — PHONE NUMBER MANAGEMENT + OTP LOGIN: เพิ่มเบอร์ในโปรไฟล์/แอดมิน + OTP เข้าสู่ระบบด้วยเบอร์ (ปรับของที่มีอยู่ ไม่แตะ/ซ้ำ)
+
+- **UI เพิ่มเบอร์ใน ProfilePage:** การ์ด "📱 เบอร์โทรศัพท์" ใหม่ — `src/lib/phoneProfile.ts` (validate ไทย→E.164 · `supabase.auth.updateUser({ phone })` เข้า `auth.users.phone` จริง · fallback `user_metadata.phone` เมื่อ Phone Provider ไม่พร้อม) — เดิม ProfilePage แสดงเบอร์แต่แก้ไม่ได้
+- **AdminCustomers แก้เบอร์เองได้:** ปุ่ม 📱 ต่อแถว → inline edit + บันทึกผ่าน `updateCustomerPhone` (RLS เดิมบังคับ) — เดิมได้แค่ลบ
+- **Phone OTP login (ปรับ tab เดิม):** tab "เบอร์โทร/รหัสผ่าน" เดิม เพิ่มขั้น OTP ก่อน login — `otp-send` EF (purpose `phone_login` ใหม่ใน VALID_PURPOSES + OtpPurpose type) → `otp-verify` EF ใหม่ (reuse `consumeOtpChallenge` จาก `_shared/otpVerify.ts` — ไม่ duplicate) → `loginByPhone` เดิม — ไม่ได้สร้าง tab/หน้าใหม่
+- **EF Deploy:** `otp-send` + `otp-verify` exit=0 (`e2e/_r130_deploy_otp.log`) · probe หลัง deploy = 400 `ERR_OTP_NOT_FOUND` สำหรับโค้ดปลอม = live + สาย verify ทำงาน
+- **Tests (gates 4/4):** lint 0 (653 ไฟล์) · vitest **263 files/3,050 tests** 0 fail · tsc+build 0 · PUSHED (`ac32e42`)
+- **New files:** `src/lib/phoneProfile.ts` · `supabase/functions/otp-verify/index.ts` · `e2e/_r130DeployOtpFns.cjs` · `e2e/_r130OtpVerifyProbe.cjs`
+- **LIVE_TEST_PENDING (Owner):** /profile เพิ่มเบอร์ · /admin/customers แก้เบอร์ · เข้าสู่ระบบแท็บเบอร์โทร ขอ OTP → ใส่ 6 หลัก → เข้าสู่
 
 ---
 
-## R128 â€” 2026-11-27 â€” THEATER MODE BADGES: à¸›à¸£à¸°à¹€à¸ à¸—à¹€à¸¡à¸™à¸¹ + à¸›à¸à¸´à¸—à¸´à¸™à¸¡à¸¸à¸¡à¸£à¸¹à¸› + "à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™" (à¸‚à¸­à¸‡à¹à¸­à¸”à¸¡à¸´à¸™à¸à¹‡à¸‚à¸¶à¹‰à¸™à¸„à¸£à¸š)
+## R129 — 2026-11-27 — DEPLOY EF image-gen (4 kinds incl. studio): แก้ "สร้างไม่สำเร็จ: ERR_INVALID_KIND" บน production + เทสครบ + migration ledger ตรง prod
 
-- **Root Cause:** à¸à¸²à¸£à¹Œà¸”à¹€à¸˜à¸µà¸¢à¹€à¸•à¸­à¸£à¹Œà¸¡à¸µà¸‚à¸­à¸‡à¸žà¸£à¹‰à¸­à¸¡à¹ƒà¸Šà¹‰à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ (R48 `ScheduleDateBadge` à¸¡à¸¸à¸¡à¸‚à¸§à¸²à¸šà¸™ + pill "ðŸ“… à¸ªà¸±à¹ˆà¸‡à¸¥à¹ˆà¸§à¸‡à¸«à¸™à¹‰à¸²") à¹à¸•à¹ˆ **à¹„à¸¡à¹ˆà¸—à¸³à¸‡à¸²à¸™à¸à¸±à¸šà¸‚à¸­à¸‡à¹à¸­à¸”à¸¡à¸´à¸™à¹€à¸¥à¸·à¸­à¸** à¹€à¸žà¸£à¸²à¸° (1) `FoodTheater` à¸›à¹‰à¸­à¸™ `scheduledDate = undefined` à¸•à¸¥à¸­à¸” (`_theaterItem ? undefined : schedule[p.id]`) à¹à¸¥à¸° (2) synthetic product à¹„à¸¡à¹ˆà¸ªà¸·à¸šà¸—à¸­à¸” `available_preorder/available_same_day/is_preorder` â†’ pill à¸›à¸£à¸°à¹€à¸ à¸—à¹„à¸¡à¹ˆà¸‚à¸¶à¹‰à¸™ Â· logic "à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™" à¸¡à¸µà¹à¸„à¹ˆà¹ƒà¸™ toast à¸•à¸­à¸™ add() à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¹à¸ªà¸”à¸‡à¸šà¸™à¸à¸²à¸£à¹Œà¸”
-- **Fix (3 à¹„à¸Ÿà¸¥à¹Œ):**
-  1. `src/components/theater/FoodTheater.tsx` â€” picks mapping resolve à¹€à¸¡à¸™à¸¹à¸ˆà¸£à¸´à¸‡à¸ˆà¸²à¸ `product_id` à¹à¸¥à¹‰à¸§à¸ªà¸·à¸šà¸—à¸­à¸” `available_preorder/available_same_day/is_preorder` + à¹€à¸à¹‡à¸š `_realProduct` (title/caption/image à¸¢à¸±à¸‡à¹€à¸›à¹‡à¸™à¹‚à¸—à¸™à¹à¸­à¸”à¸¡à¸´à¸™) Â· render à¸›à¹‰à¸­à¸™ `scheduledDate = schedule[_realProduct.id]` (à¸•à¸±à¸” hack à¹€à¸”à¸´à¸¡) â€” à¹€à¸¡à¸™à¸¹à¸—à¸µà¹ˆà¸œà¸¹à¸à¸ˆà¸£à¸´à¸‡à¹à¸¥à¸°à¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™à¹à¸¥à¹‰à¸§à¸ˆà¸¶à¸‡à¹„à¸”à¹‰à¸›à¸à¸´à¸—à¸´à¸™
-  2. `src/components/theater/TheaterCards.tsx` â€” helper à¹ƒà¸«à¸¡à¹ˆ `ModeCornerBadge` (export) à¸¡à¸¸à¸¡à¹€à¸”à¸´à¸¡à¸‚à¸­à¸‡à¸—à¸±à¹‰à¸‡à¸ªà¸­à¸‡à¸à¸²à¸£à¹Œà¸”: à¸¡à¸µà¸§à¸±à¸™ â†’ `ScheduleDateBadge` (à¸¡à¸²à¸•à¸£à¸à¸²à¸™ /menu) Â· à¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¹„à¸¡à¹ˆà¸¡à¸µà¸§à¸±à¸™ â†’ pill "ðŸ“… à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¥à¸‡à¸›à¸à¸´à¸—à¸´à¸™" (à¹‚à¸—à¸™à¹€à¸—à¸²) Â· à¹€à¸‹à¸¡à¹€à¸”à¸¢à¹Œ â†’ pill "âš¡ à¸ªà¹ˆà¸‡à¸§à¸±à¸™à¸™à¸µà¹‰" (à¹€à¸‚à¸µà¸¢à¸§) Â· mode null â†’ à¹„à¸¡à¹ˆà¸›à¹‰à¸²à¸¢ â€” à¹ƒà¸Šà¹‰ `deriveOrderMode` canonical (OD-3/OD-5) à¸ªà¹ˆà¸§à¸™à¸›à¸¸à¹ˆà¸¡ R44 à¸„à¸‡à¹€à¸”à¸´à¸¡à¸—à¸¸à¸ assertion
-  3. `src/__tests__/r128TheaterModeBadges.test.ts` (à¹ƒà¸«à¸¡à¹ˆ, 7 tests) â€” render test à¸œà¹ˆà¸²à¸™ `React.createElement` (vitest include à¹„à¸¡à¹ˆà¸£à¸±à¸š .tsx) + source guards: mapping à¸ªà¸·à¸šà¸—à¸­à¸”à¸ªà¸´à¸—à¸˜à¸´à¹Œ, scheduledDate à¸ˆà¸²à¸à¸›à¸à¸´à¸—à¸´à¸™à¸ˆà¸£à¸´à¸‡, à¸à¸²à¸£à¹Œà¸”à¸—à¸±à¹‰à¸‡à¸ªà¸­à¸‡à¹ƒà¸Šà¹‰ ModeCornerBadge
-- **Gates:** tsc 0 Â· lint OK Â· vitest 263 files/3,050 tests PASS Â· build PASS (CSS `index-qVRAxP80.css`) Â· PUSHED
-- **Note:** à¸‚à¸­à¸‡à¹à¸­à¸”à¸¡à¸´à¸™à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¸œà¸¹à¸ product_id à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¡à¸µ badge (à¹‚à¸„à¸£à¸‡à¸ªà¸£à¹‰à¸²à¸‡à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸£à¸¹à¹‰à¸›à¸£à¸°à¹€à¸ à¸—) Â· LIVE_TEST_PENDING (Owner visual à¸šà¸™ /shop)
-
----
-
-## R127 â€” 2026-11-27 â€” TOGGLE TRACK HEIGHT 14px â†’ 20px (Owner visual tune à¸«à¸¥à¸±à¸‡ R126 à¸‚à¸¶à¹‰à¸™à¸ˆà¸­à¸ˆà¸£à¸´à¸‡)
-
-- **Context:** R126 à¸—à¸³à¹ƒà¸«à¹‰à¸„à¹ˆà¸² height à¸¡à¸µà¸œà¸¥à¸ˆà¸£à¸´à¸‡à¸„à¸£à¸±à¹‰à¸‡à¹à¸£à¸ (à¸«à¸¥à¸±à¸‡ exempt 48px touch target) â€” Owner à¹€à¸«à¹‡à¸™à¸‚à¸­à¸‡à¸ˆà¸£à¸´à¸‡à¸šà¸™ production à¹à¸¥à¹‰à¸§à¸ªà¸±à¹ˆà¸‡ "à¹€à¸•à¸µà¹‰à¸¢à¹„à¸› à¹ƒà¸Šà¹‰ 40Ã—20 + à¸ˆà¸¸à¸” 10Ã—10"
-- **Fix (2 à¹„à¸Ÿà¸¥à¹Œ):**
-  1. `src/index.css` â€” `.bmb-toggle-track` `height: 14px â†’ 20px` (knob 10Ã—10, `translateX(26px)`, à¸¡à¸¸à¸¡ 3px/2px, carve-out `min-height:0` à¸„à¸‡à¹€à¸”à¸´à¸¡)
-  2. `src/__tests__/theaterMenuControl.test.ts` â€” assertion `height: 20px`
-- **Gates:** tsc 0 Â· lint OK Â· vitest 262 files/3,043 tests PASS Â· build PASS (CSS `index-C-YvGDxU.css`) Â· PUSHED
-- **LIVE_TEST_PENDING:** Owner visual â€” console à¸„à¸§à¸£à¹„à¸”à¹‰ `40pxÃ—20px Â· knob 10px`
+- **Root Cause (deploy drift):** commit `ee660ea` เพิ่ม kind `studio` พร้อมกันทั้ง frontend + EF แต่ช่องทาง deploy ต่างกัน — frontend (Cloudflare Pages auto จาก main) ขึ้นแล้ว ส่วน Edge Function ต้อง deploy มือ (CI ไม่มี job deploy functions) → production EF ยังเป็นรุ่น 3 หมวด (menu/promo/festival) ขณะ frontend ส่ง `kind:'studio'` = 400 `ERR_INVALID_KIND` (`index.ts:122`) — พิสูจน์ด้วย live probe ก่อน deploy: studio→`ERR_INVALID_KIND` ส่วน promo→`ERR_MISSING_SUBJECT` (sanity ผ่าน = ระบบปกติเฉพาะหมวดใหม่)
+- **Deploy:** `supabase functions deploy image-gen` exit=0 — **ไม่แตะ secret ใด ๆ** (IMAGE_GEN_MODELS/IMAGE_GEN_MODEL คงค่าเดิม · สคริปต์ r55 เก่าที่ตั้งลำดับโมเดลย้อนห้ามใช้)
+- **Verify 3 ชั้น:** ① version probe หลัง deploy = `NEW_DEPLOYED` (studio ผ่าน kind+style แล้วโดน `ERR_MISSING_SUBJECT` จาก subject ว่างที่ตั้งใจ = 0 cost ไม่เปลืองเครดิต) ② smoke จริงครบโซ่ = เจนภาพ studio สำเร็จ 200 · โมเดลจริง `qwen/qwen-image-2.1-pro [images-api]` · อัปโหลด `bmb-images/ai-generated/studio/` ถูกอัลบั้ม · **ไฟล์ทดสอบลบทิ้งทันที** (HEAD ยืนยัน 404) ③ negative control หมวดปลอมถูกปฏิเสธเหมือนเดิม
+- **Tests (gates 4/4):** lint 0 (brandNameGuard OK) · vitest **263 files/3,050 tests** 0 fail · tsc+build 0 · **Migration ledger = MATCH** local 233 ⟷ remote 233 (001–233 · localOnly/remoteOnly = [] · ไม่ต้อง repair) · PUSHED (`ab388db`)
+- **New files:** `e2e/_r129DeployImageGen.cjs` · `e2e/_r129ImageGenKindProbe.cjs` · `e2e/_r129ImageGenStudioSmoke.cjs` · `e2e/_r129MigrationLedger.cjs` + evidence `_r129_deploy_imagegen.log` · `_r129_imagegen_probe.json` · `_r129_studio_smoke.json` · `_r129_migration_ledger.json`
+- **LIVE_TEST_PENDING (Owner):** `/admin/marketing` → หมวด "ภาพเมนูอาหาร (Studio)" → สร้างภาพ → ต้องสำเร็จ (ปิดอาการในภาพหน้าจอ 22:48 น.)
 
 ---
 
-## R126 â€” 2026-11-27 â€” TOGGLE HEIGHT FIX: EXEMPT FROM GLOBAL 48px TOUCH TARGET (root cause à¸‚à¸­à¸‡ "à¹à¸à¹‰à¹à¸¥à¹‰à¸§à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™" à¸•à¸¥à¸­à¸”à¸§à¸±à¸™)
+## R128 — 2026-11-27 — THEATER MODE BADGES: ประเภทเมนู + ปฏิทินมุมรูป + "ยังไม่ลงปฏิทิน" (ของแอดมินก็ขึ้นครบ)
 
-- **Root Cause:** `index.css` Phase 3.3 global touch-target rule `button, .btn, [role="button"] { min-height: 48px; min-width: 48px }` (à¸šà¸£à¸£à¸—à¸±à¸” ~2212) clamp à¸„à¸§à¸²à¸¡à¸ªà¸¹à¸‡ track à¸—à¸µà¹ˆà¹€à¸›à¹‡à¸™ `<button role="switch">` â†’ **height à¸—à¸µà¹ˆà¹à¸à¹‰à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡ (R122 18px â†’ R124 9px â†’ R125 4.5px) à¸–à¸¹à¸ min-height 48px à¸—à¸±à¸šà¸ˆà¸™à¸à¸£à¸­à¸š render à¹€à¸›à¹‡à¸™ 40Ã—48 à¸•à¸¥à¸­à¸”** à¸ªà¹ˆà¸§à¸™ knob à¹€à¸›à¹‡à¸™ `<span>` à¹„à¸¡à¹ˆà¸•à¸£à¸‡ selector à¸ˆà¸¶à¸‡à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸ˆà¸£à¸´à¸‡ (14â†’5â†’7.5) â€” à¸­à¸˜à¸´à¸šà¸²à¸¢à¸ à¸²à¸žà¸«à¸™à¹‰à¸²à¸ˆà¸­à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” (à¸à¹‰à¸­à¸™ 40Ã—48 + à¸ˆà¸¸à¸”à¹€à¸¥à¹‡à¸) à¹à¸¥à¸° "hard refresh à¹€à¸—à¹ˆà¸²à¹„à¸£à¸à¹‡à¹€à¸«à¸¡à¸·à¸­à¸™à¹€à¸”à¸´à¸¡" (CSS à¹ƒà¸«à¸¡à¹ˆà¸¡à¸²à¸–à¸¶à¸‡à¸•à¸¥à¸­à¸” à¸›à¸±à¸à¸«à¸²à¸„à¸·à¸­ cascade à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ cache/deploy) Â· test à¹€à¸”à¸´à¸¡à¸­à¹ˆà¸²à¸™ source à¹„à¸Ÿà¸¥à¹Œ (`index.css?raw`) à¸ˆà¸¶à¸‡à¸œà¹ˆà¸²à¸™à¸—à¸±à¹‰à¸‡à¸—à¸µà¹ˆ computed â‰  4.5
-- **Fix (2 à¹„à¸Ÿà¸¥à¹Œ):**
-  1. `src/index.css` â€” (a) carve-out à¸«à¸¥à¸±à¸‡ block touch-target: `.bmb-toggle-track { min-height: 0; min-width: 0 }` (specificity class à¸Šà¸™à¸° `button` element; `[role="button"]` à¹„à¸¡à¹ˆ match à¹€à¸žà¸£à¸²à¸° role="switch") â†’ à¸„à¹ˆà¸² height à¸—à¸µà¹ˆà¹à¸•à¹ˆà¸‡à¸¡à¸µà¸œà¸¥à¸ˆà¸£à¸´à¸‡ (b) à¸„à¹ˆà¸²à¸ªà¸¸à¸”à¸—à¹‰à¸²à¸¢: track `40Ã—14px`, knob `10Ã—10px` (`top:50%` à¸ˆà¸±à¸”à¸à¸¶à¹ˆà¸‡à¸à¸¥à¸²à¸‡), `translateX(26px)` = 40âˆ’10âˆ’2âˆ’2
-  2. `src/__tests__/theaterMenuControl.test.ts` â€” à¸­à¸±à¸›à¹€à¸”à¸• assertion: `height: 14px`, knob `10Ã—10px` + à¹€à¸žà¸´à¹ˆà¸¡ **root-cause lock** `min-height: 0` (à¸à¸±à¸™à¸à¸Ž 48px à¸à¸¥à¸±à¸šà¸¡à¸²à¸—à¸±à¸š)
-- **Gates:** tsc 0 Â· lint OK Â· vitest 262 files/3,043 tests PASS Â· build PASS (CSS `index-014Ka3If.css`) Â· PUSHED
-- **Note:** diagnostics à¸¢à¸·à¸™à¸¢à¸±à¸™à¸”à¹‰à¸§à¸¢ console à¸à¸±à¹ˆà¸‡ production: `track 40Ã—48 Â· knob 7.5` à¸•à¸£à¸‡à¸à¸±à¸š root cause à¹€à¸›à¹Šà¸° Â· LIVE_TEST_PENDING (Owner visual â€” toggle 40Ã—14 + knob 10Ã—10 à¸ˆà¸°à¸‚à¸¶à¹‰à¸™à¸ˆà¸­à¸ˆà¸£à¸´à¸‡à¸«à¸¥à¸±à¸‡ deploy)
-
----
-
-## R125 â€” 2026-11-27 â€” TOGGLE: KNOB +50% / TRACK HEIGHT âˆ’50% (à¸—à¸¸à¸à¸•à¸±à¸§à¸—à¸µà¹ˆà¸¡à¸µ)
-
-- **Root Cause:** à¸«à¸¥à¸±à¸‡ R124 à¸¥à¸” toggle à¹€à¸•à¸µà¹‰à¸¢à¸¥à¸‡ (track 9px, knob 5px) â†’ knob à¹€à¸¥à¹‡à¸à¹€à¸à¸´à¸™à¹„à¸› à¸•à¹‰à¸­à¸‡à¸à¸²à¸£ knob à¹ƒà¸«à¸à¹ˆà¸‚à¸¶à¹‰à¸™ + à¸à¸£à¸­à¸š (track) à¸šà¸²à¸‡à¸¥à¸‡
-- **Fix (2 à¹„à¸Ÿà¸¥à¹Œ, à¸„à¸£à¸­à¸šà¸„à¸¥à¸¸à¸¡ ToggleSwitch à¸—à¸¸à¸à¸•à¸±à¸§à¸—à¸µà¹ˆà¹ƒà¸Šà¹‰ `.bmb-toggle` à¸—à¸±à¹‰à¸‡à¹à¸­à¸›):**
-  1. `src/index.css` â€” `.bmb-toggle-knob` `5Ã—5 â†’ 7.5Ã—7.5px` (+50%) Â· `top: 2px â†’ 50%` + `translateY(-50%)` (à¸ˆà¸±à¸”à¸à¸¶à¹ˆà¸‡à¸à¸¥à¸²à¸‡à¹à¸™à¸§à¸•à¸±à¹‰à¸‡) Â· `.bmb-toggle-track` `height 9 â†’ 4.5px` (âˆ’50%) Â· `.is-on .bmb-toggle-knob` `translateX(31 â†’ 28.5px)` (40âˆ’7.5âˆ’2âˆ’2) â€” à¸„à¸‡à¸¡à¸¸à¸¡ 3px/2px
-  2. `src/__tests__/theaterMenuControl.test.ts` â€” `height: 4.5px` + à¹€à¸žà¸´à¹ˆà¸¡ assertion knob `7.5px` (width/height)
-- **Gates:** tsc 0 Â· lint OK Â· vitest 262 files/3,043 tests PASS Â· build PASS
-- **Note:** knob 7.5px > track 4.5px (à¸•à¸±à¹‰à¸‡à¹ƒà¸ˆ â€” knob à¹ƒà¸«à¸à¹ˆà¸à¸§à¹ˆà¸²à¸à¸£à¸­à¸šà¸šà¸²à¸‡) Â· LIVE_TEST_PENDING (Owner visual)
+- **Root Cause:** การ์ดเธียเตอร์มีของพร้อมใช้อยู่แล้ว (R48 `ScheduleDateBadge` มุมขวาบน + pill "📅 สั่งล่วงหน้า") แต่ **ไม่ทำงานกับของแอดมินเลือก** เพราะ (1) `FoodTheater` ป้อน `scheduledDate = undefined` ตลอด (`_theaterItem ? undefined : schedule[p.id]`) และ (2) synthetic product ไม่สืบทอด `available_preorder/available_same_day/is_preorder` → pill ประเภทไม่ขึ้น · logic "ยังไม่ลงปฏิทิน" มีแค่ใน toast ตอน add() ไม่ได้แสดงบนการ์ด
+- **Fix (3 ไฟล์):**
+  1. `src/components/theater/FoodTheater.tsx` — picks mapping resolve เมนูจริงจาก `product_id` แล้วสืบทอด `available_preorder/available_same_day/is_preorder` + เก็บ `_realProduct` (title/caption/image ยังเป็นโทนแอดมิน) · render ป้อน `scheduledDate = schedule[_realProduct.id]` (ตัด hack เดิม) — เมนูที่ผูกจริงและลงปฏิทินแล้วจึงได้ปฏิทิน
+  2. `src/components/theater/TheaterCards.tsx` — helper ใหม่ `ModeCornerBadge` (export) มุมเดิมของทั้งสองการ์ด: มีวัน → `ScheduleDateBadge` (มาตรฐาน /menu) · พรีออเดอร์ไม่มีวัน → pill "📅 ยังไม่ลงปฏิทิน" (โทนเทา) · เซมเดย์ → pill "⚡ ส่งวันนี้" (เขียว) · mode null → ไม่ป้าย — ใช้ `deriveOrderMode` canonical (OD-3/OD-5) ส่วนปุ่ม R44 คงเดิมทุก assertion
+  3. `src/__tests__/r128TheaterModeBadges.test.ts` (ใหม่, 7 tests) — render test ผ่าน `React.createElement` (vitest include ไม่รับ .tsx) + source guards: mapping สืบทอดสิทธิ์, scheduledDate จากปฏิทินจริง, การ์ดทั้งสองใช้ ModeCornerBadge
+- **Gates:** tsc 0 · lint OK · vitest 263 files/3,050 tests PASS · build PASS (CSS `index-qVRAxP80.css`) · PUSHED
+- **Note:** ของแอดมินที่ไม่ผูก product_id ยังไม่มี badge (โครงสร้างยังไม่รู้ประเภท) · LIVE_TEST_PENDING (Owner visual บน /shop)
 
 ---
 
-## R124 â€” 2026-11-27 â€” THEATER MENU CONTROL: MOVE TO /admin/products + TOGGLE HEIGHT âˆ’50%
+## R127 — 2026-11-27 — TOGGLE TRACK HEIGHT 14px → 20px (Owner visual tune หลัง R126 ขึ้นจอจริง)
 
-- **Root Cause:** à¸à¸¥à¹ˆà¸­à¸‡ `TheaterMenuControl` à¸–à¸¹à¸à¸§à¸²à¸‡à¹„à¸§à¹‰à¸šà¸™à¸«à¸™à¹‰à¸²à¹à¸£à¸ `/shop` (`HomePage.tsx`) à¸—à¸±à¹‰à¸‡à¸—à¸µà¹ˆà¹€à¸›à¹‡à¸™à¸à¸¥à¹ˆà¸­à¸‡à¸„à¸§à¸šà¸„à¸¸à¸¡à¸‚à¸­à¸‡à¸à¹ˆà¸²à¸¢à¹à¸­à¸”à¸¡à¸´à¸™ â†’ à¹€à¸ˆà¹‰à¸²à¸‚à¸­à¸‡à¸£à¹‰à¸²à¸™/à¹à¸­à¸”à¸¡à¸´à¸™à¸«à¸²à¹„à¸¡à¹ˆà¹€à¸ˆà¸­à¹à¸¥à¸°à¸ªà¸±à¸šà¸ªà¸™à¸à¸±à¸šà¸Šà¹ˆà¸­à¸‡ "ðŸŽ­ Theater Carousel" à¹ƒà¸™à¸Ÿà¸­à¸£à¹Œà¸¡ `/admin/media-portfolio` (à¸„à¸™à¸¥à¸°à¸•à¸±à¸§à¸à¸±à¸™ â€” à¸­à¸±à¸™à¸«à¸¥à¸±à¸‡ à¹€à¸›à¹‡à¸™ `<input type="checkbox">`)
-- **Fix (4 à¹„à¸Ÿà¸¥à¹Œ):**
-  1. `src/pages/HomePage.tsx` â€” à¸¥à¸š import `TheaterMenuControl` + à¸¥à¸š render `<TheaterMenuControl products={products} />` à¸­à¸­à¸à¸ˆà¸²à¸à¸«à¸™à¹‰à¸² `/shop` (à¸„à¸‡ `products` à¸ªà¹ˆà¸§à¸™à¸­à¸·à¹ˆà¸™à¹„à¸§à¹‰à¸„à¸£à¸š)
-  2. `src/pages/admin/AdminProducts.tsx` â€” à¹€à¸žà¸´à¹ˆà¸¡ import + render `<TheaterMenuControl products={products} />` **à¸à¹ˆà¸­à¸™** `<HomePopularManager>` (à¸„à¸·à¸­à¹€à¸«à¸™à¸·à¸­à¹à¸œà¸‡ ðŸ”¥ à¹€à¸¡à¸™à¸¹à¸¢à¸­à¸”à¸™à¸´à¸¢à¸¡ à¸«à¸™à¹‰à¸²à¹à¸£à¸) â†’ à¸à¸¥à¹ˆà¸­à¸‡à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™à¸«à¸™à¹‰à¸² `/admin/products` à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™
-  3. `src/index.css` â€” `.bmb-toggle-track` `height 18px â†’ 9px` (à¸¥à¸” 50%) Â· `.bmb-toggle-knob` `14Ã—14 â†’ 5Ã—5` Â· `translateX(22px) â†’ 31px` (40âˆ’5âˆ’2âˆ’2) Â· à¹€à¸‡à¸² `0 2px 6px â†’ 0 1px 3px` â€” à¸„à¸‡à¸¡à¸¸à¸¡ 3px/2px (à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸§à¸‡à¸à¸¥à¸¡/à¹à¸„à¸›à¸‹à¸¹à¸¥)
-  4. `src/__tests__/theaterMenuControl.test.ts` â€” à¸­à¸±à¸›à¹€à¸”à¸•à¸‚à¹‰à¸­à¸•à¸à¸¥à¸‡: control à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™ `AdminProducts` à¸à¹ˆà¸­à¸™ `HomePopularManager` Â· `HomePage` à¹„à¸¡à¹ˆà¸¡à¸µ `<TheaterMenuControl>` à¹à¸¥à¹‰à¸§ Â· `height: 9px`
-- **Gates:** tsc 0 Â· lint OK Â· vitest 262 files/3,043 tests PASS Â· build PASS Â· PUSHED (`1124b2f`)
-- **Note:** role gate à¸„à¸‡à¹€à¸”à¸´à¸¡ (admin/owner/manager) â€” à¸«à¸™à¹‰à¸² `/admin/*` à¸¡à¸µ `AdminPage` gate à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§; `<input type="checkbox">` à¸›à¸à¸•à¸´à¹„à¸¡à¹ˆà¸–à¸¹à¸à¹à¸•à¸°
+- **Context:** R126 ทำให้ค่า height มีผลจริงครั้งแรก (หลัง exempt 48px touch target) — Owner เห็นของจริงบน production แล้วสั่ง "เตี้ยไป ใช้ 40×20 + จุด 10×10"
+- **Fix (2 ไฟล์):**
+  1. `src/index.css` — `.bmb-toggle-track` `height: 14px → 20px` (knob 10×10, `translateX(26px)`, มุม 3px/2px, carve-out `min-height:0` คงเดิม)
+  2. `src/__tests__/theaterMenuControl.test.ts` — assertion `height: 20px`
+- **Gates:** tsc 0 · lint OK · vitest 262 files/3,043 tests PASS · build PASS (CSS `index-C-YvGDxU.css`) · PUSHED
+- **LIVE_TEST_PENDING:** Owner visual — console ควรได้ `40px×20px · knob 10px`
 
 ---
 
-## R123i â€” 2026-11-27 â€” FLOATING AD: CONSOLIDATE TO SINGLE TOGGLE (à¸•à¸±à¸”à¸ªà¸§à¸´à¸•à¸Šà¹Œà¸‹à¹‰à¸³à¸‹à¹‰à¸­à¸™ + à¸•à¸±à¸” race à¸à¸£à¸°à¸žà¸£à¸´à¸š)
+## R126 — 2026-11-27 — TOGGLE HEIGHT FIX: EXEMPT FROM GLOBAL 48px TOUCH TARGET (root cause ของ "แก้แล้วไม่เปลี่ยน" ตลอดวัน)
 
-- **Root Cause:** Floating Ad à¸¡à¸µà¸ªà¸§à¸´à¸•à¸Šà¹Œà¹€à¸›à¸´à¸”/à¸›à¸´à¸” **2 à¸•à¸±à¸§à¸‹à¹‰à¸­à¸™à¸à¸±à¸™** à¸„à¸™à¸¥à¸°à¸„à¸µà¸¢à¹Œà¹ƒà¸™ `business_settings` â€” â‘  `floating_ad_enabled` (kill switch à¹ƒà¸™ AdminSettings, testId `floating-ad-toggle`) à¹à¸¥à¸° â‘¡ `floating_ad_config.enabled` (master à¹ƒà¸™ FloatingAdTab) Â· `FloatingAdBanners` à¸¡à¸µ `useState(true)` à¹à¸¥à¹‰à¸§à¸„à¹ˆà¸­à¸¢ fetch `floating_ad_enabled` à¹à¸šà¸š async â†’ à¸£à¸­à¸šà¹à¸£à¸ render à¸à¹ˆà¸­à¸™à¹€à¸ªà¸¡à¸­ à¹à¸¥à¹‰à¸§à¸„à¹ˆà¸­à¸¢à¸«à¸²à¸¢ = **à¸à¸£à¸°à¸žà¸£à¸´à¸šà¸•à¸­à¸™à¹‚à¸«à¸¥à¸”** Â· à¸–à¹‰à¸²à¸•à¸±à¹‰à¸‡à¸ªà¸­à¸‡à¸•à¸±à¸§à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¸à¸±à¸™ = à¸›à¸´à¸”à¹à¸¥à¹‰à¸§à¹‚à¸œà¸¥à¹ˆà¸­à¸µà¸
+- **Root Cause:** `index.css` Phase 3.3 global touch-target rule `button, .btn, [role="button"] { min-height: 48px; min-width: 48px }` (บรรทัด ~2212) clamp ความสูง track ที่เป็น `<button role="switch">` → **height ที่แก้ทุกครั้ง (R122 18px → R124 9px → R125 4.5px) ถูก min-height 48px ทับจนกรอบ render เป็น 40×48 ตลอด** ส่วน knob เป็น `<span>` ไม่ตรง selector จึงเปลี่ยนจริง (14→5→7.5) — อธิบายภาพหน้าจอทั้งหมด (ก้อน 40×48 + จุดเล็ก) และ "hard refresh เท่าไรก็เหมือนเดิม" (CSS ใหม่มาถึงตลอด ปัญหาคือ cascade ไม่ใช่ cache/deploy) · test เดิมอ่าน source ไฟล์ (`index.css?raw`) จึงผ่านทั้งที่ computed ≠ 4.5
+- **Fix (2 ไฟล์):**
+  1. `src/index.css` — (a) carve-out หลัง block touch-target: `.bmb-toggle-track { min-height: 0; min-width: 0 }` (specificity class ชนะ `button` element; `[role="button"]` ไม่ match เพราะ role="switch") → ค่า height ที่แต่งมีผลจริง (b) ค่าสุดท้าย: track `40×14px`, knob `10×10px` (`top:50%` จัดกึ่งกลาง), `translateX(26px)` = 40−10−2−2
+  2. `src/__tests__/theaterMenuControl.test.ts` — อัปเดต assertion: `height: 14px`, knob `10×10px` + เพิ่ม **root-cause lock** `min-height: 0` (กันกฎ 48px กลับมาทับ)
+- **Gates:** tsc 0 · lint OK · vitest 262 files/3,043 tests PASS · build PASS (CSS `index-014Ka3If.css`) · PUSHED
+- **Note:** diagnostics ยืนยันด้วย console ฝั่ง production: `track 40×48 · knob 7.5` ตรงกับ root cause เป๊ะ · LIVE_TEST_PENDING (Owner visual — toggle 40×14 + knob 10×10 จะขึ้นจอจริงหลัง deploy)
+
+---
+
+## R125 — 2026-11-27 — TOGGLE: KNOB +50% / TRACK HEIGHT −50% (ทุกตัวที่มี)
+
+- **Root Cause:** หลัง R124 ลด toggle เตี้ยลง (track 9px, knob 5px) → knob เล็กเกินไป ต้องการ knob ใหญ่ขึ้น + กรอบ (track) บางลง
+- **Fix (2 ไฟล์, ครอบคลุม ToggleSwitch ทุกตัวที่ใช้ `.bmb-toggle` ทั้งแอป):**
+  1. `src/index.css` — `.bmb-toggle-knob` `5×5 → 7.5×7.5px` (+50%) · `top: 2px → 50%` + `translateY(-50%)` (จัดกึ่งกลางแนวตั้ง) · `.bmb-toggle-track` `height 9 → 4.5px` (−50%) · `.is-on .bmb-toggle-knob` `translateX(31 → 28.5px)` (40−7.5−2−2) — คงมุม 3px/2px
+  2. `src/__tests__/theaterMenuControl.test.ts` — `height: 4.5px` + เพิ่ม assertion knob `7.5px` (width/height)
+- **Gates:** tsc 0 · lint OK · vitest 262 files/3,043 tests PASS · build PASS
+- **Note:** knob 7.5px > track 4.5px (ตั้งใจ — knob ใหญ่กว่ากรอบบาง) · LIVE_TEST_PENDING (Owner visual)
+
+---
+
+## R124 — 2026-11-27 — THEATER MENU CONTROL: MOVE TO /admin/products + TOGGLE HEIGHT −50%
+
+- **Root Cause:** กล่อง `TheaterMenuControl` ถูกวางไว้บนหน้าแรก `/shop` (`HomePage.tsx`) ทั้งที่เป็นกล่องควบคุมของฝ่ายแอดมิน → เจ้าของร้าน/แอดมินหาไม่เจอและสับสนกับช่อง "🎭 Theater Carousel" ในฟอร์ม `/admin/media-portfolio` (คนละตัวกัน — อันหลัง เป็น `<input type="checkbox">`)
+- **Fix (4 ไฟล์):**
+  1. `src/pages/HomePage.tsx` — ลบ import `TheaterMenuControl` + ลบ render `<TheaterMenuControl products={products} />` ออกจากหน้า `/shop` (คง `products` ส่วนอื่นไว้ครบ)
+  2. `src/pages/admin/AdminProducts.tsx` — เพิ่ม import + render `<TheaterMenuControl products={products} />` **ก่อน** `<HomePopularManager>` (คือเหนือแผง 🔥 เมนูยอดนิยม หน้าแรก) → กล่องอยู่ในหน้า `/admin/products` เท่านั้น
+  3. `src/index.css` — `.bmb-toggle-track` `height 18px → 9px` (ลด 50%) · `.bmb-toggle-knob` `14×14 → 5×5` · `translateX(22px) → 31px` (40−5−2−2) · เงา `0 2px 6px → 0 1px 3px` — คงมุม 3px/2px (ไม่ใช่วงกลม/แคปซูล)
+  4. `src/__tests__/theaterMenuControl.test.ts` — อัปเดตข้อตกลง: control อยู่ใน `AdminProducts` ก่อน `HomePopularManager` · `HomePage` ไม่มี `<TheaterMenuControl>` แล้ว · `height: 9px`
+- **Gates:** tsc 0 · lint OK · vitest 262 files/3,043 tests PASS · build PASS · PUSHED (`1124b2f`)
+- **Note:** role gate คงเดิม (admin/owner/manager) — หน้า `/admin/*` มี `AdminPage` gate อยู่แล้ว; `<input type="checkbox">` ปกติไม่ถูกแตะ
+
+---
+
+## R123i — 2026-11-27 — FLOATING AD: CONSOLIDATE TO SINGLE TOGGLE (ตัดสวิตช์ซ้ำซ้อน + ตัด race กระพริบ)
+
+- **Root Cause:** Floating Ad มีสวิตช์เปิด/ปิด **2 ตัวซ้อนกัน** คนละคีย์ใน `business_settings` — ① `floating_ad_enabled` (kill switch ใน AdminSettings, testId `floating-ad-toggle`) และ ② `floating_ad_config.enabled` (master ใน FloatingAdTab) · `FloatingAdBanners` มี `useState(true)` แล้วค่อย fetch `floating_ad_enabled` แบบ async → รอบแรก render ก่อนเสมอ แล้วค่อยหาย = **กระพริบตอนโหลด** · ถ้าตั้งสองตัวไม่ตรงกัน = ปิดแล้วโผล่อีก
 - **Fix (single source = `floating_ad_config.enabled`):**
-  1. `src/components/home/FloatingAdBanners.tsx` â€” à¸¥à¸š `floatAdEnabled` state + kill-switch `useEffect` (async fetch `floating_ad_enabled`/`floating_ad_config`) Â· à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ early-return à¹€à¸›à¹‡à¸™ `if (config?.enabled === false) return null` (à¹€à¸Šà¸·à¹ˆà¸­à¸¡ config prop à¸ˆà¸²à¸ HomePage) â†’ à¸•à¸±à¸” default-true = à¸«à¸²à¸¢ flash
-  2. `src/pages/admin/AdminSettings.tsx` â€” à¸¥à¸šà¸„à¸²à¸£à¹Œà¸” "Floating Ad Kill Switch" (`floating-ad-switch`/`floating-ad-toggle`) + à¸•à¸±à¸” `floating_ad_enabled` à¸­à¸­à¸à¸ˆà¸²à¸ `TYPED_FORM_KEYS` â†’ à¹€à¸«à¸¥à¸·à¸­à¸ªà¸§à¸´à¸•à¸Šà¹Œà¹€à¸”à¸µà¸¢à¸§à¹ƒà¸™ FloatingAdTab
-  3. `src/pages/HomePage.tsx` â€” à¸„à¸‡ gate `floatingAdConfig.enabled` (à¸šà¸£à¸£à¸—à¸±à¸” 613) à¹€à¸›à¹‡à¸™ single source (à¹„à¸¡à¹ˆà¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™)
-  4. `src/lib/bmbAdminApi_settings.ts` â€” à¸„à¸‡ `getFloatingAdConfig` (à¸­à¹ˆà¸²à¸™ `floating_ad_config` à¹€à¸›à¹‡à¸™à¸«à¸¥à¸±à¸, legacy `floating_ad_enabled` à¹€à¸›à¹‡à¸™ fallback migration à¸„à¸£à¸±à¹‰à¸‡à¹€à¸”à¸µà¸¢à¸§)
-- **Gates:** tsc 0 Â· lint OK Â· vitest 3,029 PASS Â· build PASS
+  1. `src/components/home/FloatingAdBanners.tsx` — ลบ `floatAdEnabled` state + kill-switch `useEffect` (async fetch `floating_ad_enabled`/`floating_ad_config`) · เปลี่ยน early-return เป็น `if (config?.enabled === false) return null` (เชื่อม config prop จาก HomePage) → ตัด default-true = หาย flash
+  2. `src/pages/admin/AdminSettings.tsx` — ลบคาร์ด "Floating Ad Kill Switch" (`floating-ad-switch`/`floating-ad-toggle`) + ตัด `floating_ad_enabled` ออกจาก `TYPED_FORM_KEYS` → เหลือสวิตช์เดียวใน FloatingAdTab
+  3. `src/pages/HomePage.tsx` — คง gate `floatingAdConfig.enabled` (บรรทัด 613) เป็น single source (ไม่เปลี่ยน)
+  4. `src/lib/bmbAdminApi_settings.ts` — คง `getFloatingAdConfig` (อ่าน `floating_ad_config` เป็นหลัก, legacy `floating_ad_enabled` เป็น fallback migration ครั้งเดียว)
+- **Gates:** tsc 0 · lint OK · vitest 3,029 PASS · build PASS
 
 ---
 
-## R120 â€” 2026-11-27 â€” SECTION-FLOAT-MASCOT: POSITION:ABSOLUTE + FLOAT AMPLITUDE FIX (à¸¡à¸²à¸ªà¸„à¸­à¸•à¸¥à¸­à¸¢à¸žà¹‰à¸™à¸­à¸­à¸à¸ˆà¸²à¸à¹€à¸Ÿà¸£à¸¡à¸«à¸±à¸§à¸‚à¹‰à¸­)
+## R120 — 2026-11-27 — SECTION-FLOAT-MASCOT: POSITION:ABSOLUTE + FLOAT AMPLITUDE FIX (มาสคอตลอยพ้นออกจากเฟรมหัวข้อ)
 
-- **Root Cause:** `.section-float-mascot` à¹€à¸›à¹‡à¸™ `display: inline-block` à¹ƒà¸™ normal flow à¸ à¸²à¸¢à¹ƒà¸™à¸à¸¥à¹ˆà¸­à¸‡à¸«à¸±à¸§à¸‚à¹‰à¸­ `<h2>/<h3 class="flex items-center">` â€” `animation: float` (`translateY(-10px)`) à¹à¸à¸§à¹ˆà¸‡à¹à¸„à¹ˆà¹ƒà¸™à¸šà¸£à¸£à¸—à¸±à¸”à¸«à¸±à¸§à¸‚à¹‰à¸­ (line-box) â†’ à¸•à¸­à¸™à¸¥à¸­à¸¢à¸‚à¸¶à¹‰à¸™à¸–à¸¶à¸‡à¸ˆà¸¸à¸”à¸ªà¸¹à¸‡à¸ªà¸¸à¸”à¸ªà¹ˆà¸§à¸™à¸šà¸™à¸‚à¸­à¸‡ badge à¸Šà¸™à¸‚à¸­à¸šà¸«à¸±à¸§à¸‚à¹‰à¸­à¹à¸¥à¹‰à¸§à¸–à¸¹à¸à¸•à¸±à¸” ("à¸‚à¸²à¸”" à¸•à¸­à¸™à¸šà¸™) â€” à¸¡à¸±à¸™à¹„à¸¡à¹ˆà¸ªà¸²à¸¡à¸²à¸£à¸– "à¸¥à¸­à¸¢à¸­à¸­à¸à¸™à¸­à¸à¹€à¸Ÿà¸£à¸¡" à¹„à¸”à¹‰à¹€à¸žà¸£à¸²à¸°à¸–à¸¹à¸à¸à¸±à¸à¸­à¸¢à¸¹à¹ˆà¹ƒà¸™à¸à¸¥à¹ˆà¸­à¸‡à¸«à¸±à¸§à¸‚à¹‰à¸­
-- **Fix (2 à¹„à¸Ÿà¸¥à¹Œ):**
-  1. `src/index.css` â€” `.section-float-mascot`: à¹€à¸žà¸´à¹ˆà¸¡ `position: absolute; right: 0; top: 50%; transform: translateY(-50%)` â†’ badge à¸­à¸­à¸à¸ˆà¸²à¸ normal flow à¹„à¸¡à¹ˆà¸–à¸¹à¸à¸ˆà¸³à¸à¸±à¸”à¹‚à¸”à¸¢ line-box à¸‚à¸­à¸‡à¸«à¸±à¸§à¸‚à¹‰à¸­; `@keyframes float` amplitude `-10px â†’ -22px` à¹ƒà¸«à¹‰à¹€à¸«à¹‡à¸™à¸à¸²à¸£à¸¥à¸­à¸¢à¸Šà¸±à¸”à¹€à¸ˆà¸™à¸žà¹‰à¸™à¸‚à¸­à¸šà¸«à¸±à¸§à¸‚à¹‰à¸­; à¸¥à¸š duplicate `@keyframes float` (à¸šà¸£à¸£à¸—à¸±à¸” 358)
-  2. **8 à¹„à¸Ÿà¸¥à¹Œ heading containers** â€” à¹€à¸žà¸´à¹ˆà¸¡ `relative` + `pr-10` (à¸à¸±à¸™à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸Šà¸™ badge): `HomePage.tsx` (3 à¸ˆà¸¸à¸”: Popular/SameDay/PreOrder) Â· `CategorySections.tsx` Â· `MenuPage.tsx` Â· `ReviewPage.tsx` (2 à¸ˆà¸¸à¸”) Â· `PromotionStrip.tsx` Â· `VerifiedReviewsSection.tsx` Â· `ReviewCarouselSection.tsx`
-- **Gates:** tsc 0 Â· lint OK Â· vitest 259 files/3,029 tests PASS Â· build PASS (PWA v1.3.0)
+- **Root Cause:** `.section-float-mascot` เป็น `display: inline-block` ใน normal flow ภายในกล่องหัวข้อ `<h2>/<h3 class="flex items-center">` — `animation: float` (`translateY(-10px)`) แกว่งแค่ในบรรทัดหัวข้อ (line-box) → ตอนลอยขึ้นถึงจุดสูงสุดส่วนบนของ badge ชนขอบหัวข้อแล้วถูกตัด ("ขาด" ตอนบน) — มันไม่สามารถ "ลอยออกนอกเฟรม" ได้เพราะถูกกักอยู่ในกล่องหัวข้อ
+- **Fix (2 ไฟล์):**
+  1. `src/index.css` — `.section-float-mascot`: เพิ่ม `position: absolute; right: 0; top: 50%; transform: translateY(-50%)` → badge ออกจาก normal flow ไม่ถูกจำกัดโดย line-box ของหัวข้อ; `@keyframes float` amplitude `-10px → -22px` ให้เห็นการลอยชัดเจนพ้นขอบหัวข้อ; ลบ duplicate `@keyframes float` (บรรทัด 358)
+  2. **8 ไฟล์ heading containers** — เพิ่ม `relative` + `pr-10` (กันข้อความชน badge): `HomePage.tsx` (3 จุด: Popular/SameDay/PreOrder) · `CategorySections.tsx` · `MenuPage.tsx` · `ReviewPage.tsx` (2 จุด) · `PromotionStrip.tsx` · `VerifiedReviewsSection.tsx` · `ReviewCarouselSection.tsx`
+- **Gates:** tsc 0 · lint OK · vitest 259 files/3,029 tests PASS · build PASS (PWA v1.3.0)
 - **Test:** LIVE_TEST_PENDING (Owner visual test on production)
 
 ---
 
-- **Backup gate:** no restorable backup existed (PITR off, backups=[]); created `supabase db dump --linked` â†’ `D:\A PROJECT\backups\backup_pre233_2026-11-26.sql` (708,421 B Â· SHA-256 36209070â€¦FF736); restore-tested on Docker postgres:16 (77 public tables).
-- **Apply:** Owner `db push --include-all` created schema 219â€“228+233 (verified via fresh remote dump). **Ledger drift** (schema applied, `schema_migrations` blank) â†’ `supabase migration repair --status applied 219 220 221 222 223 224 225 226 227 228 233` â†’ `migration list` = 001â€“233 all applied, no gaps/dups.
-- **Rules:** added UNIVERSAL_MASTER_AI_RULES Â§18 (Migration Ledger Integrity: prevent/diagnose/fix) + AI_ENTRYPOINT rule 20 + BMB_AI_WORKING_STATE Â§3.6.
+- **Backup gate:** no restorable backup existed (PITR off, backups=[]); created `supabase db dump --linked` → `D:\A PROJECT\backups\backup_pre233_2026-11-26.sql` (708,421 B · SHA-256 36209070…FF736); restore-tested on Docker postgres:16 (77 public tables).
+- **Apply:** Owner `db push --include-all` created schema 219–228+233 (verified via fresh remote dump). **Ledger drift** (schema applied, `schema_migrations` blank) → `supabase migration repair --status applied 219 220 221 222 223 224 225 226 227 228 233` → `migration list` = 001–233 all applied, no gaps/dups.
+- **Rules:** added UNIVERSAL_MASTER_AI_RULES §18 (Migration Ledger Integrity: prevent/diagnose/fix) + AI_ENTRYPOINT rule 20 + BMB_AI_WORKING_STATE §3.6.
 - **Remaining:** live OCR/PO/GRN + regression (Owner). PITR disabled (Owner accepted manual dump).
 
-## R111 â€” 2026-11-26 â€” PHASE 2 WP2: PO WORKFLOW RPC (MIGRATION 224) + API + DB INTEGRATION TESTS
+## R111 — 2026-11-26 — PHASE 2 WP2: PO WORKFLOW RPC (MIGRATION 224) + API + DB INTEGRATION TESTS
 
-## R118 â€” 2026-11-26 â€” PRODUCTION-FIRST POLICY ADOPTED + PHASE 2 HONEST STATUS
+## R118 — 2026-11-26 — PRODUCTION-FIRST POLICY ADOPTED + PHASE 2 HONEST STATUS
 
 - **Owner Master Rule (Production-First):** no auto-staging; production = single real system; migration parity mandatory; incremental Expand-Migrate-Contract delivery; production writes/deploy need explicit Owner authorization; testing reported by type (no substitution, no skipped-E2E-as-pass); completion reported as 7 separate levels (never single "COMPLETE"); no endless development.
-- **Phase 2 honest status:** Development Complete Â· Committed&Pushed (HEAD=origin/main=3b4349e) Â· Migration Ready (219-228, Docker replay 232 OK) Â· NOT deploy-approved Â· NOT deployed Â· NOT prod-smoke Â· NOT Owner-accepted. E2E (WP3/WP5) NOT proven (no test env by policy).
+- **Phase 2 honest status:** Development Complete · Committed&Pushed (HEAD=origin/main=3b4349e) · Migration Ready (219-228, Docker replay 232 OK) · NOT deploy-approved · NOT deployed · NOT prod-smoke · NOT Owner-accepted. E2E (WP3/WP5) NOT proven (no test env by policy).
 - **No deploy performed. Production ledger still 218. Tree clean.**
 
-## R117 â€” 2026-11-26 â€” PHASE 2 WP9+WP10: FULL REGRESSION + READINESS/HANDOFF
+## R117 — 2026-11-26 — PHASE 2 WP9+WP10: FULL REGRESSION + READINESS/HANDOFF
 
-- **WP9 Full regression:** Docker replay 001â†’228 `migrations=232 OK / 0 FAIL` + Phase 1 (124-213, 214-218) + Phase 2 (219-223, 224, 225, 226, 227/228) contracts ALL GREEN Â· vitest 256/3,014 Â· lint 0 Â· tsc 0 Â· build PASS
-- **WP10 Readiness:** docs/PHASE2_READINESS_WP10.md (scope table, test evidence, security posture, remediations, known limitations, next steps) Â· WORKING_STATE handoff r14
-- **Production:** NOT deployed (ledger 218) â€” separate Owner approval required
+- **WP9 Full regression:** Docker replay 001→228 `migrations=232 OK / 0 FAIL` + Phase 1 (124-213, 214-218) + Phase 2 (219-223, 224, 225, 226, 227/228) contracts ALL GREEN · vitest 256/3,014 · lint 0 · tsc 0 · build PASS
+- **WP10 Readiness:** docs/PHASE2_READINESS_WP10.md (scope table, test evidence, security posture, remediations, known limitations, next steps) · WORKING_STATE handoff r14
+- **Production:** NOT deployed (ledger 218) — separate Owner approval required
 - **Known limitations:** WP3/WP5 E2E specs LIVE_TEST_PENDING (need staging + DB 219-228 + auth)
 
-## R116 â€” 2026-11-26 â€” PHASE 2 WP7+WP8: PRICE HISTORY + PO DASHBOARD READ APIs (227/228) + DASHBOARD UI
+## R116 — 2026-11-26 — PHASE 2 WP7+WP8: PRICE HISTORY + PO DASHBOARD READ APIs (227/228) + DASHBOARD UI
 
 - **Task:** PHASE2-WP7/WP8 (Owner Master Directive continuous execution)
-- **Migrations 227/228 (TEST DB only):** get_purchase_price_history + get_po_dashboard â€” both SECURITY INVOKER (RLS m223 enforced, branch/tenant scoped). REMEDIATION: wrapped jsonb_agg subqueries (staged nested-aggregate/GROUP BY bug)
+- **Migrations 227/228 (TEST DB only):** get_purchase_price_history + get_po_dashboard — both SECURITY INVOKER (RLS m223 enforced, branch/tenant scoped). REMEDIATION: wrapped jsonb_agg subqueries (staged nested-aggregate/GROUP BY bug)
 - **API + UI:** src/lib/bmbAdminApi_purchaseAnalytics.ts + types PurchasePriceHistory/PODashboard; src/pages/admin/PurchaseDashboardPage.tsx (KPI + action lists, real RPC) as first PurchaseHub tab
-- **Tests:** DB e2e/contracts_wp7_wp8_227_228.sql 6 cases ALL PASS (INVOKER + RLS branch isolation price history + dashboard, admin cross-branch, filters) Â· static 5 + API 3 Â· wired replay
-- **Gates:** replay 001-228 migrations=232 OK/0 FAIL + all contracts ALL GREEN Â· vitest 3,014 Â· lint 0 Â· tsc 0 Â· build PASS Â· production untouched (218)
+- **Tests:** DB e2e/contracts_wp7_wp8_227_228.sql 6 cases ALL PASS (INVOKER + RLS branch isolation price history + dashboard, admin cross-branch, filters) · static 5 + API 3 · wired replay
+- **Gates:** replay 001-228 migrations=232 OK/0 FAIL + all contracts ALL GREEN · vitest 3,014 · lint 0 · tsc 0 · build PASS · production untouched (218)
 - **Next:** WP9 (Full regression / security / performance)
 
-## R115 â€” 2026-11-26 â€” PHASE 2 WP6: WAVG POSTING + REVERSAL (MIGRATION 226) + DB INTEGRATION TESTS
+## R115 — 2026-11-26 — PHASE 2 WP6: WAVG POSTING + REVERSAL (MIGRATION 226) + DB INTEGRATION TESTS
 
 - **Task:** PHASE2-WP6 (Owner Master Directive continuous execution)
-- **Scope:** Inventory integration â€” promote staged wp6 to migration 226 + DB tests (no new UI)
-- **Migration 226 (TEST DB only):** calculate_grn_line_landed_cost + compute_grn_payload_hash + post_goods_receipt_line + post_goods_receipt + reverse_grn â€” FOR UPDATE lock order, WAVG from accepted_qty + landed cost, idempotency (key+payload hash / ERR_IDEMPOTENCY_CONFLICT / ERR_ALREADY_POSTED), line double-post guard, reversal positive-mirror + reversal_of (unique once) + itx type=out + correction entry, PO received/status transitions, audit
+- **Scope:** Inventory integration — promote staged wp6 to migration 226 + DB tests (no new UI)
+- **Migration 226 (TEST DB only):** calculate_grn_line_landed_cost + compute_grn_payload_hash + post_goods_receipt_line + post_goods_receipt + reverse_grn — FOR UPDATE lock order, WAVG from accepted_qty + landed cost, idempotency (key+payload hash / ERR_IDEMPOTENCY_CONFLICT / ERR_ALREADY_POSTED), line double-post guard, reversal positive-mirror + reversal_of (unique once) + itx type=out + correction entry, PO received/status transitions, audit
 - **WP6 REMEDIATION:** removed non-existent has_staff_branch_scope; Asia/Bangkok date (m190 gate)
-- **Tests:** DB e2e/contracts_wp6_226.sql 9 cases ALL PASS (post+WAVG stock24/wavg11, idempotent retry no double, hash conflict, already posted, staff role gate, reversal stock0/out/correction/orig reversed, double-reversal reject, line double-post guard) Â· static 10 Â· wired replay
-- **Gates:** replay 001-226 migrations=230 OK/0 FAIL + phase1+phase2+wp2+wp4+wp6 ALL GREEN Â· vitest 256/3,006 Â· lint 0 Â· tsc 0 Â· build PASS Â· production untouched (218)
+- **Tests:** DB e2e/contracts_wp6_226.sql 9 cases ALL PASS (post+WAVG stock24/wavg11, idempotent retry no double, hash conflict, already posted, staff role gate, reversal stock0/out/correction/orig reversed, double-reversal reject, line double-post guard) · static 10 · wired replay
+- **Gates:** replay 001-226 migrations=230 OK/0 FAIL + phase1+phase2+wp2+wp4+wp6 ALL GREEN · vitest 256/3,006 · lint 0 · tsc 0 · build PASS · production untouched (218)
 - **Next:** WP7 (Price History read API)
 
-## R114 â€” 2026-11-26 â€” PHASE 2 WP5: GOODS RECEIVING UI + E2E SPEC
+## R114 — 2026-11-26 — PHASE 2 WP5: GOODS RECEIVING UI + E2E SPEC
 
 - **Task:** PHASE2-WP5 (Owner Master Directive continuous execution)
-- **Scope:** GRN UI in existing PurchaseHub (no duplicate hub) â€” real WP4 API (migration 225), no mock
-- **UI:** src/pages/admin/GoodsReceivingPage.tsx â€” select receivable PO â†’ enter actual qty â†’ auto good/rejected split â†’ save draft â†’ approve (inventory/admin) + detail modal; responsive
-- **Nav:** AdminHubs.tsx â€” new "à¸£à¸±à¸šà¸ªà¸´à¸™à¸„à¹‰à¸² (Goods Receiving)" tab
-- **Tests:** src/__tests__/goodsReceiptsApi.test.ts 3 API-wiring tests PASS Â· e2e/goodsReceiving.spec.ts Playwright createâ†’approve â€” LIVE_TEST_PENDING (staging + DB 225 + auth)
-- **Gates:** tsc 0 Â· lint 0 Â· vitest 255/2,996 Â· build PASS Â· production untouched (218)
+- **Scope:** GRN UI in existing PurchaseHub (no duplicate hub) — real WP4 API (migration 225), no mock
+- **UI:** src/pages/admin/GoodsReceivingPage.tsx — select receivable PO → enter actual qty → auto good/rejected split → save draft → approve (inventory/admin) + detail modal; responsive
+- **Nav:** AdminHubs.tsx — new "รับสินค้า (Goods Receiving)" tab
+- **Tests:** src/__tests__/goodsReceiptsApi.test.ts 3 API-wiring tests PASS · e2e/goodsReceiving.spec.ts Playwright create→approve — LIVE_TEST_PENDING (staging + DB 225 + auth)
+- **Gates:** tsc 0 · lint 0 · vitest 255/2,996 · build PASS · production untouched (218)
 - **Next:** WP6 (WAVG posting/reversal + idempotency)
 
-## R113 â€” 2026-11-26 â€” PHASE 2 WP4: GRN WORKFLOW RPC (MIGRATION 225) + API + DB INTEGRATION TESTS
+## R113 — 2026-11-26 — PHASE 2 WP4: GRN WORKFLOW RPC (MIGRATION 225) + API + DB INTEGRATION TESTS
 
 - **Task:** PHASE2-WP4 (Owner Master Directive continuous execution)
-- **Scope:** GRN Backend â€” promote staged wp4 to migration 225 + API + DB tests (UI = WP5)
+- **Scope:** GRN Backend — promote staged wp4 to migration 225 + API + DB tests (UI = WP5)
 - **Migration 225 (TEST DB only):** generate_grn_number (grn_number_seq + BKK) + create_grn_draft (partial/multi, over-receive guard cumulative committed, accepted+rejected=received, conversion/price/lot snapshot, inherited org, audit) + approve_grn (inventory/admin + draft gate) + has_org_row_scope in-body
 - **WP4 REMEDIATION:** removed non-existent has_staff_branch_scope; Asia/Bangkok date (m190); create gate = is_staff OR is_inventory
 - **API:** src/lib/bmbAdminApi_goodsReceipts.ts + types GoodsReceipt/Line/Form + GRNStatus
-- **Tests:** DB e2e/contracts_wp4_225.sql 8 cases ALL PASS Â· static 8 Â· wired replay
-- **Gates:** replay 001-225 migrations=229 OK/0 FAIL + phase1+phase2+wp2+wp4 ALL GREEN Â· vitest 254/2,993 Â· lint 0 Â· tsc 0 Â· build PASS Â· production untouched (218)
+- **Tests:** DB e2e/contracts_wp4_225.sql 8 cases ALL PASS · static 8 · wired replay
+- **Gates:** replay 001-225 migrations=229 OK/0 FAIL + phase1+phase2+wp2+wp4 ALL GREEN · vitest 254/2,993 · lint 0 · tsc 0 · build PASS · production untouched (218)
 - **Next:** WP5 (GRN UI / E2E)
 
-- **Task:** PHASE2-WP2 (Owner Master Directive 2026-11-26: "WP2 APPROVED TO START AFTER WP1 PUSH VERIFIED" â†’ continuous execution)
-- **Scope:** PO Backend à¸ˆà¸£à¸´à¸‡ â€” promote staged `wp2_po_workflow_rpc.sql` à¹€à¸›à¹‡à¸™ migration 224 + TypeScript API + DB integration tests (UI = WP3)
-- **Migration 224_purchase_order_rpcs.sql (applied to TEST DB only â€” production ledger stays 218):**
-  - `generate_po_number()` â€” po_number_seq (m219) + format PO-YYYYMMDD-{seq:04d} + Asia/Bangkok date
-  - `create_purchase_order(...)` â€” draft + lines, supplier active/conversion>0/qty>0 validation, price fallback last_approved_price, branch guard (ERR_FORBIDDEN_BRANCH), audit
-  - `update_purchase_order(...)` â€” optimistic lock (p_version, ERR_VERSION_MISMATCH) + status gate (draft/submitted) + has_org_row_scope + audit
-  - `submit_purchase_order(...)` â€” draftâ†’submitted + line checks + audit
-  - `approve_purchase_order(...)` â€” finance/admin only (ERR_FORBIDDEN_APPROVER) + submitted gate + writes supplier_products.last_committed_price (Owner B4) + audit
-  - SECURITY DEFINER à¸•à¸£à¸§à¸ˆ role + has_org_row_scope à¸ à¸²à¸¢à¹ƒà¸™à¸•à¸±à¸§à¹€à¸­à¸‡à¸—à¸¸à¸ function (Owner C); GRANT EXECUTE authenticated
-- **WP2 REMEDIATION:** à¸¥à¸š `has_staff_branch_scope()` à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¸¡à¸µà¸­à¸¢à¸¹à¹ˆà¹ƒà¸™ migration à¹ƒà¸” (runtime defect à¹ƒà¸™à¸•à¸±à¸§ staged) â€” redundant à¸à¸±à¸š has_org_row_scope (m223); à¹ƒà¸Šà¹‰ Asia/Bangkok date à¹à¸—à¸™ CURRENT_DATE (à¸à¸±à¸™ m190 BKK gate)
-- **API:** `src/lib/bmbAdminApi_purchaseOrders.ts` (create/update/submit/approve + reads à¸œà¹ˆà¸²à¸™ supabase.rpc/tables à¸ˆà¸£à¸´à¸‡ à¹„à¸¡à¹ˆ mock) Â· types `PurchaseOrderHeader/Line/Form` + `POStatus` (à¹à¸¢à¸à¸ˆà¸²à¸ legacy PurchaseOrder à¹€à¸”à¸´à¸¡)
+- **Task:** PHASE2-WP2 (Owner Master Directive 2026-11-26: "WP2 APPROVED TO START AFTER WP1 PUSH VERIFIED" → continuous execution)
+- **Scope:** PO Backend จริง — promote staged `wp2_po_workflow_rpc.sql` เป็น migration 224 + TypeScript API + DB integration tests (UI = WP3)
+- **Migration 224_purchase_order_rpcs.sql (applied to TEST DB only — production ledger stays 218):**
+  - `generate_po_number()` — po_number_seq (m219) + format PO-YYYYMMDD-{seq:04d} + Asia/Bangkok date
+  - `create_purchase_order(...)` — draft + lines, supplier active/conversion>0/qty>0 validation, price fallback last_approved_price, branch guard (ERR_FORBIDDEN_BRANCH), audit
+  - `update_purchase_order(...)` — optimistic lock (p_version, ERR_VERSION_MISMATCH) + status gate (draft/submitted) + has_org_row_scope + audit
+  - `submit_purchase_order(...)` — draft→submitted + line checks + audit
+  - `approve_purchase_order(...)` — finance/admin only (ERR_FORBIDDEN_APPROVER) + submitted gate + writes supplier_products.last_committed_price (Owner B4) + audit
+  - SECURITY DEFINER ตรวจ role + has_org_row_scope ภายในตัวเองทุก function (Owner C); GRANT EXECUTE authenticated
+- **WP2 REMEDIATION:** ลบ `has_staff_branch_scope()` ที่ไม่มีอยู่ใน migration ใด (runtime defect ในตัว staged) — redundant กับ has_org_row_scope (m223); ใช้ Asia/Bangkok date แทน CURRENT_DATE (กัน m190 BKK gate)
+- **API:** `src/lib/bmbAdminApi_purchaseOrders.ts` (create/update/submit/approve + reads ผ่าน supabase.rpc/tables จริง ไม่ mock) · types `PurchaseOrderHeader/Line/Form` + `POStatus` (แยกจาก legacy PurchaseOrder เดิม)
 - **Tests:**
-  - DB integration `e2e/contracts_wp2_224.sql` â€” 10 cases (number-gen, validation, optimistic lock, duplicate submit, invalid transition, role gate, branch scope, audit) ALL PASS à¸šà¸™ real Postgres
-  - Static `src/__tests__/contracts_224_po_rpcs.test.ts` â€” 17 tests PASS
-  - Wired à¹€à¸‚à¹‰à¸² `e2e/ci/w2_fresh_replay_full.sh`
-- **Gates (all green):** Docker replay 001â†’224 `migrations=228 OK / 0 FAIL` + phase1 + phase2(219-223) + wp2(224) contracts ALL GREEN Â· vitest 252 files/2,980 tests Â· lint 0 Â· tsc 0 Â· build PASS (PWA v1.3.0)
-- **Next:** WP3 (PurchaseHub PO UI / E2E) â€” extend existing PurchaseHub (AdminHubs.tsx), real API, no mock
+  - DB integration `e2e/contracts_wp2_224.sql` — 10 cases (number-gen, validation, optimistic lock, duplicate submit, invalid transition, role gate, branch scope, audit) ALL PASS บน real Postgres
+  - Static `src/__tests__/contracts_224_po_rpcs.test.ts` — 17 tests PASS
+  - Wired เข้า `e2e/ci/w2_fresh_replay_full.sh`
+- **Gates (all green):** Docker replay 001→224 `migrations=228 OK / 0 FAIL` + phase1 + phase2(219-223) + wp2(224) contracts ALL GREEN · vitest 252 files/2,980 tests · lint 0 · tsc 0 · build PASS (PWA v1.3.0)
+- **Next:** WP3 (PurchaseHub PO UI / E2E) — extend existing PurchaseHub (AdminHubs.tsx), real API, no mock
 
-## R110 â€” 2026-11-26 â€” PHASE 2 WP1: SCHEMA MIGRATIONS 219-223 (REMEDIATED + OWNER ACCEPTED + COMMIT)
+## R110 — 2026-11-26 — PHASE 2 WP1: SCHEMA MIGRATIONS 219-223 (REMEDIATED + OWNER ACCEPTED + COMMIT)
 
-- **Task:** PHASE2-WP1-SCHEMA (Owner directive 2026-11-26: "WP1 REMEDIATION & SCOPE CORRECTION" â†’ Final Reconciliation â†’ "à¸„à¸­à¸¡à¸¡à¸´à¸—à¸žà¸¸à¸Šà¹ƒà¸«à¹‰ à¸œà¹ˆà¸²à¸™à¹€à¸‚à¸µà¸¢à¸§à¸«à¸¡à¸”")
-- **Scope:** WP1 = Schema/Constraints/Indexes/RLS/Contract à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ â€” Workflow RPCs à¸¢à¹‰à¸²à¸¢à¹„à¸› `supabase/staged_workflows/` (wp2/w4/w6/w7/w8, à¹„à¸¡à¹ˆ apply)
+- **Task:** PHASE2-WP1-SCHEMA (Owner directive 2026-11-26: "WP1 REMEDIATION & SCOPE CORRECTION" → Final Reconciliation → "คอมมิทพุชให้ ผ่านเขียวหมด")
+- **Scope:** WP1 = Schema/Constraints/Indexes/RLS/Contract เท่านั้น — Workflow RPCs ย้ายไป `supabase/staged_workflows/` (wp2/w4/w6/w7/w8, ไม่ apply)
 - **Migrations 219-223 (additive, idempotent, NOT applied to production):**
   - 219 purchase_orders + purchase_order_lines + po_number_seq (contract PO-YYYYMMDD-{seq})
-  - 220 goods_receipts + lines â€” idempotency_key + payload_hash (uq), reversal_of linkage (uq once, no-idem CHECK, no self-link), grl_acceptance_balance CHECK, à¸¥à¸š price_variance generated col (DEFECT-1)
-  - 221 purchase_price_history append-only (trigger + SELECT/INSERT grants), à¸¥à¸š package_size (DEFECT-5), landed_cost à¸™à¸´à¸¢à¸²à¸¡à¹ƒà¸™ COMMENT (DEFECT-4), +tenant_id/branch_id
+  - 220 goods_receipts + lines — idempotency_key + payload_hash (uq), reversal_of linkage (uq once, no-idem CHECK, no self-link), grl_acceptance_balance CHECK, ลบ price_variance generated col (DEFECT-1)
+  - 221 purchase_price_history append-only (trigger + SELECT/INSERT grants), ลบ package_size (DEFECT-5), landed_cost นิยามใน COMMENT (DEFECT-4), +tenant_id/branch_id
   - 222 inventory_transactions ext (po_id/grn_id/grn_line_id/unit_cost/conversion_snapshot + COMMENT)
-  - 223 RLS org/branch isolation â€” has_org_row_scope (platform/tenant/branch à¸•à¸²à¸¡ m065/071/088/090/146) + 17 policies
-- **DEFECT-1..5 fixed & proven on real Postgres** (à¸•à¸²à¸¡ matrix Â§15.1 à¹ƒà¸™ `docs/PHASE2_DESIGN_REPORT.md`)
-- **Gates (all green):** Docker replay fresh DB `OK=227 FAIL=0` (ledger 223 versions) + Phase 1 contracts (214-218) + regression 124-213 ALL GREEN Â· NEW `e2e/contracts_phase2_219_223.sql` 33 test IDs ALL PASS Â· static 6 files/132 tests (full suite 251 files/2,963 tests) Â· lint 0 Â· tsc 0
-- **Fix during session:** replay grep extraction (NOTICE prefix) Â· test-count reconciliation 36â†’33
-- **Blocked/next:** WP2 (à¸•à¹‰à¸­à¸‡à¹„à¸”à¹‰ Owner à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´à¹à¸¢à¸) â€” à¸”à¸¹ `supabase/staged_workflows/README.md`
+  - 223 RLS org/branch isolation — has_org_row_scope (platform/tenant/branch ตาม m065/071/088/090/146) + 17 policies
+- **DEFECT-1..5 fixed & proven on real Postgres** (ตาม matrix §15.1 ใน `docs/PHASE2_DESIGN_REPORT.md`)
+- **Gates (all green):** Docker replay fresh DB `OK=227 FAIL=0` (ledger 223 versions) + Phase 1 contracts (214-218) + regression 124-213 ALL GREEN · NEW `e2e/contracts_phase2_219_223.sql` 33 test IDs ALL PASS · static 6 files/132 tests (full suite 251 files/2,963 tests) · lint 0 · tsc 0
+- **Fix during session:** replay grep extraction (NOTICE prefix) · test-count reconciliation 36→33
+- **Blocked/next:** WP2 (ต้องได้ Owner อนุมัติแยก) — ดู `supabase/staged_workflows/README.md`
 
-## R109 â€” 2026-11-25 r4 â€” LIVE TEST RESULTS + OWNER DECISIONS (E/F LIVE_VERIFIED, G/H PARTIAL, C-1..C-6 RESOLVED, OMISE RESOLVED)
+## R109 — 2026-11-25 r4 — LIVE TEST RESULTS + OWNER DECISIONS (E/F LIVE_VERIFIED, G/H PARTIAL, C-1..C-6 RESOLVED, OMISE RESOLVED)
 
-**Status:** CODE_CLOSED + GATES PASS â€” All gates green: lint OK, tsc 0, vitest 2830 tests (245 files). Contract suite 67 files ALL GREEN.
+**Status:** CODE_CLOSED + GATES PASS — All gates green: lint OK, tsc 0, vitest 2830 tests (245 files). Contract suite 67 files ALL GREEN.
 
 ### Live Test Results (2026-11-25):
 
 | Group | Tests | Result | Details |
 |-------|-------|--------|---------|
-| **E** (Rider History + Maps) | 7 | âœ… **LIVE_VERIFIED** | E-1..E-6 PASS. OSM fallback verified. E-7 diagnostic. |
-| **F** (Background Music + Mascot + OAuth) | 7 | âœ… **LIVE_VERIFIED** | F-1..F-4, F-7 PASS. F-5, F-6 legacy verified. |
-| **G** (Marketing + Studio + Floating Ad) | 7 | Ã¢ÂÂ¸Ã¯Â¸Â **PARTIAL** | G-1..G-5 PASS (5 tests). G-6, G-7 pending. |
-| **H** (FB Cart Bridge) | 6 | Ã¢ÂÂ¸Ã¯Â¸Â **PARTIAL** | H-3..H-6 PASS (4 tests). H-1, H-2 pending. |
-| **I** (Server Cart + FB IAB + 1 Reply) | 8 | Ã¢ÂÂ¸Ã¯Â¸Â **PAUSED** | Critical path, awaiting Owner test. |
+| **E** (Rider History + Maps) | 7 | ✅ **LIVE_VERIFIED** | E-1..E-6 PASS. OSM fallback verified. E-7 diagnostic. |
+| **F** (Background Music + Mascot + OAuth) | 7 | ✅ **LIVE_VERIFIED** | F-1..F-4, F-7 PASS. F-5, F-6 legacy verified. |
+| **G** (Marketing + Studio + Floating Ad) | 7 | â¸ï¸ **PARTIAL** | G-1..G-5 PASS (5 tests). G-6, G-7 pending. |
+| **H** (FB Cart Bridge) | 6 | â¸ï¸ **PARTIAL** | H-3..H-6 PASS (4 tests). H-1, H-2 pending. |
+| **I** (Server Cart + FB IAB + 1 Reply) | 8 | â¸ï¸ **PAUSED** | Critical path, awaiting Owner test. |
 
-### Owner Decisions â€” C-1..C-6 RESOLVED (2026-11-25):
+### Owner Decisions — C-1..C-6 RESOLVED (2026-11-25):
 
 | Conflict | Decision | Implementation |
 |----------|----------|----------------|
 | **C-1** Pre-order cutoff vs Same-day | Same-day = 24h ordering; Pre-order cutoff for delivery only | Logic already supports both |
 | **C-2** Multi-branch zone overlap | First-registered branch wins | Deterministic assignment via registration timestamp |
-| **C-3** Coupon stacking | Approved â€” implement min-order/max-discount/per-user limits | Add to promotion schema |
-| **C-4** Vote rewards points | **Vote gives points** â€” update m208 to write points_ledger | Migration needed for points_ledger entry |
-| **C-5** CRM consent granularity | **Add granularity** â€” winback/birthday/channel sub-fields | Schema migration for consent sub-fields |
+| **C-3** Coupon stacking | Approved — implement min-order/max-discount/per-user limits | Add to promotion schema |
+| **C-4** Vote rewards points | **Vote gives points** — update m208 to write points_ledger | Migration needed for points_ledger entry |
+| **C-5** CRM consent granularity | **Add granularity** — winback/birthday/channel sub-fields | Schema migration for consent sub-fields |
 | **C-6** Floating ad vs Mascot | **Already fixed** in layout | Mascot repositioned; Floating ad z-index managed |
 
-### Omise TEST Card â€” RESOLVED:
+### Omise TEST Card — RESOLVED:
 - Not a blocker. Stripe QR = primary payment, Omise = fallback.
 
 ### Verification:
-- `npx vitest run` â€” 2830 tests PASS (245 files)
-- `npm run lint` â€” OK
-- `npx tsc --noEmit` â€” 0 errors
+- `npx vitest run` — 2830 tests PASS (245 files)
+- `npm run lint` — OK
+- `npx tsc --noEmit` — 0 errors
 
 ### Next Steps (per Owner order):
 1. Owner audit review of 67 contract files
 2. Complete Live Test Groups G-6, G-7, H-1, H-2, I-1..I-8
-3. Owner Gate Phase 1 â†’ Phase 2
+3. Owner Gate Phase 1 → Phase 2
 4. Phase 1-6 all PAUSED per Owner order
 
 ---
 
-### R108 â€” 2026-11-25 r3 â€” CONTRACT AUDIT CLOSURE 124-213 COMPLETE (15 FILES, 311 TESTS ALL GREEN)
+### R108 — 2026-11-25 r3 — CONTRACT AUDIT CLOSURE 124-213 COMPLETE (15 FILES, 311 TESTS ALL GREEN)
 
-**Status:** CODE_CLOSED + GATES PASS â€” 15 new contract test files covering 28 remaining migrations (179, 181-189, 191-207, 211-213) all passing (311 tests). Combined with existing 52 contract files = 67 files ALL GREEN (0 FAIL) on fresh DB.
+**Status:** CODE_CLOSED + GATES PASS — 15 new contract test files covering 28 remaining migrations (179, 181-189, 191-207, 211-213) all passing (311 tests). Combined with existing 52 contract files = 67 files ALL GREEN (0 FAIL) on fresh DB.
 
 ### Contract Test Files Created (15 files, 311 tests):
-1. `contracts_179_notification_hub.test.ts` (24 tests) â€” channel_identities + notification_outbox + 4 RPCs + feature flags + bmb_notify_http
-2. `contracts_181_186_promotions.test.ts` (13 tests) â€” addon margin rules + promotions BKK date gates
-3. `contracts_182_188_messages.test.ts` (40 tests) â€” order messages + notifications + rider notify + dedup
-4. `contracts_189_197_rider_fallback.test.ts` (24 tests) â€” claim fallback + rider loop fix
-5. `contracts_191_kitchen_bkk.test.ts` (13 tests) â€” kitchen BKK date functions
-6. `contracts_192_193_crm.test.ts` (22 tests) â€” CRM automation + consent
-7. `contracts_194_195_payment.test.ts` (10 tests) â€” payment void enum + close-on-cancel
-8. `contracts_196_206_media_buckets.test.ts` (13 tests) â€” background_music + mascot bucket policies
-9. `contracts_198_200_reviews.test.ts` (23 tests) â€” review moderation + verified rules + anon read behavior
-10. `contracts_201_202_theater.test.ts` (14 tests) â€” theater carousel + approval_id on promotions
-11. `contracts_203_204_ai_memory.test.ts` (29 tests) â€” AI grounding + user_post_context + order memory + review_content sync
-12. `contracts_205_social_actions.test.ts` (16 tests) â€” cancel_order_as_customer + social_timeline_for_web
-13. `contracts_207_211_rider_history.test.ts` (21 tests) â€” my_deliveries v3 dates + v3-fixed RETURN fix
-14. `contracts_212_delivery_sync_hop.test.ts` (26 tests) â€” preparing -> ready_for_dispatch hop + ERR_KITCHEN_NOT_READY guard (3 RPCs)
-15. `contracts_213_cart_payload.test.ts` (6 tests) â€” cart_sessions payload + select_own RLS
+1. `contracts_179_notification_hub.test.ts` (24 tests) — channel_identities + notification_outbox + 4 RPCs + feature flags + bmb_notify_http
+2. `contracts_181_186_promotions.test.ts` (13 tests) — addon margin rules + promotions BKK date gates
+3. `contracts_182_188_messages.test.ts` (40 tests) — order messages + notifications + rider notify + dedup
+4. `contracts_189_197_rider_fallback.test.ts` (24 tests) — claim fallback + rider loop fix
+5. `contracts_191_kitchen_bkk.test.ts` (13 tests) — kitchen BKK date functions
+6. `contracts_192_193_crm.test.ts` (22 tests) — CRM automation + consent
+7. `contracts_194_195_payment.test.ts` (10 tests) — payment void enum + close-on-cancel
+8. `contracts_196_206_media_buckets.test.ts` (13 tests) — background_music + mascot bucket policies
+9. `contracts_198_200_reviews.test.ts` (23 tests) — review moderation + verified rules + anon read behavior
+10. `contracts_201_202_theater.test.ts` (14 tests) — theater carousel + approval_id on promotions
+11. `contracts_203_204_ai_memory.test.ts` (29 tests) — AI grounding + user_post_context + order memory + review_content sync
+12. `contracts_205_social_actions.test.ts` (16 tests) — cancel_order_as_customer + social_timeline_for_web
+13. `contracts_207_211_rider_history.test.ts` (21 tests) — my_deliveries v3 dates + v3-fixed RETURN fix
+14. `contracts_212_delivery_sync_hop.test.ts` (26 tests) — preparing -> ready_for_dispatch hop + ERR_KITCHEN_NOT_READY guard (3 RPCs)
+15. `contracts_213_cart_payload.test.ts` (6 tests) — cart_sessions payload + select_own RLS
 
 ### Key Patterns Enforced:
 - Every test file = `BEGIN ... ROLLBACK` single transaction, runs on fresh DB, no new shims
 - `?raw` import with flexible substring/regex matching (handles truncation)
-- Fixture: auth.users â†’ trigger `handle_new_user` (006) creates profile `customer`; role upgrade via `UPDATE profiles` BEFORE setting JWT (guard 014 bootstrap)
+- Fixture: auth.users → trigger `handle_new_user` (006) creates profile `customer`; role upgrade via `UPDATE profiles` BEFORE setting JWT (guard 014 bootstrap)
 - `set_config('request.jwt.claims', ..., true)` persists for entire transaction
 - `now()` = transaction timestamp; test trigger updated_at requires separate DO blocks (2 transactions)
 - GRANT/REVOKE don't affect superuser; test role permissions via `SET LOCAL ROLE anon/authenticated`
 - PRE_ORDER fixtures need `dropoff_detail` + real `delivery_round_id` + `pre_order_cutoff` '23:59'
 - Time comparisons via `LIKE 'HH:MM%'` (format 15:00:00)
-- 148 supersedes 145 (`same_day_cutoff` = DROPPED); 198/199 supersede 157 (`reviews_anon_read` = DROPPED) â€” tests pin current state
-- NEVER call `bmb_tick_http` real (production EF) â€” verify function exists only
+- 148 supersedes 145 (`same_day_cutoff` = DROPPED); 198/199 supersede 157 (`reviews_anon_read` = DROPPED) — tests pin current state
+- NEVER call `bmb_tick_http` real (production EF) — verify function exists only
 
 ### Verification:
-- `npx vitest run src/__tests__/contracts_*.test.ts` â€” 15 test files, 311 tests PASS
+- `npx vitest run src/__tests__/contracts_*.test.ts` — 15 test files, 311 tests PASS
 - All 15 files follow atomic execution (one file at a time), no macro-prompts, no placeholders
-- Documentation synchronized per Protocol Â§0.3: MASTER_STATUS, WORK_QUEUE, AI_WORKING_STATE, CHANGELOG updated
+- Documentation synchronized per Protocol §0.3: MASTER_STATUS, WORK_QUEUE, AI_WORKING_STATE, CHANGELOG updated
 
 ### Next Steps (per Owner order via commit 9221626):
 1. Owner audit review of 67 contract files
-2. Live Test Groups E, F, G, H, I (35 cases total) â€” Sprint: F+E week 3-4 â†’ G+H week 5-6 â†’ I week 7-8
-3. WAIT for Owner Gate Phase 1 â†’ Phase 2 after I-1/I-2 pass
+2. Live Test Groups E, F, G, H, I (35 cases total) — Sprint: F+E week 3-4 → G+H week 5-6 → I week 7-8
+3. WAIT for Owner Gate Phase 1 → Phase 2 after I-1/I-2 pass
 4. Phase 1-6 all PAUSED per Owner order
 
 ---
 
 ### R107 r2 - Lint fix (commit 1c2f749 "Edit doc BOM") - CI GREEN AGAIN
 - Root cause 1: UTF-8 BOM on BMB_AI_WORKING_STATE / BMB_CHANGELOG / BMB_MASTER_STATUS / BMB_WORK_QUEUE (PowerShell Set-Content -Encoding UTF8 always adds BOM in PS 5.1) - rewritten without BOM via Node fs
-- Root cause 2: Admin_User_Manual_TH.md foreign chars 5 spots (Arabic/Chinese/Hebrew/Chinese = à¸à¸²à¸£à¹Œà¸”/à¸•à¸²à¸¡à¹€à¸§à¸¥à¸²/à¸¢à¸à¹€à¸¥à¸´à¸/à¸„à¸±à¸”à¸à¸£à¸­à¸‡) - fixed to proper Thai
+- Root cause 2: Admin_User_Manual_TH.md foreign chars 5 spots (Arabic/Chinese/Hebrew/Chinese = การ์ด/ตามเวลา/ยกเลิก/คัดกรอง) - fixed to proper Thai
 - Gates after fix: lint OK (languageSanity 2,054 files clean) - tsc 0 - vitest 230 files/2,519 tests PASS
 - New rule: never write .md via PowerShell Set-Content (BOM); use Node fs or Write tool - languageSanity rejects BOM/foreign chars
 
-## R106 â€” 2026-11-25 â€” PHASE 1 (Smart Ingredient Foundation) + CONTRACT AUDIT r1-r3 (PAUSED/HANDOFF)
+## R106 — 2026-11-25 — PHASE 1 (Smart Ingredient Foundation) + CONTRACT AUDIT r1-r3 (PAUSED/HANDOFF)
 
-**Status:** CODE_CLOSED (Phase 1) + IN_PROGRESS (Audit â€” à¸„à¸£à¸­à¸šà¸–à¸¶à¸‡ 180 Â· à¹€à¸«à¸¥à¸·à¸­ 28) â€” pushed
+**Status:** CODE_CLOSED (Phase 1) + IN_PROGRESS (Audit — ครอบถึง 180 · เหลือ 28) — pushed
 
-### Phase 1 â€” Migrations 214-218 applied prod (Owner Decisions B1-B5)
-- 214 suppliers + RLS (is_inventory/is_kitchen/is_pos/is_finance à¸ˆà¸²à¸ m146) Â· 215 inventory.supplier_id FK + backfill Â· 216 inventory enriched (prep_yield/purchase_unit/use_unit/conversion_factor/package/weights/wavg_cost/last_purchase_price/last_approved_price) Â· 217 supplier_products (3 price states: committed/realized/approved) Â· 218 recipes batch yield + cost_per_unit
-- APIs: `bmbAdminApi_suppliers.ts` + `bmbAdminApi_supplierProducts.ts` Â· Types: Supplier*/SupplierProduct*/extended Ingredient+RecipeRow
-- Gates: tsc 0 Â· lint OK Â· vitest 230 files/2519 tests Â· build PASS
+### Phase 1 — Migrations 214-218 applied prod (Owner Decisions B1-B5)
+- 214 suppliers + RLS (is_inventory/is_kitchen/is_pos/is_finance จาก m146) · 215 inventory.supplier_id FK + backfill · 216 inventory enriched (prep_yield/purchase_unit/use_unit/conversion_factor/package/weights/wavg_cost/last_purchase_price/last_approved_price) · 217 supplier_products (3 price states: committed/realized/approved) · 218 recipes batch yield + cost_per_unit
+- APIs: `bmbAdminApi_suppliers.ts` + `bmbAdminApi_supplierProducts.ts` · Types: Supplier*/SupplierProduct*/extended Ingredient+RecipeRow
+- Gates: tsc 0 · lint OK · vitest 230 files/2519 tests · build PASS
 
-### CI root cause (à¸žà¸´à¸ªà¸¹à¸ˆà¸™à¹Œ â€” à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ migration)
-- commit `a592521` "Big clean doc" à¸¥à¸š BMB_G6/G7_CONTRACT.md à¹à¸•à¹ˆ `src/__tests__/g6g7OrderBoundary.test.ts` à¸¢à¸±à¸‡ `import ?raw` â†’ suite à¸¥à¹‰à¸¡à¸—à¸±à¹‰à¸‡à¹„à¸Ÿà¸¥à¹Œ â†’ CI à¸žà¸±à¸‡à¸—à¸¸à¸à¸£à¸­à¸š
-- à¹à¸à¹‰: à¸–à¸­à¸” import + doc-alignment block (boundary à¸¢à¸±à¸‡ pin à¸„à¸£à¸š 10 à¹€à¸„à¸ªà¸”à¹‰à¸§à¸¢ source-scan à¹‚à¸„à¹‰à¸”à¸ˆà¸£à¸´à¸‡ Â§2.1)
+### CI root cause (พิสูจน์ — ไม่ใช่ migration)
+- commit `a592521` "Big clean doc" ลบ BMB_G6/G7_CONTRACT.md แต่ `src/__tests__/g6g7OrderBoundary.test.ts` ยัง `import ?raw` → suite ล้มทั้งไฟล์ → CI พังทุกรอบ
+- แก้: ถอด import + doc-alignment block (boundary ยัง pin ครบ 10 เคสด้วย source-scan โค้ดจริง §2.1)
 
-### Rules à¹ƒà¸«à¸¡à¹ˆ (UNIVERSAL_MASTER_AI_RULES.md)
-- Â§17.5 à¸«à¹‰à¸²à¸¡ Shims/Mocks à¸«à¸¥à¸­à¸à¹€à¸¥à¸µà¹ˆà¸¢à¸‡ schema fix Â· Â§17.6 à¸—à¸¸à¸ migration à¸•à¹‰à¸­à¸‡à¸¡à¸µ Contract Test Â· Â§17.7 à¸šà¸±à¸‡à¸„à¸±à¸š audit 124-213
+### Rules ใหม่ (UNIVERSAL_MASTER_AI_RULES.md)
+- §17.5 ห้าม Shims/Mocks หลอกเลี่ยง schema fix · §17.6 ทุก migration ต้องมี Contract Test · §17.7 บังคับ audit 124-213
 
-### Contract-tests.yml â€” à¸£à¸±à¸™ 001â†’latest à¹„à¸¡à¹ˆà¸¡à¸µ skip
-- à¸–à¸­à¸” skip 124-218 + orphan steps (125/132/185/208) Â· W-2 Docker replay tool: `e2e/ci/w2_fresh_replay_full.sh` + `w2_run_replay_full.bat`
+### Contract-tests.yml — รัน 001→latest ไม่มี skip
+- ถอด skip 124-218 + orphan steps (125/132/185/208) · W-2 Docker replay tool: `e2e/ci/w2_fresh_replay_full.sh` + `w2_run_replay_full.bat`
 
-### Contract Audit r1-r3 (ALL GREEN à¸šà¸™ fresh DB â€” replay 3 à¸£à¸­à¸š Â· `e2e/w2-replay-full-2026-11-25.log`)
-- à¹ƒà¸«à¸¡à¹ˆ 7 à¸Šà¸¸à¸”: 126 Â· 134+145+150-152 Â· 157+158 Â· 159-162 Â· 164-168 (rider à¸§à¸‡à¸ˆà¸£à¹€à¸•à¹‡à¸¡+multi-job) Â· 170-174 Â· 175-180
-- 172/173 = à¸„à¸£à¸­à¸šà¹‚à¸”à¸¢ contract 153 G2/G5/G8 à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§ (à¸¢à¸·à¸™à¸¢à¸±à¸™)
-- State à¸ˆà¸£à¸´à¸‡à¸—à¸µà¹ˆà¸•à¹‰à¸­à¸‡ pin: 148 supersede 145 (same_day_cutoff DROPPED) Â· 198/199 supersede 157 (reviews_anon_read DROPPED) Â· guard 014 (à¸¢à¸ role à¸•à¹‰à¸­à¸‡à¸à¹ˆà¸­à¸™à¸•à¸±à¹‰à¸‡ JWT) Â· trigger timestamp = transaction-scoped (à¹à¸¢à¸ DO block)
-- **à¹€à¸«à¸¥à¸·à¸­ 28 migration** (179, 181-189, 191-207, 211-213) â†’ 15 à¹„à¸Ÿà¸¥à¹Œ â€” à¹à¸œà¸™à¹ƒà¸™ `PHASE1_PENDING_TEST_CLEARANCE_PLAN.md` Â· Active Task: CONTRACT-AUDIT-CLOSURE-124-213
+### Contract Audit r1-r3 (ALL GREEN บน fresh DB — replay 3 รอบ · `e2e/w2-replay-full-2026-11-25.log`)
+- ใหม่ 7 ชุด: 126 · 134+145+150-152 · 157+158 · 159-162 · 164-168 (rider วงจรเต็ม+multi-job) · 170-174 · 175-180
+- 172/173 = ครอบโดย contract 153 G2/G5/G8 อยู่แล้ว (ยืนยัน)
+- State จริงที่ต้อง pin: 148 supersede 145 (same_day_cutoff DROPPED) · 198/199 supersede 157 (reviews_anon_read DROPPED) · guard 014 (ยก role ต้องก่อนตั้ง JWT) · trigger timestamp = transaction-scoped (แยก DO block)
+- **เหลือ 28 migration** (179, 181-189, 191-207, 211-213) → 15 ไฟล์ — แผนใน `PHASE1_PENDING_TEST_CLEARANCE_PLAN.md` · Active Task: CONTRACT-AUDIT-CLOSURE-124-213
 
-### Owner Decisions à¸šà¸±à¸™à¸—à¸¶à¸
-- 2026-11-25: à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´ Roadmap Phase 1-6 + à¹€à¸£à¸´à¹ˆà¸¡ Phase 1 à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ (Phase Gate à¸—à¸µà¸¥à¸° Phase Â· à¸«à¹‰à¸²à¸¡ auto-advance) â†’ à¸«à¸¥à¸±à¸‡à¸ˆà¸š Phase 1 à¸ªà¸±à¹ˆà¸‡ "à¸žà¸±à¸à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” Â· à¹€à¸„à¸¥à¸µà¸¢à¸£à¹Œà¹€à¸—à¸ª 124-213 à¹ƒà¸«à¹‰à¹€à¸›à¹‡à¸™à¸›à¸±à¸ˆà¸ˆà¸¸à¸šà¸±à¸™à¸à¹ˆà¸­à¸™" â†’ 2026-11-25 à¸›à¸´à¸”à¹€à¸‹à¸ªà¸Šà¸±à¸™: à¸¢à¸à¸‡à¸²à¸™à¸—à¸µà¹ˆà¹€à¸«à¸¥à¸·à¸­à¹„à¸›à¹€à¸‹à¸ªà¸Šà¸±à¸™à¸–à¸±à¸”à¹„à¸›
+### Owner Decisions บันทึก
+- 2026-11-25: อนุมัติ Roadmap Phase 1-6 + เริ่ม Phase 1 เท่านั้น (Phase Gate ทีละ Phase · ห้าม auto-advance) → หลังจบ Phase 1 สั่ง "พักทั้งหมด · เคลียร์เทส 124-213 ให้เป็นปัจจุบันก่อน" → 2026-11-25 ปิดเซสชัน: ยกงานที่เหลือไปเซสชันถัดไป
 
 ---
 
-## R105c â€” 2026-11-24 â€” README REWRITE (Documentation Only)
+## R105c — 2026-11-24 — README REWRITE (Documentation Only)
 
-**Status:** CODE_CLOSED â€” à¹€à¸­à¸à¸ªà¸²à¸£à¹€à¸”à¸µà¸¢à¸§ à¹„à¸¡à¹ˆà¸¡à¸µ code change à¹„à¸¡à¹ˆà¸•à¹‰à¸­à¸‡à¸£à¸±à¸™ code gates
+**Status:** CODE_CLOSED — เอกสารเดียว ไม่มี code change ไม่ต้องรัน code gates
 
 **Work:**
-- Owner à¸•à¸±à¸”à¸ªà¸´à¸™à¹„à¸¡à¹ˆà¹€à¸­à¸²à¹€à¸§à¸­à¸£à¹Œà¸Šà¸±à¸™à¹à¸£à¸à¹à¸šà¸š "à¸žà¸£à¸µà¹€à¸‹à¸™à¸•à¹Œà¸™à¸±à¸à¸¥à¸‡à¸—à¸¸à¸™" ("à¸•à¸²à¸¢à¸«à¹ˆà¸² à¹‚à¸«à¸¥à¸¢à¹‚à¸—à¹ˆà¸¢à¸¡à¸²à¸")
-- à¸à¸¹à¹‰à¹‚à¸„à¸£à¸‡ README à¹€à¸”à¸´à¸¡ (R74-OMNI style) à¸à¸¥à¸±à¸šà¸¡à¸²à¸„à¸£à¸šà¸—à¸¸à¸ section
-- à¸­à¸±à¸›à¹€à¸”à¸•à¹à¸šà¸šà¸›à¸à¸•à¸´à¸•à¸²à¸¡à¸Ÿà¸µà¹€à¸ˆà¸­à¸£à¹Œà¸ˆà¸£à¸´à¸‡à¸ªà¸–à¸²à¸™à¸°à¹‚à¸„à¹‰à¸”à¸¥à¹ˆà¸²à¸ªà¸¸à¸”à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™:
-  - à¸ªà¸–à¸²à¸™à¸°à¸«à¸±à¸§à¹„à¸Ÿà¸¥à¹Œ R74-OMNIâ†’R105b
-  - Â§1 à¹€à¸žà¸´à¹ˆà¸¡ server cart sync + social-ai-worker
-  - Â§3 à¹€à¸žà¸´à¹ˆà¸¡à¸šà¸£à¸£à¸—à¸±à¸”à¸‚à¹‰à¸²à¸¡à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡ R101â€“R104
-  - Â§4 à¹€à¸žà¸´à¹ˆà¸¡ Background Music R55â†’R105b
-  - Â§5 à¸•à¸²à¸£à¸²à¸‡ +4 à¹à¸–à¸§à¹ƒà¸«à¸¡à¹ˆ (à¸•à¸°à¸à¸£à¹‰à¸²à¸‚à¹‰à¸²à¸¡à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡/à¹€à¸žà¸¥à¸‡à¸šà¸£à¸£à¹€à¸¥à¸‡/à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œ R63d) + social omnichannel à¸­à¸±à¸›à¹€à¸”à¸• "EF deployed R104 Â· à¹€à¸«à¸¥à¸·à¸­ live test H/I" + rider m210â€“212
-  - Â§6 migration 197â†’213 (001â€“213) + EF 24 + vitest 212â†’230 à¹„à¸Ÿà¸¥à¹Œ/2,521 tests
-  - Â§7 à¸•à¸±à¸§à¹€à¸¥à¸‚à¹‚à¸Ÿà¸¥à¹€à¸”à¸­à¸£à¹Œ
-  - Â§10 à¹€à¸žà¸´à¹ˆà¸¡ live test H/I + à¸›à¸´à¸”à¹à¸¥à¹‰à¸§à¹€à¸žà¸´à¹ˆà¸¡ R105b/R82/R64
-  - Â§11 +AI_WORK_STATE row + à¸à¸•à¸´à¸à¸² bootstrap/16.3
+- Owner ตัดสินไม่เอาเวอร์ชันแรกแบบ "พรีเซนต์นักลงทุน" ("ตายห่า โหลยโท่ยมาก")
+- กู้โครง README เดิม (R74-OMNI style) กลับมาครบทุก section
+- อัปเดตแบบปกติตามฟีเจอร์จริงสถานะโค้ดล่าสุดเท่านั้น:
+  - สถานะหัวไฟล์ R74-OMNI→R105b
+  - §1 เพิ่ม server cart sync + social-ai-worker
+  - §3 เพิ่มบรรทัดข้ามช่องทาง R101–R104
+  - §4 เพิ่ม Background Music R55→R105b
+  - §5 ตาราง +4 แถวใหม่ (ตะกร้าข้ามช่องทาง/เพลงบรรเลง/สติกเกอร์ R63d) + social omnichannel อัปเดต "EF deployed R104 · เหลือ live test H/I" + rider m210–212
+  - §6 migration 197→213 (001–213) + EF 24 + vitest 212→230 ไฟล์/2,521 tests
+  - §7 ตัวเลขโฟลเดอร์
+  - §10 เพิ่ม live test H/I + ปิดแล้วเพิ่ม R105b/R82/R64
+  - §11 +AI_WORK_STATE row + กติกา bootstrap/16.3
 
-**Evidence:** App.tsx (routes à¸„à¸£à¸š Â· admin hubs Â· onboarding/billing) Â· package.json (à¸ªà¹à¸•à¸ + niimbot/qz-tray/qrcode) Â· supabase/functions = 24 EF + _shared Â· migrations 001â€“213 (à¸•à¸£à¸§à¸ˆ ledger 196 à¹à¸¥à¹‰à¸§à¹ƒà¸™ R105b) Â· vitest **230 à¹„à¸Ÿà¸¥à¹Œ/2521 tests** (à¸§à¸±à¸”à¸ˆà¸£à¸´à¸‡ 2026-11-24) Â· à¸ªà¸–à¸²à¸™à¸° LIVE à¸£à¸²à¸¢à¸à¸¥à¸¸à¹ˆà¸¡à¸¡à¸²à¸ˆà¸²à¸ R51â€“R105b à¹ƒà¸™ ledger à¸™à¸µà¹‰ + BMB_MASTER_STATUS (Source of Truth)
+**Evidence:** App.tsx (routes ครบ · admin hubs · onboarding/billing) · package.json (สแตก + niimbot/qz-tray/qrcode) · supabase/functions = 24 EF + _shared · migrations 001–213 (ตรวจ ledger 196 แล้วใน R105b) · vitest **230 ไฟล์/2521 tests** (วัดจริง 2026-11-24) · สถานะ LIVE รายกลุ่มมาจาก R51–R105b ใน ledger นี้ + BMB_MASTER_STATUS (Source of Truth)
 
 ---
 
-## R105b â€” 2026-11-24 â€” BACKGROUND MUSIC RLS HOTFIX
+## R105b — 2026-11-24 — BACKGROUND MUSIC RLS HOTFIX
 
-**Status:** CODE_CLOSED + GATES PASS (tsc 0 Â· lint OK Â· vitest 230 à¹„à¸Ÿà¸¥à¹Œ/2521 tests Â· build OK) + PUSHED `b5ac4bd` + SESSION CLOSED + **LIVE VERIFIED**
+**Status:** CODE_CLOSED + GATES PASS (tsc 0 · lint OK · vitest 230 ไฟล์/2521 tests · build OK) + PUSHED `b5ac4bd` + SESSION CLOSED + **LIVE VERIFIED**
 
-**Root Cause (à¸ˆà¸²à¸ m119 probe à¸ˆà¸£à¸´à¸‡ 2026-10-07):**
-- `196_background_music_bucket_policies.sql` (à¹€à¸”à¸´à¸¡ = m103) à¹ƒà¸Šà¹‰ subquery `(SELECT id FROM storage.buckets WHERE name='background_music') = bucket_id` à¸—à¸±à¹‰à¸‡ 4 policies
-- RLS à¸‚à¸­à¸‡ `storage.buckets` à¸‹à¹ˆà¸­à¸™à¹à¸–à¸§ bucket à¸ˆà¸²à¸ `anon`/`authenticated` â†’ subquery à¸„à¸·à¸™ **NULL** â†’ `NULL = bucket_id` = NULL â†’ policy fail à¸—à¸¸à¸à¸‚à¹‰à¸­
-- à¸œà¸¥: `.list('')` à¸„à¸·à¸™ [] (à¸›à¸¸à¹ˆà¸¡à¹‚à¸Šà¸§à¹Œ "à¹„à¸¡à¹ˆà¸¡à¸µà¹€à¸žà¸¥à¸‡à¹ƒà¸™ bucket") + `.upload()` à¹‚à¸”à¸™ 42501 "new row violates row-level security policy"
+**Root Cause (จาก m119 probe จริง 2026-10-07):**
+- `196_background_music_bucket_policies.sql` (เดิม = m103) ใช้ subquery `(SELECT id FROM storage.buckets WHERE name='background_music') = bucket_id` ทั้ง 4 policies
+- RLS ของ `storage.buckets` ซ่อนแถว bucket จาก `anon`/`authenticated` → subquery คืน **NULL** → `NULL = bucket_id` = NULL → policy fail ทุกข้อ
+- ผล: `.list('')` คืน [] (ปุ่มโชว์ "ไม่มีเพลงใน bucket") + `.upload()` โดน 42501 "new row violates row-level security policy"
 
-**Fix (2 à¹„à¸Ÿà¸¥à¹Œ):**
-1. `196_background_music_bucket_policies.sql` â€” à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸—à¸±à¹‰à¸‡ 4 policies à¹€à¸›à¹‡à¸™ `bucket_id = 'background_music'` literal (SELECT/INSERT/UPDATE/DELETE Â· subquery à¸šà¸™ public.profiles à¸„à¸‡à¹€à¸”à¸´à¸¡ â€” m119 à¸¢à¸·à¸™à¸¢à¸±à¸™à¸§à¹ˆà¸²à¸—à¸³à¸‡à¸²à¸™) Â· idempotent
-2. `AmbientMusicToggle.tsx` `handleToggle()` â€” à¹€à¸”à¸´à¸¡à¸à¸” "à¸«à¸¢à¸¸à¸”à¹€à¸žà¸¥à¸‡" (toggle à¸„à¸·à¸™ false) à¸à¹‡à¸•à¸±à¹‰à¸‡ `emptyBucket=true` à¹‚à¸Šà¸§à¹Œà¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡à¸«à¸¥à¸­à¸ "à¹„à¸¡à¹ˆà¸¡à¸µà¹€à¸žà¸¥à¸‡à¹ƒà¸™ bucket" â†’ à¹à¸à¹‰à¹€à¸›à¹‡à¸™ `setEmptyBucket(!started && !wasPlaying)`
+**Fix (2 ไฟล์):**
+1. `196_background_music_bucket_policies.sql` — เปลี่ยนทั้ง 4 policies เป็น `bucket_id = 'background_music'` literal (SELECT/INSERT/UPDATE/DELETE · subquery บน public.profiles คงเดิม — m119 ยืนยันว่าทำงาน) · idempotent
+2. `AmbientMusicToggle.tsx` `handleToggle()` — เดิมกด "หยุดเพลง" (toggle คืน false) ก็ตั้ง `emptyBucket=true` โชว์ข้อความหลอก "ไม่มีเพลงใน bucket" → แก้เป็น `setEmptyBucket(!started && !wasPlaying)`
 
-**Gates:** `tsc --noEmit` 0 Â· `npm run lint` OK Â· `vitest run` **230 à¹„à¸Ÿà¸¥à¹Œ / 2521 tests PASS** (ambientMusic 21 Â· backgroundMusic 13 Â· rXXBackgroundMusicAdmin 13 Â· r44UiTheater 6) Â· `npm run build` PASS
+**Gates:** `tsc --noEmit` 0 · `npm run lint` OK · `vitest run` **230 ไฟล์ / 2521 tests PASS** (ambientMusic 21 · backgroundMusic 13 · rXXBackgroundMusicAdmin 13 · r44UiTheater 6) · `npm run build` PASS
 
 **Production Verification (Owner 2026-11-24):**
-- Migration 196 **à¸•à¸±à¸§à¹à¸à¹‰ (bucket_id literal)** APPLIED PROD à¸œà¹ˆà¸²à¸™ SQL Editor âœ“ (Owner à¸¢à¸·à¸™à¸¢à¸±à¸™ "196 à¸£à¸±à¸™à¸œà¹ˆà¸²à¸™")
-- RECORD LEDGER âœ“ â€” `supabase_migrations.schema_migrations` à¸¡à¸µ `196_background_music_bucket_policies` à¸ˆà¸£à¸´à¸‡ (probe `e2e/_r105bRecord196.cjs` â†’ `e2e/_r105b_record196.json` Â· gate: policies 4/4 pattern à¹ƒà¸«à¸¡à¹ˆ Â· pattern à¹€à¸ªà¸µà¸¢ 0 Â· bucket public âœ“ Â· objects 5 âœ“ Â· à¸à¸Ž 16.3 à¸„à¸£à¸š)
-- **LIVE TEST PASS âœ“** (Owner: "à¹‚à¸®à¹€à¸„à¸—à¸”à¸ªà¸­à¸šà¹à¸¥à¹‰à¸§à¹„à¸”à¹‰ à¸œà¹ˆà¸²à¸™à¹à¸¥à¹‰à¸§à¸”à¸µà¸¡à¸²à¸") â€” list à¹€à¸«à¹‡à¸™à¹„à¸Ÿà¸¥à¹Œ + à¸­à¸±à¸›à¹‚à¸«à¸¥à¸”à¹„à¸”à¹‰ + à¸›à¸¸à¹ˆà¸¡ â™« à¹€à¸¥à¹ˆà¸™à¹„à¸”à¹‰
+- Migration 196 **ตัวแก้ (bucket_id literal)** APPLIED PROD ผ่าน SQL Editor ✓ (Owner ยืนยัน "196 รันผ่าน")
+- RECORD LEDGER ✓ — `supabase_migrations.schema_migrations` มี `196_background_music_bucket_policies` จริง (probe `e2e/_r105bRecord196.cjs` → `e2e/_r105b_record196.json` · gate: policies 4/4 pattern ใหม่ · pattern เสีย 0 · bucket public ✓ · objects 5 ✓ · กฎ 16.3 ครบ)
+- **LIVE TEST PASS ✓** (Owner: "โฮเคทดสอบแล้วได้ ผ่านแล้วดีมาก") — list เห็นไฟล์ + อัปโหลดได้ + ปุ่ม ♫ เล่นได้
 
-**Commit:** `b5ac4bd` fix: background music RLS â€” bucket_id literal per m119 (list à¸§à¹ˆà¸²à¸‡ + upload 42501) + à¹„à¸¡à¹ˆà¹‚à¸Šà¸§à¹Œà¹„à¸¡à¹ˆà¸¡à¸µà¹€à¸žà¸¥à¸‡à¸•à¸­à¸™à¸à¸”à¸«à¸¢à¸¸à¸” Â· frontend live à¸œà¹ˆà¸²à¸™ Cloudflare auto-deploy
+**Commit:** `b5ac4bd` fix: background music RLS — bucket_id literal per m119 (list ว่าง + upload 42501) + ไม่โชว์ไม่มีเพลงตอนกดหยุด · frontend live ผ่าน Cloudflare auto-deploy
 
 ---
 
-## R105 â€” 2026-11-24 â€” BACKGROUND MUSIC FIX (State Sync + Master Gate + Import Hardening)
+## R105 — 2026-11-24 — BACKGROUND MUSIC FIX (State Sync + Master Gate + Import Hardening)
 
-**Status:** CODE_CLOSED + GATES PASS (vitest 2516 tests Â· tsc 0 Â· lint OK Â· build OK) + PUSHED `94d9958`
+**Status:** CODE_CLOSED + GATES PASS (vitest 2516 tests · tsc 0 · lint OK · build OK) + PUSHED `94d9958`
 
 **Root Cause:**
-- `AmbientMusicManager.toggle()` à¸•à¸±à¹‰à¸‡ `playing = true` à¸—à¸±à¸™à¸—à¸µ à¹‚à¸”à¸¢à¹„à¸¡à¹ˆà¸£à¸­ `engine.start()` à¹€à¸£à¸´à¹ˆà¸¡à¹€à¸¥à¹ˆà¸™à¸ˆà¸£à¸´à¸‡ â†’ engine async à¸–à¹‰à¸² bucket à¸§à¹ˆà¸²à¸‡ / list error / `audio.play()` fail â†’ engine à¹ƒà¸Šà¹‰ `isPlaying = false` à¸ à¸²à¸¢à¹ƒà¸™ à¹à¸•à¹ˆ manager à¹„à¸¡à¹ˆà¸£à¸¹à¹‰ â†’ UI à¸„à¹‰à¸²à¸‡ "à¸à¸³à¸¥à¸±à¸‡à¹€à¸¥à¹ˆà¸™" (â¸) à¸•à¸¥à¸­à¸”à¹„à¸›
-- à¹„à¸¡à¹ˆà¸¡à¸µ master gate à¹€à¸Šà¹‡à¸„ `business_settings.ambient_music.enabled` â†’ à¹à¸­à¸”à¸¡à¸´à¸™à¸›à¸´à¸”à¹ƒà¸™ settings à¸à¹‡à¹€à¸¥à¹ˆà¸™à¹„à¸”à¹‰
-- External URL import à¸„à¸§à¸²à¸¡à¸™à¹ˆà¸²à¹€à¸Šà¸·à¹ˆà¸­à¸–à¸·à¸­à¹„à¸¡à¹ˆà¸¡à¸±à¹ˆà¸™: `fetch()` à¹„à¸¡à¹ˆà¸¡à¸µ CORS mode / à¹„à¸¡à¹ˆ validate MIME / à¹„à¸¡à¹ˆà¸¡à¸µ progress indicator / error message à¸à¸£à¸­à¸š
+- `AmbientMusicManager.toggle()` ตั้ง `playing = true` ทันที โดยไม่รอ `engine.start()` เริ่มเล่นจริง → engine async ถ้า bucket ว่าง / list error / `audio.play()` fail → engine ใช้ `isPlaying = false` ภายใน แต่ manager ไม่รู้ → UI ค้าง "กำลังเล่น" (⏸) ตลอดไป
+- ไม่มี master gate เช็ค `business_settings.ambient_music.enabled` → แอดมินปิดใน settings ก็เล่นได้
+- External URL import ความน่าเชื่อถือไม่มั่น: `fetch()` ไม่มี CORS mode / ไม่ validate MIME / ไม่มี progress indicator / error message กรอบ
 
-**Fix (Phase 1â€“2 à¸•à¸²à¸¡à¹à¸œà¸™ `.kilo/plans/1795450079061-background-music-bugfix-and-import-hardening.md`):**
-1. `ambientMusic.ts`: `AmbientEngine.start()` à¸„à¸·à¸™ `Promise<boolean>` (resolve `true` à¸•à¸­à¸™à¹€à¸¥à¹ˆà¸™à¸ˆà¸£à¸´à¸‡) Â· `toggle()` await engine result à¸à¹ˆà¸­à¸™à¸•à¸±à¹‰à¸‡ `playing` + à¸­à¹ˆà¸²à¸™ `business_settings.ambient_music.enabled` à¹€à¸›à¹‡à¸™ master gate (disabled = à¸„à¸·à¸™ false à¸—à¸±à¸™à¸—à¸µ) Â· import `supabase`
-2. `AmbientMusicToggle.tsx`: state `emptyBucket` + `useEffect` à¸Ÿà¸±à¸‡ `MUSIC_EVENT` â€” à¸–à¹‰à¸² `playing && volume===0` = bucket à¸§à¹ˆà¸²à¸‡ â†’ à¹à¸ªà¸”à¸‡ "à¹„à¸¡à¹ˆà¸¡à¸µà¹€à¸žà¸¥à¸‡à¹ƒà¸™ bucket â€” à¹‚à¸›à¸£à¸”à¸­à¸±à¸›à¹‚à¸«à¸¥à¸”à¹ƒà¸™à¹à¸­à¸”à¸¡à¸´à¸™" à¹à¸—à¸™ slider
-3. `BackgroundMusicSettingsPage.tsx`: `onImportUrl()` â€” `fetch(url, {mode:'cors'})` + validate `content-type` à¹€à¸£à¸´à¹ˆà¸¡ `audio/` + progress indicator "à¸à¸³à¸¥à¸±à¸‡à¸”à¸²à¸§à¸™à¹Œà¹‚à¸«à¸¥à¸” â†’ à¸šà¸µà¸šà¸­à¸±à¸” (Opus 128kbps) â†’ à¸­à¸±à¸›à¹‚à¸«à¸¥à¸”à¹€à¸‚à¹‰à¸² bucketâ€¦" + error message à¸Šà¸±à¸”à¹€à¸ˆà¸™ (HTTP status / MIME / CORS)
+**Fix (Phase 1–2 ตามแผน `.kilo/plans/1795450079061-background-music-bugfix-and-import-hardening.md`):**
+1. `ambientMusic.ts`: `AmbientEngine.start()` คืน `Promise<boolean>` (resolve `true` ตอนเล่นจริง) · `toggle()` await engine result ก่อนตั้ง `playing` + อ่าน `business_settings.ambient_music.enabled` เป็น master gate (disabled = คืน false ทันที) · import `supabase`
+2. `AmbientMusicToggle.tsx`: state `emptyBucket` + `useEffect` ฟัง `MUSIC_EVENT` — ถ้า `playing && volume===0` = bucket ว่าง → แสดง "ไม่มีเพลงใน bucket — โปรดอัปโหลดในแอดมิน" แทน slider
+3. `BackgroundMusicSettingsPage.tsx`: `onImportUrl()` — `fetch(url, {mode:'cors'})` + validate `content-type` เริ่ม `audio/` + progress indicator "กำลังดาวน์โหลด → บีบอัด (Opus 128kbps) → อัปโหลดเข้า bucket…" + error message ชัดเจน (HTTP status / MIME / CORS)
 4. Tests: `ambientMusic.test.ts` mock `supabase` + async `FakeEngine.start()` + await `manager.toggle()`
 
-**Migration:** `196_background_music_bucket_policies.sql` (renumbered from 103 conflict) â€” bucket `background_music` + policies: public read (anon SELECT) / admin write (authenticated + role='admin') / idempotent
+**Migration:** `196_background_music_bucket_policies.sql` (renumbered from 103 conflict) — bucket `background_music` + policies: public read (anon SELECT) / admin write (authenticated + role='admin') / idempotent
 
-**Admin Steps (à¹€à¸ªà¸£à¹‡à¸ˆà¹à¸¥à¹‰à¸§ 2026-11-24):**
-- Migration 196 APPLIED PROD âœ“
-- `business_settings.ambient_music.enabled = true` âœ“
-- Bucket CORS allow `biteme-baby.com` âœ“ (à¸¡à¸µà¸•à¸±à¹‰à¸‡à¹à¸•à¹ˆ R55)
+**Admin Steps (เสร็จแล้ว 2026-11-24):**
+- Migration 196 APPLIED PROD ✓
+- `business_settings.ambient_music.enabled = true` ✓
+- Bucket CORS allow `biteme-baby.com` ✓ (มีตั้งแต่ R55)
 
-**Gates:** `tsc --noEmit` 0 Â· `vitest run` **2516 tests PASS** (ambientMusic 16/16 Â· backgroundMusic 13/13) Â· `npm run lint` OK Â· `npm run build` PASS (PWA v1.3.0)
+**Gates:** `tsc --noEmit` 0 · `vitest run` **2516 tests PASS** (ambientMusic 16/16 · backgroundMusic 13/13) · `npm run lint` OK · `npm run build` PASS (PWA v1.3.0)
 
 **Commit:** `94d9958` fix: background music state sync + master gate + URL import hardening
 
 ---
 
-## R104 â€” 2026-11-24 â€” "1 REPLY = 1 à¸¥à¸´à¸‡à¸à¹Œà¸‚à¸­à¸‡à¸£à¸°à¸šà¸š + à¹€à¸›à¸´à¸” ?cart= = à¸•à¸±à¹‰à¸‡à¸•à¸°à¸à¸£à¹‰à¸²"
+## R104 — 2026-11-24 — "1 REPLY = 1 ลิงก์ของระบบ + เปิด ?cart= = ตั้งตะกร้า"
 
-**Status:** CODE_CLOSED + GATES PASS (vitest 2516 tests Â· tsc 0 Â· lint OK Â· build OK) + PUSHED `47d2043` Â· âœ… EF social-ai-worker DEPLOYED (2026-11-24 Â· Owner deploy à¹€à¸­à¸‡ exit=ok)
+**Status:** CODE_CLOSED + GATES PASS (vitest 2516 tests · tsc 0 · lint OK · build OK) + PUSHED `47d2043` · ✅ EF social-ai-worker DEPLOYED (2026-11-24 · Owner deploy เอง exit=ok)
 
-**Root Cause 2 à¸‚à¸² (à¸—à¸µà¹ˆ R102 à¸›à¸´à¸”à¹„à¸¡à¹ˆà¸„à¸£à¸š):**
-- RC-A (à¸•à¸°à¸à¸£à¹‰à¸²à¹‚à¸•à¹€à¸£à¸·à¹ˆà¸­à¸¢ à¹†): Layout à¹€à¸›à¸´à¸” `?cart=` à¹à¸¥à¹‰à¸§ **à¹€à¸•à¸´à¸¡** payload à¸—à¸±à¸šà¸£à¸²à¸¢à¸à¸²à¸£à¹€à¸”à¸´à¸¡ (`addItem` merge à¹€à¸¡à¸™à¸¹à¹€à¸”à¸´à¸¡+à¸•à¸±à¸§à¹€à¸¥à¸·à¸­à¸à¹€à¸”à¸´à¸¡ = à¸šà¸§à¸à¸ˆà¸³à¸™à¸§à¸™) â€” à¸à¸”à¸¥à¸´à¸‡à¸à¹Œà¸ˆà¸²à¸à¸«à¸¥à¸²à¸¢ reply (payload à¸„à¸™à¸¥à¸° fingerprint) = à¸à¸­à¸‡à¸‹à¹‰à¸³à¹„à¸¡à¹ˆà¸£à¸¹à¹‰à¸ˆà¸š Â· guard R102 à¸à¸±à¸™à¹„à¸”à¹‰à¹à¸„à¹ˆ payload à¹€à¸”à¸´à¸¡à¸‹à¹‰à¸³
-- RC-B (à¸¥à¸´à¸‡à¸à¹Œà¹€à¸›à¸¥à¹ˆà¸²): prompt à¹€à¸”à¸´à¸¡ (DRAFT_SYSTEM/BITE_MESSENGER_SYSTEM) **à¸ªà¸±à¹ˆà¸‡ AI à¹€à¸‚à¸µà¸¢à¸™ `https://biteme-baby.com/shop` à¹€à¸›à¹‡à¸™à¸¥à¸´à¸‡à¸à¹Œà¸‚à¸­à¸‡à¸•à¸±à¸§à¹€à¸­à¸‡** + template `?cart=<encoded>` à¸—à¸µà¹ˆ AI à¸„à¸³à¸™à¸§à¸“à¹„à¸¡à¹ˆà¹„à¸”à¹‰ â†’ à¸—à¸¸à¸ reply à¸¡à¸µà¸¥à¸´à¸‡à¸à¹Œà¹€à¸›à¸¥à¹ˆà¸²à¸—à¸µà¹ˆà¹€à¸”à¹ˆà¸™à¸à¸§à¹ˆà¸²à¸¥à¸´à¸‡à¸à¹Œà¸ˆà¸£à¸´à¸‡ â†’ à¸¥à¸¹à¸à¸„à¹‰à¸²à¸à¸” = à¹€à¸ˆà¸­à¸•à¸°à¸à¸£à¹‰à¸²à¸§à¹ˆà¸²à¸‡à¹ƒà¸™ Chrome
+**Root Cause 2 ขา (ที่ R102 ปิดไม่ครบ):**
+- RC-A (ตะกร้าโตเรื่อย ๆ): Layout เปิด `?cart=` แล้ว **เติม** payload ทับรายการเดิม (`addItem` merge เมนูเดิม+ตัวเลือกเดิม = บวกจำนวน) — กดลิงก์จากหลาย reply (payload คนละ fingerprint) = กองซ้ำไม่รู้จบ · guard R102 กันได้แค่ payload เดิมซ้ำ
+- RC-B (ลิงก์เปล่า): prompt เดิม (DRAFT_SYSTEM/BITE_MESSENGER_SYSTEM) **สั่ง AI เขียน `https://biteme-baby.com/shop` เป็นลิงก์ของตัวเอง** + template `?cart=<encoded>` ที่ AI คำนวณไม่ได้ → ทุก reply มีลิงก์เปล่าที่เด่นกว่าลิงก์จริง → ลูกค้ากด = เจอตะกร้าว่างใน Chrome
 
-**Fix (Owner à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´ "à¹‚à¸­à¹€à¸„à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´"):**
-1. `Layout.tsx`: à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸„à¸§à¸²à¸¡à¸«à¸¡à¸²à¸¢ `?cart=` à¸ˆà¸²à¸ "à¹€à¸•à¸´à¸¡" â†’ **"à¸•à¸±à¹‰à¸‡à¸•à¸°à¸à¸£à¹‰à¸²à¸•à¸²à¸¡à¸¥à¸´à¸‡à¸à¹Œ" (replace)** â€” à¸•à¸£à¸‡à¸„à¸³à¸ªà¸±à¸à¸à¸²à¸‚à¸­à¸‡ AI "à¹ƒà¸ªà¹ˆà¸•à¸°à¸à¸£à¹‰à¸²à¹ƒà¸«à¹‰à¹à¸¥à¹‰à¸§ à¸à¸”à¸¥à¸´à¸‡à¸à¹Œà¹€à¸žà¸·à¹ˆà¸­à¸”à¸¹à¸•à¸°à¸à¸£à¹‰à¸²" Â· **resolve à¸à¹ˆà¸­à¸™à¹à¸•à¸°à¸•à¸°à¸à¸£à¹‰à¸²** (à¸£à¸²à¸¢à¸à¸²à¸£à¹„à¸¡à¹ˆà¸¡à¸µà¸­à¸°à¹„à¸£à¹ƒà¸Šà¹‰à¹„à¸”à¹‰à¹€à¸¥à¸¢ = à¸«à¹‰à¸²à¸¡à¸—à¸³à¸¥à¸²à¸¢à¸•à¸°à¸à¸£à¹‰à¸²à¹€à¸”à¸´à¸¡ + toast à¹€à¸”à¸´à¸¡) Â· guard R102 à¸„à¸‡à¸­à¸¢à¸¹à¹ˆ = à¸à¸”à¸¥à¸´à¸‡à¸à¹Œà¹€à¸”à¸´à¸¡à¸‹à¹‰à¸³à¹„à¸¡à¹ˆà¹à¸•à¸°à¸•à¸°à¸à¸£à¹‰à¸² (à¸‚à¸­à¸‡à¸—à¸µà¹ˆà¹€à¸žà¸´à¹ˆà¸¡à¹€à¸­à¸‡à¸«à¸¥à¸±à¸‡à¸ˆà¸²à¸à¸¥à¸´à¸‡à¸à¹Œà¸™à¸±à¹‰à¸™à¹„à¸¡à¹ˆà¸«à¸²à¸¢) Â· toast à¸œà¸¥à¸ªà¸³à¹€à¸£à¹‡à¸ˆà¸„à¸‡à¹€à¸”à¸´à¸¡
-2. `socialLinkFormat.ts`: `stripBareShopLinks(draft)` à¹ƒà¸«à¸¡à¹ˆ â€” draft à¸«à¹‰à¸²à¸¡à¸¡à¸µà¸¥à¸´à¸‡à¸à¹Œà¸£à¹‰à¸²à¸™à¹€à¸­à¸‡à¸—à¸¸à¸à¸£à¸¹à¸›à¹à¸šà¸š (à¹€à¸›à¸¥à¹ˆà¸²/checkout/orders/template `<encoded>`) â†’ à¹à¸—à¸™à¸”à¹‰à¸§à¸¢ "à¸¥à¸´à¸‡à¸à¹Œà¸—à¹‰à¸²à¸¢à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡ (à¸£à¸°à¸šà¸šà¹à¸™à¸šà¹ƒà¸«à¹‰)" Â· regex à¹€à¸‰à¸žà¸²à¸° `STRIP_URL_RE` (path class à¹€à¸žà¸´à¹ˆà¸¡ `<>` à¸ˆà¸±à¸š template à¸„à¸£à¸š) Â· PURE
-3. `social-ai-worker`: à¸à¸Ž **"1 reply = 1 à¸¥à¸´à¸‡à¸à¹Œà¸‚à¸­à¸‡à¸£à¸°à¸šà¸š"** â€” prompt à¸—à¸±à¹‰à¸‡ 2 persona + REPLY_GROUNDING_RULES + intake/order-action notes à¸«à¹‰à¸²à¸¡à¹€à¸‚à¸µà¸¢à¸™ URL à¹€à¸­à¸‡à¸—à¸¸à¸à¸à¸£à¸“à¸µ (à¸­à¹‰à¸²à¸‡ "à¸¥à¸´à¸‡à¸à¹Œà¸—à¹‰à¸²à¸¢à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡" à¹à¸—à¸™) Â· `finalText` = strip(draft) + footers + **default CTA `ðŸ›ï¸ à¹€à¸¡à¸™à¸¹à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”à¹à¸¥à¸°à¸ªà¸±à¹ˆà¸‡à¸‹à¸·à¹‰à¸­: https://biteme-baby.com/shop`** à¹€à¸¡à¸·à¹ˆà¸­à¹„à¸¡à¹ˆà¸¡à¸µ footer à¹ƒà¸”à¸¡à¸µà¸¥à¸´à¸‡à¸à¹Œ â†’ à¸—à¸¸à¸ reply à¸¡à¸µà¸¥à¸´à¸‡à¸à¹Œà¸£à¹‰à¸²à¸™à¸—à¸µà¹ˆà¸–à¸¹à¸à¸•à¹‰à¸­à¸‡à¸­à¸±à¸™à¹€à¸”à¸µà¸¢à¸§à¹€à¸ªà¸¡à¸­
-4. à¹€à¸—à¸ªà¸•à¹Œ `r104OneLinkOneCart.test.ts`: stripBareShopLinks pure à¸—à¸¸à¸à¹€à¸„à¸ª (à¹€à¸›à¸¥à¹ˆà¸²/template/checkout/orders/à¸§à¸£à¸£à¸„à¸•à¸­à¸™/à¸•à¹ˆà¸²à¸‡à¹‚à¸”à¹€à¸¡à¸™/idempotent/pipeline à¸à¸±à¸š normalize) + worker contracts (à¹„à¸¡à¹ˆà¸¡à¸µ template Â· draftTextClean Â· defaultShopFooter) + Layout replace contracts (resolve à¸à¹ˆà¸­à¸™ clear Â· clear à¸à¹ˆà¸­à¸™ add Â· guard/toast/retry à¸„à¸‡à¹€à¸”à¸´à¸¡) Â· r75 test à¸­à¸±à¸›à¹€à¸”à¸•à¸•à¸²à¸¡à¸‚à¹‰à¸­à¹€à¸—à¹‡à¸ˆà¸ˆà¸£à¸´à¸‡ (AI worker à¸«à¹‰à¸²à¸¡à¹€à¸‚à¸µà¸¢à¸™ URL â€” post worker à¸„à¸‡à¸à¸Žà¹€à¸”à¸´à¸¡)
+**Fix (Owner อนุมัติ "โอเคอนุมัติ"):**
+1. `Layout.tsx`: เปลี่ยนความหมาย `?cart=` จาก "เติม" → **"ตั้งตะกร้าตามลิงก์" (replace)** — ตรงคำสัญญาของ AI "ใส่ตะกร้าให้แล้ว กดลิงก์เพื่อดูตะกร้า" · **resolve ก่อนแตะตะกร้า** (รายการไม่มีอะไรใช้ได้เลย = ห้ามทำลายตะกร้าเดิม + toast เดิม) · guard R102 คงอยู่ = กดลิงก์เดิมซ้ำไม่แตะตะกร้า (ของที่เพิ่มเองหลังจากลิงก์นั้นไม่หาย) · toast ผลสำเร็จคงเดิม
+2. `socialLinkFormat.ts`: `stripBareShopLinks(draft)` ใหม่ — draft ห้ามมีลิงก์ร้านเองทุกรูปแบบ (เปล่า/checkout/orders/template `<encoded>`) → แทนด้วย "ลิงก์ท้ายข้อความ (ระบบแนบให้)" · regex เฉพาะ `STRIP_URL_RE` (path class เพิ่ม `<>` จับ template ครบ) · PURE
+3. `social-ai-worker`: กฎ **"1 reply = 1 ลิงก์ของระบบ"** — prompt ทั้ง 2 persona + REPLY_GROUNDING_RULES + intake/order-action notes ห้ามเขียน URL เองทุกกรณี (อ้าง "ลิงก์ท้ายข้อความ" แทน) · `finalText` = strip(draft) + footers + **default CTA `🛍️ เมนูทั้งหมดและสั่งซื้อ: https://biteme-baby.com/shop`** เมื่อไม่มี footer ใดมีลิงก์ → ทุก reply มีลิงก์ร้านที่ถูกต้องอันเดียวเสมอ
+4. เทสต์ `r104OneLinkOneCart.test.ts`: stripBareShopLinks pure ทุกเคส (เปล่า/template/checkout/orders/วรรคตอน/ต่างโดเมน/idempotent/pipeline กับ normalize) + worker contracts (ไม่มี template · draftTextClean · defaultShopFooter) + Layout replace contracts (resolve ก่อน clear · clear ก่อน add · guard/toast/retry คงเดิม) · r75 test อัปเดตตามข้อเท็จจริง (AI worker ห้ามเขียน URL — post worker คงกฎเดิม)
 
-**Gates:** `tsc --noEmit` 0 Â· `vitest run` **2516 tests PASS** (à¸£à¸§à¸¡ r75/r57/g6/socialAiContinuity pin à¹€à¸”à¸´à¸¡à¸„à¸£à¸š) Â· `npm run lint` OK (brandNameGuard + languageSanity â€” à¸ˆà¸±à¸š U+FFFD à¸ˆà¸²à¸ edit à¹à¸¥à¹‰à¸§à¹à¸à¹‰à¸„à¸£à¸š) Â· `npm run build` PASS
+**Gates:** `tsc --noEmit` 0 · `vitest run` **2516 tests PASS** (รวม r75/r57/g6/socialAiContinuity pin เดิมครบ) · `npm run lint` OK (brandNameGuard + languageSanity — จับ U+FFFD จาก edit แล้วแก้ครบ) · `npm run build` PASS
 
-**Deploy:** `social-ai-worker` à¸•à¸±à¸§à¸¥à¹ˆà¸²à¸ªà¸¸à¸”à¸šà¸™ prod à¹à¸¥à¹‰à¸§ (R104 prompt/assembly) Â· frontend (Layout/socialLinkFormat) = Cloudflare auto-deploy à¸ˆà¸²à¸ push Â· **à¹€à¸«à¸¥à¸·à¸­à¹à¸•à¹ˆ Owner live test à¸à¸¥à¸¸à¹ˆà¸¡ I (8 à¸‚à¹‰à¸­) à¸•à¸²à¸¡ `docs/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`**
+**Deploy:** `social-ai-worker` ตัวล่าสุดบน prod แล้ว (R104 prompt/assembly) · frontend (Layout/socialLinkFormat) = Cloudflare auto-deploy จาก push · **เหลือแต่ Owner live test กลุ่ม I (8 ข้อ) ตาม `docs/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`**
 
 **Commit:** `47d2043`
 
 ---
 
-## R103 â€” 2026-11-24 â€” SERVER-SIDE CART SYNC v1
+## R103 — 2026-11-24 — SERVER-SIDE CART SYNC v1
 
-**Status:** CODE_CLOSED + GATES PASS (vitest 229 à¹„à¸Ÿà¸¥à¹Œ/2501 tests Â· tsc 0 Â· lint OK Â· build OK) Â· âœ… MIGRATION 213 APPLIED PROD (2026-11-24 Â· Owner à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´)
+**Status:** CODE_CLOSED + GATES PASS (vitest 229 ไฟล์/2501 tests · tsc 0 · lint OK · build OK) · ✅ MIGRATION 213 APPLIED PROD (2026-11-24 · Owner อนุมัติ)
 
-**Scope (à¸•à¹ˆà¸­à¸¢à¸­à¸” R102 â€” deep-link à¹à¸à¹‰ guest à¸‚à¹‰à¸²à¸¡à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¹„à¸”à¹‰à¹à¸¥à¹‰à¸§ Â· R103 à¹à¸à¹‰ "à¸¥à¹‡à¸­à¸à¸­à¸´à¸™à¹à¸¥à¹‰à¸§à¸•à¸°à¸à¸£à¹‰à¸²à¸•à¸²à¸¡à¸‚à¹‰à¸²à¸¡à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸ˆà¸£à¸´à¸‡"):**
+**Scope (ต่อยอด R102 — deep-link แก้ guest ข้ามเครื่องได้แล้ว · R103 แก้ "ล็อกอินแล้วตะกร้าตามข้ามเครื่องจริง"):**
 
-1. `supabase/migrations/213_cart_sessions_payload.sql`: ADD COLUMN `payload JSONB` à¹ƒà¸«à¹‰ `cart_sessions` (à¹€à¸™à¸·à¹‰à¸­à¸•à¸°à¸à¸£à¹‰à¸²à¸ˆà¸£à¸´à¸‡ â€” à¸£à¸¹à¸›à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸š localStorage `bmb-cart-v1`: ids/qty/customizations/mode/coupon/referral Â· **à¹„à¸¡à¹ˆà¸¡à¸µà¸£à¸²à¸„à¸²/à¸¢à¸­à¸”à¸£à¸§à¸¡/PII** â€” server re-derive à¸•à¸­à¸™ RPC 025 à¹€à¸ªà¸¡à¸­) + RLS **`cart_sessions_select_own`** FOR SELECT TO authenticated (m180 à¸‚à¸²à¸”à¸™à¹‰à¸­à¸‡à¸™à¸µà¹‰ â€” à¹€à¸‚à¸µà¸¢à¸™à¹„à¸”à¹‰à¸­à¹ˆà¸²à¸™à¹„à¸¡à¹ˆà¹„à¸”à¹‰) Â· ADDITIVE ONLY re-run à¸›à¸¥à¸­à¸”à¸ à¸±à¸¢
+1. `supabase/migrations/213_cart_sessions_payload.sql`: ADD COLUMN `payload JSONB` ให้ `cart_sessions` (เนื้อตะกร้าจริง — รูปเดียวกับ localStorage `bmb-cart-v1`: ids/qty/customizations/mode/coupon/referral · **ไม่มีราคา/ยอดรวม/PII** — server re-derive ตอน RPC 025 เสมอ) + RLS **`cart_sessions_select_own`** FOR SELECT TO authenticated (m180 ขาดน้องนี้ — เขียนได้อ่านไม่ได้) · ADDITIVE ONLY re-run ปลอดภัย
 
-2. `cartSessionSync.ts` (R49 telemetry â†’ R103 sync à¸ˆà¸£à¸´à¸‡): upsert **`id = 'csa-' + customerId`** (deterministic â€” 1 à¹à¸–à¸§/1 à¸¥à¸¹à¸à¸„à¹‰à¸² Â· à¸­à¸±à¸›à¹€à¸”à¸•à¸ˆà¸²à¸à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¹„à¸«à¸™à¸à¹‡à¹à¸–à¸§à¹€à¸”à¸´à¸¡ Â· à¸šà¸±à¸à¸Šà¸µà¸•à¹ˆà¸²à¸‡à¸à¸±à¸™ = à¹à¸–à¸§à¸•à¹ˆà¸²à¸‡à¸à¸±à¸™ = intent R68 à¸¢à¸±à¸‡à¸„à¸£à¸š) + `payload: serializeCartObject(state)` (à¸•à¸°à¸à¸£à¹‰à¸²à¸§à¹ˆà¸²à¸‡ = payload null) + `customerId` cache à¸•à¹ˆà¸­ uid + **`fetchLatestServerCart()`** à¹ƒà¸«à¸¡à¹ˆ (select payload à¸•à¸²à¸¡ customer_id Â· latest updated_at Â· à¸œà¹ˆà¸²à¸™ `parseStoredCart` strict validate Â· guest/anon = null à¹€à¸‡à¸µà¸¢à¸š à¹† R63 posture à¸„à¸‡à¹€à¸”à¸´à¸¡)
+2. `cartSessionSync.ts` (R49 telemetry → R103 sync จริง): upsert **`id = 'csa-' + customerId`** (deterministic — 1 แถว/1 ลูกค้า · อัปเดตจากเครื่องไหนก็แถวเดิม · บัญชีต่างกัน = แถวต่างกัน = intent R68 ยังครบ) + `payload: serializeCartObject(state)` (ตะกร้าว่าง = payload null) + `customerId` cache ต่อ uid + **`fetchLatestServerCart()`** ใหม่ (select payload ตาม customer_id · latest updated_at · ผ่าน `parseStoredCart` strict validate · guest/anon = null เงียบ ๆ R63 posture คงเดิม)
 
-3. `cartPersistence.ts`: hydration path à¹€à¸žà¸´à¹ˆà¸¡ restore à¸ˆà¸²à¸ server â€” à¸à¸Žà¹€à¸”à¸µà¸¢à¸§: **local à¹„à¸¡à¹ˆà¸¡à¸µà¸£à¸²à¸¢à¸à¸²à¸£ = à¸¥à¸­à¸‡ server** (local à¸¡à¸µà¸‚à¸­à¸‡ = local à¸Šà¸™à¸° â€” à¹„à¸¡à¹ˆ surprise merge Â· à¹„à¸¡à¹ˆà¸¢à¸¸à¹ˆà¸‡ flow `?cart=` à¸‚à¸­à¸‡ Layout/R102) Â· dynamic import `cartSessionSync` (à¸à¸±à¸™ cycle) Â· restore à¹€à¸ªà¸£à¹‡à¸ˆà¸à¹ˆà¸­à¸™ `setHydrated()` (à¸¥à¸³à¸”à¸±à¸š deterministic â€” Layout `?cart=` à¸£à¸­ isHydrated)
+3. `cartPersistence.ts`: hydration path เพิ่ม restore จาก server — กฎเดียว: **local ไม่มีรายการ = ลอง server** (local มีของ = local ชนะ — ไม่ surprise merge · ไม่ยุ่ง flow `?cart=` ของ Layout/R102) · dynamic import `cartSessionSync` (กัน cycle) · restore เสร็จก่อน `setHydrated()` (ลำดับ deterministic — Layout `?cart=` รอ isHydrated)
 
-4. à¹€à¸—à¸ªà¸•à¹Œ `r213CartServerSync.test.ts` (15 cases): migration contract (payload/select_own/à¹„à¸¡à¹ˆà¹à¸•à¸° policy à¹€à¸”à¸´à¸¡) Â· guest guard à¸à¹ˆà¸­à¸™ upsert (r49/r63 pin à¸„à¸‡à¸­à¸¢à¸¹à¹ˆ) Â· deterministic id Â· payload round-trip (à¹„à¸¡à¹ˆà¸¡à¸µà¸£à¸²à¸„à¸²à¸«à¸¥à¸¸à¸” Â· strict parse) Â· à¸¥à¸³à¸”à¸±à¸š restoreâ†’setHydrated Â· boot wiring à¸„à¸£à¸š Â· **R68 test contract à¸­à¸±à¸›à¹€à¸”à¸•à¸•à¸²à¸¡à¸‚à¹‰à¸­à¹€à¸—à¹‡à¸ˆà¸ˆà¸£à¸´à¸‡** (sessionId localStorage â†’ csa-<customerId> â€” intent "à¹„à¸¡à¹ˆà¸—à¸±à¸šà¸‚à¹‰à¸²à¸¡à¸šà¸±à¸à¸Šà¸µ" à¸¢à¸±à¸‡à¸„à¸£à¸š + pin à¹ƒà¸«à¸¡à¹ˆ à¸¢à¸´à¸‡à¸¢à¸·à¸™à¸¢à¸±à¸™ identity à¸ˆà¸²à¸ auth.uid())
+4. เทสต์ `r213CartServerSync.test.ts` (15 cases): migration contract (payload/select_own/ไม่แตะ policy เดิม) · guest guard ก่อน upsert (r49/r63 pin คงอยู่) · deterministic id · payload round-trip (ไม่มีราคาหลุด · strict parse) · ลำดับ restore→setHydrated · boot wiring ครบ · **R68 test contract อัปเดตตามข้อเท็จจริง** (sessionId localStorage → csa-<customerId> — intent "ไม่ทับข้ามบัญชี" ยังครบ + pin ใหม่ ยิงยืนยัน identity จาก auth.uid())
 
-**Gates:** `tsc --noEmit` 0 Â· `vitest run` 229 à¹„à¸Ÿà¸¥à¹Œ / 2501 tests PASS Â· `npm run lint` OK (3 gates) Â· `npm run build` PASS (PWA)
+**Gates:** `tsc --noEmit` 0 · `vitest run` 229 ไฟล์ / 2501 tests PASS · `npm run lint` OK (3 gates) · `npm run build` PASS (PWA)
 
-**Production:** Migration 213 APPLIED PROD âœ“ (2026-11-24 Â· Owner à¸­à¸™à¸¸à¸¡à¸±à¸•à¸´) â€” `cart_sessions.payload` + `cart_sessions_select_own` RLS live à¸šà¸™ production â€” client sync à¸—à¸³à¸‡à¸²à¸™à¹€à¸•à¹‡à¸¡à¸£à¸¹à¸›à¸—à¸±à¸™à¸—à¸µ
+**Production:** Migration 213 APPLIED PROD ✓ (2026-11-24 · Owner อนุมัติ) — `cart_sessions.payload` + `cart_sessions_select_own` RLS live บน production — client sync ทำงานเต็มรูปทันที
 
-**Cross-device Result:** à¸¥à¹‡à¸­à¸à¸­à¸´à¸™ = server sync (R103 à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´ à¸‚à¹‰à¸²à¸¡à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸—à¸¸à¸à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸—à¸µà¹ˆà¸¥à¹‡à¸­à¸à¸­à¸´à¸™à¸šà¸±à¸à¸Šà¸µà¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™) Â· guest = deep-link `?cart=` (R101/R63b/R102 â€” à¸žà¸´à¸ªà¸¹à¸ˆà¸™à¹Œ live à¹à¸¥à¹‰à¸§)
-
----
-
-## R102 â€” 2026-11-24 â€” FB IAB CART DOUBLE-ADD + EXTERNAL COPY EMPTY CART
-
-**Status:** CODE_CLOSED + GATES PASS (vitest 228 à¹„à¸Ÿà¸¥à¹Œ/2486 tests Â· tsc 0 Â· lint OK Â· build OK)
-
-**à¸­à¸²à¸à¸²à¸£à¸ˆà¸²à¸ live test:**
-1. **IAB (à¹ƒà¸™à¹à¸­à¸›à¹€à¸Ÿà¸‹)**: à¸à¸”à¸¥à¸´à¸‡à¸à¹Œ AI (à¹ƒà¸•à¹‰à¹‚à¸žà¸ª/à¸‚à¹‰à¸­à¸„à¸§à¸²à¸¡) à¸«à¸¥à¸²à¸¢à¸„à¸£à¸±à¹‰à¸‡ / navigate à¸à¸¥à¸±à¸š `/shop` â†’ à¸™à¸±à¸šà¸ªà¸´à¸™à¸„à¹‰à¸²à¹€à¸žà¸´à¹ˆà¸¡à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡ (24 â†’ 26 â†’ 26 à¸Šà¸´à¹‰à¸™)
-2. **External (Chrome/Safari à¸œà¹ˆà¸²à¸™à¹à¸šà¸™à¹€à¸™à¸­à¸£à¹Œà¸„à¸±à¸”à¸¥à¸­à¸)**: à¸„à¸±à¸”à¸¥à¸­à¸à¸¥à¸´à¸‡à¸à¹Œà¸ˆà¸²à¸ IAB â†’ à¹€à¸›à¸´à¸”à¹ƒà¸™ Chrome â†’ à¸•à¸°à¸à¸£à¹‰à¸²à¸§à¹ˆà¸²à¸‡ / à¹„à¸¡à¹ˆà¸•à¸£à¸‡à¸à¸±à¸š WebView
-
-**Root Cause à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸™:**
-- RC1: `history.replaceState` **à¸¥à¹‰à¸¡à¹€à¸«à¸¥à¸§à¹ƒà¸™ FB IAB** â†’ `?cart=` à¸„à¹‰à¸²à¸‡à¹ƒà¸™ URL â†’ navigate à¸à¸¥à¸±à¸š `/shop` (à¹à¸¡à¹‰à¹ƒà¸™ SPA) â†’ Layout effect à¸£à¸±à¸™à¹ƒà¸«à¸¡à¹ˆ â†’ decode `?cart=` à¸‹à¹‰à¸³ â†’ `addItem` à¸‹à¹‰à¸³ â†’ à¸™à¸±à¸šà¸‹à¹‰à¸³
-- RC2: à¸¥à¸´à¸‡à¸à¹Œà¸—à¸µà¹ˆà¸„à¸±à¸”à¸¥à¸­à¸à¸¡à¸²à¸ˆà¸²à¸ IAB à¸¡à¸µ `?cart=` **à¹€à¸ªà¸µà¸¢à¸«à¸²à¸¢ (double-encoded / payload à¹à¸žà¸°à¸ˆà¸²à¸à¸šà¸±à¹Šà¸ IAB)** â†’ `normalizeCartParam` à¸–à¸­à¸”à¹„à¸¡à¹ˆà¹„à¸”à¹‰ â†’ `return` à¹„à¸¡à¹ˆà¹€à¸•à¸´à¸¡à¸‚à¸­à¸‡
-
-**Fix 4 à¸ˆà¸¸à¸”:**
-1. `cartDeepLink.ts`: à¹€à¸žà¸´à¹ˆà¸¡ `cartParamFingerprint(raw)` â€” FNV-1a 32-bit + à¸„à¸§à¸²à¸¡à¸¢à¸²à¸§ (pure, sync, dedup à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™) Â· **à¹€à¸«à¸•à¸¸à¸œà¸¥à¸ªà¸³à¸„à¸±à¸: à¸«à¹‰à¸²à¸¡à¹ƒà¸Šà¹‰ prefix slice** â€” à¹€à¸—à¸ªà¸•à¹Œà¸ˆà¸±à¸š collision à¸ˆà¸£à¸´à¸‡: b64url à¸‚à¸­à¸‡ JSON `{"id":"p-a"` vs `p-b` à¸¡à¸µ 12 à¹„à¸šà¸•à¹Œà¹à¸£à¸à¹€à¸«à¸¡à¸·à¸­à¸™à¸à¸±à¸™ â†’ prefix 16 à¸•à¸±à¸§à¹ƒà¸«à¹‰ key à¹€à¸”à¸´à¸¡ = **à¸šà¸¥à¹‡à¸­à¸à¸¥à¸´à¸‡à¸à¹Œà¹ƒà¸«à¸¡à¹ˆà¸œà¸´à¸”**
-2. `Layout.tsx` (effect ?cart=): sessionStorage guard `bmb:cart-processed-<fingerprint>` â€” check à¸à¹ˆà¸­à¸™ side effect à¸—à¸¸à¸à¸­à¸¢à¹ˆà¸²à¸‡ (à¸à¹ˆà¸­à¸™à¹€à¸‚à¸µà¸¢à¸™ snapshot) â†’ à¹€à¸„à¸¢ process à¹à¸¥à¹‰à¸§ return à¸—à¸±à¸™à¸—à¸µ Â· mark `=== '1'` à¸«à¸¥à¸±à¸‡ `added > 0` **à¸à¹ˆà¸­à¸™** `replaceState` (à¸à¸±à¸™ race â€” IAB strip fail à¸à¹‡ mark à¹à¸¥à¹‰à¸§) Â· wrap try/catch à¸•à¸²à¸¡ house style
-3. `InAppBrowserBanner.tsx` (`buildLiveHandoffUrl`): strip `fbclid` **à¸à¹ˆà¸­à¸™** fallback chain + live cart à¸šà¸±à¸‡à¸„à¸±à¸šà¹ƒà¸Šà¹‰à¹€à¸ªà¸¡à¸­à¹€à¸¡à¸·à¹ˆà¸­à¸¡à¸µà¸‚à¸­à¸‡ (fallback snapshot/resume à¹€à¸‰à¸žà¸²à¸° `!enc`) + `u.searchParams.set('cart', enc)` = **à¹€à¸‚à¸µà¸¢à¸™à¸—à¸±à¸š payload à¹à¸žà¸°à¹€à¸”à¸´à¸¡à¹ƒà¸™ URL à¹€à¸ªà¸¡à¸­** + `data-testid="inapp-live-cart-count"`
-4. Test à¹ƒà¸«à¸¡à¹ˆ `fbCartBridgeIAB.test.ts` (16 cases): v2 round-trip (mods+lm) Â· mangle 1/2/3 à¸Šà¸±à¹‰à¸™à¸–à¸­à¸”à¹„à¸”à¹‰ (à¹€à¸„à¸ª copy à¸‚à¹‰à¸²à¸¡ WebView) Â· URLSearchParams round-trip Â· garbage=null Â· v1 back-compat Â· payload>1800 â†’ truncated Â· source contracts (guard à¸à¹ˆà¸­à¸™ side-effect, mark à¸à¹ˆà¸­à¸™ replaceState, fbclid à¸à¹ˆà¸­à¸™ chain, live-cart priority) Â· behavioral guard à¹ƒà¸Šà¹‰ fingerprint à¸ˆà¸£à¸´à¸‡ (à¸à¸” 5 à¸„à¸£à¸±à¹‰à¸‡ â†’ à¸­à¸™à¸¸à¸à¸²à¸• 1 Â· à¸¥à¸´à¸‡à¸à¹Œà¹ƒà¸«à¸¡à¹ˆ = à¸„à¸™à¸¥à¸° fingerprint = à¸œà¹ˆà¸²à¸™)
-
-**Gates:** `tsc --noEmit` 0 error Â· `vitest run` 228 à¹„à¸Ÿà¸¥à¹Œ / 2486 tests PASS (à¸£à¸§à¸¡ r101 contract à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¸žà¸±à¸‡) Â· `npm run lint` OK (eslint + brandNameGuard + languageSanity â€” à¸ˆà¸±à¸š U+FFFD 2 à¸ˆà¸¸à¸”à¸ˆà¸²à¸à¸à¸²à¸£ edit à¹à¸¥à¹‰à¸§à¹à¸à¹‰) Â· `npm run build` PASS (PWA precache 165 entries)
+**Cross-device Result:** ล็อกอิน = server sync (R103 อัตโนมัติ ข้ามเครื่องทุกเครื่องที่ล็อกอินบัญชีเดียวกัน) · guest = deep-link `?cart=` (R101/R63b/R102 — พิสูจน์ live แล้ว)
 
 ---
 
-## R64 â€” 2026-11-23 â€” DELIVERY SYNC FIX
+## R102 — 2026-11-24 — FB IAB CART DOUBLE-ADD + EXTERNAL COPY EMPTY CART
 
-**Status:** CODE_CLOSED + GATES PASS (vitest 226 à¹„à¸Ÿà¸¥à¹Œ/2447 tests Â· tsc 0 Â· lint OK Â· build OK) + MIGRATION 212 APPLIED + PUSHED
+**Status:** CODE_CLOSED + GATES PASS (vitest 228 ไฟล์/2486 tests · tsc 0 · lint OK · build OK)
 
-**à¸­à¸²à¸à¸²à¸£à¸ˆà¸²à¸ live test (à¸£à¸¹à¸› 18:34â€“20:07):**
-1. à¹„à¸£à¹€à¸”à¸­à¸£à¹Œà¸à¸” "à¸£à¸±à¸šà¸­à¸²à¸«à¸²à¸£à¹€à¸žà¸·à¹ˆà¸­à¹€à¸”à¸´à¸™à¸—à¸²à¸‡à¸­à¸­à¸à¸ªà¹ˆà¸‡" â†’ `ERR_DELIVERY_SYNC_BLOCKED: order PO-20261124-544 cannot advance preparing -> <NULL> (target dispatched)` â€” à¸§à¸‡à¸ˆà¸£à¸•à¸±à¸™
-2. à¸¥à¸¹à¸à¸„à¹‰à¸²à¸—à¸¸à¸à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸„à¹‰à¸²à¸‡à¸—à¸µà¹ˆ "à¸ˆà¸±à¸”à¸—à¸³à¸£à¸­à¸šà¸žà¸£à¸µà¸­à¸­à¹€à¸”à¸­à¸£à¹Œ" à¹„à¸—à¸¡à¹Œà¹„à¸¥à¸™à¹Œà¹„à¸¡à¹ˆà¸‚à¸¢à¸±à¸š
-3. à¹à¸œà¸™à¸—à¸µà¹ˆà¸£à¸§à¸¡à¹„à¸£à¹€à¸”à¸­à¸£à¹Œà¹ƒà¸Šà¹‰à¹„à¸”à¹‰ Â· à¹à¸œà¸™à¸—à¸µà¹ˆà¸£à¸²à¸¢à¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸‚à¸²à¸§ 1 à¹ƒà¸š (multi-instance Leaflet init race)
-4. Error à¹à¸¥à¹‰à¸§à¹à¸œà¸‡ POD à¸›à¸´à¸”à¹€à¸­à¸‡ (à¸”à¸¹à¹€à¸«à¸¡à¸·à¸­à¸™à¸›à¸´à¸”à¸‡à¸²à¸™ à¹à¸•à¹ˆà¸‡à¸²à¸™à¸¢à¸±à¸‡ accepted + POD à¹à¸™à¸šà¸„à¸£à¸¶à¹ˆà¸‡à¸—à¸²à¸‡)
-5. à¹à¸­à¸”à¸¡à¸´à¸™ "ðŸ à¹à¸­à¸”à¸¡à¸´à¸™à¸›à¸´à¸”à¸§à¸‡à¸ˆà¸£" à¸•à¸±à¸™à¸ˆà¸¸à¸”à¹€à¸”à¸´à¸¡
-6. à¸«à¸™à¹‰à¸²à¸—à¸µà¹ˆà¸­à¸¢à¸¹à¹ˆà¸¥à¸¹à¸à¸„à¹‰à¸²: Google Maps à¹‚à¸«à¸¥à¸”à¹„à¸¡à¹ˆà¹„à¸”à¹‰ (key à¸–à¸¹à¸à¸›à¸à¸´à¹€à¸ªà¸˜) + à¸à¸¥à¹ˆà¸­à¸‡à¸žà¸´à¸à¸±à¸”à¹à¸¡à¸™à¸™à¸§à¸¥à¹à¸”à¸‡à¸—à¸±à¹‰à¸‡à¸—à¸µà¹ˆ GPS à¸¢à¸·à¸™à¸¢à¸±à¸™à¹à¸¥à¹‰à¸§
+**อาการจาก live test:**
+1. **IAB (ในแอปเฟซ)**: กดลิงก์ AI (ใต้โพส/ข้อความ) หลายครั้ง / navigate กลับ `/shop` → นับสินค้าเพิ่มทุกครั้ง (24 → 26 → 26 ชิ้น)
+2. **External (Chrome/Safari ผ่านแบนเนอร์คัดลอก)**: คัดลอกลิงก์จาก IAB → เปิดใน Chrome → ตะกร้าว่าง / ไม่ตรงกับ WebView
+
+**Root Cause เดียวกัน:**
+- RC1: `history.replaceState` **ล้มเหลวใน FB IAB** → `?cart=` ค้างใน URL → navigate กลับ `/shop` (แม้ใน SPA) → Layout effect รันใหม่ → decode `?cart=` ซ้ำ → `addItem` ซ้ำ → นับซ้ำ
+- RC2: ลิงก์ที่คัดลอกมาจาก IAB มี `?cart=` **เสียหาย (double-encoded / payload แพะจากบั๊ก IAB)** → `normalizeCartParam` ถอดไม่ได้ → `return` ไม่เติมของ
+
+**Fix 4 จุด:**
+1. `cartDeepLink.ts`: เพิ่ม `cartParamFingerprint(raw)` — FNV-1a 32-bit + ความยาว (pure, sync, dedup เท่านั้น) · **เหตุผลสำคัญ: ห้ามใช้ prefix slice** — เทสต์จับ collision จริง: b64url ของ JSON `{"id":"p-a"` vs `p-b` มี 12 ไบต์แรกเหมือนกัน → prefix 16 ตัวให้ key เดิม = **บล็อกลิงก์ใหม่ผิด**
+2. `Layout.tsx` (effect ?cart=): sessionStorage guard `bmb:cart-processed-<fingerprint>` — check ก่อน side effect ทุกอย่าง (ก่อนเขียน snapshot) → เคย process แล้ว return ทันที · mark `=== '1'` หลัง `added > 0` **ก่อน** `replaceState` (กัน race — IAB strip fail ก็ mark แล้ว) · wrap try/catch ตาม house style
+3. `InAppBrowserBanner.tsx` (`buildLiveHandoffUrl`): strip `fbclid` **ก่อน** fallback chain + live cart บังคับใช้เสมอเมื่อมีของ (fallback snapshot/resume เฉพาะ `!enc`) + `u.searchParams.set('cart', enc)` = **เขียนทับ payload แพะเดิมใน URL เสมอ** + `data-testid="inapp-live-cart-count"`
+4. Test ใหม่ `fbCartBridgeIAB.test.ts` (16 cases): v2 round-trip (mods+lm) · mangle 1/2/3 ชั้นถอดได้ (เคส copy ข้าม WebView) · URLSearchParams round-trip · garbage=null · v1 back-compat · payload>1800 → truncated · source contracts (guard ก่อน side-effect, mark ก่อน replaceState, fbclid ก่อน chain, live-cart priority) · behavioral guard ใช้ fingerprint จริง (กด 5 ครั้ง → อนุญาต 1 · ลิงก์ใหม่ = คนละ fingerprint = ผ่าน)
+
+**Gates:** `tsc --noEmit` 0 error · `vitest run` 228 ไฟล์ / 2486 tests PASS (รวม r101 contract เดิมไม่พัง) · `npm run lint` OK (eslint + brandNameGuard + languageSanity — จับ U+FFFD 2 จุดจากการ edit แล้วแก้) · `npm run build` PASS (PWA precache 165 entries)
+
+---
+
+## R64 — 2026-11-23 — DELIVERY SYNC FIX
+
+**Status:** CODE_CLOSED + GATES PASS (vitest 226 ไฟล์/2447 tests · tsc 0 · lint OK · build OK) + MIGRATION 212 APPLIED + PUSHED
+
+**อาการจาก live test (รูป 18:34–20:07):**
+1. ไรเดอร์กด "รับอาหารเพื่อเดินทางออกส่ง" → `ERR_DELIVERY_SYNC_BLOCKED: order PO-20261124-544 cannot advance preparing -> <NULL> (target dispatched)` — วงจรตัน
+2. ลูกค้าทุกเครื่องค้างที่ "จัดทำรอบพรีออเดอร์" ไทม์ไลน์ไม่ขยับ
+3. แผนที่รวมไรเดอร์ใช้ได้ · แผนที่รายออเดอร์ขาว 1 ใบ (multi-instance Leaflet init race)
+4. Error แล้วแผง POD ปิดเอง (ดูเหมือนปิดงาน แต่งานยัง accepted + POD แนบครึ่งทาง)
+5. แอดมิน "🏁 แอดมินปิดวงจร" ตันจุดเดิม
+6. หน้าที่อยู่ลูกค้า: Google Maps โหลดไม่ได้ (key ถูกปฏิเสธ) + กล่องพิกัดแมนนวลแดงทั้งที่ GPS ยืนยันแล้ว
 
 **Root Cause:**
-- RC1: 3 RPC canonical (`driver_update_delivery_status` m197, `admin_advance_delivery_status` m116, `driver_checkin_arrival` m166) à¸¡à¸µ hop chain à¹€à¸£à¸´à¹ˆà¸¡à¹à¸„à¹ˆ `ready_for_dispatch` â†’ à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ `preparing` à¸•à¸±à¸™à¸„à¹‰à¸²à¸‡ (R87b pattern)
-- RC2: `driverErrorText` à¹„à¸¡à¹ˆà¸¡à¸µ mapping ERR_DELIVERY_SYNC_BLOCKED/ERR_KITCHEN_NOT_READY â†’ à¹‚à¸Šà¸§à¹Œà¸­à¸±à¸‡à¸à¸¤à¸©à¸”à¸´à¸š + kind='state' à¸‹à¹ˆà¸­à¸™à¸›à¸¸à¹ˆà¸¡ retry
-- RC3: `completeDelivery` finally à¹€à¸„à¸¥à¸µà¸¢à¸£à¹Œ `activeOrder` à¹à¸¡à¹‰ error â†’ à¹à¸œà¸‡ POD à¸›à¸´à¸”à¸•à¸±à¸§à¹€à¸­à¸‡
-- RC4: `RiderMiniMap` à¸ªà¸£à¹‰à¸²à¸‡/à¸—à¸³à¸¥à¸²à¸¢à¹à¸œà¸™à¸—à¸µà¹ˆà¸‹à¹‰à¸³à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡ GPS/pin à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ + init race + Google leak â†’ à¸‚à¸²à¸§à¸šà¸²à¸‡à¹ƒà¸š
-- RC5: `DeliveryMapPicker` à¹„à¸¡à¹ˆà¸¡à¸µ Leaflet fallback + UX à¸à¸¥à¹ˆà¸­à¸‡à¹à¸¡à¸™à¸™à¸§à¸¥à¸«à¸¥à¸­à¸
-- RC6: warning à¸¡à¸­à¸šà¸«à¸¡à¸²à¸¢à¸‹à¹‰à¸³à¹„à¸¡à¹ˆà¸•à¸£à¸‡ (busy = multi-job OK)
+- RC1: 3 RPC canonical (`driver_update_delivery_status` m197, `admin_advance_delivery_status` m116, `driver_checkin_arrival` m166) มี hop chain เริ่มแค่ `ready_for_dispatch` → ออเดอร์ `preparing` ตันค้าง (R87b pattern)
+- RC2: `driverErrorText` ไม่มี mapping ERR_DELIVERY_SYNC_BLOCKED/ERR_KITCHEN_NOT_READY → โชว์อังกฤษดิบ + kind='state' ซ่อนปุ่ม retry
+- RC3: `completeDelivery` finally เคลียร์ `activeOrder` แม้ error → แผง POD ปิดตัวเอง
+- RC4: `RiderMiniMap` สร้าง/ทำลายแผนที่ซ้ำทุกครั้ง GPS/pin เปลี่ยน + init race + Google leak → ขาวบางใบ
+- RC5: `DeliveryMapPicker` ไม่มี Leaflet fallback + UX กล่องแมนนวลหลอก
+- RC6: warning มอบหมายซ้ำไม่ตรง (busy = multi-job OK)
 
-**Fix à¹à¸šà¹ˆà¸‡ 5 à¹€à¸Ÿà¸ª (à¸•à¸²à¸¡à¹à¸žà¸¥à¸™ `.kilo/plans/1795441113954-delivery-sync-fix-plan.md`):**
-- **Phase A (m212):** à¸•à¹ˆà¸­ hop chain â€” à¹€à¸žà¸´à¹ˆà¸¡ `preparing â†’ ready_for_dispatch` + guard `pending/confirmed` raise `ERR_KITCHEN_NOT_READY` (à¹„à¸—à¸¢à¸Šà¸±à¸”) à¹ƒà¸™ 3 RPC Â· audit message à¸£à¸°à¸šà¸¸ auto-hop
-- **Phase B:** `driverService.ts` à¹€à¸žà¸´à¹ˆà¸¡ mapping à¹„à¸—à¸¢ 2 error Â· `RiderPwaPage.tsx` completeDelivery à¹„à¸¡à¹ˆà¹€à¸„à¸¥à¸µà¸¢à¸£à¹Œ activeOrder à¸•à¸­à¸™ error + `podAttachDoneRef` skip re-upload Â· order_status chip à¹ƒà¸™à¸à¸²à¸£à¹Œà¸” + à¸›à¸¸à¹ˆà¸¡ label "ðŸ›µ à¸£à¸±à¸šà¸­à¸²à¸«à¸²à¸£à¹€à¸žà¸·à¹ˆà¸­à¹€à¸”à¸´à¸™à¸—à¸²à¸‡à¸­à¸­à¸à¸ªà¹ˆà¸‡"
-- **Phase C:** `DeliveryManagement.tsx` warning copy à¹à¸¢à¸ busy/offline Â· preparing badge + kitchen link à¹ƒà¸™à¸„à¸´à¸§ dispatch
-- **Phase D:** `RiderMiniMap` restructure: single init + imperative marker update + invalidateSize + ResizeObserver + stable keys Â· `DeliveryMapPicker` à¹€à¸žà¸´à¹ˆà¸¡ Leaflet/OSM fallback + à¸‹à¹ˆà¸­à¸™à¸à¸¥à¹ˆà¸­à¸‡à¹à¸¡à¸™à¸™à¸§à¸¥à¹€à¸¡à¸·à¹ˆà¸­à¸¡à¸µ candidate
-- **Phase E:** Test source-contract (r212DeliverySyncPreparingHop + updates) + gates à¸œà¹ˆà¸²à¸™ + docs updated
+**Fix แบ่ง 5 เฟส (ตามแพลน `.kilo/plans/1795441113954-delivery-sync-fix-plan.md`):**
+- **Phase A (m212):** ต่อ hop chain — เพิ่ม `preparing → ready_for_dispatch` + guard `pending/confirmed` raise `ERR_KITCHEN_NOT_READY` (ไทยชัด) ใน 3 RPC · audit message ระบุ auto-hop
+- **Phase B:** `driverService.ts` เพิ่ม mapping ไทย 2 error · `RiderPwaPage.tsx` completeDelivery ไม่เคลียร์ activeOrder ตอน error + `podAttachDoneRef` skip re-upload · order_status chip ในการ์ด + ปุ่ม label "🛵 รับอาหารเพื่อเดินทางออกส่ง"
+- **Phase C:** `DeliveryManagement.tsx` warning copy แยก busy/offline · preparing badge + kitchen link ในคิว dispatch
+- **Phase D:** `RiderMiniMap` restructure: single init + imperative marker update + invalidateSize + ResizeObserver + stable keys · `DeliveryMapPicker` เพิ่ม Leaflet/OSM fallback + ซ่อนกล่องแมนนวลเมื่อมี candidate
+- **Phase E:** Test source-contract (r212DeliverySyncPreparingHop + updates) + gates ผ่าน + docs updated
 
-**Migration:** `212_delivery_sync_preparing_hop.sql` (REVOKE PUBLIC / GRANT authenticated à¹€à¸—à¹ˆà¸² baseline Â· 3 à¸Ÿà¸±à¸‡à¸à¹Œà¸Šà¸±à¸™ canonical verbatim + hop à¹ƒà¸«à¸¡à¹ˆ + guard)
+**Migration:** `212_delivery_sync_preparing_hop.sql` (REVOKE PUBLIC / GRANT authenticated เท่า baseline · 3 ฟังก์ชัน canonical verbatim + hop ใหม่ + guard)
 
-**Out of scope:** state machine / assignment structure / server-side cart / Google Maps key (à¸à¸±à¹ˆà¸‡ Owner)
-
----
-
-## R63d â€” 2026-11-23 â€” STICKER CONSOLIDATION
-
-**Status:** CODE_CLOSED + GATES PASS (vitest 226 à¹„à¸Ÿà¸¥à¹Œ/2447 tests Â· tsc 0 Â· lint OK Â· build OK) + PUSHED `d67bf47` Â· frontend only (Cloudflare auto-deploy)
-
-**Root cause:** `stickerRollForOrder()` split 1 à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ = 1 à¸”à¸§à¸‡/à¸Šà¸´à¹‰à¸™ Ã— qty â†’ 3 à¸à¸¥à¹ˆà¸­à¸‡ = 3 à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œ Â· `stickerForm.ts` (R66) à¸£à¸­à¸‡à¸£à¸±à¸š ORDER LIST 4 à¸šà¸£à¸£à¸—à¸±à¸”à¸•à¹ˆà¸­à¹€à¸™à¸·à¹ˆà¸­à¸‡ `~24 à¸•à¸±à¸§à¸­à¸±à¸à¸©à¸£/à¹à¸–à¸§` à¸„à¸±à¹ˆà¸™ ` Â· ` à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§
-
-**Fix (`d67bf47`):** `stickerRollForOrder` à¸„à¸·à¸™ `[data]` (1 element = à¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¹€à¸•à¹‡à¸¡) à¹à¸—à¸™ split per item â†’ `printStickerRoll` render PNG 1 à¸£à¸¹à¸› â†’ Bluetooth 1 job
-
-**Test lock:** `stickerQueueR31.test.ts` contract à¹ƒà¸«à¸¡à¹ˆ â€” `roll.length === 1` Â· items à¸„à¸‡ quantity à¸ˆà¸£à¸´à¸‡ (`x2`, `x1`) Â· special_request à¸£à¸±à¸à¸©à¸²à¹„à¸§à¹‰
-
-**AdminOrders.tsx:** toast `${roll.length} à¹ƒà¸š` â†’ `1 à¹ƒà¸š`
-
-**Impact:** 1 à¸­à¸­à¹€à¸”à¸­à¸£à¹Œ/1 à¸¥à¸¹à¸à¸„à¹‰à¸² = 1 à¸ªà¸•à¸´à¸à¹€à¸à¸­à¸£à¹Œ (à¸ªà¸­à¸”à¸„à¸¥à¹‰à¸­à¸‡ R5c 1 cart = 1 order) Â· à¹„à¸¡à¹ˆà¸¡à¸µ migration
+**Out of scope:** state machine / assignment structure / server-side cart / Google Maps key (ฝั่ง Owner)
 
 ---
 
-## R63c â€” 2026-11-23 â€” CART UX + CLOSED ROUNDS
+## R63d — 2026-11-23 — STICKER CONSOLIDATION
 
-**Status:** CODE_CLOSED + GATES PASS (vitest 226 à¹„à¸Ÿà¸¥à¹Œ/2447 tests Â· tsc 0 Â· lint OK Â· build OK) + PUSHED `9f5f517` Â· frontend only (Cloudflare auto-deploy 2-3 à¸™à¸²à¸—à¸µ)
+**Status:** CODE_CLOSED + GATES PASS (vitest 226 ไฟล์/2447 tests · tsc 0 · lint OK · build OK) + PUSHED `d67bf47` · frontend only (Cloudflare auto-deploy)
 
-**CartPage:** à¸¥à¸š card ðŸŽŸï¸ à¸„à¸¹à¸›à¸­à¸‡/à¹‚à¸›à¸£à¹‚à¸¡à¸Šà¸±à¹ˆà¸™ (R10 à¸„à¸‡à¸„à¸¹à¸›à¸­à¸‡à¹„à¸§à¹‰à¸«à¸™à¹‰à¸² checkout) + à¸¥à¸š card ðŸ’° à¸ªà¸£à¸¸à¸›à¸£à¸²à¸„à¸² (à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸”à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸”) â†’ à¹€à¸«à¸¥à¸·à¸­à¸£à¸²à¸¢à¸à¸²à¸£à¸ªà¸´à¸™à¸„à¹‰à¸² + AddonCrossSellStrip + (stale pre-order warning) + à¸›à¸¸à¹ˆà¸¡ "à¸¢à¸·à¸™à¸¢à¸±à¸™à¸ªà¸±à¹ˆà¸‡à¸‹à¸·à¹‰à¸­ â†’" à¹€à¸”à¸µà¸¢à¸§à¹„à¸› /checkout (gated `hasStalePreOrder`)
+**Root cause:** `stickerRollForOrder()` split 1 ออเดอร์ = 1 ดวง/ชิ้น × qty → 3 กล่อง = 3 สติกเกอร์ · `stickerForm.ts` (R66) รองรับ ORDER LIST 4 บรรทัดต่อเนื่อง `~24 ตัวอักษร/แถว` คั่น ` · ` อยู่แล้ว
 
-**CheckoutPage:** PRE_ORDER fetch rounds à¹ƒà¸Šà¹‰ `getRoundsForDateAdmin` (all non-archived) à¹à¸—à¸™ `listRoundsForDate` (active-only) â†’ à¸£à¸­à¸šà¸—à¸µà¹ˆà¹à¸­à¸”à¸¡à¸´à¸™à¸›à¸´à¸” `status='closed'` à¹‚à¸Šà¸§à¹Œà¹à¸•à¹ˆ **disabled/à¹€à¸—à¸² + badge "à¸›à¸´à¸”à¸£à¸±à¸š (à¹à¸­à¸”à¸¡à¸´à¸™)"** Â· logic: `closed = r.status==='closed' || roundBookability!=='open'` Â· SAME_DAY auto-select à¸„à¸‡à¹€à¸”à¸´à¸¡
+**Fix (`d67bf47`):** `stickerRollForOrder` คืน `[data]` (1 element = ออเดอร์เต็ม) แทน split per item → `printStickerRoll` render PNG 1 รูป → Bluetooth 1 job
 
-**Tests updated:** `checkoutModeLock`, `checkoutMixedSplit`, `r65PickupHoursNotRounds` â€” mock `getRoundsForDateAdmin` à¸„à¸·à¸™ `status='active'` Â· pins `go-checkout` testid à¸„à¸‡à¸­à¸¢à¸¹à¹ˆ
+**Test lock:** `stickerQueueR31.test.ts` contract ใหม่ — `roll.length === 1` · items คง quantity จริง (`x2`, `x1`) · special_request รักษาไว้
 
-**Migration check:** à¹„à¸¡à¹ˆà¸¡à¸µ migration à¹ƒà¸«à¸¡à¹ˆ â€” à¸£à¸°à¸šà¸š `delivery_rounds.status` ('active'/'closed') + RLS public read `status='active'` à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§à¸–à¸¹à¸à¸•à¹‰à¸­à¸‡
+**AdminOrders.tsx:** toast `${roll.length} ใบ` → `1 ใบ`
 
----
-
-## R63b â€” 2026-11-23 â€” HOTFIX (Cart Bridge Stale Closure)
-
-**Status:** CODE_CLOSED + GATES PASS (vitest 226 à¹„à¸Ÿà¸¥à¹Œ/2447 tests +1 Â· tsc 0 Â· lint OK Â· build OK) + PUSHED `f6e4022` Â· frontend only
-
-**Root cause:** `InAppBrowserBanner.tsx:140` à¸­à¹ˆà¸²à¸™ `useCartStore.getState().items` à¹ƒà¸™ render body = à¸„à¹ˆà¸²à¸„à¹‰à¸²à¸‡ mount (à¹„à¸¡à¹ˆ subscribe) â€” à¸¥à¸¹à¸à¸„à¹‰à¸²à¹€à¸žà¸´à¹ˆà¸¡à¹€à¸¡à¸™à¸¹à¹ƒà¸™ WebView à¹à¸¥à¹‰à¸§ banner à¹„à¸¡à¹ˆà¸£à¸¹à¹‰ â†’ à¸›à¸¸à¹ˆà¸¡à¸„à¸±à¸”à¸¥à¸­à¸/à¸à¸¥à¹ˆà¸­à¸‡à¸¥à¸´à¸‡à¸à¹Œà¹ƒà¸Šà¹‰à¸•à¸°à¸à¸£à¹‰à¸²à¸¡OUNT à¹€à¸à¹ˆà¸² (payload AI summary) à¹€à¸ªà¸¡à¸­ à¸—à¸±à¹‰à¸‡à¸—à¸µà¹ˆ `encodeLiveCartParam` v2 + Layout restore v2 à¸–à¸¹à¸à¸•à¹‰à¸­à¸‡à¹à¸¥à¹‰à¸§
-
-**Fix:** â‘  `liveCart = useCartStore((state) => state.items)` â€” subscription hook à¸ˆà¸£à¸´à¸‡ (banner re-render à¸—à¸¸à¸à¸à¸²à¸£à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸•à¸°à¸à¸£à¹‰à¸² â†’ URL à¸—à¸¸à¸à¸—à¸²à¸‡à¸ˆà¸²à¸à¸•à¸°à¸à¸£à¹‰à¸²à¸ªà¸” à¸“ à¹€à¸§à¸¥à¸²à¸à¸”) â‘¡ à¸•à¸±à¸” dead code `handoffUrl` (mount snapshot URL â€” à¸•à¹‰à¸™à¸—à¸²à¸‡à¹à¸™à¸§à¸„à¸´à¸”à¹€à¸à¹ˆà¸²) â€” à¸„à¸±à¸”à¸¥à¸­à¸à¸—à¸¸à¸à¸—à¸²à¸‡à¸œà¹ˆà¸²à¸™ `buildLiveHandoffUrl` à¹€à¸”à¸µà¸¢à¸§
-
-**Test lock:** R63b à¹ƒà¸™ `r101CartHandoffFix.test.ts` (selector hook + à¸«à¹‰à¸²à¸¡ getState().items + à¸«à¹‰à¸²à¸¡ handoffUrl)
-
-**à¸£à¸­ Owner retest:** H-1/H-2 (à¹à¸—à¹‡à¸šà¹€à¸¥à¹‡à¸•: FB WebView à¸ªà¸±à¹ˆà¸‡ â‰¥4 à¸šà¸£à¸£à¸—à¸±à¸” â†’ à¸„à¸±à¸”à¸¥à¸­à¸à¸¥à¸´à¸‡à¸à¹Œ â†’ à¸§à¸²à¸‡à¹ƒà¸™à¹€à¸šà¸£à¸²à¸§à¹Œà¹€à¸‹à¸­à¸£à¹Œà¸ à¸²à¸¢à¸™à¸­à¸ = à¸•à¸°à¸à¸£à¹‰à¸²à¸•à¸£à¸‡à¸—à¸¸à¸à¸•à¸±à¸§à¹€à¸¥à¸‚)
+**Impact:** 1 ออเดอร์/1 ลูกค้า = 1 สติกเกอร์ (สอดคล้อง R5c 1 cart = 1 order) · ไม่มี migration
 
 ---
 
-## R63 â€” 2026-11-23 â€” BMB-FB-CART-BRIDGE-LIVE Phase 1â€“3
+## R63c — 2026-11-23 — CART UX + CLOSED ROUNDS
 
-**Status:** SESSION CLOSED â€” CODE_CLOSED + PUSHED (`9b913c9`) + EF `social-ai-worker` DEPLOYED exit=0 + SMOKE http=200 boot_ok=true
+**Status:** CODE_CLOSED + GATES PASS (vitest 226 ไฟล์/2447 tests · tsc 0 · lint OK · build OK) + PUSHED `9f5f517` · frontend only (Cloudflare auto-deploy 2-3 นาที)
 
-**à¸›à¸±à¸à¸«à¸²:** à¹ƒà¸™ Facebook WebView à¸•à¸°à¸à¸£à¹‰à¸²à¸¡à¸µ **4 à¸šà¸£à¸£à¸—à¸±à¸” / 17 à¸Šà¸´à¹‰à¸™ / à¸¿1,313** à¹à¸•à¹ˆà¸à¸” "à¸„à¸±à¸”à¸¥à¸­à¸à¸¥à¸´à¸‡à¸à¹Œ â†’ à¸§à¸²à¸‡à¹ƒà¸™ Chrome" à¹à¸¥à¹‰à¸§à¹„à¸”à¹‰à¹€à¸žà¸µà¸¢à¸‡ **1 à¸£à¸²à¸¢à¸à¸²à¸£ à¸¿79** (= payload à¸‚à¸­à¸‡à¸¥à¸´à¸‡à¸à¹Œ AI à¸ªà¸£à¸¸à¸›à¸£à¸­à¸šà¸„à¸¸à¸¢à¸¥à¹ˆà¸²à¸ªà¸¸à¸”)
+**CartPage:** ลบ card 🎟️ คูปอง/โปรโมชั่น (R10 คงคูปองไว้หน้า checkout) + ลบ card 💰 สรุปราคา (รายละเอียดทั้งหมด) → เหลือรายการสินค้า + AddonCrossSellStrip + (stale pre-order warning) + ปุ่ม "ยืนยันสั่งซื้อ →" เดียวไป /checkout (gated `hasStalePreOrder`)
 
-**Root Cause 4 à¸Šà¸±à¹‰à¸™:**
-1. AI à¸ªà¸£à¹‰à¸²à¸‡ `?cart=` à¸ˆà¸²à¸ **à¸£à¸²à¸¢à¸à¸²à¸£ matched à¸‚à¸­à¸‡à¸£à¸­à¸šà¸„à¸¸à¸¢à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™** â€” `supabase/functions/_shared/socialOrderIntake.ts:555-561` (`cartFooterForMatch`) â€” server à¹„à¸¡à¹ˆà¸¡à¸µà¸•à¸°à¸à¸£à¹‰à¸²à¸à¸±à¹ˆà¸‡à¸¥à¸¹à¸à¸„à¹‰à¸²à¹ƒà¸«à¹‰à¸­à¹ˆà¸²à¸™
-2. à¸›à¸¸à¹ˆà¸¡à¸„à¸±à¸”à¸¥à¸­à¸à¸ªà¹ˆà¸‡à¸•à¹ˆà¸­ **à¸ªà¹à¸™à¸›à¸Šà¸­à¸• mount à¸„à¸£à¸±à¹‰à¸‡à¹€à¸”à¸µà¸¢à¸§ / `bmb:cart-resume` à¸—à¸µà¹ˆà¹„à¸¡à¹ˆà¸¡à¸µ TTL** â€” `src/components/InAppBrowserBanner.tsx:62-70, 131-159` â€” à¹„à¸¡à¹ˆà¸¡à¸µà¹‚à¸„à¹‰à¸”à¹ƒà¸” serialize à¸•à¸°à¸à¸£à¹‰à¸²à¸ªà¸”à¸¥à¸‡à¸¥à¸´à¸‡à¸à¹Œ
-3. `Layout.tsx:136-141` strip `?cart=`/`?s=` à¸«à¸¥à¸±à¸‡ restore (Â§T-A) â†’ à¸¥à¸´à¸‡à¸à¹Œà¸—à¸µà¹ˆà¸„à¸±à¸”à¸¥à¸­à¸à¸žà¸² payload à¹€à¸à¹ˆà¸²à¹€à¸ªà¸¡à¸­
-4. Restore à¸—à¸±à¹‰à¸‡à¸ªà¸­à¸‡ path **hardcode `addItem(p, q, {}, 'SAME_DAY')`** â†’ à¸—à¸´à¹‰à¸‡ add-ons + line_mode â€” `Layout.tsx:125, 199`
+**CheckoutPage:** PRE_ORDER fetch rounds ใช้ `getRoundsForDateAdmin` (all non-archived) แทน `listRoundsForDate` (active-only) → รอบที่แอดมินปิด `status='closed'` โชว์แต่ **disabled/เทา + badge "ปิดรับ (แอดมิน)"** · logic: `closed = r.status==='closed' || roundBookability!=='open'` · SAME_DAY auto-select คงเดิม
 
-**Fix Phase 1â€“3 (à¸•à¸²à¸¡à¹à¸žà¸¥à¸™ `.kilo/plans/1795399498532-fb-cart-bridge-live-plan.md`):**
-- **Phase 1 â€” `cartDeepLink.ts` payload v2 (pure lib):** à¹€à¸žà¸´à¹ˆà¸¡ `encodeLiveCartParam(lines)` â†’ `{v:2, items:[{id,q,mods?,lm?}]}`; caps: 30 items, 50 qty/item, payload â‰¤1800 chars; downgrade: à¸•à¸±à¸” mods à¸à¹ˆà¸­à¸™ (droppedMods) à¹à¸¥à¹‰à¸§à¸„à¹ˆà¸­à¸¢à¸•à¸±à¸”à¸šà¸£à¸£à¸—à¸±à¸” (truncated); v1 API à¹€à¸”à¸´à¸¡à¹„à¸¡à¹ˆà¹à¸•à¸° (server mirror)
-- **Phase 2 â€” à¸›à¸¸à¹ˆà¸¡à¸„à¸±à¸”à¸¥à¸­à¸à¸žà¸²à¸•à¸°à¸à¸£à¹‰à¸²à¸ªà¸”:** `copyHandoff` à¸ªà¸£à¹‰à¸²à¸‡ URL à¸“ à¹€à¸§à¸¥à¸²à¸à¸”à¸ˆà¸²à¸ `encodeLiveCartParam(useCartStore.getState().items)` â€” live cart; fallback chain: live cart â†’ cartHandoff.raw (mount) â†’ readCartResume (TTL 30 à¸™à¸²à¸—à¸µ); banner count à¹ƒà¸Šà¹‰à¸ˆà¸³à¸™à¸§à¸™à¸•à¸°à¸à¸£à¹‰à¸²à¸ªà¸” + à¹à¸ˆà¹‰à¸‡ truncated/droppedMods à¸•à¸²à¸¡à¸ˆà¸£à¸´à¸‡; strip `fbclid` à¹ƒà¸™ handoffUrl; hooks-before-return (R90) à¸„à¸‡à¹€à¸”à¸´à¸¡; à¸«à¹‰à¸²à¸¡ intent:// (R92 à¸–à¸²à¸§à¸£)
-- **Phase 3 â€” à¸„à¸§à¸²à¸¡à¸ˆà¸£à¸´à¸‡à¸—à¸¸à¸à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡ (server shared lib):** `socialOrderIntake.ts` `buildCartSummaryFooter`: à¹€à¸•à¸´à¸¡à¸šà¸£à¸£à¸—à¸±à¸” scope disclosure à¸ˆà¸£à¸´à¸‡ â€” "â„¹ï¸ à¸¥à¸´à¸‡à¸à¹Œà¸™à¸µà¹‰à¸žà¸²à¹€à¸‰à¸žà¸²à¸°à¸£à¸²à¸¢à¸à¸²à¸£à¸—à¸µà¹ˆà¸„à¸¸à¸¢à¸à¸±à¸™à¹ƒà¸™à¸£à¸­à¸šà¸™à¸µà¹‰ â€” à¸‚à¸­à¸‡à¸—à¸µà¹ˆà¹€à¸žà¸´à¹ˆà¸¡à¹€à¸­à¸‡à¸šà¸™à¹€à¸§à¹‡à¸šà¸¢à¸±à¸‡à¸­à¸¢à¸¹à¹ˆà¸à¸±à¸šà¹€à¸§à¹‡à¸šà¸‚à¸­à¸‡à¸„à¸¸à¸“ (à¹ƒà¸™à¸«à¸™à¹‰à¸²à¹€à¸§à¹‡à¸šà¸à¸”à¸„à¸±à¸”à¸¥à¸­à¸à¸¥à¸´à¸‡à¸à¹Œ = à¸žà¸²à¸•à¸°à¸à¸£à¹‰à¸²à¹€à¸•à¹‡à¸¡à¹„à¸›à¸”à¹‰à¸§à¸¢)" (`cartFooterForMatch` R92 à¸„à¸‡à¸žà¸¤à¸•à¸´à¸à¸£à¸£à¸¡)
-- **Phase 4 â€” Tests + Gates:** à¸­à¸±à¸›à¹€à¸”à¸• `cartDeepLink.test.ts` (v2 round-trip, caps/downgrade, back-compat v1, double-encode), `r101CartHandoffFix.test.ts` (banner contract à¹ƒà¸«à¸¡à¹ˆ: live-cart-at-click + fallback + TTL + testids), `socialOrderIntake.test.ts` + `socialAiContinuity.test.ts` (scope line) â€” **à¹€à¸à¸•à¸œà¹ˆà¸²à¸™à¸„à¸£à¸š: `tsc` 0 errors Â· `npm run lint` OK Â· `npm run test` 226 files / 2446 tests PASS Â· `npm run build` PASS (PWA v1.3.0)**
+**Tests updated:** `checkoutModeLock`, `checkoutMixedSplit`, `r65PickupHoursNotRounds` — mock `getRoundsForDateAdmin` คืน `status='active'` · pins `go-checkout` testid คงอยู่
 
-**Deploy:** `social-ai-worker` à¹€à¸—à¹ˆà¸²à¸™à¸±à¹‰à¸™ (importer à¹€à¸”à¸µà¸¢à¸§à¸‚à¸­à¸‡ intake footer) â€” **DEPLOYED exit=0** (2026-11-23 05:21:08Z) Â· SMOKE PASS: http=200 + boot_ok=true
-
-**Out of scope:** Server-side/account cart (à¸‹à¸´à¸‡à¸à¹Œà¸‚à¹‰à¸²à¸¡à¹€à¸„à¸£à¸·à¹ˆà¸­à¸‡à¸ˆà¸£à¸´à¸‡) â€” future; à¸„à¸¹à¸›à¸­à¸‡/referral/à¸„à¹ˆà¸²à¸ªà¹ˆà¸‡à¹ƒà¸™à¸¥à¸´à¸‡à¸à¹Œ; LINE/IG à¹€à¸‰à¸žà¸²à¸°à¸—à¸²à¸‡
+**Migration check:** ไม่มี migration ใหม่ — ระบบ `delivery_rounds.status` ('active'/'closed') + RLS public read `status='active'` อยู่แล้วถูกต้อง
 
 ---
 
-## R62 â€” 2026-11-22 â€” BMB-ADMIN-FOCUS-LOOP-FOLLOWUP
+## R63b — 2026-11-23 — HOTFIX (Cart Bridge Stale Closure)
 
-**Status:** CODE_CLOSED + LOCAL GATES PASS + CI #1015 âœ… + CONTRACT #589 âœ… + ANNOTATIONS à¸§à¹ˆà¸²à¸‡ + PUSHED
+**Status:** CODE_CLOSED + GATES PASS (vitest 226 ไฟล์/2447 tests +1 · tsc 0 · lint OK · build OK) + PUSHED `f6e4022` · frontend only
 
-**à¸•à¹‰à¸™à¸•à¸­:** `src/__tests__/r15DeliveryLiveRefresh.test.ts:45` â€” source-contract test `"?focus= = refetch à¹€à¸ªà¸¡à¸­ + scrollIntoView"` à¸¢à¸¶à¸”à¸žà¸¤à¸•à¸´à¸à¸£à¸£à¸¡à¹€à¸à¹ˆà¸²à¸—à¸µà¹ˆ Owner à¸ªà¸±à¹ˆà¸‡à¸¥à¸š (à¸£à¸­à¸š 61) â†’ `AssertionError` â†’ Unit tests step à¸¥à¹‰à¸¡
+**Root cause:** `InAppBrowserBanner.tsx:140` อ่าน `useCartStore.getState().items` ใน render body = ค่าค้าง mount (ไม่ subscribe) — ลูกค้าเพิ่มเมนูใน WebView แล้ว banner ไม่รู้ → ปุ่มคัดลอก/กล่องลิงก์ใช้ตะกร้ามOUNT เก่า (payload AI summary) เสมอ ทั้งที่ `encodeLiveCartParam` v2 + Layout restore v2 ถูกต้องแล้ว
 
-**à¸šà¸—à¹€à¸£à¸µà¸¢à¸™ (à¸œà¸´à¸”à¸à¸Ž evidence-based):** à¸£à¸­à¸š 61 à¸£à¸²à¸¢à¸‡à¸²à¸™ "vitest PASS" à¹‚à¸”à¸¢à¸—à¸µà¹ˆ run à¹‚à¸”à¸™ shell timeout à¸•à¸±à¸”à¸—à¸µà¹ˆ 120 à¸§à¸´à¸à¹ˆà¸­à¸™à¸ˆà¸š â€” à¹„à¸¡à¹ˆà¹€à¸„à¸¢à¹€à¸«à¹‡à¸™ summary à¸ˆà¸£à¸´à¸‡ â†’ à¸•à¹‰à¸­à¸‡à¸£à¸±à¸™à¹€à¸•à¹‡à¸¡à¸£à¸­à¸š (185.19s) + à¸­à¹ˆà¸²à¸™ `Test Files 226 passed / Tests 2445 passed` à¸à¹ˆà¸­à¸™à¸­à¹‰à¸²à¸‡ PASS à¹€à¸ªà¸¡à¸­
+**Fix:** ① `liveCart = useCartStore((state) => state.items)` — subscription hook จริง (banner re-render ทุกการเปลี่ยนตะกร้า → URL ทุกทางจากตะกร้าสด ณ เวลากด) ② ตัด dead code `handoffUrl` (mount snapshot URL — ต้นทางแนวคิดเก่า) — คัดลอกทุกทางผ่าน `buildLiveHandoffUrl` เดียว
+
+**Test lock:** R63b ใน `r101CartHandoffFix.test.ts` (selector hook + ห้าม getState().items + ห้าม handoffUrl)
+
+**รอ Owner retest:** H-1/H-2 (แท็บเล็ต: FB WebView สั่ง ≥4 บรรทัด → คัดลอกลิงก์ → วางในเบราว์เซอร์ภายนอก = ตะกร้าตรงทุกตัวเลข)
+
+---
+
+## R63 — 2026-11-23 — BMB-FB-CART-BRIDGE-LIVE Phase 1–3
+
+**Status:** SESSION CLOSED — CODE_CLOSED + PUSHED (`9b913c9`) + EF `social-ai-worker` DEPLOYED exit=0 + SMOKE http=200 boot_ok=true
+
+**ปัญหา:** ใน Facebook WebView ตะกร้ามี **4 บรรทัด / 17 ชิ้น / ฿1,313** แต่กด "คัดลอกลิงก์ → วางใน Chrome" แล้วได้เพียง **1 รายการ ฿79** (= payload ของลิงก์ AI สรุปรอบคุยล่าสุด)
+
+**Root Cause 4 ชั้น:**
+1. AI สร้าง `?cart=` จาก **รายการ matched ของรอบคุยเท่านั้น** — `supabase/functions/_shared/socialOrderIntake.ts:555-561` (`cartFooterForMatch`) — server ไม่มีตะกร้าฝั่งลูกค้าให้อ่าน
+2. ปุ่มคัดลอกส่งต่อ **สแนปชอต mount ครั้งเดียว / `bmb:cart-resume` ที่ไม่มี TTL** — `src/components/InAppBrowserBanner.tsx:62-70, 131-159` — ไม่มีโค้ดใด serialize ตะกร้าสดลงลิงก์
+3. `Layout.tsx:136-141` strip `?cart=`/`?s=` หลัง restore (§T-A) → ลิงก์ที่คัดลอกพา payload เก่าเสมอ
+4. Restore ทั้งสอง path **hardcode `addItem(p, q, {}, 'SAME_DAY')`** → ทิ้ง add-ons + line_mode — `Layout.tsx:125, 199`
+
+**Fix Phase 1–3 (ตามแพลน `.kilo/plans/1795399498532-fb-cart-bridge-live-plan.md`):**
+- **Phase 1 — `cartDeepLink.ts` payload v2 (pure lib):** เพิ่ม `encodeLiveCartParam(lines)` → `{v:2, items:[{id,q,mods?,lm?}]}`; caps: 30 items, 50 qty/item, payload ≤1800 chars; downgrade: ตัด mods ก่อน (droppedMods) แล้วค่อยตัดบรรทัด (truncated); v1 API เดิมไม่แตะ (server mirror)
+- **Phase 2 — ปุ่มคัดลอกพาตะกร้าสด:** `copyHandoff` สร้าง URL ณ เวลากดจาก `encodeLiveCartParam(useCartStore.getState().items)` — live cart; fallback chain: live cart → cartHandoff.raw (mount) → readCartResume (TTL 30 นาที); banner count ใช้จำนวนตะกร้าสด + แจ้ง truncated/droppedMods ตามจริง; strip `fbclid` ใน handoffUrl; hooks-before-return (R90) คงเดิม; ห้าม intent:// (R92 ถาวร)
+- **Phase 3 — ความจริงทุกช่องทาง (server shared lib):** `socialOrderIntake.ts` `buildCartSummaryFooter`: เติมบรรทัด scope disclosure จริง — "ℹ️ ลิงก์นี้พาเฉพาะรายการที่คุยกันในรอบนี้ — ของที่เพิ่มเองบนเว็บยังอยู่กับเว็บของคุณ (ในหน้าเว็บกดคัดลอกลิงก์ = พาตะกร้าเต็มไปด้วย)" (`cartFooterForMatch` R92 คงพฤติกรรม)
+- **Phase 4 — Tests + Gates:** อัปเดต `cartDeepLink.test.ts` (v2 round-trip, caps/downgrade, back-compat v1, double-encode), `r101CartHandoffFix.test.ts` (banner contract ใหม่: live-cart-at-click + fallback + TTL + testids), `socialOrderIntake.test.ts` + `socialAiContinuity.test.ts` (scope line) — **เกตผ่านครบ: `tsc` 0 errors · `npm run lint` OK · `npm run test` 226 files / 2446 tests PASS · `npm run build` PASS (PWA v1.3.0)**
+
+**Deploy:** `social-ai-worker` เท่านั้น (importer เดียวของ intake footer) — **DEPLOYED exit=0** (2026-11-23 05:21:08Z) · SMOKE PASS: http=200 + boot_ok=true
+
+**Out of scope:** Server-side/account cart (ซิงก์ข้ามเครื่องจริง) — future; คูปอง/referral/ค่าส่งในลิงก์; LINE/IG เฉพาะทาง
+
+---
+
+## R62 — 2026-11-22 — BMB-ADMIN-FOCUS-LOOP-FOLLOWUP
+
+**Status:** CODE_CLOSED + LOCAL GATES PASS + CI #1015 ✅ + CONTRACT #589 ✅ + ANNOTATIONS ว่าง + PUSHED
+
+**ต้นตอ:** `src/__tests__/r15DeliveryLiveRefresh.test.ts:45` — source-contract test `"?focus= = refetch เสมอ + scrollIntoView"` ยึดพฤติกรรมเก่าที่ Owner สั่งลบ (รอบ 61) → `AssertionError` → Unit tests step ล้ม
+
+**บทเรียน (ผิดกฎ evidence-based):** รอบ 61 รายงาน "vitest PASS" โดยที่ run โดน shell timeout ตัดที่ 120 วิก่อนจบ — ไม่เคยเห็น summary จริง → ต้องรันเต็มรอบ (185.19s) + อ่าน `Test Files 226 passed / Tests 2445 passed` ก่อนอ้าง PASS เสมอ
 
 **Fix:**
-- Test contract à¹ƒà¸«à¸¡à¹ˆ (`r15DeliveryLiveRefresh.test.ts:43-52`): `?focus=` = à¹„à¸®à¹„à¸¥à¸•à¹Œà¸­à¸¢à¹ˆà¸²à¸‡à¹€à¸”à¸µà¸¢à¸§ â€” à¸¢à¸·à¸™à¸¢à¸±à¸™ `data-focus-row >= 2` + ring (à¸„à¸´à¸§ dispatch) + bg tint (à¸•à¸²à¸£à¸²à¸‡ en-route) à¸„à¸£à¸š + **regression guard**: `not.toContain('scrollIntoView')` + `not.toContain('scrolledFocusRef')`
-- `ci.yml`: `actions/checkout@v4â†’v5` + `actions/setup-node@v4â†’v5` (node-version 24 à¸„à¸‡à¹€à¸”à¸´à¸¡) â€” à¹à¸à¹‰ warning
+- Test contract ใหม่ (`r15DeliveryLiveRefresh.test.ts:43-52`): `?focus=` = ไฮไลต์อย่างเดียว — ยืนยัน `data-focus-row >= 2` + ring (คิว dispatch) + bg tint (ตาราง en-route) ครบ + **regression guard**: `not.toContain('scrollIntoView')` + `not.toContain('scrolledFocusRef')`
+- `ci.yml`: `actions/checkout@v4→v5` + `actions/setup-node@v4→v5` (node-version 24 คงเดิม) — แก้ warning
 
-**Gates:** TSC âœ… Â· Lint âœ… Â· Unit Tests âœ… 226 files / 2445 tests passed Â· Build âœ… Â· CI #1015 âœ… Â· Contract #589 âœ… Â· Annotations à¸§à¹ˆà¸²à¸‡
+**Gates:** TSC ✅ · Lint ✅ · Unit Tests ✅ 226 files / 2445 tests passed · Build ✅ · CI #1015 ✅ · Contract #589 ✅ · Annotations ว่าง
 
 ---
 
-## R61 â€” 2026-11-22 â€” BMB-RIDER-NOTIF-FIX Phase 1â†’2â†’3
+## R61 — 2026-11-22 — BMB-RIDER-NOTIF-FIX Phase 1→2→3
 
 **Status:** CODE_CLOSED + BUILD+LINT+TSC+VITEST ALL PASS + PUSHED
 
-**Phase 1 â€” Rider Complete Fix:**
-- Error Boundary + Structured Logging (`DeliveryErrorBoundary` à¸„à¸£à¸­à¸š `PodDeliveryPanel`)
-- `toBlob` à¹à¸—à¸™ `toDataURL` (canvas memory ~20MB â†’ ~1MB)
-- `activeOrder` Sync à¹ƒà¸™ `refresh()` (server à¹„à¸¡à¹ˆà¸¡à¸µ order à¸™à¸±à¹‰à¸™ = `setActiveOrder(null)`)
-- Hardened finally block (à¸šà¸±à¸‡à¸„à¸±à¸š `setDeliverBusy(false)`, `setDeliverStep(null)`, `setActiveOrder(null)` à¸—à¸¸à¸à¸à¸£à¸“à¸µ)
-- Retry button (à¹‚à¸Šà¸§à¹Œà¹€à¸¡à¸·à¹ˆà¸­ `kind !== 'state'` à¹ƒà¸Šà¹‰ `lastPhotoRef`)
+**Phase 1 — Rider Complete Fix:**
+- Error Boundary + Structured Logging (`DeliveryErrorBoundary` ครอบ `PodDeliveryPanel`)
+- `toBlob` แทน `toDataURL` (canvas memory ~20MB → ~1MB)
+- `activeOrder` Sync ใน `refresh()` (server ไม่มี order นั้น = `setActiveOrder(null)`)
+- Hardened finally block (บังคับ `setDeliverBusy(false)`, `setDeliverStep(null)`, `setActiveOrder(null)` ทุกกรณี)
+- Retry button (โชว์เมื่อ `kind !== 'state'` ใช้ `lastPhotoRef`)
 
-**Phase 2 â€” Toast Layout Fix:**
+**Phase 2 — Toast Layout Fix:**
 - Fixed positioning + responsive max-width + safe-area inset
 - SW notification options: vibrate + requireInteraction
 
-**Phase 3 â€” 3-User Experience Hardening:**
-- Riderâ†’Customer Sync: `OrderTrackPage` polling 20s â†’ **5s** à¹€à¸¡à¸·à¹ˆà¸­ rider visible + POD photo + timestamp
+**Phase 3 — 3-User Experience Hardening:**
+- Rider→Customer Sync: `OrderTrackPage` polling 20s → **5s** เมื่อ rider visible + POD photo + timestamp
 - Admin Visibility: `adminAdvanceDelivery` + History/Audit panel
-- Mobile/PWA Compliance: iOS PWA meta + global min 48Ã—48px touch targets + manifest display: 'standalone'
+- Mobile/PWA Compliance: iOS PWA meta + global min 48×48px touch targets + manifest display: 'standalone'
 
-**Gates:** TSC âœ… Â· Lint âœ… Â· Build âœ… Â· Unit Tests âœ… 226 files / 2445 tests PASS
+**Gates:** TSC ✅ · Lint ✅ · Build ✅ · Unit Tests ✅ 226 files / 2445 tests PASS
 
 ---
 
-## R60 â€” 2026-11-22 â€” BMB-ADMIN-FOCUS-LOOP (Remove auto-scroll + refetch loop)
+## R60 — 2026-11-22 — BMB-ADMIN-FOCUS-LOOP (Remove auto-scroll + refetch loop)
 
 **Status:** CODE_CLOSED + BUILD+LINT+TSC+VITEST ALL PASS + PUSHED
 
-**Root Cause:** `DeliveryManagement.tsx:154-168` â€” `useEffect` deps `[focusOrder, load, orders]` â†’ à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡ `load()` à¹€à¸ªà¸£à¹‡à¸ˆ â†’ `setOrders(new array)` â†’ effect à¸£à¸±à¸™à¹ƒà¸«à¸¡à¹ˆ â†’ `void load(true)` â†’ **à¸§à¸™à¸¥à¸¹à¸›à¹‚à¸«à¸¥à¸” + scrollIntoView à¹„à¸¡à¹ˆà¸£à¸¹à¹‰à¸ˆà¸š**
+**Root Cause:** `DeliveryManagement.tsx:154-168` — `useEffect` deps `[focusOrder, load, orders]` → ทุกครั้ง `load()` เสร็จ → `setOrders(new array)` → effect รันใหม่ → `void load(true)` → **วนลูปโหลด + scrollIntoView ไม่รู้จบ**
 
-**Fix:** à¸¥à¸š effect scroll à¸—à¸´à¹‰à¸‡à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” (à¸šà¸£à¸£à¸—à¸±à¸” 154-168) à¸£à¸§à¸¡ `scrolledFocusRef` Â· à¹€à¸à¹‡à¸š visual ring highlight à¹„à¸§à¹‰à¸—à¸µà¹ˆà¸šà¸£à¸£à¸—à¸±à¸” 534/674
+**Fix:** ลบ effect scroll ทิ้งทั้งหมด (บรรทัด 154-168) รวม `scrolledFocusRef` · เก็บ visual ring highlight ไว้ที่บรรทัด 534/674
 
 ---
 
-## R55 â€” 2026-11-20 â€” Background Music + Mascot Badge Fix + OAuth/Passkey ALL CONFIGURED
+## R55 — 2026-11-20 — Background Music + Mascot Badge Fix + OAuth/Passkey ALL CONFIGURED
 
-**Status:** CODE_CLOSED + PUSHED Â· vitest 226 files / 2422 tests PASS (+42)
+**Status:** CODE_CLOSED + PUSHED · vitest 226 files / 2422 tests PASS (+42)
 
 **Background Music (file-based engine):**
-- `lib/backgroundMusic.ts` à¹ƒà¸«à¸¡à¹ˆ â€” validate/compress/upload/delete/list + shuffle queue
-- `lib/ambientMusic.ts` rewrite â€” HTMLAudioElement engine (`createAudioFileEngine`) + shuffle queue + ducking 25% + volume persist
-- `pages/admin/BackgroundMusicSettingsPage.tsx` à¹ƒà¸«à¸¡à¹ˆ â€” Admin UI: bucket list + preview + file upload + URL import + enable toggle + delete/copy URL
-- `components/admin/AdminHubs.tsx` â€” à¹€à¸žà¸´à¹ˆà¸¡ tab `music` à¹ƒà¸™ SettingsHub
-- `supabase/migrations/103_background_music_bucket_policies.sql` â€” RLS: public read + admin write + idempotent bucket create
+- `lib/backgroundMusic.ts` ใหม่ — validate/compress/upload/delete/list + shuffle queue
+- `lib/ambientMusic.ts` rewrite — HTMLAudioElement engine (`createAudioFileEngine`) + shuffle queue + ducking 25% + volume persist
+- `pages/admin/BackgroundMusicSettingsPage.tsx` ใหม่ — Admin UI: bucket list + preview + file upload + URL import + enable toggle + delete/copy URL
+- `components/admin/AdminHubs.tsx` — เพิ่ม tab `music` ใน SettingsHub
+- `supabase/migrations/103_background_music_bucket_policies.sql` — RLS: public read + admin write + idempotent bucket create
 
-**Mascot Badge Fix (F-1):** `index.css` `.section-float-mascot` à¸¥à¸š `border-radius: 50%` + à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™ `floatLogo` â†’ `float` (translateY only) Â· 7 à¸ˆà¸¸à¸” overflow fix
+**Mascot Badge Fix (F-1):** `index.css` `.section-float-mascot` ลบ `border-radius: 50%` + เปลี่ยน `floatLogo` → `float` (translateY only) · 7 จุด overflow fix
 
-**OAuth/Passkey â€” à¸—à¸±à¹‰à¸‡ 4 à¸Šà¹ˆà¸­à¸‡à¸—à¸²à¸‡à¸žà¸£à¹‰à¸­à¸¡à¹ƒà¸Šà¹‰à¸‡à¸²à¸™à¸ˆà¸£à¸´à¸‡ (Owner à¸•à¸±à¹‰à¸‡à¸„à¹ˆà¸² Dashboard à¹€à¸ªà¸£à¹‡à¸ˆà¹à¸¥à¹‰à¸§):**
+**OAuth/Passkey — ทั้ง 4 ช่องทางพร้อมใช้งานจริง (Owner ตั้งค่า Dashboard เสร็จแล้ว):**
 - Google (built-in), Facebook (built-in), LINE (Custom OIDC), Passkey (built-in)
 
-**Gates:** Lint âœ… (591 à¹„à¸Ÿà¸¥à¹Œ + brandNameGuard + languageSanity) Â· vitest 226 files / 2422 tests PASS (+42) Â· Build âœ…
+**Gates:** Lint ✅ (591 ไฟล์ + brandNameGuard + languageSanity) · vitest 226 files / 2422 tests PASS (+42) · Build ✅
 
 ---
 
-## R54 â€” 2026-11-20 â€” à¸¡à¸²à¸ªà¸„à¸­à¸•à¸¥à¸­à¸¢à¸ˆà¸£à¸´à¸‡ + logout à¸ˆà¸£à¸´à¸‡ + à¹‚à¸«à¸§à¸• UX + login à¹€à¸šà¸­à¸£à¹Œà¹‚à¸—à¸£
+## R54 — 2026-11-20 — มาสคอตลอยจริง + logout จริง + โหวต UX + login เบอร์โทร
 
-**Status:** CODE_CLOSED + PUSHED Â· vitest 224 files / 2391 tests PASS (+3)
+**Status:** CODE_CLOSED + PUSHED · vitest 224 files / 2391 tests PASS (+3)
 
-**à¸¡à¸²à¸ªà¸„à¸­à¸•à¸¥à¸­à¸¢/à¸«à¸¥à¸¸à¸”à¹€à¸Ÿà¸£à¸¡:** `.animate-float` à¹€à¸›à¹‡à¸™ **dead class** â†’ à¹à¸à¹‰ 3 à¸Šà¸±à¹‰à¸™: â‘ à¸™à¸´à¸¢à¸²à¸¡ `.animate-float` bind `@keyframes float` â‘¡à¸¥à¸­à¸¢à¸¢à¹‰à¸²à¸¢à¸¡à¸²à¸—à¸µà¹ˆ div à¹€à¸™à¸·à¹‰à¸­à¸«à¸²à¹ƒà¸™ BiteMascot â‘¢wrapper à¸–à¸­à¸” animate-float
+**มาสคอตลอย/หลุดเฟรม:** `.animate-float` เป็น **dead class** → แก้ 3 ชั้น: ①นิยาม `.animate-float` bind `@keyframes float` ②ลอยย้ายมาที่ div เนื้อหาใน BiteMascot ③wrapper ถอด animate-float
 
-**Logout à¸ˆà¸£à¸´à¸‡:** `await logout()` à¸ˆà¸£à¸´à¸‡ + `finally` à¸žà¸²à¹„à¸› `/login` à¹€à¸ªà¸¡à¸­
+**Logout จริง:** `await logout()` จริง + `finally` พาไป `/login` เสมอ
 
-**à¸£à¸°à¸šà¸šà¹‚à¸«à¸§à¸• "à¸‚à¸±à¸”à¸‚à¹‰à¸­à¸‡":** `preorder_vote_cast` (anon) = **HTTP 401 body à¸§à¹ˆà¸²à¸‡** = **m208 à¸•à¸´à¸” prod à¸„à¸£à¸š REVOKE anon** â†’ à¸ªà¸²à¹€à¸«à¸•à¸¸à¸ˆà¸£à¸´à¸‡ = à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰**à¹„à¸¡à¹ˆà¹„à¸”à¹‰à¸¥à¹‡à¸­à¸à¸­à¸´à¸™** â†’ **Fix:** `castPreorderVote` à¹€à¸Šà¹‡à¸„ session à¸à¹ˆà¸­à¸™à¸¢à¸´à¸‡ RPC + map 401 â†’ signed_out
+**ระบบโหวต "ขัดข้อง":** `preorder_vote_cast` (anon) = **HTTP 401 body ว่าง** = **m208 ติด prod ครบ REVOKE anon** → สาเหตุจริง = ผู้ใช้**ไม่ได้ล็อกอิน** → **Fix:** `castPreorderVote` เช็ค session ก่อนยิง RPC + map 401 → signed_out
 
-**Login à¹€à¸šà¸­à¸£à¹Œà¹‚à¸—à¸£:** à¹€à¸›à¸´à¸”à¸‚à¸­à¸‡à¹€à¸à¹ˆà¸² `authStore.loginByPhone(phone, password)` (synthetic email `<phone>@phone.bmb.local`) à¹ƒà¸«à¹‰à¸œà¸¹à¹‰à¹ƒà¸Šà¹‰à¸ˆà¸£à¸´à¸‡
+**Login เบอร์โทร:** เปิดของเก่า `authStore.loginByPhone(phone, password)` (synthetic email `<phone>@phone.bmb.local`) ให้ผู้ใช้จริง
 
-**Gates:** Lint âœ… Â· vitest 224 files / 2391 tests PASS (+3) Â· Build âœ…
-
----
-
-## R53 â€” 2026-11-18 â€” OWNER VERIFIED âœ“ (Vote + Random Menu + Promotions Real Data)
-
-**Status:** CODE_CLOSED Â· m208 APPLIED PROD âœ“ Â· vitest 2388/2388 Â· Docker contract replay ALL_GREEN Â· CI 2/2 success
-
-**à¸«à¸™à¹‰à¸²à¹‚à¸«à¸§à¸•:** à¸¥à¸š hardcode à¸—à¸±à¹‰à¸‡à¸«à¸¡à¸” + à¹‚à¸«à¸§à¸•à¸ˆà¸£à¸´à¸‡à¸œà¹ˆà¸²à¸™ server RPC `preorder_vote_cast` (m208) + à¸œà¸¥à¹‚à¸«à¸§à¸•à¸ˆà¸²à¸à¸•à¸²à¸£à¸²à¸‡ `preorder_votes` + à¹€à¸žà¸”à¸²à¸™/à¸ªà¸–à¸²à¸™à¸°à¸ˆà¸²à¸ `vote_policy` (business_settings) + à¹à¸–à¸š "à¹‚à¸›à¸£à¹‚à¸¡à¸Šà¸±à¹ˆà¸™à¸—à¸µà¹ˆà¸à¸³à¸¥à¸±à¸‡à¸£à¸±à¸™" à¸ˆà¸£à¸´à¸‡à¸ˆà¸²à¸à¹à¸­à¸”à¸¡à¸´à¸™
-
-**à¸«à¸™à¹‰à¸²à¸ªà¸¸à¹ˆà¸¡à¹€à¸¡à¸™à¸¹:** à¸ªà¸¸à¹ˆà¸¡à¸ˆà¸²à¸ `getProducts()` à¸ˆà¸£à¸´à¸‡ (!archived && is_available) Â· à¸£à¸¹à¸›/à¸£à¸²à¸„à¸²à¸ˆà¸£à¸´à¸‡ Â· à¸›à¸¸à¹ˆà¸¡à¹„à¸›à¸ªà¸±à¹ˆà¸‡ = `/menu?category=<id>` Â· à¹à¸ªà¸”à¸‡à¹‚à¸›à¸£à¹‚à¸¡à¸Šà¸±à¸™à¸ˆà¸£à¸´à¸‡à¸—à¸µà¹ˆà¹ƒà¸Šà¹‰à¸à¸±à¸šà¹€à¸¡à¸™à¸¹à¸™à¸±à¹‰à¸™à¹„à¸”à¹‰
-
-**à¸«à¸™à¹‰à¸²à¹‚à¸›à¸£à¹‚à¸¡à¸Šà¸±à¸™:** à¹à¸ªà¸”à¸‡à¸‚à¹‰à¸­à¸¡à¸¹à¸¥à¸ˆà¸£à¸´à¸‡à¸„à¸£à¸šà¸•à¸²à¸¡à¹à¸­à¸”à¸¡à¸´à¸™à¸•à¸±à¹‰à¸‡ â€” à¸ à¸²à¸žà¹à¸šà¸™à¹€à¸™à¸­à¸£à¹Œ Â· à¹€à¸¡à¸™à¸¹à¸£à¹ˆà¸§à¸¡à¸£à¸²à¸¢à¸à¸²à¸£ Â· à¹€à¸žà¸”à¸²à¸™ max_discount_amount Â· à¸ªà¸´à¸—à¸˜à¸´à¹Œà¸„à¸‡à¹€à¸«à¸¥à¸·à¸­ Â· stackable
-
-**m208 (APPLIED PROD âœ“):** `preorder_vote_status()` (anon) Â· `preorder_vote_cast` (authenticated Â· advisory lock Â· ALREADY à¸à¹ˆà¸­à¸™ LIMIT Â· !archived Â· Asia/Bangkok day Â· audit à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡ Â· **à¹„à¸¡à¹ˆà¹à¸•à¸° points_ledger**) Â· seed `vote_policy {"enabled":true,"daily_limit":1}` Â· unique index identity + dedup
+**Gates:** Lint ✅ · vitest 224 files / 2391 tests PASS (+3) · Build ✅
 
 ---
 
-## R52 â€” 2026-11-17 â€” MASCOT BADGE + RIDER HISTORY TABS + MAP 3 SIDES
+## R53 — 2026-11-18 — OWNER VERIFIED ✓ (Vote + Random Menu + Promotions Real Data)
 
-**Status:** CODE_CLOSED Â· m180 + m207 APPLIED PROD âœ“ Â· vitest 2379/2379
+**Status:** CODE_CLOSED · m208 APPLIED PROD ✓ · vitest 2388/2388 · Docker contract replay ALL_GREEN · CI 2/2 success
 
-**Mascot Badge:** `BiteMascot.tsx` draggable badge à¸¡à¸¸à¸¡à¸‚à¸§à¸²à¸¥à¹ˆà¸²à¸‡ + localStorage persist position Â· z-index 50 Â· tidak conflict with floating ad
+**หน้าโหวต:** ลบ hardcode ทั้งหมด + โหวตจริงผ่าน server RPC `preorder_vote_cast` (m208) + ผลโหวตจากตาราง `preorder_votes` + เพดาน/สถานะจาก `vote_policy` (business_settings) + แถบ "โปรโมชั่นที่กำลังรัน" จริงจากแอดมิน
 
-**Rider History Tabs:** à¹à¸—à¹‡à¸š "à¸§à¸±à¸™à¸™à¸µà¹‰" / à¹€à¸”à¸·à¸­à¸™ / "à¸§à¸±à¸™à¸ªà¹ˆà¸‡/à¸§à¸±à¸™à¸¡à¸­à¸šà¸«à¸¡à¸²à¸¢" à¹ƒà¸™ `/rider` Â· `my_deliveries` v2 (m207) Â· scheduled jobs à¹à¸¢à¸à¹„à¸”à¹‰
+**หน้าสุ่มเมนู:** สุ่มจาก `getProducts()` จริง (!archived && is_available) · รูป/ราคาจริง · ปุ่มไปสั่ง = `/menu?category=<id>` · แสดงโปรโมชันจริงที่ใช้กับเมนูนั้นได้
 
-**Map 3 Sides:** `/rider` (OSM) + `/track/:orderNumber` (OSM + rider marker + stale handling) + `/admin/delivery` (OSM + real rider markers + polyline) â€” Google Maps key à¸–à¸¹à¸à¸›à¸à¸´à¹€à¸ªà¸˜ â†’ à¹ƒà¸Šà¹‰ Leaflet/OSM fallback à¸‹à¸¶à¹ˆà¸‡à¸–à¸·à¸­à¸§à¹ˆà¸² PASS à¸•à¸²à¸¡à¸”à¸µà¹„à¸‹à¸™à¹Œ
+**หน้าโปรโมชัน:** แสดงข้อมูลจริงครบตามแอดมินตั้ง — ภาพแบนเนอร์ · เมนูร่วมรายการ · เพดาน max_discount_amount · สิทธิ์คงเหลือ · stackable
 
----
-
-## R51 â€” 2026-11-16 â€” OMNI-CHANNEL PHASE 3â€“5 (Social AI Worker + Meta/LINE)
-
-**Status:** CODE_CLOSED Â· EF `social-ai-worker` DEPLOYED (exit=0) Â· vitest 2368/2368
-
-**Omnichannel Social (Meta/LINE) à¸‚à¸±à¹‰à¸™ 3â€“5:**
-- `social-ai-worker` EF: AI à¸ªà¸£à¸¸à¸›à¸­à¸­à¹€à¸”à¸­à¸£à¹Œà¸ˆà¸²à¸ comment/message â†’ `cartFooterForMatch` + `buildCartSummaryFooter` Â· `?cart=` deep-link
-- `channel-webhook`: receive Meta/LINE events â†’ `resolveKitchenPoint` Â· `socialOrderIntake` contracts
-- `socialOrderIntake.ts` shared lib: `cartFooterForMatch` (AI reply scope) Â· `buildCartSummaryFooter` (full cart disclosure)
-
-**Gates:** vitest 2368/2368 PASS Â· tsc 0 Â· lint OK Â· build OK Â· EF deploy exit=0 Â· smoke http=200 boot_ok=true
+**m208 (APPLIED PROD ✓):** `preorder_vote_status()` (anon) · `preorder_vote_cast` (authenticated · advisory lock · ALREADY ก่อน LIMIT · !archived · Asia/Bangkok day · audit ทุกครั้ง · **ไม่แตะ points_ledger**) · seed `vote_policy {"enabled":true,"daily_limit":1}` · unique index identity + dedup
 
 ---
 
-## Earlier R-series (R1â€“R50)
+## R52 — 2026-11-17 — MASCOT BADGE + RIDER HISTORY TABS + MAP 3 SIDES
 
-R1â€“R50 à¸„à¸£à¸­à¸šà¸„à¸¥à¸¸à¸¡: à¹‚à¸„à¸£à¸‡à¸ªà¸£à¹‰à¸²à¸‡à¹‚à¸›à¸£à¹€à¸ˆà¸à¸•à¹Œ, Database schema + RLS, Authentication (OAuth/Passkey), Product Catalog, Cart + Checkout (same-day/pre-order), Payment (Omise/Stripe/QR/COD), Admin Dashboard (26 à¸«à¸™à¹‰à¸²), Delivery zones + routing, Rider PWA, AI Waiter (Talk to Bite + Voice), Food Theater, CRM Automation, Background Music (synthâ†’file-based), Sticker printing, PWA, CI/CD, Contract testing, v1.0.0 release preparation.
+**Status:** CODE_CLOSED · m180 + m207 APPLIED PROD ✓ · vitest 2379/2379
 
-à¸£à¸²à¸¢à¸¥à¸°à¹€à¸­à¸µà¸¢à¸” R1â€“R50 à¸­à¹‰à¸²à¸‡à¸­à¸´à¸‡à¹„à¸”à¹‰à¸ˆà¸²à¸ `AI_WORK_STATE.md` ledger entries à¸à¹ˆà¸­à¸™ R51 à¹à¸¥à¸° `docs/BMB_MASTER_STATUS.md` entries à¸à¹ˆà¸­à¸™ R51
+**Mascot Badge:** `BiteMascot.tsx` draggable badge มุมขวาล่าง + localStorage persist position · z-index 50 · tidak conflict with floating ad
+
+**Rider History Tabs:** แท็บ "วันนี้" / เดือน / "วันส่ง/วันมอบหมาย" ใน `/rider` · `my_deliveries` v2 (m207) · scheduled jobs แยกได้
+
+**Map 3 Sides:** `/rider` (OSM) + `/track/:orderNumber` (OSM + rider marker + stale handling) + `/admin/delivery` (OSM + real rider markers + polyline) — Google Maps key ถูกปฏิเสธ → ใช้ Leaflet/OSM fallback ซึ่งถือว่า PASS ตามดีไซน์
 
 ---
 
-## Migration Ledger Summary (001â€“213)
+## R51 — 2026-11-16 — OMNI-CHANNEL PHASE 3–5 (Social AI Worker + Meta/LINE)
+
+**Status:** CODE_CLOSED · EF `social-ai-worker` DEPLOYED (exit=0) · vitest 2368/2368
+
+**Omnichannel Social (Meta/LINE) ขั้น 3–5:**
+- `social-ai-worker` EF: AI สรุปออเดอร์จาก comment/message → `cartFooterForMatch` + `buildCartSummaryFooter` · `?cart=` deep-link
+- `channel-webhook`: receive Meta/LINE events → `resolveKitchenPoint` · `socialOrderIntake` contracts
+- `socialOrderIntake.ts` shared lib: `cartFooterForMatch` (AI reply scope) · `buildCartSummaryFooter` (full cart disclosure)
+
+**Gates:** vitest 2368/2368 PASS · tsc 0 · lint OK · build OK · EF deploy exit=0 · smoke http=200 boot_ok=true
+
+---
+
+## Earlier R-series (R1–R50)
+
+R1–R50 ครอบคลุม: โครงสร้างโปรเจกต์, Database schema + RLS, Authentication (OAuth/Passkey), Product Catalog, Cart + Checkout (same-day/pre-order), Payment (Omise/Stripe/QR/COD), Admin Dashboard (26 หน้า), Delivery zones + routing, Rider PWA, AI Waiter (Talk to Bite + Voice), Food Theater, CRM Automation, Background Music (synth→file-based), Sticker printing, PWA, CI/CD, Contract testing, v1.0.0 release preparation.
+
+รายละเอียด R1–R50 อ้างอิงได้จาก `AI_WORK_STATE.md` ledger entries ก่อน R51 และ `docs/BMB_MASTER_STATUS.md` entries ก่อน R51
+
+---
+
+## Migration Ledger Summary (001–213)
 
 | Range | Description | Applied Prod |
 |-------|-------------|--------------|
-| 001â€“100 | Core schema: branches, products, orders, cart, customers, auth, delivery, payments | âœ… |
-| 101â€“150 | RLS hardening, admin features, rider ops, AI context, CRM | âœ… |
-| 151â€“190 | Delivery sync, queue automation, social omnichannel, background music bucket (m103â†’m196) | âœ… |
-| 191â€“200 | Vote system (m192/193 CRM), BKK date guards (m190â€“193), floating ad (m209) | âœ… |
-| 201â€“213 | m208 vote_cast, m209 is_floating_ad, m210/211 rider my_deliveries, **m212 delivery preparing hop**, **m213 cart_sessions payload + select_own** | âœ… (all) |
+| 001–100 | Core schema: branches, products, orders, cart, customers, auth, delivery, payments | ✅ |
+| 101–150 | RLS hardening, admin features, rider ops, AI context, CRM | ✅ |
+| 151–190 | Delivery sync, queue automation, social omnichannel, background music bucket (m103→m196) | ✅ |
+| 191–200 | Vote system (m192/193 CRM), BKK date guards (m190–193), floating ad (m209) | ✅ |
+| 201–213 | m208 vote_cast, m209 is_floating_ad, m210/211 rider my_deliveries, **m212 delivery preparing hop**, **m213 cart_sessions payload + select_own** | ✅ (all) |
 
-**Verified:** `supabase_migrations.schema_migrations` has all 213 entries Â· prod history 208 from 213 repo files (ledger backfill R80) Â· rule 16.3 enforced (probe marker â†’ apply â†’ record)
+**Verified:** `supabase_migrations.schema_migrations` has all 213 entries · prod history 208 from 213 repo files (ledger backfill R80) · rule 16.3 enforced (probe marker → apply → record)
 
 ---
 
 ## Edge Functions Deployed (24)
 
-1. `ai-proxy` â€” SSE AI streaming
-2. `omise-create-checkout` â€” Omise server-side charge
-3. `omise-webhook` â€” Omise idempotent webhook
-4. `stripe-create-checkout` â€” Stripe fallback
-5. `stripe-webhook` â€” Stripe webhook
-6. `create-checkout` â€” Unified checkout orchestrator
-7. `queue-dispatch` â€” Order dispatch queue
-8. `queue-retry` â€” Failed dispatch retry
-9. `queue-scheduler` â€” Scheduled queue jobs
-10. `sms-send` â€” SMS notifications
-11. `push-send` â€” Push notifications
-12. `voice-tts` â€” AI voice TTS
-13. `channel-webhook` â€” Meta/LINE webhook receiver
-14. `social-ai-worker` â€” AI order summary from social (R104 deployed 2026-11-24)
-15. `social-order-intake` â€” Shared lib for social cart footer
-16. `automation-winback` â€” CRM winback (m192)
-17. `automation-birthday` â€” CRM birthday (m193)
-18. `resolve-kitchen-point` â€” Kitchen location resolver
-19. `rider-location-update` â€” Rider GPS updates
-20. `delivery-status-sync` â€” Delivery status canonical RPCs
-21. `cart-session-sync` â€” Server-side cart sync (R103)
-22. `background-music-upload` â€” Music file upload
-23. `background-music-list` â€” Music bucket list
-24. `floating-ad-config` â€” Floating ad configuration
+1. `ai-proxy` — SSE AI streaming
+2. `omise-create-checkout` — Omise server-side charge
+3. `omise-webhook` — Omise idempotent webhook
+4. `stripe-create-checkout` — Stripe fallback
+5. `stripe-webhook` — Stripe webhook
+6. `create-checkout` — Unified checkout orchestrator
+7. `queue-dispatch` — Order dispatch queue
+8. `queue-retry` — Failed dispatch retry
+9. `queue-scheduler` — Scheduled queue jobs
+10. `sms-send` — SMS notifications
+11. `push-send` — Push notifications
+12. `voice-tts` — AI voice TTS
+13. `channel-webhook` — Meta/LINE webhook receiver
+14. `social-ai-worker` — AI order summary from social (R104 deployed 2026-11-24)
+15. `social-order-intake` — Shared lib for social cart footer
+16. `automation-winback` — CRM winback (m192)
+17. `automation-birthday` — CRM birthday (m193)
+18. `resolve-kitchen-point` — Kitchen location resolver
+19. `rider-location-update` — Rider GPS updates
+20. `delivery-status-sync` — Delivery status canonical RPCs
+21. `cart-session-sync` — Server-side cart sync (R103)
+22. `background-music-upload` — Music file upload
+23. `background-music-list` — Music bucket list
+24. `floating-ad-config` — Floating ad configuration
 
 ---
 
@@ -1266,7 +1277,7 @@ R1â€“R50 à¸„à¸£à¸­à¸šà¸„à¸¥à¸¸à¸¡: à¹‚à¸„
 
 | Milestone | Files | Tests | Notes |
 |-----------|-------|-------|-------|
-| R51 | 218 | 2368 | Omnichannel phase 3â€“5 |
+| R51 | 218 | 2368 | Omnichannel phase 3–5 |
 | R52 | 220 | 2379 | Mascot + Rider tabs + Maps |
 | R53 | 222 | 2388 | Vote + Random Menu real data |
 | R54 | 224 | 2391 | Mascot float + Logout + Vote UX + Phone login |
@@ -1286,5 +1297,4 @@ R1â€“R50 à¸„à¸£à¸­à¸šà¸„à¸¥à¸¸à¸¡: à¹‚à¸„
 | **R105b** | **230** | **2521** | **RLS hotfix (current)** |
 | R105c | 230 | 2521 | README rewrite (docs only) |
 
-**Current (2026-11-24 R105c):** 230 files / 2,521 tests Â· All gates pass Â· 24 EF deployed Â· 213 migrations applied prod
-
+**Current (2026-11-24 R105c):** 230 files / 2,521 tests · All gates pass · 24 EF deployed · 213 migrations applied prod
