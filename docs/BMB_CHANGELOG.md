@@ -8,7 +8,7 @@
 
 ---
 
-## R169 — 2026-12-02 — Food Theater: picks ดึงชื่อ/รูป/ปฏิทินจากข้อมูลปัจจุบัน ไม่�ใช้ snapshot เก่า (ไม่ฮาร์ดโค้ด)
+## R169 — 2026-12-02 — Food Theater: picks ดึงชื่อ/รูป/ปฎิทินจากข้อมูลปัจจุบัน ไม่ใช้ snapshot เก่า (ไม่ฮาร์โค้ด)
 
 - **ที่มา (Owner):** อัพเดทใหม่แล้วชื่อผิด และรายการที่ตั้งขายในปฏิทินแล้วแต่ในเธียเตอร์กลายเป็นยังไม่ได้ตั้งลงปฏิทิน ต้อง picks จากข้อมูลปัจจุบันรูปแบบปัจจุบันห้ามฮาร์ดโค้ด
 - **ต้นเหตุ (จากโค้ดจริง):** `FoodTheater.tsx` picks mapping ใช้ `item.title`/`item.image_url` จาก `admin_portfolio_items` ซึ่งเป็น snapshot ตอนสร้าง portfolio item — แอดมินเปลี่ยนชื่อสินค้าใน catalog ทีหลัง portfolio ยังใช้ชื่อเก่า · `scheduledDate` fallback เป็น `schedule[p.id]` ที่ `p.id` เป็น portfolio item ID ซึ่งไม่มีทางอยู่ใน schedule map (key = product_id)
