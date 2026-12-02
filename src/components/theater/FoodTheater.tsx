@@ -107,8 +107,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   const autoplayTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // R174: ห้ามเด้งอัตโนมัติหลังลูกค้าจับ/เลื่อนเอง — userInteracted=true = หยุด autoplay ถาวร
-  const userInteractedRef = useRef(false)
+  // R174-fix: autoScrolling=true = scroll จาก autoplay (ไม่ใช่ลูกค้า) — ใช้แยก manual scroll
   const autoScrollingRef = useRef(false)
 
   // R150: Cross-tab reload — refetch portfolio items when parent reloads
@@ -261,8 +260,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     setTheaterOpen((prev) => {
       writeTheaterOpen(!prev)
       if (!prev) {
-        // R174: เปิดโรงละครใหม่ = เริ่ม autoplay ใหม่ (ล้างสถานะลูกค้าเคยจับ)
-        userInteractedRef.current = false
+        // R174-fix: เปิดโรงละครใหม่ = เริ่ม autoplay ใหม่
         autoScrollingRef.current = false
       }
       return !prev
@@ -271,18 +269,23 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
 
   function startAutoplay() {
     if (autoplayTimer.current) clearInterval(autoplayTimer.current)
-    // R174: ถ้าลูกค้าเคยจับ/เลื่อนเองแล้ว = ห้าม autoplay (ไม่กระเด้งกลับ)
-    if (userInteractedRef.current) return
     autoplayTimer.current = setInterval(() => {
       const next = index + 1 >= picks.length ? 0 : index + 1
       autoScrollingRef.current = true // ระบุว่า scroll นี้มาจาก autoplay (ไม่ใช่ลูกค้า)
       go(next)
-    }, 1000) // R172: Auto-slide every 1 second
+    }, 1000) // R172: Auto-slide every 1 second (loop)
   }
 
   function stopAutoplay() {
     if (autoplayTimer.current) clearInterval(autoplayTimer.current)
     autoplayTimer.current = null
+  }
+
+  // R174-fix: manual interaction = รีเซ็ตตัวจับเวลา (ไม่ให้เด้งกลับทันที) แต่ autoplay ยังเล่นต่อ
+  function resetAutoplayTimer() {
+    if (!autoplayEnabled || picks.length <= 1) return
+    stopAutoplay()
+    startAutoplay()
   }
 
   useEffect(() => {
@@ -292,8 +295,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
 
   function handleTrackEnter() { stopAutoplay() }
   function handleTrackLeave() {
-    // R174: กลับมาที่ track ให้ autoplay เฉพาะเมื่อลูกค้ายังไม่ได้จับ/เลื่อนเอง
-    if (autoplayEnabled && picks.length > 1 && !userInteractedRef.current) { startAutoplay() }
+    // R174-fix: กลับมาที่ track = เล่น autoplay ต่อ (ทุก 1 วินาที + หมุนวน)
+    if (autoplayEnabled && picks.length > 1) { startAutoplay() }
   }
 
   function chatWithBite() {
@@ -322,11 +325,10 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     scrollTo(next)
   }
 
-  // R174: user-initiated navigation (ปุ่ม/จุด/คีย์บอร์ด) — หยุด autoplay ถาวร ไม่กระเด้งกลับ
+  // R174-fix: user-initiated navigation (ปุ่ม/จุด/คีย์บอร์ด) — รีเซ็ตตัวจับเวลา ไม่กระเด้งกลับทันที
   function userGo(i: number) {
-    userInteractedRef.current = true
-    stopAutoplay()
     go(i)
+    resetAutoplayTimer()
   }
 
   function handleScroll() {
@@ -338,10 +340,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
       const desired = Math.round(el.scrollLeft / step) * step
       if (Math.abs(el.scrollLeft - desired) > 1) el.scrollLeft = desired
       setIndex(Math.max(0, Math.min(picks.length - 1, Math.round(el.scrollLeft / step))))
-      // R174: scroll ที่ไม่ได้มาจาก autoplay = ลูกค้าเลื่อนเอง → หยุด autoplay ถาวร
+      // R174-fix: scroll ที่ไม่ได้มาจาก autoplay = ลูกค้าเลื่อนเอง → รีเซ็ตตัวจับเวลา
       if (!autoScrollingRef.current) {
-        userInteractedRef.current = true
-        stopAutoplay()
+        resetAutoplayTimer()
       }
       autoScrollingRef.current = false
     }, 90)
@@ -357,8 +358,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   }, [picks.length])
 
   function add(p: Product & { _theaterItem?: TheaterCarouselItem }, quantity: number) {
-    userInteractedRef.current = true // R174: จิ้มเพิ่มลงตะกร้า = หยุด autoplay
-    stopAutoplay()
+    resetAutoplayTimer() // R174-fix: จิ้มเพิ่มลงตะกร้า = รีเซ็ตตัวจับเวลา
     const productToAdd = p._theaterItem?.product_id
       ? products.find((prod) => prod.id === p._theaterItem!.product_id)
       : p
@@ -377,8 +377,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   }
 
   function customize(p: Product & { _theaterItem?: TheaterCarouselItem }) {
-    userInteractedRef.current = true // R174: จิ้มปรับแต่ง = หยุด autoplay
-    stopAutoplay()
+    resetAutoplayTimer() // R174-fix: จิ้มปรับแต่ง = รีเซ็ตตัวจับเวลา
     const productToAdd = p._theaterItem?.product_id
       ? products.find((prod) => prod.id === p._theaterItem!.product_id)
       : p

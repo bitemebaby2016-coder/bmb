@@ -8,8 +8,8 @@
 
 ---
 
-## R174 — หยุด autoplay เมื่อลูกค้าเลื่อน/จิ้มเอง ไม่กระเด้งกลับ ทุก carousel — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
-> autoplay ทุก 1 วินาทีทำให้เลื่อน/จิ้มเองแล้วยังกระเด้งกลับ · แก้ `FoodTheater.tsx` (userInteractedRef + userGo + handleScroll + add/customize = หยุด autoplay ถาวร) + `HorizontalCarousel.tsx` (stoppedRef + stopAuto/markUser + pauseProps resume เฉพาะ !stopped → ReviewCarouselSection สืบทอด) · gates: tsc 0 / vitest 290/3,294 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าเลื่อน/จิ้ม carousel แล้วไม่กระเด้งกลับอัตโนมัติ
+## R174 — Auto-slide ทุก 1 วินาที + หมุนวนตลอด, manual scroll รีเซ็ตตัวจับเวลา ไม่กระเด้งกลับทันที — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
+> autoplay ทุก 1 วินาทีทำให้เลื่อน/จิ้มเองแล้วยังกระเด้งกลับ (R174 เดิมหยุด autoplay ถาวร = ผิด) · แก้ `FoodTheater.tsx` (startAutoplay เล่นทุก 1 วินาที + loop ตลอด; manual = resetAutoplayTimer รีเซ็ตตัวจับเวลา) + `HorizontalCarousel.tsx` (resetKey + resetTimer → interval restart; pauseProps resume ปกติ → ReviewCarouselSection สืบทอด) · gates: tsc 0 / vitest 290/3,294 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าcarousel เลื่อนอัตโนมัติทุก 1 วินาที + หมุนวน, เลื่อนเองแล้วรีเซ็ตไม่กระเด้งกลับ
 
 ## R173 — Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair — **CODE_CLOSED + GATES PASS · MIGRATION_APPLIED (246) · DEPLOYED · LIVE_TEST_PENDING**
 > เมนูที่ "ยังไม่ลงปฏิทิน" ไม่ได้อยู่ใน `menu_schedule` เลย เพราะไฟล์/เมนูมาจากหลาย bucket ไม่จัดไฟล์ถูกหมวด · แก้ `normalizeName.ts` (nameMatchKey) + `mediaIngest.ts` (ingestFromBucket/File/Url → bmb-images/<หมวด>/) + `FoodTheater.tsx` 3-tier (product_id→name→ซ่อน) + migration 246 (ผูก portfolio NULL product_id + v_theater_orphans) · gates: tsc 0 / vitest 290/3,294 / build OK · **MIGRATION_APPLIED (246 — ledger 246/246/246)** · **LIVE_TEST_PENDING:** Owner ทดสอบว่าทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ
