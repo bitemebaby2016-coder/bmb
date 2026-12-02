@@ -12,11 +12,12 @@
 - **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (245)** · **DEPLOYED (`social-ai-worker` 112kB + web build 2026-12-01, exit=0)** · LIVE_TEST_PENDING (Owner: คอมเมนต์→ลิงก์ `?h=`→สั่ง→ผูก PSID → รอบถัดไป AI จำได้)
 
 **R174 2026-12-02 (Auto-slide ทุก 1 วินาที + หมุนวนตลอด, หยุดเมื่อเลื่อนหลุดเซ็กชั่น)**
-- **เป้าหมาย (Owner):** "ให้วนอัตโนมัติเลยสไลด์วนอัตโนมัติ 1 วินาทีเท่ากันไปตลอดจนลูกค้าเลื่อนหลุดเซ็กชั่นไป" — autoplay ทุก 1 วินาที + loop ตลอด, หยุดเฉพาะเมื่อ section ออกจาก viewport
-- **แก้ (atomic 2 ไฟล์):** (1) `FoodTheater.tsx` — `startAutoplay` เล่นทุก 1 วินาที + loop ตลอด (ลบ hover stop); `IntersectionObserver` บน `stageRef` เข้าออก viewport → เริ่ม/หยุด; manual = `resetAutoplayTimer()` รีเซ็ตตัวจับเวลา (2) `HorizontalCarousel.tsx` — `resetKey` + `resetTimer()` → interval restart; pauseProps resume ปกติ → ReviewCarouselSection สืบทอด
-- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · client-only (ไม่มี migration) · ลบ R173-DIAG temporary
-- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only) · LIVE_TEST_PENDING (Owner: carousel เลื่อนอัตโนมัติทุก 1 วินาทีตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด)
-- **Evidence:** `docs/vitest_run_2026-12-02_r174fix2_full.log` · `docs/tsc_run_2026-12-02_r174fix2.log` · `docs/build_run_2026-12-02_r174fix2.log`
+- **เป้าหมาย (Owner):** "ให้วนอัตโนมัติเลยสไลด์วนอัตโนมัติ 1 วินาทีเท่ากันไปตลอดจนลูกค้าเลื่อนหลุดเซ็กชั่นไป" + "ตอนนี้สไลด์อัตโนมัติแต่ไม่วน" — ต้องวน = ถึงไฟล์สุดท้ายแล้วกลับไปไฟล์แรกอัตโนมัติ เล่นซ้ำไปเรื่อยๆ
+- **สาเหตุ (R174-fix2):** `setInterval` เกิด stale closure — `index` ค้างตอนสร้าง interval (effect deps ไม่รันใหม่ตอน index เปลี่ยน) → คำนวณ `next` จาก index=0 ค้าง → เลื่อนไป 1 แล้วค้าง ไม่วน
+- **แก้ (R174-fix3, atomic 1 ไฟล์):** `FoodTheater.tsx` — เพิ่ม `indexRef` + sync effect → interval อ่าน `indexRef.current` ล่าสุดทุกครั้ง → คำนวณ `next` ถูกต้อง → ถึงไฟล์สุดท้าย wrap กลับไฟล์แรก (วน) ทุก 1 วินาที; manual = `resetAutoplayTimer()`; เลื่อนหลุดเซ็กชั่น (IntersectionObserver) = หยุด
+- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only) · LIVE_TEST_PENDING (Owner: carousel เลื่อนอัตโนมัติทุก 1 วินาที + วน (ถึงไฟล์สุดท้ายกลับไฟล์แรก) ตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด)
+- **Evidence:** `docs/vitest_run_2026-12-02_r174fix3_full.log` · `docs/tsc_run_2026-12-02_r174fix3.log` · `docs/build_run_2026-12-02_r174fix3.log`
 
 **R173 2026-12-02 (Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair)**
 - **เป้าหมาย (Owner):** เมนูที่ "ยังไม่ลงปฏิทิน" ไม่ได้อยู่ใน `menu_schedule` เลย เพราะไฟล์/เมนูมาจากหลาย bucket อัพโหลดทีหลัง ไม่จัดไฟล์ถูกหมวด → ต้องรองรับหลายที่มาของไฟล์ให้ขึ้นไปที่เดียวกัน (`bmb-images/<หมวด>/`) ถูกหมวดอัตโนมัติ ปัจจุบันและอนาคต โดยใช้ `product_categories` เดิม

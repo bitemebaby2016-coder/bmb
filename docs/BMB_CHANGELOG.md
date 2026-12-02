@@ -38,14 +38,14 @@
 
 ## R174 — 2026-12-02 — Auto-slide ทุก 1 วินาที + หมุนวนตลอด, หยุดเมื่อเลื่อนหลุดเซ็กชั่น (IntersectionObserver)
 
-- **ที่มา (Owner):** "ให้วนอัตโนมัติเลยสไลด์วนอัตโนมัติ 1 วินาทีเท่ากันไปตลอดจนลูกค้าเลื่อนหลุดเซ็กชั่นไป" — autoplay ทุก 1 วินาที + loop ตลอด, หยุดเฉพาะเมื่อ section ออกจาก viewport
-- **แก้ (atomic 2 ไฟล์):**
-  - **A (`FoodTheater.tsx`):** `startAutoplay` เล่นทุก 1 วินาที + loop ตลอด (ลบ hover stop จาก R174 เดิม); `IntersectionObserver` บน `stageRef` — section เข้าออก viewport → เริ่ม/หยุด autoplay; manual (ปุ่ม/จุด/คีย์บอร์ด/scroll/add/customize) = `resetAutoplayTimer()` รีเซ็ตตัวจับเวลา ไม่กระเด้งกลับทันที
-  - **B (`HorizontalCarousel.tsx`):** `resetKey` + `resetTimer()` (nav/จุด/scroll) → interval restart; pauseProps resume ปกติ → ReviewCarouselSection สืบทอด
-- **Regression:** vitest **290 files/3,294 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0) · ลบ R173-DIAG temporary ออก
+- **ที่มา (Owner):** "ให้วนอัตโนมัติเลยสไลด์วนอัตโนมัติ 1 วินาทีเท่ากันไปตลอดจนลูกค้าเลื่อนหลุดเซ็กชั่นไป" + "ตอนนี้สไลด์อัตโนมัติแต่ไม่วน" — เลื่อนอัตโนมัติแล้วไม่วน (ค้างที่ไฟล์ 1) ต้องวน = ถึงไฟล์สุดท้ายแล้วกลับไปไฟล์แรกอัตโนมัติ เล่นซ้ำไปเรื่อยๆ
+- **สาเหตุ (R174-fix2):** `setInterval` เกิด stale closure — `index` ถูกจับค้างตอนสร้าง interval (effect deps `[autoplayEnabled, picks.length]` ไม่รันใหม่ตอน index เปลี่ยน) → คำนวณ `next` จาก index=0 ค้าง → เลื่อนไป 1 แล้วค้าง ไม่วน
+- **แก้ (R174-fix3, atomic 1 ไฟล์):**
+  - **`FoodTheater.tsx`:** เพิ่ม `indexRef` + `useEffect(() => indexRef.current = index, [index])` → interval อ่าน `indexRef.current` ล่าสุดทุกครั้ง → คำนวณ `next` ถูกต้อง → ถึงไฟล์สุดท้าย wrap กลับไฟล์แรก (วน) เล่นซ้ำไปเรื่อยๆ ทุก 1 วินาที; manual = `resetAutoplayTimer()` รีเซ็ตตัวจับเวลา; เลื่อนหลุดเซ็กชั่น (IntersectionObserver) = หยุด
+- **Regression:** vitest **290 files/3,294 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
 - **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: carousel เลื่อนอัตโนมัติทุก 1 วินาทีตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด)
-- **Evidence:** `docs/vitest_run_2026-12-02_r174fix2_full.log` · `docs/tsc_run_2026-12-02_r174fix2.log` · `docs/build_run_2026-12-02_r174fix2.log`
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: carousel เลื่อนอัตโนมัติทุก 1 วินาที + วน (ถึงไฟล์สุดท้ายกลับไฟล์แรก) ตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด)
+- **Evidence:** `docs/vitest_run_2026-12-02_r174fix3_full.log` · `docs/tsc_run_2026-12-02_r174fix3.log` · `docs/build_run_2026-12-02_r174fix3.log`
 
 ## R173 — 2026-12-02 — Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair (แก้ระยะยาว ไม่ล่าไฟล์)
 

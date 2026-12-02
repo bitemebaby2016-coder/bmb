@@ -112,6 +112,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   // R174-fix: เล่น autoplay ตลอดจนกว่าลูกค้าจะเลื่อนหลุดเซ็กชั่น (IntersectionObserver)
   const stageRef = useRef<HTMLElement>(null)
   const inViewRef = useRef(true)
+  // R174-fix2: indexRef — interval อ่านค่าล่าสุดทุกครั้ง (แก้ stale closure ทำให้ไม่วน)
+  const indexRef = useRef(0)
 
   // R150: Cross-tab reload — refetch portfolio items when parent reloads
   const reloadChannel = new ReloadChannel('bmb-reload')
@@ -275,7 +277,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     // R174-fix: หยุดเมื่อลูกค้าเลื่อนหลุดเซ็กชั่นไปแล้ว
     if (!inViewRef.current) return
     autoplayTimer.current = setInterval(() => {
-      const next = index + 1 >= picks.length ? 0 : index + 1
+      // R174-fix2: อ่าน index ล่าสุดจาก ref (ไม่ใช้ index แบบ stale closure)
+      const cur = indexRef.current
+      const next = cur + 1 >= picks.length ? 0 : cur + 1
       autoScrollingRef.current = true // ระบุว่า scroll นี้มาจาก autoplay (ไม่ใช่ลูกค้า)
       go(next)
     }, 1000) // R172: Auto-slide every 1 second (loop)
@@ -292,6 +296,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     stopAutoplay()
     startAutoplay()
   }
+
+  // R174-fix2: sync indexRef ทุกครั้งที่ index เปลี่ยน (handleScroll/userGo/go ทั้งหมด)
+  useEffect(() => { indexRef.current = index }, [index])
 
   useEffect(() => {
     if (autoplayEnabled && picks.length > 1) { startAutoplay() } else { stopAutoplay() }
