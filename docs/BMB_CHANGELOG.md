@@ -8,6 +8,18 @@
 
 ---
 
+## R169 — 2026-12-02 — Food Theater: picks ดึงชื่อ/รูป/ปฏิทินจากข้อมูลปัจจุบัน ไม่�ใช้ snapshot เก่า (ไม่ฮาร์ดโค้ด)
+
+- **ที่มา (Owner):** อัพเดทใหม่แล้วชื่อผิด และรายการที่ตั้งขายในปฏิทินแล้วแต่ในเธียเตอร์กลายเป็นยังไม่ได้ตั้งลงปฏิทิน ต้อง picks จากข้อมูลปัจจุบันรูปแบบปัจจุบันห้ามฮาร์ดโค้ด
+- **ต้นเหตุ (จากโค้ดจริง):** `FoodTheater.tsx` picks mapping ใช้ `item.title`/`item.image_url` จาก `admin_portfolio_items` ซึ่งเป็น snapshot ตอนสร้าง portfolio item — แอดมินเปลี่ยนชื่อสินค้าใน catalog ทีหลัง portfolio ยังใช้ชื่อเก่า · `scheduledDate` fallback เป็น `schedule[p.id]` ที่ `p.id` เป็น portfolio item ID ซึ่งไม่มีทางอยู่ใน schedule map (key = product_id)
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (ชื่อจริง):** `name: item.title` → `name: real?.name ?? item.title` — ใช้ชื่อสินค้าจริงจาก catalog เป็นหลัก, fallback เป็น portfolio title เฉพาะเมื่อไม่มี product ผูก
+  - **B (รูปจริง):** `image_url: item.image_url` → `image_url: real?.image_url ?? item.image_url`
+  - **C (ปฏิทินจริง):** `schedule[p._realProduct ? p._realProduct.id : p.id]` → `schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']` — ใช้ product_id จาก theater item เมื่อ _realProduct ไม่มี (ตัด portfolio ID ที่ไม่เคยอยู่ใน map)
+- **Regression:** อัปเดต `r128TheaterModeBadges.test.ts` source-contract ให้ตรงกับ pattern ใหม่ · theaterStage(14) + theaterMenuControl(4) + theaterReasons(8) + theaterDailyCopy(15) + r131TheaterScheduleGate(9) + r128TheaterModeBadges(7) + productSchedule(9) = **66 ผ่าน** · `tsc` 0 error
+- **ตรวจ:** tsc 0 · vitest 66/66 ผ่าน · client-only
+- **สถานะ:** CODE_CLOSED + GATES PASS · พร้อม deploy ไลฟ์ (CF Pages auto-deploy หลัง push)
+
 ## R168 — 2026-12-01 — Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ (ไม่ฮาร์ดโค้ด)
 
 - **ที่มา (Owner):** ด฿ในรูป เธียเตอร์เวลาแอดมินตั้งหรือปรับเปลี่ยนข้อมูล ให้ซิ้งอัพเดทตามจริง เสมอปัจจุบันและอนาคตด้วยห้ามฮาร์ดโค้ดโปรแกรมเดียวกันต้อแสดงเกหือนกันสิ่

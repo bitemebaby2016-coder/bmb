@@ -167,9 +167,11 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }
         const real = item.product_id ? products.find((p) => p.id === item.product_id) : undefined
         return {
           id: item.id,
-          name: item.title,
-          description: item.theater_caption || item.description || '',
-          image_url: item.image_url,
+          // ใช้ชื่อสินค้าจริงจาก catalog เป็นหลัก (ห้ามใช้ snapshot เก่าจาก portfolio)
+          // fallback เป็น item.title เฉพาะเมื่อไม่มี product ผูกอยู่ (portfolio เล่นๆ)
+          name: real?.name ?? item.title,
+          description: item.theater_caption || real?.description || item.description || '',
+          image_url: real?.image_url ?? item.image_url,
           // R131 (Owner 2026-11-28): ราคา/หมวด/สถานะ = ของจริงจากเมนูที่ผูก (ตัด hack price:0 ที่โชว์ ฿0)
           //   ถ้าไม่ผูก product_id (portfolio เล่นๆ) = ยังไม่พร้อมขาย (is_available=false) ไม่หลอกให้เห็นราคา 0
           price: real?.price ?? 0,
@@ -368,9 +370,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }
             {picks.map((p, i) => (
               <div key={p.id} data-slide data-pos={theaterPosFor(i, index, picks.length)} role='listitem' className={'theater-slide' + (i === index ? ' theater-slide--active' : '')} aria-hidden={i === index ? undefined : true}>
                 {i === index ? (
-                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={p._realProduct ? schedule[p._realProduct.id] : schedule[p.id]} onAdd={add} onCustomize={customize} />
+                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']} onAdd={add} onCustomize={customize} />
                 ) : (
-                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={p._realProduct ? schedule[p._realProduct.id] : schedule[p.id]} onAdd={(prod) => add(prod, 1)} />
+                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']} onAdd={(prod) => add(prod, 1)} />
                 )}
               </div>
             ))}

@@ -75,7 +75,7 @@ describe('R128 — FoodTheater ป้อนข้อมูลจริงให�
   })
 
   it('scheduledDate ป้อนจากปฏิทินจริงของเมนูที่ผูก (ตัด hack undefined เดิม)', () => {
-    expect(foodTheaterSrc).toContain('schedule[p._realProduct.id]')
+    expect(foodTheaterSrc).toContain("schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']")
     expect(foodTheaterSrc).not.toContain('_theaterItem ? undefined : schedule[p.id]')
   })
 

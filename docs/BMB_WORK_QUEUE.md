@@ -8,6 +8,14 @@
 
 ---
 
+## R169 — Food Theater picks ดึงข้อมูลปัจจุบัน (ชื่อ/รูป/ปฏิทิน) ไม่ฮาร์ดโค้ด — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+> แอดมินอัพเดทแล้วชื่อผิด + ตั้งปฏิทินแล้วแต่บอก "ยังไม่ลงปฏิทิน" · ต้นเหตุ picks ใช้ `item.title`/`item.image_url` (snapshot เก่า) + `schedule[p.id]` (portfolio ID ไม่อยู่ใน map) · แก้ `FoodTheater.tsx` ใช้ `real?.name`/`real?.image_url` + `schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']` · อัปเดต `r128TheaterModeBadges.test.ts` source-contract · gates: tsc 0 / vitest 66/66 · **LIVE_TEST_PENDING:** Owner ทดสอบบน `/shop` ว่าชื่อ/รูป/ปฏิทินตรงกับที่แอดมินตั้ง
+
+## R168 — Food Theater ซิ้งรายการ + seed วันที่เป็นเวลากรุงเทพ — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
+> เพิ่ม focus/visibility handler ใน `FoodTheater.tsx` + เปลี่ยน seed เป็น `bangkokTodayISO()` · gates: tsc 0 / vitest 66/66 · **LIVE_TEST_PENDING:** Owner ทดสอบว่ารายการเธียเตอร์อัพเดทเมื่อแอดมินเปลี่ยน
+
+---
+
 ## R167 — LINE login (provider → `custom:line` custom OIDC key) + ledger repair 243–245 — **CODE_CLOSED + GATES PASS · LEDGER_REPAIRED · DEPLOYED · LIVE_TEST_PENDING**
 > LINE login ได้ 400 `Unsupported provider: Provider line could not be found` — Custom OIDC Provider key จริง = `custom:line` (ชื่อแสดง `line`) · แก้ `src/lib/socialLogin.ts` ส่ง `custom:line` เมื่อ provider เป็น line · regression +2 tests (14 ผ่าน) · ledger repair 243/244/245 → **245/245** · gates: tsc 0 / lint OK / vitest 3,285 / build PWA v1.3.0 · **LIVE_TEST_PENDING:** Owner ทดสอบ LINE login บนไลฟ์
 
