@@ -10,10 +10,16 @@ import { getProducts } from '@/lib/bmbAdminApi_products'
 import { getRoundsForDateAdmin, ensureRoundsForDate, type DeliveryRoundRow } from '@/lib/bmbAdminApi_rounds'
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { setMenuSchedule, publishMenuSchedule, getScheduleForDateAdmin, getScheduleForWeek, isoWeekRange, summarizeWeek, checkPublishReady, roundKeyOptions, toggleDraftEntry, type ScheduleSetItem, type MenuScheduleRow } from '@/lib/bmbMenuSchedule'
+import { resetProductScheduleCache } from '@/lib/productSchedule'
+import { BroadcastChannel } from '@/lib/reloadChannel'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import type { Product } from '@/types'
 
 export function AdminMenuSchedule() {
+  // Cross-tab reload: broadcast to customer tabs (HomePage, FoodTheater) when schedule changes
+  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reload = () => reloadChannel.postMessage({ type: 'reload' })
+
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10))
   const [maxDays, setMaxDays] = useState(50)
   const [products, setProducts] = useState<Product[]>([])
@@ -85,6 +91,7 @@ export function AdminMenuSchedule() {
     }
     showToast('บันทึก schedule แล้ว (ยังไม่ publish)', 'success')
     loadDate(date)
+    reload() // Cross-tab: customer tabs refetch scheduleMap
   }
 
   async function handlePublish(publish: boolean) {
@@ -99,6 +106,8 @@ export function AdminMenuSchedule() {
     }
     showToast(publish ? 'เผยแพร่เมนูวันนี้แล้ว — server บังคับใช้จริง (ERR_PRODUCT_NOT_ON_MENU)' : 'ยกเลิกเผยแพร่แล้ว', 'success')
     loadDate(date)
+    resetProductScheduleCache() // Clear 60s schedule cache — customer pages see new data immediately
+    reload() // Cross-tab: customer tabs refetch scheduleMap + products
   }
 
   const today = new Date().toISOString().slice(0, 10)

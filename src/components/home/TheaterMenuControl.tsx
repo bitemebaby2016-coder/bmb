@@ -19,10 +19,15 @@ import {
   updatePortfolioItem,
 } from '@/lib/bmbAdminApi_portfolio'
 import type { AdminPortfolioItem } from '@/types'
+import { BroadcastChannel } from '@/lib/reloadChannel'
 
 const ADMIN_ROLES = ['admin', 'owner', 'manager']
 
 export function TheaterMenuControl({ products }: { products: Product[] }) {
+  // R150: Cross-tab reload — broadcast when theater carousel items change
+  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reload = () => reloadChannel.postMessage({ type: 'reload' })
+
   const role = useAuthStore((s) => s.role)
   const isAdmin = !!role && ADMIN_ROLES.includes(role.toLowerCase())
 
@@ -79,6 +84,7 @@ export function TheaterMenuControl({ products }: { products: Product[] }) {
         showToast('นำออกจากธียเตอร์แล้ว', 'success')
       }
       setItems(await getAllPortfolioItems())
+      reload() // R150: Cross-tab — customer tabs refetch theater items
     } catch {
       showToast('บันทึกไม่สำเร็จ — ลองใหม่อีกครั้ง', 'error')
     } finally {

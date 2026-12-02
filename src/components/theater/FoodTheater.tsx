@@ -33,6 +33,7 @@ import { bangkokTodayISO } from '@/lib/productSchedule'
 import { usePlatformConfig } from '@/config/platformConfig'
 import { showToast } from '@/components/ui/ToastContainer'
 import { TheaterHeroCard, RecommendationCard } from './TheaterCards'
+import { BroadcastChannel } from '@/lib/reloadChannel'
 
 const PICK_COUNT = 7
 
@@ -51,6 +52,7 @@ interface FoodTheaterProps {
   schedule?: Record<string, string>
   onCustomize: (payload: SameDayOrderPayload) => void
   onPreOrder: (payload: PreOrderPayload) => void
+  reloadKey?: number // R150: parent reload trigger
 }
 
 function simpleHash(str: string): number {
@@ -89,7 +91,7 @@ function getDailyTheaterPicks(products: Product[], schedule: Record<string, stri
   return shuffleWithSeed(eligible, seed).slice(0, count)
 }
 
-export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }: FoodTheaterProps) {
+export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, reloadKey = 0 }: FoodTheaterProps) {
   const navigate = useNavigate()
   const { hero } = usePlatformConfig()
   const customer = useAuthStore((s) => s.customer)
@@ -104,6 +106,17 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }
   const autoplayTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // R150: Cross-tab reload — refetch portfolio items when parent reloads
+  const reloadChannel = new BroadcastChannel('bmb-reload')
+  reloadChannel.onmessage = (e) => {
+    if (e.data?.type === 'reload') {
+      // Force refetch portfolio items by triggering the effect via reloadKey
+      setTheaterItems([]) // Clear to trigger fetchTheaterItems on next render
+    }
+  }
+  // Cleanup channel on unmount
+  useEffect(() => () => reloadChannel.close(), [])
 
   // ดึงรายการโชว์ในเธียเตอร์จาก admin_portfolio_items (is_theater_carousel + is_active)
   // โหลดครั้งเดียวตอน mount + ทุกครั้งที่แท็บกลับมาโฟกัส (มองเห็นอีกครั้ง)
@@ -141,12 +154,18 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder }
     }
     window.addEventListener('focus', onVisible)
     document.addEventListener('visibilitychange', onVisible)
+
+    // R150: Cross-tab reload — refetch when admin broadcasts
+    const onReload = () => refresh()
+    reloadChannel.addEventListener('message', onReload)
+
     return () => {
       cancelMount?.()
       window.removeEventListener('focus', onVisible)
       document.removeEventListener('visibilitychange', onVisible)
+      reloadChannel.removeEventListener('message', onReload)
     }
-  }, [])
+  }, [reloadKey]) // R150: include reloadKey to trigger refetch on parent reload
 
   useEffect(() => {
     if (!customer?.id) return

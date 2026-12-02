@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getProducts, createProduct, updateProduct, archiveProduct, restoreProduct, getCategories, getCategoriesAdmin, createCategory, updateCategory, archiveCategory, restoreCategory, deleteCategory, deleteProduct } from '@/lib/bmbAdminApi_products'
 import { invalidateProductCache } from '@/lib/productCache'
+import { BroadcastChannel } from '@/lib/reloadChannel'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { HomePopularManager } from '@/components/admin/HomePopularManager'
 import { TheaterMenuControl } from '@/components/home/TheaterMenuControl'
@@ -21,6 +22,10 @@ import { computeMargin, formatBaht, formatPct, marginTierLabel } from '@/lib/mar
 
 
 export function AdminProducts() {
+  // R150: Cross-tab reload — broadcast to customer tabs when products change
+  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reload = () => reloadChannel.postMessage({ type: 'reload' })
+
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<ProductCategory[]>([])
   const [showAddForm, setShowAddForm] = useState(false)
@@ -176,6 +181,7 @@ export function AdminProducts() {
       return
     }
     invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+    reload() // R150: Cross-tab — customer tabs refetch products immediately
     loadAll()
     resetForm()
     setShowAddForm(false)
@@ -216,6 +222,7 @@ setFormData({
       return
     }
     invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+    reload() // R150: Cross-tab — customer tabs refetch products immediately
     loadAll()
     resetForm()
     setShowAddForm(false)
@@ -249,6 +256,7 @@ setFormData({
       showToast(`ย้ายได้ ${ok}/${moving.length} รายการ — ที่ไม่สำเร็จ: ${failed.join(', ')}`, 'error')
     } else {
       invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
       showToast(`ย้ายสินค้า ${ok} รายการเรียบร้อย — หน้าลูกค้าจะเห็นหมวดใหม่ในการโหลดข้อมูลรอบถัดไป`, 'success')
     }
     setMoveFrom(null)
@@ -259,7 +267,10 @@ setFormData({
   async function handleArchiveProduct(id: string) {
     if (confirm('จัดเก็บเมนูนี้ (ซ่อนจากลูกค้า + หยุดรับออเดอร์ — กู้คืนได้) ?')) {
       const ok = await archiveProduct(id)
-      if (ok) invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      if (ok) {
+        invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+        reload() // R150: Cross-tab — customer tabs refetch products immediately
+      }
       showToast(ok ? 'จัดเก็บเมนูแล้ว (กู้คืนได้)' : 'จัดเก็บไม่สำเร็จ', ok ? 'success' : 'error')
       loadAll()
     }
@@ -267,7 +278,10 @@ setFormData({
 
   async function handleRestoreProduct(id: string) {
     const ok = await restoreProduct(id)
-    if (ok) invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+    if (ok) {
+      invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
+    }
     showToast(ok ? 'กู้คืนเมนูแล้ว — เปิดขายได้จากปุ่มเปิด/ปิดขาย' : 'กู้คืนไม่สำเร็จ', ok ? 'success' : 'error')
     loadAll()
   }
@@ -293,11 +307,13 @@ async function handleSaveCategory() {
       const ok = await updateCategory(editingCat.id, { name, icon: catForm.icon, sort_order: sortOrder, is_active: catForm.is_active, allow_same_day: catForm.allow_same_day, allow_pre_order: catForm.allow_pre_order })
       if (!ok) { showToast('บันทึกหัวข้อเมนูไม่สำเร็จ', 'error'); return }
       invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
       showToast('อัปเดตหัวข้อเมนูแล้ว!', 'success')
     } else {
       const ok = await createCategory({ name, slug: slugifyCategory(name), icon: catForm.icon, sort_order: sortOrder, is_active: catForm.is_active, allow_same_day: catForm.allow_same_day, allow_pre_order: catForm.allow_pre_order })
       if (!ok) { showToast('เพิ่มหัวข้อเมนูไม่สำเร็จ', 'error'); return }
       invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
       showToast('เพิ่มหัวข้อเมนูสำเร็จ!', 'success')
     }
     setShowCatForm(false)
@@ -309,7 +325,10 @@ async function handleSaveCategory() {
 async function handleArchiveCategory(cat: ProductCategory) {
     if (confirm(`จัดเก็บหัวข้อ "${cat.name}" (ซ่อนจากลูกค้า — กู้คืนได้)?`)) {
       const ok = await archiveCategory(cat.id)
-      if (ok) invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      if (ok) {
+        invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+        reload() // R150: Cross-tab — customer tabs refetch products immediately
+      }
       showToast(ok ? 'จัดเก็บหัวข้อแล้ว (กู้คืนได้)' : 'จัดเก็บไม่สำเร็จ', ok ? 'success' : 'error')
       loadAll()
     }
@@ -317,7 +336,10 @@ async function handleArchiveCategory(cat: ProductCategory) {
 
   async function handleRestoreCategory(cat: ProductCategory) {
     const ok = await restoreCategory(cat.id)
-    if (ok) invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+    if (ok) {
+      invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
+    }
     showToast(ok ? 'กู้คืนหัวข้อเมนูแล้ว' : 'กู้คืนไม่สำเร็จ', ok ? 'success' : 'error')
     loadAll()
   }
@@ -333,7 +355,10 @@ async function handleDeleteCategory(cat: ProductCategory) {
     }
     if (!confirm(`ลบถาวรหัวข้อ "${cat.name}"? (ไม่มีเมนูค้างอยู่ — ลบแล้วเอาคืนไม่ได้)`)) return
     const ok = await deleteCategory(cat.id)
-    if (ok) invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+    if (ok) {
+      invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
+    }
     showToast(ok ? 'ลบหัวข้อเมนูถาวรแล้ว' : 'ลบไม่สำเร็จ (อาจมีข้อมูลผูกอยู่ — ใช้ "จัดเก็บ" แทน)', ok ? 'success' : 'error')
     loadAll()
   }
@@ -342,7 +367,10 @@ async function handleDeleteProduct(id: string) {
     const p = products.find((x) => x.id === id)
     if (!confirm(`ลบถาวรเมนู "${p?.name ?? ''}"? (ลบแล้วเอาคืนไม่ได้ — ถ้ามีประวัติผูกอยู่ ใช้ "จัดเก็บ" แทน)`)) return
     const ok = await deleteProduct(id)
-    if (ok) invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+    if (ok) {
+      invalidateProductCache() // R96 Phase 3: Invalidate cache so AI gets fresh data
+      reload() // R150: Cross-tab — customer tabs refetch products immediately
+    }
     showToast(ok ? 'ลบเมนูถาวรแล้ว' : 'ลบไม่ได้ (มีประวัติผูกอยู่) — ใช้ "จัดเก็บ" แทน', ok ? 'success' : 'error')
     loadAll()
   }

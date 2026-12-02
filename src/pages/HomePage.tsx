@@ -63,6 +63,7 @@ import { hoursToMs } from '@/lib/shopHoursLogic'
 import { bangkokDateKey } from '@/lib/promotionClient'
 import { parseStoreMasterOpen } from '@/lib/storeMaster'
 import { MascotBadge } from '@/components/MascotBadge'
+import { BroadcastChannel } from '@/lib/reloadChannel'
 
 // ⚡ The Food Theater stage is code-split (aiServerMemory chain); it renders
 // real catalog picks + canonical cart actions as the first section of /shop.
@@ -248,7 +249,19 @@ const [rows, cats, rounds, promos] = await Promise.all([
       if (document.visibilityState === 'visible') void loadData()
     }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+
+    // R150: Cross-tab reload — admin broadcasts when data changes, customer tabs refetch
+    const reloadChannel = new BroadcastChannel('bmb-reload')
+    reloadChannel.onmessage = (e) => {
+      if (e.data?.type === 'reload') {
+        setReloadKey((k) => k + 1) // Increment to trigger loadData() refetch
+      }
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      reloadChannel.close()
+    }
   }, [reloadKey])
 
   const reviews = getHomeReviews(products)
@@ -469,9 +482,9 @@ const [rows, cats, rounds, promos] = await Promise.all([
       )}
 
       {/* 1. BITE FOOD THEATER — food-first stage (replaces the duplicated Bite landing; the
-          full-screen landing lives at "/", the conversation engine stays in TalkToBite) */}
+           full-screen landing lives at "/", the conversation engine stays in TalkToBite) */}
       <Suspense fallback={null}>
-        <FoodTheater products={products} schedule={scheduleMap} onCustomize={handleSameDay} onPreOrder={handlePreOrder} />
+        <FoodTheater products={products} schedule={scheduleMap} onCustomize={handleSameDay} onPreOrder={handlePreOrder} reloadKey={reloadKey} />
       </Suspense>
 
       {/* 2. Store / Delivery Status — compact strip (replaces the 3-round grid) */}
