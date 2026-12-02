@@ -46,9 +46,9 @@
   - **D (migration 246):** ผูก `admin_portfolio_items.product_id` ที่ NULL ด้วย normalized-name match (กัน duplicate) + view `v_theater_orphans` สำหรับแจ้งเมนูที่ยังไม่ผูก
   - **E (test `r173MediaIngest.test.ts`):** normalizeName / buildNameIndex / canonicalPathFromUrl (9 tests)
 - **Regression:** vitest **290 files/3,294 tests** ผ่าน (+1 ไฟล์/+9 tests) · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
-- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · migration 246 (ต้อง `supabase db push` + ledger verify)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (246)** · DEPLOYED (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: ทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ)
-- **Evidence:** `docs/vitest_run_2026-12-02_r173_final.log` · `docs/tsc_run_2026-12-02_r173.log` · `docs/build_run_2026-12-02_r173.log`
+- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · migration 246 **APPLIED** (ledger 246/246/246)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (246)** · DEPLOYED (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: ทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ)
+- **Evidence:** `docs/vitest_run_2026-12-02_r173_verify2.log` · `docs/tsc_run_2026-12-02_r173_verify.log` · `docs/build_run_2026-12-02_r173_verify.log`
 
 ## R171 — 2026-12-02 — Food Theater: schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน)
 

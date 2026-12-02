@@ -14,9 +14,9 @@
 **R173 2026-12-02 (Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair)**
 - **เป้าหมาย (Owner):** เมนูที่ "ยังไม่ลงปฏิทิน" ไม่ได้อยู่ใน `menu_schedule` เลย เพราะไฟล์/เมนูมาจากหลาย bucket อัพโหลดทีหลัง ไม่จัดไฟล์ถูกหมวด → ต้องรองรับหลายที่มาของไฟล์ให้ขึ้นไปที่เดียวกัน (`bmb-images/<หมวด>/`) ถูกหมวดอัตโนมัติ ปัจจุบันและอนาคต โดยใช้ `product_categories` เดิม
 - **แก้ (atomic 5 Phase):** (1) **ใหม่ `src/lib/normalizeName.ts`** — `normalizeName`/`nameMatchKey`/`buildNameIndex`/`findByMatchKey` จับคู่ชื่อข้ามแหล่ง (2) **ใหม่ `src/lib/mediaIngest.ts`** — `ingestFile`/`ingestFromBucket`/`ingestFromUrl`/`canonicalPathFromUrl` รับไฟล์จากทุก bucket → เขียน `bmb-images/<หมวด>/` → ลง `media_assets` → canonical URL (3) **`FoodTheater.tsx` 3-tier** — product_id → normalized name → ซ่อน (ไม่โชว์ snapshot พัง) (4) **migration 246** — ผูก `admin_portfolio_items.product_id` NULL ด้วย normalized-name + view `v_theater_orphans` (5) **test `r173MediaIngest.test.ts`** (9 tests)
-- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · migration 246 PENDING (ต้อง `supabase db push` + ledger verify)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (246)** · DEPLOYED (client-only) · LIVE_TEST_PENDING (Owner: ทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ)
-- **Evidence:** `docs/vitest_run_2026-12-02_r173_final.log` · `docs/tsc_run_2026-12-02_r173.log` · `docs/build_run_2026-12-02_r173.log`
+- **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · migration 246 **APPLIED** (ledger 246/246/246)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_APPLIED (246)** · DEPLOYED (client-only) · LIVE_TEST_PENDING (Owner: ทุกเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → โชว์วันปฏิทินถูกต้อง + ไฟล์ bucket อื่นจัดเข้าหมวดอัตโนมัติ)
+- **Evidence:** `docs/vitest_run_2026-12-02_r173_verify2.log` · `docs/tsc_run_2026-12-02_r173_verify.log` · `docs/build_run_2026-12-02_r173_verify.log`
 
 **R172 2026-12-02 (Food Theater: name fallback ครอบคลุมทุกเมนู + auto-slide 1 วินาที)**
 - **เป้าหมาย (Owner):** (1) R171 แก้ได้แค่เมนูเดียว เมนูพรีออเดอร์/เซมเดย์อื่นๆที่ตั้งก็ต้องทำให้เหมือนกัน (2) เพิ่มงานใหม่: เมนูในเธียเตอร์สลับอัตโนมัติทุก 1 วินาทีและหมุนวนด้วย
