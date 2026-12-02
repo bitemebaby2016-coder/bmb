@@ -14,6 +14,9 @@
 ## R168 — Food Theater ซิ้งรายการ + seed วันที่เป็นเวลากรุงเทพ — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > เพิ่ม focus/visibility handler ใน `FoodTheater.tsx` + เปลี่ยน seed เป็น `bangkokTodayISO()` · gates: tsc 0 / vitest 66/66 · **LIVE_TEST_PENDING:** Owner ทดสอบว่ารายการเธียเตอร์อัพเดทเมื่อแอดมินเปลี่ยน
 
+## R150 — Cross-Tab Sync + Schedule Cache Invalidation — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
+> แอดมินแก้เมนู/schedule/theater แล้วลูกค้าไม่เห็นทันที (ต้องสลับ tab หรือรอ 60s) · แก้ `reloadChannel.ts` (BroadcastChannel wrapper) + `resetProductScheduleCache()` หลัง publish + broadcast reload signal หลังทุก CRUD operation · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าแอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab
+
 ---
 
 ## R167 — LINE login (provider → `custom:line` custom OIDC key) + ledger repair 243–245 — **CODE_CLOSED + GATES PASS · LEDGER_REPAIRED · DEPLOYED · LIVE_TEST_PENDING**

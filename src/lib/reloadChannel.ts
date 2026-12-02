@@ -7,20 +7,26 @@
 //
 // Usage:
 //   // Admin side:
-//   const channel = new BroadcastChannel('bmb-reload')
+//   const channel = new ReloadChannel('bmb-reload')
 //   channel.postMessage({ type: 'reload' })
 //
 //   // Customer side:
-//   const channel = new BroadcastChannel('bmb-reload')
+//   const channel = new ReloadChannel('bmb-reload')
 //   channel.onmessage = (e) => { if (e.data?.type === 'reload') refetch() }
 // ============================================
 
-export class BroadcastChannel {
+export class ReloadChannel {
   private channel: BroadcastChannel | null = null
 
   constructor(name: string = 'bmb-reload') {
-    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-      this.channel = new BroadcastChannel(name)
+    // Use window.BroadcastChannel (native API) not this class (infinite recursion)
+    if (typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function') {
+      try {
+        this.channel = new window.BroadcastChannel(name)
+      } catch {
+        // BroadcastChannel not supported (e.g., jsdom test environment)
+        this.channel = null
+      }
     }
   }
 
@@ -31,15 +37,11 @@ export class BroadcastChannel {
   onmessage: ((event: MessageEvent) => void) | null = null
 
   addEventListener(event: string, handler: (event: MessageEvent) => void): void {
-    if (this.channel) {
-      this.channel.addEventListener(event, handler)
-    }
+    this.channel?.addEventListener(event, handler as EventListener)
   }
 
   removeEventListener(event: string, handler: (event: MessageEvent) => void): void {
-    if (this.channel) {
-      this.channel.removeEventListener(event, handler)
-    }
+    this.channel?.removeEventListener(event, handler as EventListener)
   }
 
   close(): void {

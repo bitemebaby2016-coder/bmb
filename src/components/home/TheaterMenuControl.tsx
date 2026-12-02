@@ -19,13 +19,13 @@ import {
   updatePortfolioItem,
 } from '@/lib/bmbAdminApi_portfolio'
 import type { AdminPortfolioItem } from '@/types'
-import { BroadcastChannel } from '@/lib/reloadChannel'
+import { ReloadChannel } from '@/lib/reloadChannel'
 
 const ADMIN_ROLES = ['admin', 'owner', 'manager']
 
 export function TheaterMenuControl({ products }: { products: Product[] }) {
   // R150: Cross-tab reload — broadcast when theater carousel items change
-  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reloadChannel = new ReloadChannel('bmb-reload')
   const reload = () => reloadChannel.postMessage({ type: 'reload' })
 
   const role = useAuthStore((s) => s.role)

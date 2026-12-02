@@ -11,13 +11,13 @@ import { getRoundsForDateAdmin, ensureRoundsForDate, type DeliveryRoundRow } fro
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { setMenuSchedule, publishMenuSchedule, getScheduleForDateAdmin, getScheduleForWeek, isoWeekRange, summarizeWeek, checkPublishReady, roundKeyOptions, toggleDraftEntry, type ScheduleSetItem, type MenuScheduleRow } from '@/lib/bmbMenuSchedule'
 import { resetProductScheduleCache } from '@/lib/productSchedule'
-import { BroadcastChannel } from '@/lib/reloadChannel'
+import { ReloadChannel } from '@/lib/reloadChannel'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import type { Product } from '@/types'
 
 export function AdminMenuSchedule() {
   // Cross-tab reload: broadcast to customer tabs (HomePage, FoodTheater) when schedule changes
-  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reloadChannel = new ReloadChannel('bmb-reload')
   const reload = () => reloadChannel.postMessage({ type: 'reload' })
 
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10))

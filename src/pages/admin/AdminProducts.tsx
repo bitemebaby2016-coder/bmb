@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getProducts, createProduct, updateProduct, archiveProduct, restoreProduct, getCategories, getCategoriesAdmin, createCategory, updateCategory, archiveCategory, restoreCategory, deleteCategory, deleteProduct } from '@/lib/bmbAdminApi_products'
 import { invalidateProductCache } from '@/lib/productCache'
-import { BroadcastChannel } from '@/lib/reloadChannel'
+import { ReloadChannel } from '@/lib/reloadChannel'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { HomePopularManager } from '@/components/admin/HomePopularManager'
 import { TheaterMenuControl } from '@/components/home/TheaterMenuControl'
@@ -23,7 +23,7 @@ import { computeMargin, formatBaht, formatPct, marginTierLabel } from '@/lib/mar
 
 export function AdminProducts() {
   // R150: Cross-tab reload — broadcast to customer tabs when products change
-  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reloadChannel = new ReloadChannel('bmb-reload')
   const reload = () => reloadChannel.postMessage({ type: 'reload' })
 
   const [products, setProducts] = useState<Product[]>([])

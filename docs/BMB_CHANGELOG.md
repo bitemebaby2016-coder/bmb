@@ -20,6 +20,22 @@
 - **ตรวจ:** tsc 0 · vitest 66/66 ผ่าน · client-only
 - **สถานะ:** CODE_CLOSED + GATES PASS · พร้อม deploy ไลฟ์ (CF Pages auto-deploy หลัง push)
 
+## R150 — 2026-12-02 — Cross-Tab Sync + Schedule Cache Invalidation (ไม่ฮาร์ดโค้ด · อ่าน DB จริง)
+
+- **ที่มา (Owner):** แอดมินอัพเดทเมนู/schedule/theater แล้วลูกค้าไม่เห็นทันที (ต้องสลับ tab หรือรอ 60 วินาที) — ต้อง sync ระหว่าง admin tab กับ customer tab ทันที + ล้าง schedule cache หลัง publish
+- **ต้นเหตุ (จากโค้ดจริง):**
+  - `productSchedule.ts` มี cache 60 วินาที (`CACHE_TTL_MS = 60_000`) แต่ `publishMenuSchedule()` ไม่เรียก `resetProductScheduleCache()` → ลูกค้าเห็นวันจัดส่งผิด 60 วินาทีหลังแอดมิน publish
+  - `HomePage.tsx` + `FoodTheater.tsx` ใช้ `visibilitychange` handler (สลับ tab ถึงจะ refetch) — แต่ถ้าแอดมินกับลูกค้าอยู่ที่ tab ต่างกัน ลูกค้าจะไม่เห็นการเปลี่ยนแปลงจนกว่าจะสลับกลับ
+- **แก้:**
+  - **A (ใหม่ `src/lib/reloadChannel.ts`):** `ReloadChannel` class — wrapper สำหรับ `BroadcastChannel` API (cross-tab communication) — ใช้ `window.BroadcastChannel` (native API) ไม่ใช้ class name เดิม (ป้องกัน infinite recursion) — handle jsdom test environment (try-catch)
+  - **B (schedule cache):** `AdminMenuSchedule.tsx` — หลัง `publishMenuSchedule()` เรียก `resetProductScheduleCache()` → ล้าง 60s cache → ลูกค้าเห็นข้อมูลทันที (0s delay)
+  - **C (cross-tab broadcast):** `AdminMenuSchedule.tsx` + `AdminProducts.tsx` + `TheaterMenuControl.tsx` — หลังทุก operation (create/update/delete/archive/restore/publish/toggle) เรียก `reloadChannel.postMessage({type: 'reload'})` → customer tabs listen → increment `reloadKey` → refetch data
+  - **D (customer listener):** `HomePage.tsx` + `FoodTheater.tsx` — เพิ่ม `ReloadChannel` listener → increment `reloadKey` prop → trigger `useEffect` refetch → ดึงข้อมูลล่าสุดจาก DB (products, menu_schedule, admin_portfolio_items)
+- **Regression:** vitest **289 files/3,285 tests** ผ่าน (289/3,285) · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
+- **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
+
 ## R168 — 2026-12-01 — Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ (ไม่ฮาร์ดโค้ด)
 
 - **ที่มา (Owner):** ด฿ในรูป เธียเตอร์เวลาแอดมินตั้งหรือปรับเปลี่ยนข้อมูล ให้ซิ้งอัพเดทตามจริง เสมอปัจจุบันและอนาคตด้วยห้ามฮาร์ดโค้ดโปรแกรมเดียวกันต้อแสดงเกหือนกันสิ่

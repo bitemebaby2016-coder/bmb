@@ -33,7 +33,7 @@ import { bangkokTodayISO } from '@/lib/productSchedule'
 import { usePlatformConfig } from '@/config/platformConfig'
 import { showToast } from '@/components/ui/ToastContainer'
 import { TheaterHeroCard, RecommendationCard } from './TheaterCards'
-import { BroadcastChannel } from '@/lib/reloadChannel'
+import { ReloadChannel } from '@/lib/reloadChannel'
 
 const PICK_COUNT = 7
 
@@ -108,7 +108,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // R150: Cross-tab reload — refetch portfolio items when parent reloads
-  const reloadChannel = new BroadcastChannel('bmb-reload')
+  const reloadChannel = new ReloadChannel('bmb-reload')
   reloadChannel.onmessage = (e) => {
     if (e.data?.type === 'reload') {
       // Force refetch portfolio items by triggering the effect via reloadKey

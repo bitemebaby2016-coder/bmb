@@ -63,7 +63,7 @@ import { hoursToMs } from '@/lib/shopHoursLogic'
 import { bangkokDateKey } from '@/lib/promotionClient'
 import { parseStoreMasterOpen } from '@/lib/storeMaster'
 import { MascotBadge } from '@/components/MascotBadge'
-import { BroadcastChannel } from '@/lib/reloadChannel'
+import { ReloadChannel } from '@/lib/reloadChannel'
 
 // ⚡ The Food Theater stage is code-split (aiServerMemory chain); it renders
 // real catalog picks + canonical cart actions as the first section of /shop.
@@ -251,7 +251,7 @@ const [rows, cats, rounds, promos] = await Promise.all([
     document.addEventListener('visibilitychange', onVisible)
 
     // R150: Cross-tab reload — admin broadcasts when data changes, customer tabs refetch
-    const reloadChannel = new BroadcastChannel('bmb-reload')
+    const reloadChannel = new ReloadChannel('bmb-reload')
     reloadChannel.onmessage = (e) => {
       if (e.data?.type === 'reload') {
         setReloadKey((k) => k + 1) // Increment to trigger loadData() refetch
