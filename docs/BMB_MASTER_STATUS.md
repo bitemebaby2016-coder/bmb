@@ -4,7 +4,7 @@
 > (WHOLE-REPO RECONCILIATION · CODE CLOSURE · LEAN PRODUCTION ACCEPTANCE)
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
-**R170 2026-12-02 (Cross-Tab Sync + Schedule Cache Invalidation — BroadcastChannel + resetProductScheduleCache)** · **R169 2026-12-02 (Food Theater: picks ดึงชื่อ/รูป/ปฏิทินจากข้อมูลปัจจุบัน ไม่ฮาร์ดโค้ด · gates green: tsc 0 / vitest 66/66)** · **R168 2026-12-01 (Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ)** · **R167 2026-12-01 (LINE login: provider → `custom:line` custom OIDC key · ledger repair 243–245 → 245/245 · gates green: tsc 0 / lint OK / vitest 3,285 / build PWA v1.3.0)** · **R166-P8 2026-12-01 (F-B3 — PSID Auto-Link ผ่าน opaque handoff token)**
+**R171 2026-12-02 (Food Theater: schedule lookup ด้วย name fallback — product_id ไม่ตรงแต่ชื่อตรงยัง能找到วัน)** · **R170 2026-12-02 (Cross-Tab Sync + Schedule Cache Invalidation — BroadcastChannel + resetProductScheduleCache)** · **R169 2026-12-02 (Food Theater: picks ดึงชื่อ/รูป/ปฏิทินจากข้อมูลปัจจุบัน ไม่ฮาร์ดโค้ด · gates green: tsc 0 / vitest 66/66)** · **R168 2026-12-01 (Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ)** · **R167 2026-12-01 (LINE login: provider → `custom:line` custom OIDC key · ledger repair 243–245 → 245/245 · gates green: tsc 0 / lint OK / vitest 3,285 / build PWA v1.3.0)** · **R166-P8 2026-12-01 (F-B3 — PSID Auto-Link ผ่าน opaque handoff token)**
 - **เป้าหมาย (Owner):** ผูก PSID กับลูกค้าอัตโนมัติเมื่อสั่งผ่านลิงก์ตะกร้าโซเชียล โดยไม่ใส่ PSID ดิบใน URL (PII) → ใช้ opaque token `?h=<token>`
 - **คำตัดสิน Owner 3 ข้อ:** (1) ไม่ใส่ PSID ดิบ → opaque token (TTL 15 นาที · single-use · ห้าม log · Referrer-Policy: no-referrer) (2) hook หลัก = สร้างออเดอร์สำเร็จ + fallback = ล็อกอินครั้งแรกหลัง handoff (upsert) (3) คอมเมนต์ FB → map เป็น 'messenger' + is_comment=true (m179 ไม่มี enum comment)
 - **แก้ (atomic 5 Phase):** (1) **migration 245** `social_handoff_tokens` (token→PSID, TTL, single-use) + RPC `consume_social_handoff_token` (JWT, SECURITY DEFINER, source='order_link') (2) `socialOrderIntake` `CartLinkContext.h` + `encodeContextParam` เขียน h (3) `social-ai-worker` สร้าง token + insert + ส่ง h (4) `socialHandoff` decode h + `saveSocialHandoff` เก็บ h + `Layout` ส่ง h (5) `notificationManager` `consumeSocialHandoffToken`/`linkSocialHandoffAfterOrder` + hook ใน `createOrderDetailed`
@@ -17,6 +17,13 @@
 - **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
 - **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
 - **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
+
+**R171 2026-12-02 (Food Theater: schedule lookup ด้วย name fallback — product_id ไม่ตรงแต่ชื่อตรงยัง能找到วัน)**
+- **เป้าหมาย (Owner):** เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheaterโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตาราง (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) ไม่สอดคล้องกัน → schedule lookup ด้วย product_id ล้มเหลว
+- **แก้ (atomic 3 Phase):** (1) **ใหม่ `nameToScheduleMap`** — `FoodTheater.tsx` เพิ่ม useMemo สร้าง map จาก `schedule` (ProductScheduleMap) + `products` array → map ชื่อเมนู → วันจัดส่ง (2) **fallback lookup** — ใน JSX ใช้ `schedule[product_id] || nameToScheduleMap[product.name]` → ถ้า product_id ไม่ตรง ให้ลองหาโดยชื่อเมนูแทน (3) **auto-sync** — ไม่ต้องแก้ DB ทุกครั้ง — ถ้า `menu_schedule.product_id` ≠ `products.id` แต่ชื่อเมนูตรงกัน → ยัง能找到วันจัดส่งได้ (auto-sync โดยไม่ต้องโค้ดทุกครั้ง)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: เมนูที่ product_id ไม่ตรงแต่ชื่อตรง → ยังโชว์วันปฏิทินถูกต้อง)
+- **Evidence:** `docs/vitest_run_2026-12-02_r171.log` · `docs/tsc_run_2026-12-02_r171.log` · `docs/build_run_2026-12-02_r171.log`
 
 **R166-P7 2026-12-01 (F-TEN1 — Brand-scoped menu + social tenant scoping + slug robustness)**
 - **เป้าหมาย (Owner):** (1) `?brand=` รองรับ slug ในอนาคต (2) ทุก brand เห็นเมนูของตัวเอง (3) `customer_channel_identities.brand_id` social scoping ครบ

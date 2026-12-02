@@ -178,6 +178,19 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     return () => { active = false }
   }, [customer?.id])
 
+  // R171: Build name-to-schedule fallback map — ถ้า product_id ไม่ตรงกับ menu_schedule.product_id
+  // ให้ลองหาโดยชื่อเมนูแทน (auto-sync ไม่ต้องโค้ดทุกครั้ง)
+  const nameToScheduleMap = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const [productId, date] of Object.entries(schedule)) {
+      const product = products.find((p) => p.id === productId)
+      if (product && date) {
+        map[product.name] = date
+      }
+    }
+    return map
+  }, [schedule, products])
+
   const picks = useMemo(() => {
     if (theaterItems.length > 0) {
       return theaterItems.map((item) => {
@@ -205,7 +218,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
       }) as (Product & { _theaterItem: TheaterCarouselItem; _realProduct?: Product })[]
     }
     return getDailyTheaterPicks(products, schedule, PICK_COUNT) as (Product & { _theaterItem?: TheaterCarouselItem; _realProduct?: Product })[]
-  }, [theaterItems, products, schedule])
+  }, [theaterItems, products, schedule, nameToScheduleMap])
 
   // Hero copy/image comes from platform config (business_settings.hero_config via
   // admin "ฮีโร่หน้าแรก" tab) — never hardcoded here.
@@ -389,9 +402,10 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
             {picks.map((p, i) => (
               <div key={p.id} data-slide data-pos={theaterPosFor(i, index, picks.length)} role='listitem' className={'theater-slide' + (i === index ? ' theater-slide--active' : '')} aria-hidden={i === index ? undefined : true}>
                 {i === index ? (
-                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']} onAdd={add} onCustomize={customize} />
+                  // R171: Try exact product_id match first, fallback to name-based lookup
+                  <TheaterHeroCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name]} onAdd={add} onCustomize={customize} />
                 ) : (
-                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? '']} onAdd={(prod) => add(prod, 1)} />
+                  <RecommendationCard product={p} reason={reasonFor(p)} scheduledDate={schedule[p._realProduct?.id ?? p._theaterItem?.product_id ?? ''] || nameToScheduleMap[p.name]} onAdd={(prod) => add(prod, 1)} />
                 )}
               </div>
             ))}

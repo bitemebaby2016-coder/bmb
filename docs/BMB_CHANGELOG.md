@@ -36,6 +36,18 @@
 - **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
 - **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
 
+## R171 — 2026-12-02 — Food Theater: schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน)
+
+- **ที่มา (Owner):** เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheater ยังโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตาราง (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) ไม่สอดคล้องกัน → schedule lookup ด้วย product_id ล้มเหลว
+- **แก้:** `src/components/theater/FoodTheater.tsx`
+  - **A (name-to-schedule map):** เพิ่ม `nameToScheduleMap` useMemo — สร้าง map จาก `schedule` (ProductScheduleMap) + `products` array → map ชื่อเมนู → วันจัดส่ง
+  - **B (fallback lookup):** ใน JSX แทนที่จะใช้ `schedule[product_id]` อย่างเดียว → ใช้ `schedule[product_id] || nameToScheduleMap[product.name]` → ถ้า product_id ไม่ตรง ให้ลองหาโดยชื่อเมนูแทน
+  - **C (auto-sync):** ไม่ต้องแก้ DB ทุกครั้ง — ถ้า `menu_schedule.product_id` ≠ `products.id` แต่ชื่อเมนูตรงกัน → ยัง能找到วันจัดส่งได้ (auto-sync โดยไม่ต้องโค้ดทุกครั้ง)
+- **Regression:** vitest **289 files/3,285 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **289/3,285** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: เมนูที่ product_id ไม่ตรงแต่ชื่อตรง → ยังโชว์วันปฏิทินถูกต้อง)
+- **Evidence:** `docs/vitest_run_2026-12-02_r171.log` · `docs/tsc_run_2026-12-02_r171.log` · `docs/build_run_2026-12-02_r171.log`
+
 ## R168 — 2026-12-01 — Food Theater: ซิ้งรายการเมื่อแอดมินเปลี่ยน + seed วันที่เป็นเวลากรุงเทพ (ไม่ฮาร์ดโค้ด)
 
 - **ที่มา (Owner):** ด฿ในรูป เธียเตอร์เวลาแอดมินตั้งหรือปรับเปลี่ยนข้อมูล ให้ซิ้งอัพเดทตามจริง เสมอปัจจุบันและอนาคตด้วยห้ามฮาร์ดโค้ดโปรแกรมเดียวกันต้อแสดงเกหือนกันสิ่

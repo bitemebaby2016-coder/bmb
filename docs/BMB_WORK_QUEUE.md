@@ -17,6 +17,9 @@
 ## R150 — Cross-Tab Sync + Schedule Cache Invalidation — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > แอดมินแก้เมนู/schedule/theater แล้วลูกค้าไม่เห็นทันที (ต้องสลับ tab หรือรอ 60s) · แก้ `reloadChannel.ts` (BroadcastChannel wrapper) + `resetProductScheduleCache()` หลัง publish + broadcast reload signal หลังทุก CRUD operation · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าแอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab
 
+## R171 — Food Theater schedule lookup ด้วย name fallback (ไม่ขึ้นกับ product_id ที่ตรงกัน) — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
+> เมนู "ปลา nilนึ่งสมุนไพร" ใน FoodTheaterยังโชว์ "ยังไม่ลงปฏิทิน" ทั้งที่แอดมินตั้งลงปฏิทินแล้ว · ต้นเหตุ `product_id` ใน 3 ตาราง (`products.id`, `admin_portfolio_items.product_id`, `menu_schedule.product_id`) ไม่สอดคล้องกัน · แก้ `FoodTheater.tsx` เพิ่ม `nameToScheduleMap` useMemo + fallback lookup โดยชื่อเมนู · gates: tsc 0 / vitest 289/3,285 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าเมนูที่ product_id ไม่ตรงแต่ชื่อตรง → ยังโชว์วันปฏิทินถูกต้อง
+
 ---
 
 ## R167 — LINE login (provider → `custom:line` custom OIDC key) + ledger repair 243–245 — **CODE_CLOSED + GATES PASS · LEDGER_REPAIRED · DEPLOYED · LIVE_TEST_PENDING**
