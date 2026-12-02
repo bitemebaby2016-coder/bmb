@@ -109,6 +109,9 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // R174-fix: autoScrolling=true = scroll จาก autoplay (ไม่ใช่ลูกค้า) — ใช้แยก manual scroll
   const autoScrollingRef = useRef(false)
+  // R174-fix: เล่น autoplay ตลอดจนกว่าลูกค้าจะเลื่อนหลุดเซ็กชั่น (IntersectionObserver)
+  const stageRef = useRef<HTMLElement>(null)
+  const inViewRef = useRef(true)
 
   // R150: Cross-tab reload — refetch portfolio items when parent reloads
   const reloadChannel = new ReloadChannel('bmb-reload')
@@ -269,6 +272,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
 
   function startAutoplay() {
     if (autoplayTimer.current) clearInterval(autoplayTimer.current)
+    // R174-fix: หยุดเมื่อลูกค้าเลื่อนหลุดเซ็กชั่นไปแล้ว
+    if (!inViewRef.current) return
     autoplayTimer.current = setInterval(() => {
       const next = index + 1 >= picks.length ? 0 : index + 1
       autoScrollingRef.current = true // ระบุว่า scroll นี้มาจาก autoplay (ไม่ใช่ลูกค้า)
@@ -293,11 +298,25 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     return () => stopAutoplay()
   }, [autoplayEnabled, picks.length])
 
-  function handleTrackEnter() { stopAutoplay() }
-  function handleTrackLeave() {
-    // R174-fix: กลับมาที่ track = เล่น autoplay ต่อ (ทุก 1 วินาที + หมุนวน)
-    if (autoplayEnabled && picks.length > 1) { startAutoplay() }
-  }
+  // R174-fix: เล่น autoplay ตลอดจนกว่าลูกค้าจะเลื่อนหลุดเซ็กชั่น (section ออกจาก viewport)
+  useEffect(() => {
+    const el = stageRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const visible = entries[0]?.isIntersecting ?? true
+        inViewRef.current = visible
+        if (visible) {
+          if (autoplayEnabled && picks.length > 1) startAutoplay()
+        } else {
+          stopAutoplay()
+        }
+      },
+      { threshold: 0.1 },
+    )
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [autoplayEnabled, picks.length])
 
   function chatWithBite() {
     const count = cartItems.reduce((s, i) => s + i.quantity, 0)
@@ -406,7 +425,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
   const cartCount = cartItems.reduce((sum, i) => sum + i.quantity, 0)
 
   return (
-    <section className='theater-stage' aria-label='Bite Food Theater' data-testid='food-theater'>
+    <section ref={stageRef} className='theater-stage' aria-label='Bite Food Theater' data-testid='food-theater'>
       {hero.heroImageUrl && (
         <img
           src={hero.heroImageUrl}
@@ -443,7 +462,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
         </div>
       ) : (
         <>
-          <div ref={trackRef} className='theater-track' role='list' tabIndex={0} aria-label='เมนูที่ Bite เลือกมาให้ เลื่อนได้' onScroll={handleScroll} onMouseEnter={handleTrackEnter} onMouseLeave={handleTrackLeave} onTouchStart={handleTrackEnter} onTouchEnd={handleTrackLeave} onKeyDown={(e) => { if (e.key === 'ArrowRight') { e.preventDefault(); userGo(index + 1) } if (e.key === 'ArrowLeft') { e.preventDefault(); userGo(index - 1) } }} data-testid='theater-track'>
+          <div ref={trackRef} className='theater-track' role='list' tabIndex={0} aria-label='เมนูที่ Bite เลือกมาให้ เลื่อนได้' onScroll={handleScroll} onKeyDown={(e) => { if (e.key === 'ArrowRight') { e.preventDefault(); userGo(index + 1) } if (e.key === 'ArrowLeft') { e.preventDefault(); userGo(index - 1) } }} data-testid='theater-track'>
             {picks.map((p, i) => (
               <div key={p.id} data-slide data-pos={theaterPosFor(i, index, picks.length)} role='listitem' className={'theater-slide' + (i === index ? ' theater-slide--active' : '')} aria-hidden={i === index ? undefined : true}>
                 {i === index ? (

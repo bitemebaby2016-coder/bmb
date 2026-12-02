@@ -36,16 +36,16 @@
 - **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: แอดมินแก้เมนู/schedule/theater → ลูกค้าเห็นทันทีไม่ต้องสลับ tab)
 - **Evidence:** `docs/vitest_run_2026-12-02_v2.log` · `docs/tsc_run_2026-12-02_v2.log` · `docs/build_run_2026-12-02.log`
 
-## R174 — 2026-12-02 — Auto-slide ทุก 1 วินาที + หมุนวนตลอด, manual scroll รีเซ็ตตัวจับเวลา (ไม่กระเด้งกลับทันที)
+## R174 — 2026-12-02 — Auto-slide ทุก 1 วินาที + หมุนวนตลอด, หยุดเมื่อเลื่อนหลุดเซ็กชั่น (IntersectionObserver)
 
-- **ที่มา (Owner):** "มีคำสั่งให้ สไลด์อัตโนมัติทุก 1 วินาทีและหมุนวน ไม่ว่าเลื่อนเองหรืออัตโนมัติ" — R174 ก่อนหน้าไปหยุด autoplay ถาวร (ผิด) ต้องคงค่า autoplay ทุก 1 วินาที + loop ไว้เสมอ
+- **ที่มา (Owner):** "ให้วนอัตโนมัติเลยสไลด์วนอัตโนมัติ 1 วินาทีเท่ากันไปตลอดจนลูกค้าเลื่อนหลุดเซ็กชั่นไป" — autoplay ทุก 1 วินาที + loop ตลอด, หยุดเฉพาะเมื่อ section ออกจาก viewport
 - **แก้ (atomic 2 ไฟล์):**
-  - **A (`FoodTheater.tsx`):** `startAutoplay` เล่นทุก 1 วินาที + loop ตลอด (ลบ permanent stop); manual interaction (ปุ่ม/จุด/คีย์บอร์ด/scroll/add/customize) = `resetAutoplayTimer()` (รีเซ็ตตัวจับเวลา ไม่ให้เด้งกลับทันที แต่ autoplay เล่นต่อ); `handleTrackLeave` = เล่นต่อ; เปิดโรงละครใหม่ = เริ่ม autoplay ใหม่
-  - **B (`HorizontalCarousel.tsx`):** `resetKey` state — manual (nav/จุด/scroll) = `resetTimer()` (increment resetKey → interval restart); pauseProps resume ปกติ; ReviewCarouselSection (ใช้ HorizontalCarousel) สืบทอดอัตโนมัติ
+  - **A (`FoodTheater.tsx`):** `startAutoplay` เล่นทุก 1 วินาที + loop ตลอด (ลบ hover stop จาก R174 เดิม); `IntersectionObserver` บน `stageRef` — section เข้าออก viewport → เริ่ม/หยุด autoplay; manual (ปุ่ม/จุด/คีย์บอร์ด/scroll/add/customize) = `resetAutoplayTimer()` รีเซ็ตตัวจับเวลา ไม่กระเด้งกลับทันที
+  - **B (`HorizontalCarousel.tsx`):** `resetKey` + `resetTimer()` (nav/จุด/scroll) → interval restart; pauseProps resume ปกติ → ReviewCarouselSection สืบทอด
 - **Regression:** vitest **290 files/3,294 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0) · ลบ R173-DIAG temporary ออก
 - **ตรวจ:** tsc 0 · lint OK · vitest **290/3,294** · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
-- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: carousel เลื่อนอัตโนมัติทุก 1 วินาที + หมุนวน, เลื่อนเองแล้วรีเซ็ตไม่กระเด้งกลับ)
-- **Evidence:** `docs/vitest_run_2026-12-02_r174fix_full.log` · `docs/tsc_run_2026-12-02_r174fix.log` · `docs/build_run_2026-12-02_r174fix.log`
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: carousel เลื่อนอัตโนมัติทุก 1 วินาทีตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด)
+- **Evidence:** `docs/vitest_run_2026-12-02_r174fix2_full.log` · `docs/tsc_run_2026-12-02_r174fix2.log` · `docs/build_run_2026-12-02_r174fix2.log`
 
 ## R173 — 2026-12-02 — Unified Media Ingestion Layer + normalizeName + Theater 3-tier + data repair (แก้ระยะยาว ไม่ล่าไฟล์)
 
