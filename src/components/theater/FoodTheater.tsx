@@ -234,6 +234,28 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     return getDailyTheaterPicks(products, schedule, PICK_COUNT) as (Product & { _theaterItem?: TheaterCarouselItem; _realProduct?: Product })[]
   }, [theaterItems, products, schedule, nameIndex, nameToScheduleMap])
 
+  // R173-DIAG (TEMPORARY — ลบออกหลังยืนยัน): พิมพ์ข้อมูลจริงลง console เพื่อหาสาเหตุ
+  // เปิด /shop แล้วดู Console (F12) → ส่ง log บรรทัดนี้ให้แอดมิน/ผู้พัฒนา
+  useEffect(() => {
+    try {
+      const keys = Object.keys(schedule)
+      const diag = picks.map((p) => {
+        const t = p._theaterItem
+        const lookupKey = p._realProduct?.id ?? t?.product_id ?? ''
+        return {
+          name: p.name,
+          product_id: t?.product_id ?? null,
+          resolved_id: p._realProduct?.id ?? null,
+          schedule_lookup_key: lookupKey,
+          schedule_hit: schedule[lookupKey] ?? null,
+          name_key: t ? nameMatchKey(t.title) : null,
+          name_hit: t ? nameToScheduleMap[nameMatchKey(t.title)] ?? null : null,
+        }
+      })
+      console.log('[R173-DIAG] scheduleMap keys =', keys, '\n[R173-DIAG] picks =', diag)
+    } catch { /* ignore */ }
+  }, [picks, schedule, nameToScheduleMap])
+
   // Hero copy/image comes from platform config (business_settings.hero_config via
   // admin "ฮีโร่หน้าแรก" tab) — never hardcoded here.
   const stage = useMemo(() => ({
