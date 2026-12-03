@@ -54,8 +54,8 @@ describe('marketing growth source contracts', () => {
     expect(config).toContain('[functions.meta-ads-worker]')
   })
 
-  it('admin exposes growth tab', () => {
-    expect(admin).toContain("id: 'marketing_ai'")
+  it('admin exposes growth in marketing & promotion tab', () => {
+    expect(admin).toContain("id: 'marketing_promotion'")
     expect(admin).toContain('MarketingGrowthPanel')
   })
 })

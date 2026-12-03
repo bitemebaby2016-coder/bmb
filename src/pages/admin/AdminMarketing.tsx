@@ -2,10 +2,9 @@
 // Bite Me Baby — AdminMarketing (Part C · 2026-10-22) — Control Center ของทีมการตลาด
 // ============================================
 // แท็บเรียงตามลำดับการทำงานจริง:
-//   Overview — ตัวเลขจริงจาก marketing_posts · วางแผน — สินค้าขายดีจริง (order_items)
-//   สร้างโพสต์ — เขียนหัวข้อ/เนื้อหา + เจนภาพจริง · ตรวจ & อนุมัติ — คนอนุมัติเท่านั้น
-//   ตั้งเวลาเผยแพร่ — marketing_schedule_post (server บังคับ approval) · ตั้งค่ากติกา — marketing_rules
-//   รายงาน — ผลเผยแพร่จริง (provider post id, error, attempts)
+//   Overview — ตัวเลขจริงจาก marketing_posts · การตลาด & โปรโมชั่น — แผน/แคมเปญ/AI Manager/UTM/CAPI/วิดีโอ/Meta Ads draft + สินค้าขายดี/เมนู/เจนภาพ/สร้างโพสต์
+//   ตรวจ & อนุมัติ — คนอนุมัติเท่านั้น · ตั้งเวลาเผยแพร่ — marketing_schedule_post (server บังคับ approval)
+//   ตั้งค่ากติกา — marketing_rules · รายงาน — ผลเผยแพร่จริง (provider post id, error, attempts)
 // อนุมัติ != ตั้งเวลา != เผยแพร่ — แยกกันชัดเจนทุกชั้น
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -38,20 +37,21 @@ import { buildHeadingGroups } from '@/lib/catalogStructure'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import type { Product, ProductCategory } from '@/types'
 
-type Tab = 'overview' | 'marketing_ai' | 'planning_creation' | 'approval_schedule' | 'report_settings'
+type Tab = 'overview' | 'marketing_promotion' | 'approval_schedule' | 'report_settings'
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📊 ภาพรวม' },
-  { id: 'marketing_ai', label: '🧭 การตลาด AI' },
-  { id: 'planning_creation', label: '💡 วางแผน & สร้าง' },
+  { id: 'marketing_promotion', label: '📣 การตลาด & โปรโมชั่น' },
   { id: 'approval_schedule', label: '☑️ อนุมัติ & ตั้งเวลา' },
   { id: 'report_settings', label: '📈 รายงาน & ตั้งค่า' },
 ]
 
 const LEGACY_TAB: Record<string, Tab> = {
-  foundation: 'marketing_ai',
-  growth: 'marketing_ai',
-  planner: 'planning_creation',
-  studio: 'planning_creation',
+  foundation: 'marketing_promotion',
+  growth: 'marketing_promotion',
+  planner: 'marketing_promotion',
+  studio: 'marketing_promotion',
+  marketing_ai: 'marketing_promotion',
+  planning_creation: 'marketing_promotion',
   approval: 'approval_schedule',
   schedule: 'approval_schedule',
   rules: 'report_settings',
@@ -362,7 +362,7 @@ export function AdminMarketing() {
     setBodyText(p.body)
     setImages(p.image_urls ?? [])
     if (p.content_type) setContentType(p.content_type)
-    setTab('planning_creation')
+    setTab('marketing_promotion')
     flashTo('mk-studio-merged')
   }
 
@@ -732,11 +732,11 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'marketing_ai' && <MarketingFoundationPanel />}
+      {tab === 'marketing_promotion' && <MarketingFoundationPanel />}
 
-      {tab === 'marketing_ai' && <MarketingGrowthPanel />}
+      {tab === 'marketing_promotion' && <MarketingGrowthPanel />}
 
-      {tab === 'planning_creation' && (
+      {tab === 'marketing_promotion' && (
         <div className="space-y-3">
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🏆 สินค้าขายดีจริง (จาก order_items)</h2>
@@ -751,7 +751,7 @@ export function AdminMarketing() {
                       <span className="badge badge-info">{s.units} ชิ้น</span>
                       <button
                         className="btn btn-outline text-xs"
-                        onClick={() => { setTitle('แนะนำ ' + s.product_name); setBodyText('วันนี้ขอแนะนำ ' + s.product_name + ' เมนูขายดีของเรา'); setGenSubject(s.product_name); setTab('planning_creation') }}
+                        onClick={() => { setTitle('แนะนำ ' + s.product_name); setBodyText('วันนี้ขอแนะนำ ' + s.product_name + ' เมนูขายดีของเรา'); setGenSubject(s.product_name); setTab('marketing_promotion') }}
                       >
                         ใช้ทำโพสต์
                       </button>
@@ -784,7 +784,7 @@ export function AdminMarketing() {
                           addImages([p.image_url])
                           showToast('แนบรูปเมนูจริงเป็นต้นแบบ + เพิ่มเข้าชุดภาพโพสต์แล้ว', 'success')
                         }
-                        setTab('planning_creation')
+                        setTab('marketing_promotion')
                       }}
                     >
                       {preorder ? '⏳ ' : '⚡ '}{p.name}{p.price != null ? ` ฿${Number(p.price).toFixed(0)}` : ''} <span className="text-brand-muted">{preorder ? '(พรีออเดอร์)' : '(เซมเดย์)'}</span>
@@ -798,7 +798,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'planning_creation' && (
+      {tab === 'marketing_promotion' && (
         <div className="space-y-3">
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🎨 สร้างภาพ</h2>

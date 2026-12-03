@@ -10,8 +10,8 @@
 
 ## AM-UI — 2026-12-03 — AdminMarketing tab consolidation
 - **สถานะ:** DONE · READY_FOR_TEST
-- **การเปลี่ยนแปลง:** ยุบ 10 แท็บเดิมเป็น 5 แท็บตามลำดับงาน: ภาพรวม → การตลาด AI → วางแผน & สร้าง → อนุมัติ & ตั้งเวลา → รายงาน & ตั้งค่า
-- **ความเข้ากันได้:** เก่า `?tab=foundation|growth|planner|studio|approval|schedule|rules|analytics|floating_ad` ยัง map ไปแท็บใหม่อัตโนมัติ
+- **การเปลี่ยนแปลง:** ยุบแท็บ `การตลาด AI` + `วางแผน & สร้าง` เป็นแท็บเดียว `📣 การตลาด & โปรโมชั่น` เหลือ 4 แท็บ: ภาพรวม → การตลาด & โปรโมชั่น → อนุมัติ & ตั้งเวลา → รายงาน & ตั้งค่า
+- **ความเข้ากันได้:** เก่า `?tab=foundation|growth|planner|studio|marketing_ai|planning_creation|approval|schedule|rules|analytics|floating_ad` ยัง map ไปแท็บใหม่อัตโนมัติ
 - **Gates:** tsc 0 · lint OK · vitest 293/3,314 · build OK
 
 ---

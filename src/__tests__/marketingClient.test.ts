@@ -4,7 +4,7 @@
 // ทุกแท็บของ AdminMarketing ต่อของจริง — พฤติกรรม server พิสูจน์ใน SQL contract 137
 // (G1-G3: คนอนุมัติก่อนตั้งเวลา) แล้ว; ชุดนี้คุม client ไม่ให้เล็ดลอดของปลอม
 // NOTE: ไฟล์นี้ต้องเป็น `.ts` — vitest include pattern รับเฉพาะ .js/.ts (ไม่รับ .tsx)
-// Tab layout: overview → planner → studio → approval → schedule → rules → analytics (6 tab)
+// Tab layout: overview → marketing_promotion → approval_schedule → report_settings (4 tab)
 import { describe, it, expect } from 'vitest'
 import adminMarketingSrc from '../lib/adminMarketing.ts?raw'
 import adminMarketingPageSrc from '../pages/admin/AdminMarketing.tsx?raw'
@@ -29,13 +29,13 @@ describe('Part C · วงจรโพสต์ = ของจริงทุก
     expect(contractSrc).toContain('ERR_APPROVAL_REQUIRED')
   })
 
-  it('หน้า 5 แท็บอ่าน/เขียนผ่านตารางจริง — ไม่มีข้อมูลจำลอง/ของปลอม', () => {
+  it('หน้า 4 แท็บอ่าน/เขียนผ่านตารางจริง — ไม่มีข้อมูลจำลอง/ของปลอม', () => {
     // testid สร้างจาก template `mk-tab-${t.id}` — ตรวจว่าครบทุก tab id
     expect(adminMarketingPageSrc).toContain('mk-tab-')
-    for (const id of ["id: 'overview'", "id: 'marketing_ai'", "id: 'planning_creation'", "id: 'approval_schedule'", "id: 'report_settings'"]) {
+    for (const id of ["id: 'overview'", "id: 'marketing_promotion'", "id: 'approval_schedule'", "id: 'report_settings'"]) {
       expect(adminMarketingPageSrc).toContain(id)
     }
-    // Tab เก่าถูกยุบรวมเป็น 5 แท็บตามลำดับงาน
+    // Tab เก่าถูกยุบรวมเป็น 4 แท็บตามลำดับงาน
     expect(adminMarketingPageSrc).not.toContain("id: 'foundation'")
     expect(adminMarketingPageSrc).not.toContain("id: 'growth'")
     expect(adminMarketingPageSrc).not.toContain("id: 'planner'")
@@ -52,8 +52,7 @@ describe('Part C · วงจรโพสต์ = ของจริงทุก
     expect(adminMarketingPageSrc).toContain('mk-tab-${t.id}')
     // ตรวจสอบ TABS array มี labels ไทย
     expect(adminMarketingPageSrc).toContain('ภาพรวม')
-    expect(adminMarketingPageSrc).toContain('การตลาด AI')
-    expect(adminMarketingPageSrc).toContain('วางแผน & สร้าง')
+    expect(adminMarketingPageSrc).toContain('การตลาด & โปรโมชั่น')
     expect(adminMarketingPageSrc).toContain('อนุมัติ & ตั้งเวลา')
     expect(adminMarketingPageSrc).toContain('รายงาน & ตั้งค่า')
     expect(adminMarketingPageSrc).toContain('marketing_posts')
