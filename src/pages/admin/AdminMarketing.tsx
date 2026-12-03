@@ -38,19 +38,26 @@ import { buildHeadingGroups } from '@/lib/catalogStructure'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import type { Product, ProductCategory } from '@/types'
 
-type Tab = 'overview' | 'foundation' | 'growth' | 'planner' | 'studio' | 'approval' | 'schedule' | 'rules' | 'analytics' | 'floating_ad'
+type Tab = 'overview' | 'marketing_ai' | 'planning_creation' | 'approval_schedule' | 'report_settings'
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📊 ภาพรวม' },
-  { id: 'foundation', label: '🧭 ผู้จัดการการตลาด AI' },
-  { id: 'growth', label: '🚀 โต & วัดผล' },
-  { id: 'planner', label: '💡 วางแผน & เลือกเมนู' },
-  { id: 'studio', label: '✍️&🎨 สร้างโพสต์' },
-  { id: 'approval', label: '☑️ ตรวจ & อนุมัติ' },
-  { id: 'schedule', label: '⏰ ตั้งเวลาเผยแพร่' },
-  { id: 'rules', label: '⚙️ ตั้งค่ากติกา' },
-  { id: 'analytics', label: '📈 รายงานผล' },
-  { id: 'floating_ad', label: '🫘 Floating Ad' },
+  { id: 'marketing_ai', label: '🧭 การตลาด AI' },
+  { id: 'planning_creation', label: '💡 วางแผน & สร้าง' },
+  { id: 'approval_schedule', label: '☑️ อนุมัติ & ตั้งเวลา' },
+  { id: 'report_settings', label: '📈 รายงาน & ตั้งค่า' },
 ]
+
+const LEGACY_TAB: Record<string, Tab> = {
+  foundation: 'marketing_ai',
+  growth: 'marketing_ai',
+  planner: 'planning_creation',
+  studio: 'planning_creation',
+  approval: 'approval_schedule',
+  schedule: 'approval_schedule',
+  rules: 'report_settings',
+  analytics: 'report_settings',
+  floating_ad: 'report_settings',
+}
 
 const STATUS_CLS: Record<string, string> = {
   draft: 'badge', pending_approval: 'badge badge-warning', approved: 'badge badge-info',
@@ -73,7 +80,8 @@ export function AdminMarketing() {
   const [tab, setTab] = useState<Tab>(() => {
     // C5/Q3: deep-link ?tab= จาก redirect ของหน้าเดิม (bookmark ไม่ตาย)
     const t = new URLSearchParams(window.location.search).get('tab')
-    return TABS.some((x) => x.id === t) ? (t as Tab) : 'overview'
+    if (TABS.some((x) => x.id === t)) return t as Tab
+    return (t && LEGACY_TAB[t]) || 'overview'
   })
   const [posts, setPosts] = useState<MarketingPostRow[]>([])
   const [approvals, setApprovals] = useState<ContentApprovalRow[]>([])
@@ -262,7 +270,7 @@ export function AdminMarketing() {
       showToast('สร้างโพสต์แล้ว — ส่งเข้าคิวตรวจเนื้อหา (รอคนอนุมัติ)', 'success')
       setTitle(''); setBodyText(''); setImages([])
       await load()
-      setTab('approval') // เด้งไปจุดที่เพิ่งทำงาน (คิวอนุมัติ)
+      setTab('approval_schedule') // เด้งไปจุดที่เพิ่งทำงาน (คิวอนุมัติ)
       flashTo('mk-approval-list')
     } else {
       showToast('สร้างโพสต์ไม่สำเร็จ: ' + (r.error || 'ERR_SUBMIT_FAILED'), 'error')
@@ -354,7 +362,7 @@ export function AdminMarketing() {
     setBodyText(p.body)
     setImages(p.image_urls ?? [])
     if (p.content_type) setContentType(p.content_type)
-    setTab('studio')
+    setTab('planning_creation')
     flashTo('mk-studio-merged')
   }
 
@@ -381,7 +389,7 @@ export function AdminMarketing() {
       showToast('บันทึกแก้ไขแล้ว — ยังรออนุมัติเหมือนเดิม', 'success')
       cancelEditPost()
       await load()
-      setTab('approval')
+      setTab('approval_schedule')
       flashTo('mk-approval-list')
     } else {
       showToast('บันทึกแก้ไขไม่สำเร็จ: ' + (r.error || ''), 'error')
@@ -724,11 +732,11 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'foundation' && <MarketingFoundationPanel />}
+      {tab === 'marketing_ai' && <MarketingFoundationPanel />}
 
-      {tab === 'growth' && <MarketingGrowthPanel />}
+      {tab === 'marketing_ai' && <MarketingGrowthPanel />}
 
-      {tab === 'planner' && (
+      {tab === 'planning_creation' && (
         <div className="space-y-3">
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🏆 สินค้าขายดีจริง (จาก order_items)</h2>
@@ -743,7 +751,7 @@ export function AdminMarketing() {
                       <span className="badge badge-info">{s.units} ชิ้น</span>
                       <button
                         className="btn btn-outline text-xs"
-                        onClick={() => { setTitle('แนะนำ ' + s.product_name); setBodyText('วันนี้ขอแนะนำ ' + s.product_name + ' เมนูขายดีของเรา'); setGenSubject(s.product_name); setTab('studio') }}
+                        onClick={() => { setTitle('แนะนำ ' + s.product_name); setBodyText('วันนี้ขอแนะนำ ' + s.product_name + ' เมนูขายดีของเรา'); setGenSubject(s.product_name); setTab('planning_creation') }}
                       >
                         ใช้ทำโพสต์
                       </button>
@@ -776,7 +784,7 @@ export function AdminMarketing() {
                           addImages([p.image_url])
                           showToast('แนบรูปเมนูจริงเป็นต้นแบบ + เพิ่มเข้าชุดภาพโพสต์แล้ว', 'success')
                         }
-                        setTab('studio')
+                        setTab('planning_creation')
                       }}
                     >
                       {preorder ? '⏳ ' : '⚡ '}{p.name}{p.price != null ? ` ฿${Number(p.price).toFixed(0)}` : ''} <span className="text-brand-muted">{preorder ? '(พรีออเดอร์)' : '(เซมเดย์)'}</span>
@@ -790,7 +798,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'studio' && (
+      {tab === 'planning_creation' && (
         <div className="space-y-3">
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🎨 สร้างภาพ</h2>
@@ -1108,7 +1116,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'approval' && (
+      {tab === 'approval_schedule' && (
         <div className="space-y-3" data-testid="mk-approval-list">
           {/* Approval filter tabs */}
           <div className="flex gap-2 mb-3 flex-wrap">
@@ -1170,7 +1178,7 @@ export function AdminMarketing() {
                     )}
 {/* หลังอนุมัติให้ตั้งเวลาได้ทันที ไม่ต้องสลับแท็บ */}
                       {linked?.status === 'approved' && !linked.scheduled_for && (
-                        <button className="btn btn-success text-xs" onClick={() => { setTab('schedule'); setWhenByPost(prev => ({ ...prev, [linked.id]: '' })); flashTo(`mk-row-${linked.id}`) }}>⏰ ตั้งเวลาเลย</button>
+                        <button className="btn btn-success text-xs" onClick={() => { setTab('approval_schedule'); setWhenByPost(prev => ({ ...prev, [linked.id]: '' })); flashTo(`mk-row-${linked.id}`) }}>⏰ ตั้งเวลาเลย</button>
                       )}
                       {/* R80: Floating Ad flag สำหรับโพสต์ที่ published แล้ว */}
                       {linked?.status === 'published' && (
@@ -1200,7 +1208,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'schedule' && (
+      {tab === 'approval_schedule' && (
         <div className="space-y-3">
           {/* AI เลือกเวลาอัตโนมัติ — เฉพาะโพสต์ที่อนุมัติแล้ว */}
           <div className="card flex items-center justify-between flex-wrap gap-2" data-testid="mk-auto-schedule-bar">
@@ -1258,7 +1266,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'rules' && (
+      {tab === 'report_settings' && (
         <div className="space-y-4 max-w-xl">
           <PromotionBudgetPanel />
           <ReferralSettingsPanel />
@@ -1289,7 +1297,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'analytics' && (
+      {tab === 'report_settings' && (
         <div className="space-y-2">
           {posts.length === 0 && <p className="text-sm text-brand-muted">ยังไม่มีข้อมูลเผยแพร่</p>}
           <div className="card overflow-x-auto">
@@ -1314,7 +1322,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'floating_ad' && (
+      {tab === 'report_settings' && (
         <FloatingAdTab load={load} />
       )}
     </div>

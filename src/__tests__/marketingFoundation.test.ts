@@ -25,11 +25,10 @@ describe('AI Marketing Manager WP1 foundation', () => {
     expect(migration248).toContain('tags')
   })
 
-  it('AdminMarketing reuses existing hub and adds foundation tab', () => {
-    expect(adminMarketing).toContain("id: 'foundation'")
+  it('AdminMarketing reuses existing hub and adds consolidated marketing AI tab', () => {
+    expect(adminMarketing).toContain("id: 'marketing_ai'")
     expect(adminMarketing).toContain('MarketingFoundationPanel')
-    expect(adminMarketing).toContain("tab === 'approval'")
-    expect(adminMarketing).toContain("tab === 'schedule'")
+    expect(adminMarketing).toContain("tab === 'approval_schedule'")
   })
 
   it('AdminMedia reuses existing library and adds AI metadata panel', () => {

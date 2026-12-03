@@ -29,25 +29,33 @@ describe('Part C · วงจรโพสต์ = ของจริงทุก
     expect(contractSrc).toContain('ERR_APPROVAL_REQUIRED')
   })
 
-  it('หน้า 6 แท็บอ่าน/เขียนผ่านตารางจริง — ไม่มีข้อมูลจำลอง/ของปลอม', () => {
+  it('หน้า 5 แท็บอ่าน/เขียนผ่านตารางจริง — ไม่มีข้อมูลจำลอง/ของปลอม', () => {
     // testid สร้างจาก template `mk-tab-${t.id}` — ตรวจว่าครบทุก tab id
     expect(adminMarketingPageSrc).toContain('mk-tab-')
-    for (const id of ["id: 'overview'", "id: 'planner'", "id: 'studio'", "id: 'approval'", "id: 'schedule'", "id: 'rules'", "id: 'analytics'"]) {
+    for (const id of ["id: 'overview'", "id: 'marketing_ai'", "id: 'planning_creation'", "id: 'approval_schedule'", "id: 'report_settings'"]) {
       expect(adminMarketingPageSrc).toContain(id)
     }
-    // Tab 'ai' ถูกลบออก (ยุบรวมกับ studio แล้ว)
+    // Tab เก่าถูกยุบรวมเป็น 5 แท็บตามลำดับงาน
+    expect(adminMarketingPageSrc).not.toContain("id: 'foundation'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'growth'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'planner'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'studio'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'approval'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'schedule'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'rules'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'analytics'")
+    expect(adminMarketingPageSrc).not.toContain("id: 'floating_ad'")
     expect(adminMarketingPageSrc).not.toContain("id: 'ai'")
     expect(adminMarketingPageSrc).not.toContain("AdminAiStudio")
     expect(adminMarketingPageSrc).not.toContain("'calendar'")
     // MkTab testids ใช้ template literal — เช็ค presence ของ template และ label
     expect(adminMarketingPageSrc).toContain('mk-tab-${t.id}')
     // ตรวจสอบ TABS array มี labels ไทย
-    expect(adminMarketingPageSrc).toContain('ตรวจ & อนุมัติ')
-    expect(adminMarketingPageSrc).toContain('ตั้งเวลาเผยแพร่')
-    expect(adminMarketingPageSrc).toContain('รายงานผล')
-    expect(adminMarketingPageSrc).toContain('ตั้งค่ากติกา')
-    expect(adminMarketingPageSrc).toContain('วางแผน & เลือกเมนู')
-    expect(adminMarketingPageSrc).toContain('สร้างโพสต์')
+    expect(adminMarketingPageSrc).toContain('ภาพรวม')
+    expect(adminMarketingPageSrc).toContain('การตลาด AI')
+    expect(adminMarketingPageSrc).toContain('วางแผน & สร้าง')
+    expect(adminMarketingPageSrc).toContain('อนุมัติ & ตั้งเวลา')
+    expect(adminMarketingPageSrc).toContain('รายงาน & ตั้งค่า')
     expect(adminMarketingPageSrc).toContain('marketing_posts')
     expect(adminMarketingPageSrc).not.toContain('mock')
     expect(adminMarketingPageSrc).not.toContain('FAKE_')

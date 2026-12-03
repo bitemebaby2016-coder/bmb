@@ -55,7 +55,7 @@ describe('marketing growth source contracts', () => {
   })
 
   it('admin exposes growth tab', () => {
-    expect(admin).toContain("id: 'growth'")
+    expect(admin).toContain("id: 'marketing_ai'")
     expect(admin).toContain('MarketingGrowthPanel')
   })
 })

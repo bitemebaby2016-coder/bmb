@@ -4,6 +4,8 @@
 > (WHOLE-REPO RECONCILIATION · CODE CLOSURE · LEAN PRODUCTION ACCEPTANCE)
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
+**ADMIN MARKETING TAB CONSOLIDATION 2026-12-03 (PRODUCTION · READY_FOR_TEST)** · **READY_FOR_TEST** · **5 THAI WORKFLOW TABS** — ยุบ 10 แท็บเดิมเป็น `ภาพรวม`, `การตลาด AI`, `วางแผน & สร้าง`, `อนุมัติ & ตั้งเวลา`, `รายงาน & ตั้งค่า` พร้อม legacy deep-link mapping · gates: tsc 0 · lint OK · vitest **293/3,314** · build OK (PWA v1.3.0) · manual `docs/BMB_MARKETING_MANUAL_TH.md`
+
 **AI MARKETING MANAGER WP3–WP5 2026-12-03 (PRODUCTION · DEPLOYED · READY_FOR_TEST)** · **READY_FOR_TEST** · **MIGRATION 250 APPLIED** · **ADMIN NO ACTION REQUIRED FOR CORE FLOW** — WP3 UTM/Pixel/CAPI/analytics + WP4 video `bytedance/seedance-2.5-flash` → `minimax/hailuo-3` + WP5 Meta Ads draft/budget governance · EFs `marketing-measurement-worker`, `video-gen`, `meta-ads-worker` ACTIVE · gates: tsc 0 · lint OK · vitest **293/3,314** · build OK (PWA v1.3.0) · no staging · no auto-publish/spend · manual `docs/BMB_MARKETING_MANUAL_TH.md`
 
 **AI MARKETING MANAGER WP0–WP2 2026-12-03 (DEPLOYED · MIGRATIONS VERIFIED · GATES PASS)** · **DEPLOYED** · **MIGRATIONS 247/248/249 REMOTE VERIFIED** · **LIVE_TEST_PENDING (Owner)** — WP0 report + WP1 pillars/campaigns/media metadata + WP2 AI Manager/fact-check/pending drafts + EFs `marketing-manager-worker` v1, `ai-proxy` v90, `automation-worker` v82, `cron-tick` v14 deployed · production schema verified via `supabase db query --linked` (tables/columns/RPC/seeded pillars) · gates: tsc 0 · lint OK · vitest **292/3,306** · build OK (PWA v1.3.0) · Owner live test: tab `foundation`, Media metadata, AI Manager draft flow

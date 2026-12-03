@@ -93,7 +93,7 @@ describe('R39-3 · จิ้มปุ่มแล้วเด้งไปจุ�
   })
 
   it('AdminMarketing: ทุก action หลัง load() เรียก flashTo ไปที่แถว/การ์ด/สตรีมที่เพิ่งเปลี่ยน', () => {
-    expect(mkSrc).toContain("setTab('approval')")
+    expect(mkSrc).toContain("setTab('approval_schedule')")
     expect(mkSrc).toContain("flashTo('mk-approval-list')")
     expect(mkSrc.match(/flashTo\(`mk-aprow-\$\{id\}`\)/g)!.length).toBeGreaterThanOrEqual(2)
     expect(mkSrc).toContain('flashTo(`mk-row-${id}`)')

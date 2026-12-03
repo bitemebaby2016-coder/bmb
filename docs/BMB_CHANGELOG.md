@@ -8,6 +8,14 @@
 
 ---
 
+## AM-UI — 2026-12-03 — AdminMarketing tab consolidation
+- **สถานะ:** DONE · READY_FOR_TEST
+- **การเปลี่ยนแปลง:** ยุบ 10 แท็บเดิมเป็น 5 แท็บตามลำดับงาน: ภาพรวม → การตลาด AI → วางแผน & สร้าง → อนุมัติ & ตั้งเวลา → รายงาน & ตั้งค่า
+- **ความเข้ากันได้:** เก่า `?tab=foundation|growth|planner|studio|approval|schedule|rules|analytics|floating_ad` ยัง map ไปแท็บใหม่อัตโนมัติ
+- **Gates:** tsc 0 · lint OK · vitest 293/3,314 · build OK
+
+---
+
 ## AM-WP3–WP5 — 2026-12-03 — Marketing Growth (production)
 - **สถานะ:** DEPLOYED · MIGRATION 250 APPLIED · **READY_FOR_TEST** · Admin ไม่ต้องทำอะไรเพิ่มเพื่อทดสอบ core flow
 - **คู่มือ:** `docs/BMB_MARKETING_MANUAL_TH.md`
