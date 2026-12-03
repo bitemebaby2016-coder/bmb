@@ -9,7 +9,8 @@
 ---
 
 ## AM-WP3–WP5 — 2026-12-03 — Marketing Growth (production)
-- **สถานะ:** DEPLOYED · MIGRATION 250 APPLIED · LIVE_TEST_PENDING (Owner)
+- **สถานะ:** DEPLOYED · MIGRATION 250 APPLIED · **READY_FOR_TEST** · Admin ไม่ต้องทำอะไรเพิ่มเพื่อทดสอบ core flow
+- **คู่มือ:** `docs/BMB_MARKETING_MANUAL_TH.md`
 - **WP3:** UTM links/events + first-party collector + CAPI flush (`marketing-measurement-worker`)
 - **WP4:** video job queue + model chain `bytedance/seedance-2.5-flash` → `minimax/hailuo-3` (`video-gen`)
 - **WP5:** Meta Ads draft-only + owner approval + budget cap (`meta-ads-worker`, `marketing_create_ad_draft`)

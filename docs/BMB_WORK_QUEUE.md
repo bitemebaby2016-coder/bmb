@@ -37,11 +37,12 @@
 | AM-WP2-06 | automation/cron job | DONE · EFs DEPLOYED | `automation-worker` v82 · `cron-tick` v14 · `ai-proxy` v90 · `marketing-manager-worker` v1 |
 | AM-WP2-07 | Admin gap/status UI | DONE | `MarketingFoundationPanel` |
 | AM-WP2-08 | Tests/lint/build | DONE | vitest 292/3306 · lint OK · build OK |
-| AM-WP3-01 | UTM/Pixel/CAPI/analytics schema + API + UI | DONE · PRODUCTION | `migration 250` · `MarketingGrowthPanel` |
-| AM-WP3-02 | measurement worker + CAPI flush | DONE · EF DEPLOYED | `marketing-measurement-worker` |
-| AM-WP4-01 | video model chain + job worker | DONE · PRODUCTION | `video-gen` · seedance → hailuo |
-| AM-WP5-01 | Meta Ads draft/budget governance | DONE · PRODUCTION | `meta-ads-worker` · draft-only |
+| AM-WP3-01 | UTM/Pixel/CAPI/analytics schema + API + UI | DONE · PRODUCTION · READY_FOR_TEST | `migration 250` · `MarketingGrowthPanel` |
+| AM-WP3-02 | measurement worker + CAPI flush | DONE · EF ACTIVE · READY_FOR_TEST | `marketing-measurement-worker` |
+| AM-WP4-01 | video model chain + job worker | DONE · PRODUCTION · READY_FOR_TEST | `video-gen` · seedance → hailuo |
+| AM-WP5-01 | Meta Ads draft/budget governance | DONE · PRODUCTION · READY_FOR_TEST | `meta-ads-worker` · draft-only |
 | AM-WP35-01 | WP3–WP5 gates | DONE | tsc 0 · lint OK · vitest 293/3314 · build OK |
+| AM-DOC-01 | คู่มือภาษาไทยระบบการตลาด/โปรโมชั่น | DONE | `docs/BMB_MARKETING_MANUAL_TH.md` |
 | AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | NOT_STARTED | WP3 |
 | AM-WP4-01..07 | Video integration | NOT_STARTED | WP4 |
 | AM-WP5-01..06 | Meta Ads governance | NOT_STARTED | WP5 |
