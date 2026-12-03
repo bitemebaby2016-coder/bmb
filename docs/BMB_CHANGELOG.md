@@ -8,6 +8,16 @@
 
 ---
 
+## AM-WP3–WP5 — 2026-12-03 — Marketing Growth (production)
+- **สถานะ:** DEPLOYED · MIGRATION 250 APPLIED · LIVE_TEST_PENDING (Owner)
+- **WP3:** UTM links/events + first-party collector + CAPI flush (`marketing-measurement-worker`)
+- **WP4:** video job queue + model chain `bytedance/seedance-2.5-flash` → `minimax/hailuo-3` (`video-gen`)
+- **WP5:** Meta Ads draft-only + owner approval + budget cap (`meta-ads-worker`, `marketing_create_ad_draft`)
+- **Gates:** tsc 0 · lint OK · vitest 293/3,314 · build OK (PWA v1.3.0)
+- **หมายเหตุ:** ไม่มี staging · ไม่มี auto-publish/ใช้เงิน · fixture ใหม่ผ่าน `MarketingGrowthPanel`
+
+---
+
 ## AM-WP2 — 2026-12-03 — AI Marketing Manager MVP (plan + fact-check + pending drafts)
 
 - **ที่มา (Owner):** AI Marketing Manager Roadmap (`.kilo/plans/20261203-0900-ai-marketing-manager-roadmap.md`)

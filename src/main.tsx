@@ -13,6 +13,7 @@ import { getSeoSettings } from './lib/seoSettings'
 import { getSocialLinks } from './lib/socialLinks'
 import { initCartPersistence } from './lib/cartPersistence'
 import { initCartSessionSync } from './lib/cartSessionSync'
+import { initMarketingTracking } from './lib/marketingTracking'
 import { isInAppBrowser } from './components/layout/InAppBrowserNotice'
 import { registerSW } from 'virtual:pwa-register'
 
@@ -75,6 +76,7 @@ void useAuthStore.getState().checkAuth()
 void initCartPersistence(() => import('./lib/bmbAdminApi_products').then((m) => m.getProducts()))
 // R49: sync ตะกร้าเบา ๆ ลง cart_sessions (telemetry → abandoned-cart แจ้งเตือน 15-30 นาที)
 initCartSessionSync()
+initMarketingTracking()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

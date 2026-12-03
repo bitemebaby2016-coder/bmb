@@ -96,6 +96,22 @@ verify_jwt = true
 enabled = true
 verify_jwt = true
 
+# marketing-measurement-worker: WP3 public collector + internal CAPI flush.
+# verify_jwt = false because storefront collector is anonymous; flush checks x-automation-token.
+[functions.marketing-measurement-worker]
+enabled = true
+verify_jwt = false
+
+# video-gen: WP4 admin-only video generation (OpenRouter key server-side).
+[functions.video-gen]
+enabled = true
+verify_jwt = true
+
+# meta-ads-worker: WP5 draft-only internal worker; never publishes or spends.
+[functions.meta-ads-worker]
+enabled = true
+verify_jwt = true
+
 # sheets-sync: daily/monthly sales summary → Google Sheets (Task 4 · T4-a).
 #   Called by .github/workflows/sheets-sync.yml with the EXISTING AUTOMATION_TOKEN
 #   (same platform layer as queue-enqueue — handler re-checks x-automation-token).
