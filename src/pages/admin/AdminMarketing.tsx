@@ -38,6 +38,14 @@ import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/ma
 import type { Product, ProductCategory } from '@/types'
 
 type Tab = 'overview' | 'marketing_promotion' | 'approval_schedule' | 'report_settings'
+type MarketingInnerTab = 'sellers' | 'catalog' | 'pillars' | 'measurement' | 'image'
+const MARKETING_INNER_TABS: Array<{ id: MarketingInnerTab; label: string }> = [
+  { id: 'sellers', label: '🏆 สินค้าขายดี' },
+  { id: 'catalog', label: '🍽️ เมนูทั้งหมด' },
+  { id: 'pillars', label: '🧭 แผนการตลาด' },
+  { id: 'measurement', label: '🚀 โต & วัดผล' },
+  { id: 'image', label: '🎨 สร้างภาพ' },
+]
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📊 ภาพรวม' },
   { id: 'marketing_promotion', label: '📣 การตลาด & โปรโมชั่น' },
@@ -83,6 +91,7 @@ export function AdminMarketing() {
     if (TABS.some((x) => x.id === t)) return t as Tab
     return (t && LEGACY_TAB[t]) || 'overview'
   })
+  const [innerTab, setInnerTab] = useState<MarketingInnerTab>('catalog')
   const [posts, setPosts] = useState<MarketingPostRow[]>([])
   const [approvals, setApprovals] = useState<ContentApprovalRow[]>([])
   const [rules, setRules] = useState<MarketingRules | null>(null)
@@ -363,6 +372,7 @@ export function AdminMarketing() {
     setImages(p.image_urls ?? [])
     if (p.content_type) setContentType(p.content_type)
     setTab('marketing_promotion')
+    setInnerTab('image')
     flashTo('mk-studio-merged')
   }
 
@@ -732,11 +742,27 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'marketing_promotion' && <MarketingFoundationPanel />}
-
-      {tab === 'marketing_promotion' && <MarketingGrowthPanel />}
-
       {tab === 'marketing_promotion' && (
+        <div className="flex flex-wrap gap-2" data-testid="mk-marketing-inner-tabs">
+          {MARKETING_INNER_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setInnerTab(t.id)}
+              className={`btn text-sm ${innerTab === t.id ? 'btn-primary' : 'btn-outline'}`}
+              data-testid={`mk-inner-tab-${t.id}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'marketing_promotion' && innerTab === 'pillars' && <MarketingFoundationPanel />}
+
+      {tab === 'marketing_promotion' && innerTab === 'measurement' && <MarketingGrowthPanel />}
+
+      {tab === 'marketing_promotion' && innerTab === 'sellers' && (
         <div className="space-y-3">
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🏆 สินค้าขายดีจริง (จาก order_items)</h2>
@@ -751,7 +777,7 @@ export function AdminMarketing() {
                       <span className="badge badge-info">{s.units} ชิ้น</span>
                       <button
                         className="btn btn-outline text-xs"
-                        onClick={() => { setTitle('แนะนำ ' + s.product_name); setBodyText('วันนี้ขอแนะนำ ' + s.product_name + ' เมนูขายดีของเรา'); setGenSubject(s.product_name); setTab('marketing_promotion') }}
+                        onClick={() => { setTitle('แนะนำ ' + s.product_name); setBodyText('วันนี้ขอแนะนำ ' + s.product_name + ' เมนูขายดีของเรา'); setGenSubject(s.product_name); setTab('marketing_promotion'); setInnerTab('catalog') }}
                       >
                         ใช้ทำโพสต์
                       </button>
@@ -761,6 +787,11 @@ export function AdminMarketing() {
               </ul>
             )}
           </div>
+        </div>
+      )}
+
+      {tab === 'marketing_promotion' && innerTab === 'catalog' && (
+        <div className="space-y-3">
           {/* R32 (Owner): จิ้มเลือกจากเมนูทั้งหมด (พรีออเดอร์ + เซมเดย์) — ไม่ใช่แค่สินค้าขายดี */}
           <div className="card" data-testid="mk-product-picker">
             <h2 className="font-bold text-brand-accent mb-2">🍽️ เลือกจากเมนูทั้งหมด (พรีออเดอร์ + เซมเดย์)</h2>
@@ -785,6 +816,7 @@ export function AdminMarketing() {
                           showToast('แนบรูปเมนูจริงเป็นต้นแบบ + เพิ่มเข้าชุดภาพโพสต์แล้ว', 'success')
                         }
                         setTab('marketing_promotion')
+                        setInnerTab('catalog')
                       }}
                     >
                       {preorder ? '⏳ ' : '⚡ '}{p.name}{p.price != null ? ` ฿${Number(p.price).toFixed(0)}` : ''} <span className="text-brand-muted">{preorder ? '(พรีออเดอร์)' : '(เซมเดย์)'}</span>
@@ -798,7 +830,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'marketing_promotion' && (
+      {tab === 'marketing_promotion' && innerTab === 'image' && (
         <div className="space-y-3">
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🎨 สร้างภาพ</h2>

@@ -97,9 +97,11 @@ async function assertPillarTotal(
 }
 
 export async function listContentPillars(includeInactive = false): Promise<ContentPillarRow[]> {
+  const { tenantId } = await scope()
   let query = supabase
     .from('marketing_content_pillars')
     .select('*')
+    .eq('tenant_id', tenantId)
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true })
   if (!includeInactive) query = query.eq('is_active', true)

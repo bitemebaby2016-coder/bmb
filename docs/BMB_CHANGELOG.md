@@ -8,6 +8,15 @@
 
 ---
 
+## AM-UI-02 — 2026-12-03 — Marketing inner tabs + Content Pillars fix
+- **สถานะ:** DONE · READY_FOR_TEST · CLIENT-ONLY
+- **การเปลี่ยนแปลง:** แท็บ `การตลาด & โปรโมชั่น` แบ่งเป็น 5 inner tabs: สินค้าขายดี / เมนูทั้งหมด / แผนการตลาด / โต & วัดผล / สร้างภาพ
+- **Content Pillars:** `listContentPillars` ถูก scope ตาม tenant, กันการเพิ่ม key ซ้ำ, คำนวณ % จาก Pillar ที่เปิดใช้งานเท่านั้น, ทุกบรรทัดแสดงเครื่องหมาย %
+- **Gates:** tsc 0 · lint OK · vitest 293/3,314 · build OK
+- **Migration/EF:** ไม่จำเป็น (client-only)
+
+---
+
 ## AM-UI — 2026-12-03 — AdminMarketing tab consolidation
 - **สถานะ:** DONE · READY_FOR_TEST
 - **การเปลี่ยนแปลง:** ยุบแท็บ `การตลาด AI` + `วางแผน & สร้าง` เป็นแท็บเดียว `📣 การตลาด & โปรโมชั่น` เหลือ 4 แท็บ: ภาพรวม → การตลาด & โปรโมชั่น → อนุมัติ & ตั้งเวลา → รายงาน & ตั้งค่า

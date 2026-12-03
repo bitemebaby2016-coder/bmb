@@ -55,6 +55,12 @@ describe('Part C · วงจรโพสต์ = ของจริงทุก
     expect(adminMarketingPageSrc).toContain('การตลาด & โปรโมชั่น')
     expect(adminMarketingPageSrc).toContain('อนุมัติ & ตั้งเวลา')
     expect(adminMarketingPageSrc).toContain('รายงาน & ตั้งค่า')
+    // Inner tabs ภายในแท็บการตลาด & โปรโมชั่น
+    expect(adminMarketingPageSrc).toContain('mk-marketing-inner-tabs')
+    expect(adminMarketingPageSrc).toContain('mk-inner-tab-${t.id}')
+    for (const label of ['สินค้าขายดี', 'เมนูทั้งหมด', 'แผนการตลาด', 'โต & วัดผล', 'สร้างภาพ']) {
+      expect(adminMarketingPageSrc).toContain(label)
+    }
     expect(adminMarketingPageSrc).toContain('marketing_posts')
     expect(adminMarketingPageSrc).not.toContain('mock')
     expect(adminMarketingPageSrc).not.toContain('FAKE_')

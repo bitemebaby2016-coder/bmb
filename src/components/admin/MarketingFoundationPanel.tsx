@@ -68,6 +68,10 @@ export function MarketingFoundationPanel() {
       showToast('ใส่คีย์และชื่อภาษาไทยก่อน', 'error')
       return
     }
+    if (pillars.some((p) => p.key === pKey.trim())) {
+      showToast('มี Content Pillar ที่ใช้ key นี้อยู่แล้ว', 'error')
+      return
+    }
     setBusy(true)
     try {
       await createContentPillar({
@@ -149,28 +153,19 @@ export function MarketingFoundationPanel() {
     }
   }
 
-  const total = pillars.reduce((sum, p) => sum + Number(p.target_pct || 0), 0)
+  const activePillars = pillars.filter((p) => p.is_active)
+  const total = activePillars.reduce((sum, p) => sum + Number(p.target_pct || 0), 0)
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="card p-3">
-          <div className="text-xs text-brand-muted">รออนุมัติ</div>
-          <div className="text-xl font-bold text-brand-accent" data-testid="manager-pending-approvals">{pendingApprovals}</div>
-        </div>
-        <div className="card p-3">
-          <div className="text-xs text-brand-muted">พร้อมจองคิว (approved)</div>
-          <div className="text-xl font-bold text-brand-accent" data-testid="manager-approved-posts">{scheduledPosts}</div>
-        </div>
-        <div className="card p-3">
-          <div className="text-xs text-brand-muted">Content Pillars</div>
-          <div className="text-xl font-bold text-brand-accent" data-testid="manager-pillar-count">{pillars.length}</div>
-        </div>
-      </div>
-
       <div className="card p-4">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="font-bold text-brand-accent">🧭 Content Pillars</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 className="font-bold text-brand-accent">🧭 Content Pillars</h2>
+            <p className="text-xs text-brand-muted">
+              รออนุมัติ {pendingApprovals} · พร้อมจองคิว {scheduledPosts} · Pillar {activePillars.length}
+            </p>
+          </div>
           <span className={`badge ${Math.abs(total - 100) < 0.01 ? 'badge-success' : 'badge-warning'}`}>
             รวม {total.toFixed(2)}%
           </span>
@@ -195,6 +190,7 @@ export function MarketingFoundationPanel() {
                   onBlur={(e) => { if (Number(e.target.value) !== Number(p.target_pct)) void handlePillarPct(p.id, e.target.value) }}
                   data-testid={`pillar-pct-${p.id}`}
                 />
+                <span className="text-xs text-brand-muted">%</span>
                 <button
                   className={`btn btn-xs ${p.is_active ? 'btn-outline' : 'btn-primary'}`}
                   disabled={busy}

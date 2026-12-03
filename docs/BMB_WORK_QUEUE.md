@@ -44,6 +44,7 @@
 | AM-WP35-01 | WP3–WP5 gates | DONE | tsc 0 · lint OK · vitest 293/3314 · build OK |
 | AM-DOC-01 | คู่มือภาษาไทยระบบการตลาด/โปรโมชั่น | DONE | `docs/BMB_MARKETING_MANUAL_TH.md` |
 | AM-UI-01 | ยุบแท็บ AdminMarketing เหลือ 4 แท็บ รวม การตลาด AI + วางแผน & สร้าง | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · legacy deep-link mapping |
+| AM-UI-02 | เพิ่ม 5 inner tabs + แก้ Content Pillars ให้รวม 100% | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · `MarketingFoundationPanel.tsx` · tenant-scoped pillars |
 | AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | NOT_STARTED | WP3 |
 | AM-WP4-01..07 | Video integration | NOT_STARTED | WP4 |
 | AM-WP5-01..06 | Meta Ads governance | NOT_STARTED | WP5 |
