@@ -747,7 +747,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   try { payload = await req.json() } catch { return json({ error: 'invalid json' }, 400) }
 
   const job = payload.job || ''
-  if (!['orders_stale_pending', 'inventory_low_stock', 'notification_dispatch', 'marketing_publish'].includes(job)) return json({ error: 'unknown job' }, 400)
+  if (!['orders_stale_pending', 'inventory_low_stock', 'notification_dispatch', 'marketing_publish', 'marketing_manager'].includes(job)) return json({ error: 'unknown job' }, 400)
 
   const eventId = payload.eventId || defaultEventId(job)
   const prev = await previousExecution(eventId)
@@ -767,6 +767,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (job === 'orders_stale_pending') await runOrdersStalePending(ctx, payload)
     else if (job === 'notification_dispatch') await runNotificationDispatch(ctx, payload)
     else if (job === 'marketing_publish') await runMarketingPublish(ctx, payload)
+    else if (job === 'marketing_manager') {
+      const res = await invokeWorker('marketing-manager-worker', {
+        eventId: `manager-${new Date().toISOString().slice(0, 13)}`,
+        job: 'marketing_manager',
+      }, serviceKey)
+      const data = await res.json().catch(() => ({}))
+      ctx.results.marketing_manager = data
+      if (!res.ok) ctx.errors.push(`marketing_manager status ${res.status}`)
+    }
     else await runInventoryLowStock(ctx, payload)
   } catch (e) {
     ctx.errors.push(String(e && e instanceof Error ? e.message : e))

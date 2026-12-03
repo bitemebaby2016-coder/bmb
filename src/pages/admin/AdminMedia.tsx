@@ -5,6 +5,7 @@
 
 import { useState, useEffect } from 'react'
 import { AdminAssetAudit } from '@/pages/admin/AdminAssetAudit'
+import { MediaAiMetadataPanel } from '@/components/admin/MediaAiMetadataPanel'
 import { Link } from 'react-router-dom'
 import { showToast } from '@/components/ui/ToastContainer'
 import {
@@ -170,6 +171,8 @@ export function AdminMedia() {
           metadata ในตาราง <code className="bg-gray-100 px-1 rounded">media_assets</code>
         </p>
       </div>
+
+      <MediaAiMetadataPanel />
 
       {registry.length > 0 && (
         <div className="card p-4 mb-6">

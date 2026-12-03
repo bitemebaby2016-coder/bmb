@@ -90,6 +90,12 @@ verify_jwt = true
 enabled = true
 verify_jwt = true
 
+# marketing-manager-worker: AI Marketing Manager weekly plan + fact-checked drafts.
+# Internal invocation like automation-worker (platform JWT + x-automation-token).
+[functions.marketing-manager-worker]
+enabled = true
+verify_jwt = true
+
 # sheets-sync: daily/monthly sales summary → Google Sheets (Task 4 · T4-a).
 #   Called by .github/workflows/sheets-sync.yml with the EXISTING AUTOMATION_TOKEN
 #   (same platform layer as queue-enqueue — handler re-checks x-automation-token).

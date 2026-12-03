@@ -63,6 +63,8 @@ export type AiTask =
   | 'social_comment_classify'
   | 'social_reply_draft'
   | 'social_post_draft'
+  // AI Marketing Manager: weekly plan + draft generation (worker/server only).
+  | 'marketing_manager_plan'
 
 export interface AiTaskPolicy {
   primary: string
@@ -99,6 +101,7 @@ export const TASK_POLICY: Record<AiTask, AiTaskPolicy> = {
   social_comment_classify: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 1500, timeoutMs: 30_000, status: 'RESERVED' },
   social_reply_draft: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 1800, timeoutMs: 30_000, status: 'RESERVED' },
   social_post_draft: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 2200, timeoutMs: 60_000, status: 'ACTIVE' },
+  marketing_manager_plan: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 2400, timeoutMs: 60_000, status: 'RESERVED' },
 }
 
 export const DEFAULT_TASK: AiTask = 'chat'
@@ -109,6 +112,7 @@ export type PolicyContext = 'proxy' | 'worker' | 'post_worker'
 export const WORKER_ACTIVE_TASKS: ReadonlySet<string> = new Set([
   'social_comment_classify',
   'social_reply_draft',
+  'marketing_manager_plan',
 ])
 
 /** G7 (D-G7-A): social_post_draft is executable ONLY by social-post-worker.

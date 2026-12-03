@@ -50,7 +50,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       signal: AbortSignal.timeout(120000),
     })
     const bodyText = await res.text().catch(() => '')
-    return json({ ok: res.ok, worker_status: res.status, result: bodyText.slice(0, 600) }, res.ok ? 200 : 502)
+    const managerRes = await fetch(`${SB_URL}/functions/v1/automation-worker`, {
+      method: 'POST',
+      headers: {
+        apikey: SERVICE,
+        Authorization: `Bearer ${SERVICE}`,
+        'Content-Type': 'application/json',
+        'x-automation-token': TOKEN,
+      },
+      body: JSON.stringify({ job: 'marketing_manager', eventId: `tick-mm-${bucket}` }),
+      signal: AbortSignal.timeout(120000),
+    })
+    const managerText = await managerRes.text().catch(() => '')
+    return json({ ok: res.ok && managerRes.ok, worker_status: res.status, result: bodyText.slice(0, 600), manager_status: managerRes.status, manager: managerText.slice(0, 600) }, res.ok && managerRes.ok ? 200 : 502)
   } catch (e) {
     return json({ error: 'ERR_UNCAUGHT', detail: String(e instanceof Error ? e.message : e).slice(0, 300) }, 500)
   }

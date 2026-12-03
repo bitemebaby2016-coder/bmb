@@ -424,6 +424,12 @@ export interface RegistryFields {
   version?: number
   updated_at?: string
   updated_by?: string | null
+  content_pillar_id?: string | null
+  asset_type?: string | null
+  rights_status?: string | null
+  usage_status?: string | null
+  related_product_ids?: string[]
+  tags?: string[]
 }
 
 export type RegistryAssetRow = MediaAssetRow & RegistryFields

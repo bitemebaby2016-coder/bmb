@@ -8,6 +8,41 @@
 
 ---
 
+## AI Marketing Manager Roadmap (2026-12-03) — WP0 DONE · WP1 IN PROGRESS
+
+> Roadmap: `.kilo/plans/20261203-0900-ai-marketing-manager-roadmap.md`
+> WP0 report: `docs/EXISTING_SYSTEM_VERIFICATION_WP0.md`
+
+| Task ID | งาน | สถานะ | Evidence |
+|---|---|---|---|
+| AM-WP0-01 | Bootstrap 6 เอกสาร + Git/HEAD | DONE | WP0 report §1 |
+| AM-WP0-02 | Audit Marketing Hub/approval/scheduler/publisher/media/AI | DONE | WP0 report §2 |
+| AM-WP0-03 | Credential name matrix (ไม่มี value) | DONE | WP0 report §3 |
+| AM-WP0-04 | Meta page/token read-only check | BLOCKED | ยังไม่มี production/secret access |
+| AM-WP0-05 | Scheduler/cron/publish code check | DONE | WP0 report §4 |
+| AM-WP0-06 | WP0 verification report | DONE | `docs/EXISTING_SYSTEM_VERIFICATION_WP0.md` |
+| AM-WP0-07 | Update work queue | DONE | ตารางนี้ |
+| AM-WP1-01 | Migration 247 pillars/campaigns | APPLIED · REMOTE VERIFIED | `supabase/migrations/247_marketing_foundation.sql` |
+| AM-WP1-02 | Migration 248 media metadata | APPLIED · REMOTE VERIFIED | `supabase/migrations/248_media_ai_metadata.sql` |
+| AM-WP1-03 | Admin API foundation | DONE | `src/lib/bmbAdminApi_marketingFoundation.ts` |
+| AM-WP1-04 | AdminMarketing UI | DONE | `MarketingFoundationPanel` + tab `foundation` |
+| AM-WP1-05 | AdminMedia metadata UI | DONE | `MediaAiMetadataPanel` |
+| AM-WP1-06 | Seed 7 pillars | DONE | migration 247 seed |
+| AM-WP1-07 | Tests/lint/build | DONE | vitest 291/3299 · lint OK · build OK |
+| AM-WP2-01 | aiPolicy manager task | DONE | `supabase/functions/_shared/aiPolicy.ts` |
+| AM-WP2-02 | ai-proxy manager prompt/branch | DONE | `ai-proxy` + `_shared/marketingManagerPrompt.ts` |
+| AM-WP2-03 | marketing-manager-worker | DONE | `supabase/functions/marketing-manager-worker/index.ts` |
+| AM-WP2-04 | fact check | DONE | `src/lib/marketingFactCheck.ts` |
+| AM-WP2-05 | draft RPC 249 | APPLIED · REMOTE VERIFIED | `supabase/migrations/249_marketing_manager_draft_rpc.sql` |
+| AM-WP2-06 | automation/cron job | DONE · EFs DEPLOYED | `automation-worker` v82 · `cron-tick` v14 · `ai-proxy` v90 · `marketing-manager-worker` v1 |
+| AM-WP2-07 | Admin gap/status UI | DONE | `MarketingFoundationPanel` |
+| AM-WP2-08 | Tests/lint/build | DONE | vitest 292/3306 · lint OK · build OK |
+| AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | NOT_STARTED | WP3 |
+| AM-WP4-01..07 | Video integration | NOT_STARTED | WP4 |
+| AM-WP5-01..06 | Meta Ads governance | NOT_STARTED | WP5 |
+
+---
+
 ## R174 — Auto-slide ทุก 1 วินาที + หมุนวนตลอด, หยุดเมื่อเลื่อนหลุดเซ็กชั่น (IntersectionObserver) — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > เลื่อนอัตโนมัติแล้วไม่วน (ค้างไฟล์ 1) เพราะ setInterval เกิด stale closure (index ค้าง) · แก้ `FoodTheater.tsx` เพิ่ม `indexRef` + sync effect → interval อ่านค่าล่าสุด → ถึงไฟล์สุดท้าย wrap กลับไฟล์แรก (วน) ทุก 1 วินาที; manual = resetAutoplayTimer; เลื่อนหลุดเซ็กชั่น (IntersectionObserver) = หยุด · gates: tsc 0 / vitest 290/3,294 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าcarousel เลื่อนอัตโนมัติทุก 1 วินาที + วน (ถึงไฟล์สุดท้ายกลับไฟล์แรก) ตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด
 

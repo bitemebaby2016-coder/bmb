@@ -228,9 +228,9 @@ describe('G6-21..24 no business mutation anywhere in G6 path', () => {
     expect(schedulerYml).not.toMatch(/functions\/v1\/social-ai-worker/)
     expect(schedulerYml).not.toMatch(/stripe|checkout|refund/)
   })
-  it('aiPolicy has no new ACTIVE authority task beyond G5 + the two social tasks', () => {
+  it('aiPolicy has no new ACTIVE authority task beyond G5 + the worker tasks', () => {
     expect(policySrc).toMatch(/WORKER_ACTIVE_TASKS/)
-    expect(WORKER_ACTIVE_TASKS.size).toBe(2)
+    expect(WORKER_ACTIVE_TASKS.size).toBe(3)
   })
 })
 

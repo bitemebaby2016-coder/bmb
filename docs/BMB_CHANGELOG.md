@@ -8,6 +8,40 @@
 
 ---
 
+## AM-WP2 — 2026-12-03 — AI Marketing Manager MVP (plan + fact-check + pending drafts)
+
+- **ที่มา (Owner):** AI Marketing Manager Roadmap (`.kilo/plans/20261203-0900-ai-marketing-manager-roadmap.md`)
+- **Code:**
+  - `supabase/functions/_shared/aiPolicy.ts` — `marketing_manager_plan` worker-only task
+  - `supabase/functions/_shared/marketingManagerPrompt.ts` — structured JSON prompt
+  - `supabase/functions/ai-proxy/index.ts` — manager branch
+  - `supabase/functions/marketing-manager-worker/index.ts` — read real DB → OpenRouter → fact check → pending draft
+  - `src/lib/marketingFactCheck.ts` — pure fact checker
+  - `supabase/migrations/249_marketing_manager_draft_rpc.sql` — `marketing_create_system_draft` (pending only)
+  - `automation-worker` + `cron-tick` + `config.toml` — job wiring, no new scheduler
+  - `MarketingFoundationPanel` — pending/approved/gap counters
+  - `e2e/contracts_249_marketing_manager.sql` + CI step
+  - `src/__tests__/marketingManager.test.ts` (7 tests)
+- **ตรวจ:** tsc 0 · lint OK · vitest **292/3,306** · build OK (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATIONS 247/248/249 APPLIED + REMOTE VERIFIED** · **EFs DEPLOYED** (`marketing-manager-worker` v1, `ai-proxy` v90, `automation-worker` v82, `cron-tick` v14) · **LIVE_TEST_PENDING (Owner)** — apply 249, deploy EF, run manager job, review pending drafts
+- **หมายเหตุ:** AI ไม่ publish; ใช้ `BMB_openrouter_api_key` → `BMB_OPENROUTER_API_KEY` fallback; ไม่มี secret ใน log
+
+## AM-WP1 — 2026-12-03 — Marketing Foundation (pillars/campaigns/media AI metadata)
+
+- **ที่มา (Owner):** AI Marketing Manager Roadmap (`.kilo/plans/20261203-0900-ai-marketing-manager-roadmap.md`)
+- **WP0:** สร้าง `docs/EXISTING_SYSTEM_VERIFICATION_WP0.md` — reuse approval/scheduler/publisher/media/AI เดิม; ระบุ secret names เท่านั้น; Meta/production ยัง NOT VERIFIED
+- **WP1 code:**
+  - `supabase/migrations/247_marketing_foundation.sql` — `marketing_content_pillars`, `marketing_campaigns`, `marketing_campaign_pillars`, RLS tenant/brand, seed 7 pillars
+  - `supabase/migrations/248_media_ai_metadata.sql` — `media_assets` เพิ่ม content_pillar_id/asset_type/rights_status/usage_status/related_product_ids/tags
+  - `src/lib/bmbAdminApi_marketingFoundation.ts` — CRUD pillars/campaigns/media metadata
+  - `src/components/admin/MarketingFoundationPanel.tsx` — ใช้ใน AdminMarketing tab `foundation`
+  - `src/components/admin/MediaAiMetadataPanel.tsx` — ใช้ใน AdminMedia
+  - `e2e/contracts_247_248_marketing_foundation.sql` + CI step
+  - `src/__tests__/marketingFoundation.test.ts` (5 tests)
+- **ตรวจ:** tsc 0 · lint OK · vitest **291/3,299** · build OK (PWA v1.3.0)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **MIGRATION_PENDING (247/248)** · LIVE_TEST_PENDING (Owner: apply migrations แล้วทดสอบ tab `foundation` + Media metadata)
+- **หมายเหตุ:** ไม่มี production write; migration ยังไม่ apply
+
 ## R169 — 2026-12-02 — Food Theater: picks ดึงชื่อ/รูป/ปฎิทินจากข้อมูลปัจจุบัน ไม่ใช้ snapshot เก่า (ไม่ฮาร์โค้ด)
 
 - **ที่มา (Owner):** อัพเดทใหม่แล้วชื่อผิด และรายการที่ตั้งขายในปฏิทินแล้วแต่ในเธียเตอร์กลายเป็นยังไม่ได้ตั้งลงปฏิทิน ต้อง picks จากข้อมูลปัจจุบันรูปแบบปัจจุบันห้ามฮาร์ดโค้ด

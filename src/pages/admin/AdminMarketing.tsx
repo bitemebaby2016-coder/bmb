@@ -22,6 +22,7 @@ import { autoScheduleApprovedPosts } from '@/lib/marketingAutoSchedule'
 import { flashTo } from '@/lib/uiFlash'
 import { getBusinessSettings, setBusinessSetting, getFloatingAdConfig, setFloatingAdConfig } from '@/lib/bmbAdminApi_settings'
 import { FloatingAdTab } from '@/components/admin/FloatingAdTab'
+import { MarketingFoundationPanel } from '@/components/admin/MarketingFoundationPanel'
 import { compressToWebLimits, PRODUCT_IMAGE_MAX_SIDE, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_BYTES } from '@/lib/bmbAdminApi_media'
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
 import { shouldAutoExtract } from '@/lib/imageIngredients'
@@ -36,9 +37,10 @@ import { buildHeadingGroups } from '@/lib/catalogStructure'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import type { Product, ProductCategory } from '@/types'
 
-type Tab = 'overview' | 'planner' | 'studio' | 'approval' | 'schedule' | 'rules' | 'analytics' | 'floating_ad'
+type Tab = 'overview' | 'foundation' | 'planner' | 'studio' | 'approval' | 'schedule' | 'rules' | 'analytics' | 'floating_ad'
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📊 ภาพรวม' },
+  { id: 'foundation', label: '🧭 ผู้จัดการการตลาด AI' },
   { id: 'planner', label: '💡 วางแผน & เลือกเมนู' },
   { id: 'studio', label: '✍️&🎨 สร้างโพสต์' },
   { id: 'approval', label: '☑️ ตรวจ & อนุมัติ' },
@@ -719,6 +721,8 @@ export function AdminMarketing() {
           </div>
         </div>
       )}
+
+      {tab === 'foundation' && <MarketingFoundationPanel />}
 
       {tab === 'planner' && (
         <div className="space-y-3">

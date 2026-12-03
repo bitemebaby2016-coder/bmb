@@ -29,6 +29,7 @@ import {
   pickModelForTask,
   sanitizeRoutingRequest,
 } from '../_shared/aiPolicy.ts'
+import { buildMarketingManagerUserPrompt, MARKETING_MANAGER_PROMPT } from '../_shared/marketingManagerPrompt.ts'
 import { SlidingWindowRateLimiter, callerKeyFromToken } from '../_shared/aiRateLimit.ts'
 import { fetchWithTimeout, TimeoutError } from '../_shared/aiTimeout.ts'
 import { sanitizeStreamChunk, mascotNameRule } from '../_shared/brandName.ts'
@@ -468,7 +469,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const messages: ChatMessage[] = Array.isArray(payload.messages) ? payload.messages : []
   // ocr_extract + marketing_post_draft + image_ingredients carry their prompt server-side (no client messages needed).
-  if (messages.length === 0 && resolved.task !== 'ocr_extract' && resolved.task !== 'marketing_post_draft' && resolved.task !== 'image_ingredients') return json({ error: 'no messages' }, 400)
+  if (messages.length === 0 && resolved.task !== 'ocr_extract' && resolved.task !== 'marketing_post_draft' && resolved.task !== 'image_ingredients' && resolved.task !== 'marketing_manager_plan') return json({ error: 'no messages' }, 400)
 
   // OCR vision path (task ocr_extract): image in, structured JSON out.
   if (resolved.task === 'ocr_extract') {
@@ -507,6 +508,46 @@ Deno.serve(async (req: Request): Promise<Response> => {
       json: true,
       temperature: 0,
       requireImage: true,
+    })
+  }
+
+  // AI Marketing Manager: structured weekly plan from real business context.
+  if (resolved.task === 'marketing_manager_plan') {
+    const context = payload.context ?? {}
+    const response = await fetchWithTimeout(OPENROUTER_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': req.headers.get('origin') || 'https://biteme-baby.com',
+        'X-Title': 'Bite Me Baby App',
+      },
+      body: JSON.stringify({
+        model: decision.model,
+        messages: [
+          { role: 'system', content: MARKETING_MANAGER_PROMPT },
+          { role: 'user', content: buildMarketingManagerUserPrompt(context) },
+        ],
+        max_tokens: maxTokens,
+        temperature: 0.4,
+        reasoning: REASONING_OFF,
+        response_format: { type: 'json_object' },
+      }),
+    }, policy.timeoutMs)
+    const data = await response.json().catch(() => ({}))
+    const text: string | undefined = data?.choices?.[0]?.message?.content
+    if (!response.ok || !text) {
+      console.error(`ai-proxy: marketing_manager_plan failed (${response.status})`)
+      return json({ error: 'AI generation failed', status: response.status }, 502)
+    }
+    console.log(JSON.stringify({ event: 'ai_usage', caller: callerKey, task: resolved.task, model: decision.model, status: response.status }))
+    return json({
+      title: 'AI Marketing Manager Plan',
+      body: text,
+      tags: [],
+      usage: data?.usage ?? null,
+      model: decision.model,
+      task: resolved.task,
     })
   }
 
