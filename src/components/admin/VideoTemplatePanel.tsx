@@ -186,6 +186,11 @@ export function VideoTemplatePanel() {
   function updateScene(index: number, patch: Partial<StoryboardScene>) {
     setSceneDraft((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)))
   }
+  async function setSlotAndSave(index: number, type: string) {
+    const next = sceneDraft.map((s, i) => (i === index ? { ...s, imageSlotType: type || null } : s))
+    setSceneDraft(next)
+    if (selected) await run(() => updateVideoTemplate(selected.id, { scenes: next }), 'บันทึกช่องภาพแล้ว')
+  }
   function addScene() {
     setSceneDraft((prev) => {
       const last = prev[prev.length - 1]
@@ -244,6 +249,11 @@ export function VideoTemplatePanel() {
     if (!v.ok) { showToast(v.errors[0], 'error'); return }
     await run(() => createComposeJob({ template_id: selected.id, ingredients }), 'ติดคิวงาน compose แล้ว')
   }
+
+  useEffect(() => {
+    const ss = selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined).filter((s) => s.imageSlotType) : []
+    if (ss.length > 0 && !ss.some((s) => s.sceneIndex === galleryScene)) setGalleryScene(ss[0].sceneIndex)
+  }, [selected, galleryScene])
 
   if (loading) return <div className="card p-4 text-sm text-brand-muted">กำลังโหลดเทมเพลต…</div>
 
@@ -398,13 +408,28 @@ export function VideoTemplatePanel() {
             </div>
 
             {/* Menu image per slot */}
-            {slotScenes.length > 0 && (
+            {sceneDraft.length > 0 && (
               <div className="mb-3">
                 <div className="text-sm font-semibold mb-1">ขั้นที่ 2 · วัตถุดิบ (ภาพเมนูต่อฉาก)</div>
                 <div className="text-[11px] text-brand-muted mb-1">เลือกเมนูของคุณใส่แทนแต่ละฉาก — นี่คือการเปลี่ยนวัตถุดิบ (ไม่ต้องใช้ prompt ของส่วนเสียเงิน)</div>
+                {slotScenes.length === 0 && (
+                  <div className="border border-warning/50 bg-warning/10 rounded p-2 mb-2" data-testid="wp4-no-slot-hint">
+                    <div className="text-xs mb-1">เทมเพลตนี้ยังไม่มีฉากที่ตั้ง "ช่องภาพ" — ตั้งด้านล่างนี้เลย (ฉากไหนที่จะใส่รูปเมนู ให้เลือก menu)</div>
+                    {sceneDraft.map((s, i) => (
+                      <div key={i} className="flex items-center gap-2 mb-1">
+                        <span className="text-xs w-16">ฉาก {i + 1}</span>
+                        <select className="select select-bordered select-xs" value={s.imageSlotType ?? ''} onChange={(e) => void setSlotAndSave(i, e.target.value)} data-testid={`wp4-inline-slot-${i}`}>
+                          <option value="">(ไม่มี)</option>
+                          <option value="menu">menu</option>
+                          <option value="logo">logo</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-                {/* Menu catalog gallery — เห็นรูปจริง คลิกเพื่อใส่ลงฉากที่เลือก */}
-                <div className="border border-base-300 rounded p-2 mb-2 bg-base-200/40" data-testid="wp4-menu-gallery">
+                {slotScenes.length > 0 && (
+                  <div className="border border-base-300 rounded p-2 mb-2 bg-base-200/40" data-testid="wp4-menu-gallery">
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className="text-xs font-semibold">คลังเมนูของคุณ ({catalog.length})</span>
                     <label className="text-xs">ใส่รูปนี้ในฉาก
@@ -425,7 +450,8 @@ export function VideoTemplatePanel() {
                       ))}
                     </div>
                   )}
-                </div>
+                  </div>
+                )}
 
                 {slotScenes.map((s) => {
                   const pid = slotProduct[s.sceneIndex] ?? ''
