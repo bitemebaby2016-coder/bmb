@@ -11,6 +11,7 @@ import {
   type ComposeIngredients, type StoryboardScene, type VideoTemplate,
 } from '@/lib/videoStoryboard'
 import { defaultVideoPromoBrand, type VideoPromoBrand } from '@/lib/videoPromo'
+import { getWorkerStatus, startWorker, stopWorker } from '@/lib/workerBridge'
 import type { Product } from '@/types'
 
 function formatBytes(bytes: number): string {
@@ -51,6 +52,11 @@ export function VideoTemplatePanel() {
   const audioRef = useRef<HTMLInputElement | null>(null)
   const logoRef = useRef<HTMLInputElement | null>(null)
 
+  // Worker (ffmpeg host) toggle
+  const [workerRunning, setWorkerRunning] = useState(false)
+  const [bridgeOnline, setBridgeOnline] = useState(true)
+  const [workerBusy, setWorkerBusy] = useState(false)
+
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -65,6 +71,33 @@ export function VideoTemplatePanel() {
   }, [])
 
   useEffect(() => { void load() }, [load])
+
+  // Poll the local worker bridge for status.
+  useEffect(() => {
+    let alive = true
+    const tick = async () => {
+      const s = await getWorkerStatus()
+      if (!alive) return
+      setBridgeOnline(s !== null)
+      setWorkerRunning(s?.running ?? false)
+    }
+    void tick()
+    const id = setInterval(tick, 5000)
+    return () => { alive = false; clearInterval(id) }
+  }, [])
+
+  async function toggleWorker() {
+    setWorkerBusy(true)
+    try {
+      const s = workerRunning ? await stopWorker() : await startWorker()
+      setWorkerRunning(s.running)
+      setBridgeOnline(true)
+      showToast(s.running ? 'เปิด worker แล้ว' : 'ปิด worker แล้ว', 'success')
+    } catch {
+      setBridgeOnline(false)
+      showToast('สั่ง worker ไม่สำเร็จ — bridge อาจออฟไลน์', 'error')
+    } finally { setWorkerBusy(false) }
+  }
 
   const selected = useMemo(() => templates.find((t) => t.id === selectedId) || null, [templates, selectedId])
   const published = useMemo(() => templates.filter((t) => t.status === 'published'), [templates])
@@ -235,6 +268,23 @@ export function VideoTemplatePanel() {
             {sceneDraft.length > 0 && <div className="text-xs text-brand-muted mt-1">ความยาวรวม: {storyboardDuration(sceneDraft).toFixed(1)} วินาที</div>}
           </div>
         )}
+      </section>
+
+      {/* Worker (ffmpeg host) toggle */}
+      <section className="card p-4" data-testid="wp4-worker-section">
+        <h2 className="text-lg font-bold text-brand-accent mb-2">⚙️ Worker (ffmpeg host)</h2>
+        <div className="flex items-center gap-3">
+          <input type="checkbox" className="toggle toggle-primary" checked={workerRunning} disabled={workerBusy || !bridgeOnline} onChange={() => void toggleWorker()} data-testid="wp4-worker-toggle" />
+          <div className="text-sm">
+            {!bridgeOnline ? (
+              <span className="text-error">Bridge ออฟไลน์ — รัน <code>node scripts/worker-bridge.mjs</code> บนเครื่อง ffmpeg ก่อน</span>
+            ) : workerRunning ? (
+              <span className="text-success">Worker กำลังทำงาน — รับงาน pending ได้ (ปิดได้เมื่อเสร็จ ไม่ต้องรัน 24/7)</span>
+            ) : (
+              <span className="text-brand-muted">Worker ปิดอยู่ — เปิดก่อนกด compose แล้วปิดหลังเสร็จ</span>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Compose */}
