@@ -9,6 +9,18 @@
 ---
 
 
+## R176 — 2026-12-04 — WP4 video-gen FIX: wrong OpenRouter endpoint (chat/completions → /api/v1/videos)
+- **สถานะ:** IMPLEMENTED · RUNTIME_VERIFIED (real 50s generation) · EF REDEPLOYED · PUSHED
+- **อาการ:** Owner กด "สร้างคิววิดีโอ" → "edge function returned a non-2xx status code" / สร้างคิวไม่ได้
+- **ต้นตอจริง (runtime evidence):** `POST https://openrouter.ai/api/v1/chat/completions` ด้วย `bytedance/seedance-2.5-flash` → **HTTP 400** `"... is a video generation model and cannot be used with the chat/completions endpoint. Use the /api/v1/videos endpoint instead."` → EF เดิยวใช้ chat/completions + `modalities:['video','text']` = ผิด endpoint ตั้งแต่เดิม (WP4 เคยเป็น PROTOTYPE ไม่เคย verify)
+- **หลักฐาน model จริง:** `GET /api/v1/videos/models` — `bytedance/seedance-2.5-flash` (dur -1,4–30 · res 480p/720p · ar 9:16 · **audio=true**) และ `minimax/hailuo-3` (dur 5–15 · res 2K · ar 9:16 · **audio=true**) มีอยู่จริง รองรับเสียง + แนวตั้ง
+- **ทดสอบ end-to-end จริง:** submit `bytedance/seedance-2.5-flash` 4s/480p/9:16 → poll ~50s → **status=completed** (ต้องใช้ `unsigned_urls` เมื่อ `urls` เป็น null)
+- **แก้ `supabase/functions/video-gen/index.ts` (เขียนใหม่):** ใช้ async Video API — submit `POST /api/v1/videos` (aspect_ratio 9:16, generate_audio true, per-model resolution/duration, input_references จากรูปเมนู + วิดีโอพื้นหลัง) → poll `polling_url` แบบ bounded (~180s) → ดาวน์โหลด (urls[0] signed หรือ unsigned_urls[0] + Bearer) → อัปโหลดถาวร `bmb-images/videos/{job}.mp4` → เก็บ output_url ถาวร (signed url หมดอายุ) · ถ้ายังไม่จบในงบ = เก็บ provider_job_id คืน 200 running (เรียกซ้ำ poll ต่อ) · backward compatible (legacy prompt-only ใช้ได้) · model chain fallback seedance→hailuo
+- **คำตอบเรื่องเสียง:** รองรับ — ตั้ง `generate_audio:true` (ทั้ง 2 model รองรับ) และยังอัปโหลดไฟล์เสียง/วิดีโอเป็น reference ได้ (`input_references`)
+- **gates:** lint OK · vitest marketingGrowth+videoPromo 18/18 · (EF เป็น Deno ไม่เข้า vite build)
+- **หมายเหตุ frontend:** ปุ่มเมนู/overlay/auto-prompt ใหม่จาก R175 จะแสดงเมื่อ frontend (Cloudflare Pages) ถูก deploy จาก commit R175/R176 + hard refresh (ผมทำ CF Pages deploy เองไม่ได้ — ไม่มี token/wrangler ที่นี่)
+
+
 ## R175 — 2026-12-04 — WP4 Video Promo completion (menus + upload + brand/overlay 9:16 + 2 modes)
 - **สถานะ:** IMPLEMENTED · TESTED_LOCAL · **MIGRATION 252 APPLIED (ledger Remote 252 present)** · **EF `video-gen` REDEPLOYED** · READY_FOR_TEST · LIVE_TEST_PENDING
 - **Scope:** เติมความสมบูรณ์เฉพาะส่วน WP4 ใน `MarketingGrowthPanel` (Admin Marketing → measurement) — **ห้ามแตะ WP3/WP5** (โค้มเดิมคงไว้ทั้งหมด)
