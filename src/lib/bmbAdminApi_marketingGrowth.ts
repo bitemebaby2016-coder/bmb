@@ -160,12 +160,15 @@ export async function createAdDraft(input: {
   requested_budget: number
   payload?: Record<string, unknown>
 }): Promise<string> {
-  const { data, error } = await supabase.rpc('marketing_create_ad_draft', {
-    p_campaign_id: input.campaign_id,
-    p_account_id: input.account_id ?? null,
-    p_requested_budget: input.requested_budget,
-    p_payload: input.payload ?? {},
+  const { data, error } = await supabase.functions.invoke('meta-ads-worker', {
+    body: {
+      campaign_id: input.campaign_id,
+      account_id: input.account_id ?? null,
+      requested_budget: input.requested_budget,
+      payload: input.payload ?? {},
+    },
   })
   if (error) throw new Error(error.message)
-  return String(data)
+  if (!data?.ok) throw new Error(data?.error || 'ERR_AD_DRAFT_FAILED')
+  return String(data.id)
 }

@@ -54,13 +54,13 @@ Deno.serve(async (req) => {
   const model = policy.policy.primary
 
   const [productsRes, promotionsRes, pillarsRes, campaignsRes, mediaRes, postsRes, approvalsRes] = await Promise.all([
-    admin.from('products').select('id,name,price,is_available,is_preorder').eq('is_available', true).limit(60),
+    admin.from('products').select('id,name,price,is_available,is_preorder,tenant_id').eq('is_available', true).limit(60),
     admin.from('promotions').select('id,name,code,start_date,end_date,is_active').eq('is_active', true).limit(30),
-    admin.from('marketing_content_pillars').select('id,key,name_th,target_pct,is_active').eq('is_active', true).order('sort_order').limit(30),
-    admin.from('marketing_campaigns').select('id,name,objective,status,start_date,end_date').in('status', ['draft', 'planned', 'active']).limit(30),
-    admin.from('media_assets').select('id,url,kind,content_pillar_id,asset_type,rights_status,usage_status,is_active').eq('is_active', true).limit(80),
-    admin.from('marketing_posts').select('id,approval,scheduled_at').limit(120),
-    admin.from('content_approvals').select('id,status,type').eq('type', 'post').in('status', ['pending', 'changes_requested']).limit(120),
+    admin.from('marketing_content_pillars').select('id,key,name_th,target_pct,is_active,tenant_id,brand_id').eq('is_active', true).order('sort_order').limit(30),
+    admin.from('marketing_campaigns').select('id,name,objective,status,start_date,end_date,tenant_id,brand_id').in('status', ['draft', 'planned', 'active']).limit(30),
+    admin.from('media_assets').select('id,url,kind,content_pillar_id,asset_type,rights_status,usage_status,is_active,tenant_id,brand_id').eq('is_active', true).limit(80),
+    admin.from('marketing_posts').select('id,approval_id,status,scheduled_for').limit(120),
+    admin.from('content_approvals').select('id,status,content_type,title,created_at').eq('content_type', 'post').in('status', ['pending']).limit(120),
   ])
 
   const firstError = [productsRes, promotionsRes, pillarsRes, campaignsRes, mediaRes, postsRes, approvalsRes].find((r) => r.error)?.error
@@ -71,8 +71,15 @@ Deno.serve(async (req) => {
 
   const products = (productsRes.data ?? []) as FactProduct[]
   const promotions = (promotionsRes.data ?? []) as FactPromotion[]
-  const pillars = (pillarsRes.data ?? []) as Array<{ id: string; key: string; is_active?: boolean }>
+  const pillars = (pillarsRes.data ?? []) as Array<{ id: string; key: string; is_active?: boolean; tenant_id?: string; brand_id?: string | null }>
   const assets = (mediaRes.data ?? []) as FactMediaAsset[]
+  const pillarTenants = new Map<string, string[]>()
+  for (const pillar of pillars) {
+    if (!pillar.tenant_id) continue
+    const tenants = pillarTenants.get(pillar.key) ?? []
+    if (!tenants.includes(pillar.tenant_id)) tenants.push(pillar.tenant_id)
+    pillarTenants.set(pillar.key, tenants)
+  }
   const context = {
     products,
     promotions,
@@ -124,9 +131,17 @@ Deno.serve(async (req) => {
 
   const checked = factCheckManagerPlan(plan, products, pillars, assets, promotions)
   const created: string[] = []
+  const skipped: Array<{ title: string; reasons: string[] }> = []
   for (const item of checked.valid) {
-    const { data: postId, error } = await admin.rpc('marketing_create_system_draft', {
-      p_pillar_key: item.pillar_key ?? '',
+    const pillarKey = item.pillar_key ?? ''
+    const tenantIds = pillarTenants.get(pillarKey) ?? []
+    if (tenantIds.length !== 1) {
+      skipped.push({ title: item.title ?? '', reasons: ['tenant_context_ambiguous'] })
+      continue
+    }
+    const { data: postId, error } = await admin.rpc('marketing_create_system_draft_v2', {
+      p_tenant_id: tenantIds[0],
+      p_pillar_key: pillarKey,
       p_title: item.title ?? '',
       p_body: item.body ?? '',
       p_image_url: item.image_url ?? '',
@@ -138,7 +153,8 @@ Deno.serve(async (req) => {
       p_scheduled_at: item.scheduled_at ?? null,
     })
     if (error) {
-      console.error('marketing_create_system_draft failed:', error.message)
+      console.error('marketing_create_system_draft_v2 failed:', error.message)
+      skipped.push({ title: item.title ?? '', reasons: [error.message.slice(0, 200)] })
       continue
     }
     if (typeof postId === 'string') created.push(postId)
@@ -150,6 +166,7 @@ Deno.serve(async (req) => {
     week_start: plan.week_start ?? null,
     summary: plan.summary ?? '',
     created,
+    skipped,
     blocked: checked.blocked.map((b) => ({ reasons: b.reasons, title: b.item?.title ?? '' })),
     gaps: Array.isArray(plan.gaps) ? plan.gaps : [],
   })

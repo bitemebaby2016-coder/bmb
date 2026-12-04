@@ -8,10 +8,11 @@
 
 ---
 
-## AI Marketing Manager Roadmap (2026-12-03) — WP0 DONE · WP1 IN PROGRESS
+## AI Marketing Manager Roadmap (2026-12-03) — RECOVERY PHASE 1 IN PROGRESS
 
-> Roadmap: `.kilo/plans/20261203-0900-ai-marketing-manager-roadmap.md`
+> Recovery directive: `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md`
 > WP0 report: `docs/EXISTING_SYSTEM_VERIFICATION_WP0.md`
+> Status rule: old DONE/READY_FOR_TEST rows below are historical implementation claims, not acceptance evidence.
 
 | Task ID | งาน | สถานะ | Evidence |
 |---|---|---|---|
@@ -37,17 +38,22 @@
 | AM-WP2-06 | automation/cron job | DONE · EFs DEPLOYED | `automation-worker` v82 · `cron-tick` v14 · `ai-proxy` v90 · `marketing-manager-worker` v1 |
 | AM-WP2-07 | Admin gap/status UI | DONE | `MarketingFoundationPanel` |
 | AM-WP2-08 | Tests/lint/build | DONE | vitest 292/3306 · lint OK · build OK |
-| AM-WP3-01 | UTM/Pixel/CAPI/analytics schema + API + UI | DONE · PRODUCTION · READY_FOR_TEST | `migration 250` · `MarketingGrowthPanel` |
-| AM-WP3-02 | measurement worker + CAPI flush | DONE · EF ACTIVE · READY_FOR_TEST | `marketing-measurement-worker` |
-| AM-WP4-01 | video model chain + job worker | DONE · PRODUCTION · READY_FOR_TEST | `video-gen` · seedance → hailuo |
-| AM-WP5-01 | Meta Ads draft/budget governance | DONE · PRODUCTION · READY_FOR_TEST | `meta-ads-worker` · draft-only |
-| AM-WP35-01 | WP3–WP5 gates | DONE | tsc 0 · lint OK · vitest 293/3314 · build OK |
+| AM-WP3-01 | UTM/Pixel/CAPI/analytics schema + API + UI | IMPLEMENTED · PARTIAL | `migration 250` · `MarketingGrowthPanel` · no order/revenue linkage |
+| AM-WP3-02 | measurement worker + CAPI flush | IMPLEMENTED · PARTIAL | `marketing-measurement-worker` · tenant isolation open |
+| AM-WP4-01 | video model chain + job worker | IMPLEMENTED · PROTOTYPE | `video-gen` · seedance → hailuo · no template/media-library workflow |
+| AM-WP5-01 | Meta Ads draft/budget governance | IMPLEMENTED · DRAFT_ONLY | `meta-ads-worker` · UI path fixed in Phase 1 |
+| AM-WP35-01 | WP3–WP5 gates | IMPLEMENTED · PARTIAL | tsc 0 · lint OK · vitest 293/3314 · build OK |
 | AM-DOC-01 | คู่มือภาษาไทยระบบการตลาด/โปรโมชั่น | DONE | `docs/BMB_MARKETING_MANUAL_TH.md` |
 | AM-UI-01 | ยุบแท็บ AdminMarketing เหลือ 4 แท็บ รวม การตลาด AI + วางแผน & สร้าง | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · legacy deep-link mapping |
 | AM-UI-02 | เพิ่ม 5 inner tabs + แก้ Content Pillars ให้รวม 100% | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · `MarketingFoundationPanel.tsx` · tenant-scoped pillars |
-| AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | NOT_STARTED | WP3 |
-| AM-WP4-01..07 | Video integration | NOT_STARTED | WP4 |
-| AM-WP5-01..06 | Meta Ads governance | NOT_STARTED | WP5 |
+| AM-REC-01 | Recovery verification matrix | DONE | `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md` |
+| AM-REC-02 | P0-1/P0-2 AI Manager schema recovery | IMPLEMENTED · TESTED_LOCAL | worker + migration 251 · migration not applied |
+| AM-REC-03 | P0-3 Meta Ads authorized path | IMPLEMENTED · TESTED_LOCAL | UI calls `meta-ads-worker` |
+| AM-REC-04 | P0-4 tenant isolation | BLOCKED · PHASE 2 | cross-tenant worker paths open |
+| AM-REC-05 | Phase 1 gates | DONE | tsc 0 · lint OK · vitest 294/3319 · build OK |
+| AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | PARTIAL | WP3 recovery pending |
+| AM-WP4-01..07 | Video integration | PROTOTYPE | WP4 recovery pending |
+| AM-WP5-01..06 | Meta Ads governance | DRAFT_ONLY | WP5 integration pending approval |
 
 ---
 

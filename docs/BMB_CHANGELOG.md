@@ -8,6 +8,17 @@
 
 ---
 
+## AM-REC-P1 — 2026-12-04 — Recovery Phase 1 (schema + Meta Ads path)
+- **สถานะ:** IMPLEMENTED · TESTED_LOCAL · **MIGRATION 251 PROPOSED NOT APPLIED** · WP1–WP5 NOT COMPLETE
+- **Phase 0:** reproduced P0-1/P0-2/P0-3/P0-4 and WP gaps in `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md`
+- **P0-1/P0-2:** `marketing-manager-worker` now reads real `marketing_posts`/`content_approvals` columns and calls additive `marketing_create_system_draft_v2` (migration `251`) which writes `pending` approval + `pending_approval` post using real schema
+- **P0-3:** `createAdDraft` now invokes `meta-ads-worker` instead of browser calling service-role-only `marketing_create_ad_draft`
+- **P0-4:** tenant isolation remains BLOCKED for Phase 2
+- **Gates:** tsc 0 · lint OK · vitest **294/3,319** · build OK (PWA v1.3.0)
+- **Not done:** migration 251 not applied; no production deploy; no live worker/RPC test
+
+---
+
 ## AM-UI-02 — 2026-12-03 — Marketing inner tabs + Content Pillars fix
 - **สถานะ:** DONE · READY_FOR_TEST · CLIENT-ONLY
 - **การเปลี่ยนแปลง:** แท็บ `การตลาด & โปรโมชั่น` แบ่งเป็น 5 inner tabs: สินค้าขายดี / เมนูทั้งหมด / แผนการตลาด / โต & วัดผล / สร้างภาพ
