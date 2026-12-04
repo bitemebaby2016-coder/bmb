@@ -8,6 +8,21 @@
 
 ---
 
+
+## R175 — 2026-12-04 — WP4 Video Promo completion (menus + upload + brand/overlay 9:16 + 2 modes)
+- **สถานะ:** IMPLEMENTED · TESTED_LOCAL · **MIGRATION 252 APPLIED (ledger Remote 252 present)** · **EF `video-gen` REDEPLOYED** · READY_FOR_TEST · LIVE_TEST_PENDING
+- **Scope:** เติมความสมบูรณ์เฉพาะส่วน WP4 ใน `MarketingGrowthPanel` (Admin Marketing → measurement) — **ห้ามแตะ WP3/WP5** (โค้มเดิมคงไว้ทั้งหมด)
+- **ใหม่ `src/lib/videoPromo.ts`** (pure, I/O-free): `buildVideoPrompt` (ประกอบ prompt จากแบรนด์+เมนู คง prompt ที่พิมพ์เองไว้ท้ายสุด) · `buildOverlaySpec` (9:16 spec: brand + menuFrames, cap `MAX_OVERLAY_MENUS=6`) · `describeOverlay` · `defaultVideoPromoBrand` (ค่าเริ่มต้น `Bite Me Baby`)
+- **แก้ `src/lib/bmbAdminApi_marketingGrowth.ts`:** `createVideoJob` รับ `mode`/`reference_image_urls`/`background_video_url`/`overlay` แบบ optional (เรียกเดิม prompt-only ได้ 100%); mode `overlay` = บันทึก spec + prompt เป็น preview-only ไม่ยิง EF; `VideoJobRow` เพิ่มฟิลด์ใหม่แบบ nullable
+- **แก้ `src/components/admin/MarketingGrowthPanel.tsx`:** เฉพาะ `<section>` WP4 — (1) เมนูอ้างอิง `getProducts()` เลือกเมนูหลัก+เสริม (<=5) + thumbnail จริง (2) อัปโหลดวิดีโอ `uploadMediaAsset(file,'video')` + preview/ชื่อ/ขนาด/ลบ (3) ข้อความแบรนด์/Overlay (ชื่อแบรนด์/ข้อความหลัก/เวลาเปิด-ปิด/ช่องทาง) (4) 2 โหมดผลลัพธ์ (a) model (b) overlay + พรีวิว 9:16 + safe fallback; คงช่อง `prompt วิดีโอ` เดิม + ปุ่มสร้าง prompt อัตโนมัติ; WP3/WP5 sections คงเดิมทุกตัวอักษร
+- **แก้ `supabase/functions/video-gen/index.ts`:** อ่านคอลัมน์ใหม่ (`reference_image_urls`/`background_video_url`/`overlay`/`mode`) แบบ additive — ถ้าไม่มี (legacy) = พฤติกรรมเดิม; compose user content กับ reference context เมื่อมี
+- **ใหม่ `supabase/migrations/252_marketing_video_jobs_wp4_refs.sql`:** `ADD COLUMN IF NOT EXISTS` mode(default 'model')/reference_image_urls/background_video_url/overlay + CHECK `mode IN ('model','overlay')` (idempotent) — **APPLIED PROD (Owner 2026-12-04) · ledger Remote 252 present**
+- **เทส:** ใหม่ `src/__tests__/videoPromo.test.ts` (7) · อัปเดต `src/__tests__/marketingGrowth.test.ts` (อ้าง migration252 + video worker อ่านคอลัมน์ใหม่ + WP4 panel testids + คง WP3/WP5)
+- **gates 4/4:** tsc 0 · lint OK (brandNameGuard 724, languageSanity 2269) · vitest 295 files/3,329 tests · build PWA v1.3.0
+- **รอเชื่อมต่อ API/Backend จริง:** mode (b) ยังไม่มี encoder/endpoint จริง (client preview + safe fallback) · upload ผ่าน `media_assets` RLS เดิม · **EF `video-gen` REDEPLOYED 2026-12-04 (อ่านคอลัมน์ใหม่)**
+- **ทดสอบถัดไป (Owner ไลฟ์):** `/admin/marketing` → measurement → WP4 → เลือกเมนู+อัปโหลดวิดีโอ+กรอกแบรนด์ → auto prompt → ทดสอบโหมด (a) model (ต้องมี `BMB_openrouter_api_key`) และ (b) overlay (พรีวิว 9:16 + คิว preview-only)
+
+
 ## AM-REC-P1 — 2026-12-04 — Recovery Phase 1 (schema + Meta Ads path)
 - **สถานะ:** IMPLEMENTED · TESTED_LOCAL · **MIGRATION 251 PROPOSED NOT APPLIED** · WP1–WP5 NOT COMPLETE
 - **Phase 0:** reproduced P0-1/P0-2/P0-3/P0-4 and WP gaps in `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md`

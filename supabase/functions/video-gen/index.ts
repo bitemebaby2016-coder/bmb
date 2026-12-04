@@ -48,9 +48,26 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({})) as { job_id?: string }
   if (!body.job_id) return json({ error: 'ERR_JOB_REQUIRED' }, 400)
   const admin = createClient(SB_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { data: job, error: jobErr } = await admin.from('marketing_video_jobs').select('id,prompt,model').eq('id', body.job_id).maybeSingle()
+  // WP4 (additive): reference_image_urls / background_video_url / overlay / mode may be
+  // absent on legacy rows — select with a safe fallback so old jobs keep working.
+  const { data: job, error: jobErr } = await admin
+    .from('marketing_video_jobs')
+    .select('id,prompt,model,mode,reference_image_urls,background_video_url,overlay')
+    .eq('id', body.job_id)
+    .maybeSingle()
   if (jobErr || !job) return json({ error: 'ERR_JOB_NOT_FOUND' }, 404)
   await admin.from('marketing_video_jobs').update({ status: 'running', updated_at: new Date().toISOString() }).eq('id', job.id)
+
+  // Compose the user content with WP4 reference context when present (backward compatible).
+  const refUrls = Array.isArray(job.reference_image_urls) ? job.reference_image_urls.filter(Boolean) as string[] : []
+  const bgUrl = (job.background_video_url as string | null) || ''
+  const contextLines: string[] = []
+  if (refUrls.length > 0) contextLines.push(`รูปเมนูอ้างอิง (ใช้เป็น reference/overlay): ${refUrls.join(', ')}`)
+  if (bgUrl) contextLines.push(`วิดีโอพื้นหลัง/ตัวอย่างอ้างอิง: ${bgUrl}`)
+  if (job.overlay) contextLines.push(`overlay spec: ${JSON.stringify(job.overlay)}`)
+  const userContent = contextLines.length > 0
+    ? `สร้างวิดีโอสั้น: ${job.prompt}\n${contextLines.join('\n')}`
+    : `สร้างวิดีโอสั้น: ${job.prompt}`
 
   const attempts: string[] = []
   for (const model of MODELS) {
@@ -61,7 +78,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           model,
           modalities: ['video', 'text'],
-          messages: [{ role: 'user', content: `สร้างวิดีโอสั้น: ${job.prompt}` }],
+          messages: [{ role: 'user', content: userContent }],
         }),
       })
       const data = await res.json().catch(() => ({}))

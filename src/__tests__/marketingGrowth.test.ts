@@ -3,9 +3,11 @@ import { assertAdDraftAllowed, capiEndpoint, parseUtm, videoModelCandidates } fr
 import migration250 from '../../supabase/migrations/250_marketing_growth_wp3_wp5.sql?raw'
 import measurement from '../../supabase/functions/marketing-measurement-worker/index.ts?raw'
 import video from '../../supabase/functions/video-gen/index.ts?raw'
+import migration252 from '../../supabase/migrations/252_marketing_video_jobs_wp4_refs.sql?raw'
 import ads from '../../supabase/functions/meta-ads-worker/index.ts?raw'
 import config from '../../supabase/config.toml?raw'
 import admin from '../pages/admin/AdminMarketing.tsx?raw'
+import panel from '../components/admin/MarketingGrowthPanel.tsx?raw'
 
 describe('marketing growth pure helpers', () => {
   it('parses UTM and builds CAPI endpoint', () => {
@@ -46,6 +48,22 @@ describe('marketing growth source contracts', () => {
     expect(video).toContain('marketing_video_jobs')
   })
 
+  it('video worker reads WP4 reference/overlay columns additively', () => {
+    expect(video).toContain('reference_image_urls')
+    expect(video).toContain('background_video_url')
+    expect(video).toContain('overlay')
+  })
+
+  it('migration 252 adds WP4 columns without touching WP3/WP5 tables', () => {
+    expect(migration252).toContain('ADD COLUMN IF NOT EXISTS reference_image_urls')
+    expect(migration252).toContain('ADD COLUMN IF NOT EXISTS background_video_url')
+    expect(migration252).toContain('ADD COLUMN IF NOT EXISTS overlay')
+    expect(migration252).toContain("mode IN ('model', 'overlay')")
+    // must not alter WP3/WP5 tables
+    expect(migration252).not.toContain('ALTER TABLE public.marketing_utm_links')
+    expect(migration252).not.toContain('ALTER TABLE public.marketing_ad_drafts')
+  })
+
   it('ads worker is draft-only and config wires all functions', () => {
     expect(ads).toContain('external_publish: false')
     expect(ads).toContain('marketing_create_ad_draft')
@@ -57,5 +75,17 @@ describe('marketing growth source contracts', () => {
   it('admin exposes growth in marketing & promotion tab', () => {
     expect(admin).toContain("id: 'marketing_promotion'")
     expect(admin).toContain('MarketingGrowthPanel')
+  })
+
+  it('WP4 panel exposes menu refs, upload, brand text, mode and preview', () => {
+    expect(panel).toContain('data-testid="wp4-video-section"')
+    expect(panel).toContain('data-testid="wp4-menus"')
+    expect(panel).toContain('data-testid="wp4-video-upload"')
+    expect(panel).toContain('data-testid="wp4-brand"')
+    expect(panel).toContain('data-testid="wp4-mode"')
+    expect(panel).toContain('data-testid="wp4-overlay-preview"')
+    // WP3 / WP5 sections preserved
+    expect(panel).toContain('WP3 — UTM / Pixel / CAPI / Analytics')
+    expect(panel).toContain('WP5 — Meta Ads / Budget governance')
   })
 })

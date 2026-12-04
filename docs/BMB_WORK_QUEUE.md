@@ -40,7 +40,7 @@
 | AM-WP2-08 | Tests/lint/build | DONE | vitest 292/3306 · lint OK · build OK |
 | AM-WP3-01 | UTM/Pixel/CAPI/analytics schema + API + UI | IMPLEMENTED · PARTIAL | `migration 250` · `MarketingGrowthPanel` · no order/revenue linkage |
 | AM-WP3-02 | measurement worker + CAPI flush | IMPLEMENTED · PARTIAL | `marketing-measurement-worker` · tenant isolation open |
-| AM-WP4-01 | video model chain + job worker | IMPLEMENTED · PROTOTYPE | `video-gen` · seedance → hailuo · no template/media-library workflow |
+| AM-WP4-01 | video model chain + job worker | IMPLEMENTED · READY_FOR_TEST | R175 · `video-gen` (deployed) · seedance → hailuo · + menu refs/video upload/brand overlay 9:16 · migration 252 APPLIED · mode model/overlay · LIVE_TEST_PENDING |
 | AM-WP5-01 | Meta Ads draft/budget governance | IMPLEMENTED · DRAFT_ONLY | `meta-ads-worker` · UI path fixed in Phase 1 |
 | AM-WP35-01 | WP3–WP5 gates | IMPLEMENTED · PARTIAL | tsc 0 · lint OK · vitest 293/3314 · build OK |
 | AM-DOC-01 | คู่มือภาษาไทยระบบการตลาด/โปรโมชั่น | DONE | `docs/BMB_MARKETING_MANUAL_TH.md` |
@@ -52,7 +52,7 @@
 | AM-REC-04 | P0-4 tenant isolation | BLOCKED · PHASE 2 | cross-tenant worker paths open |
 | AM-REC-05 | Phase 1 gates | DONE | tsc 0 · lint OK · vitest 294/3319 · build OK |
 | AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | PARTIAL | WP3 recovery pending |
-| AM-WP4-01..07 | Video integration | PROTOTYPE | WP4 recovery pending |
+| AM-WP4-01..07 | Video integration | PARTIAL | R175: WP4-01 (chain+worker+refs/overlay) READY_FOR_TEST · WP4-02..07 pending |
 | AM-WP5-01..06 | Meta Ads governance | DRAFT_ONLY | WP5 integration pending approval |
 
 ---

@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { getCallerTenantId } from './bmbAdminApi_media'
 import { resolveActiveBrandId } from './tenantScopedReads'
 import { videoModelCandidates, type UtmData } from './marketingGrowth'
+import type { OverlaySpec, VideoPromoMode } from './videoPromo'
 
 export interface UtmLinkRow {
   id: string
@@ -44,6 +45,11 @@ export interface VideoJobRow {
   provider_job_id: string | null
   output_url: string | null
   error: string | null
+  // WP4 (additive — nullable for legacy rows):
+  mode?: VideoPromoMode | null
+  reference_image_urls?: string[] | null
+  background_video_url?: string | null
+  overlay?: OverlaySpec | null
   created_at?: string
   updated_at?: string
 }
@@ -123,12 +129,21 @@ export async function listVideoJobs(): Promise<VideoJobRow[]> {
   return (data ?? []) as VideoJobRow[]
 }
 
-export async function createVideoJob(input: { prompt: string; campaign_id?: string | null }): Promise<VideoJobRow> {
+export async function createVideoJob(input: {
+  prompt: string
+  campaign_id?: string | null
+  // WP4 (optional — omitted = legacy prompt-only behavior):
+  mode?: VideoPromoMode
+  reference_image_urls?: string[]
+  background_video_url?: string | null
+  overlay?: OverlaySpec | null
+}): Promise<VideoJobRow> {
   const { tenantId, brandId } = await scope()
   if (!input.prompt.trim()) throw new Error('ERR_PROMPT_REQUIRED')
   const id = newId('video')
   const model = videoModelCandidates()[0]
-  const { error } = await supabase.from('marketing_video_jobs').insert({
+  const mode: VideoPromoMode = input.mode ?? 'model'
+  const row: Record<string, unknown> = {
     id,
     tenant_id: tenantId,
     brand_id: brandId,
@@ -136,8 +151,25 @@ export async function createVideoJob(input: { prompt: string; campaign_id?: stri
     prompt: input.prompt.trim(),
     model,
     status: 'pending',
-  })
+    mode,
+  }
+  if (input.reference_image_urls && input.reference_image_urls.length > 0) {
+    row.reference_image_urls = input.reference_image_urls
+  }
+  if (input.background_video_url) row.background_video_url = input.background_video_url
+  if (input.overlay) row.overlay = input.overlay
+
+  const { error } = await supabase.from('marketing_video_jobs').insert(row)
   if (error) throw new Error(error.message)
+
+  // Mode "overlay" = local 9:16 composition with safe fallback (no model call).
+  // The composed overlay spec + prompt are persisted; the client renders the preview.
+  if (mode === 'overlay') {
+    const { data, error: readErr } = await supabase.from('marketing_video_jobs').select('*').eq('id', id).single()
+    if (readErr) throw new Error(readErr.message)
+    return data as VideoJobRow
+  }
+
   const { error: invokeErr } = await supabase.functions.invoke('video-gen', { body: { job_id: id } })
   if (invokeErr) {
     await supabase.from('marketing_video_jobs').update({ status: 'failed', error: invokeErr.message, updated_at: new Date().toISOString() }).eq('id', id)
