@@ -161,7 +161,7 @@ export function VideoTemplatePanel() {
     try {
       const asset = await uploadMediaAsset(file, editBgType, 'wp4 template background')
       if (!asset) { showToast('อัปโหลดพื้นหลังไม่สำเร็จ', 'error'); return }
-      await run(() => updateVideoTemplate(selected.id, { background_url: asset.url, background_type: editBgType }), 'อัปเดตพื้นหลังแล้ว')
+      await run(() => updateVideoTemplate(selected.id, { background_url: asset.url, background_type: editBgType }), `แทนที่พื้นหลังของ "${selected.name}" แล้ว (ไม่ได้สร้างเทมเพลตใหม่)`)
     } catch (err) {
       showToast('อัปโหลดพื้นหลังผิดพลาด: ' + String((err as Error)?.message || err).slice(0, 160), 'error')
     } finally {
@@ -306,15 +306,23 @@ export function VideoTemplatePanel() {
               </button>
               <button type="button" className="btn btn-xs btn-error btn-outline" onClick={() => void run(() => deleteVideoTemplate(selected.id), 'ลบเทมเพลตแล้ว')} data-testid="wp4-template-delete">ลบ</button>
             </div>
-            {/* Background (image/video) of this template — replaceable */}
-            <div className="flex flex-col md:flex-row gap-2 items-start mb-2" data-testid="wp4-edit-bg">
-              <span className="text-xs font-semibold w-40 shrink-0">พื้นหลัง: {selected.background_type === 'image' ? 'ภาพ' : selected.background_type === 'video' ? 'วิดีโอ' : 'วิดีโอ(อ้างอิง)'}</span>
-              <select className="select select-bordered select-xs w-24" value={editBgType} onChange={(e) => setEditBgType(e.target.value as 'video' | 'image')} data-testid="wp4-edit-bg-type">
-                <option value="video">วิดีโอ</option>
-                <option value="image">ภาพ</option>
-              </select>
-              <input ref={editBgRef} type="file" accept={editBgType === 'video' ? 'video/*' : 'image/*'} className="file-input file-input-bordered file-input-sm" disabled={uploadingEditBg} onChange={(e) => void handleEditBackground(e.target.files?.[0])} data-testid="wp4-edit-bg-file" />
-              {uploadingEditBg && <span className="text-xs text-brand-muted">กำลังอัปโหลด…</span>}
+            {/* Background (image/video) of this template — replace in place, no re-create needed */}
+            <div className="border border-base-300 rounded p-2 mb-2 bg-base-200/40" data-testid="wp4-edit-bg">
+              <div className="text-xs font-semibold">
+                พื้นหลังของเทมเพลตนี้: {selected.background_type === 'image' ? 'ภาพ' : selected.background_type === 'video' ? 'วิดีโอ' : 'ยังไม่ได้ตั้ง (ใช้วิดีโออ้างอิงแทน)'}
+                {selected.background_url && (
+                  <> · <a className="link" href={selected.background_url} target="_blank" rel="noreferrer">เปิดดูไฟล์ปัจจุบัน</a></>
+                )}
+              </div>
+              <div className="text-[11px] text-brand-muted mt-0.5">แทนที่ได้เลย — เลือกประเภท + เลือกไฟล์ ระบบบันทึกทับเทมเพลตนี้ทันที (ไม่ต้องสร้างเทมเพลตใหม่)</div>
+              <div className="flex flex-wrap gap-2 items-center mt-1">
+                <select className="select select-bordered select-xs w-24" value={editBgType} onChange={(e) => setEditBgType(e.target.value as 'video' | 'image')} data-testid="wp4-edit-bg-type">
+                  <option value="video">วิดีโอ</option>
+                  <option value="image">ภาพ</option>
+                </select>
+                <input ref={editBgRef} type="file" accept={editBgType === 'video' ? 'video/*' : 'image/*'} className="file-input file-input-bordered file-input-sm" disabled={uploadingEditBg} onChange={(e) => void handleEditBackground(e.target.files?.[0])} data-testid="wp4-edit-bg-file" />
+                {uploadingEditBg && <span className="text-xs text-brand-muted">กำลังอัปโหลด…</span>}
+              </div>
             </div>
             <div className="space-y-2">
               {sceneDraft.map((s, i) => (

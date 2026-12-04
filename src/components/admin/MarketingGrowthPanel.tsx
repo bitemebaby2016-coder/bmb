@@ -260,7 +260,7 @@ export function MarketingGrowthPanel() {
         {/* Prompt (preserved) + auto-generate */}
         <div className="mb-3">
           <div className="text-sm font-semibold mb-1">prompt วิดีโอ</div>
-          <textarea className="textarea textarea-bordered textarea-sm w-full" rows={3} placeholder="prompt วิดีโอ (กรอกเอง หรือกดสร้างอัตโนมัติจากข้อมูลเมนู/แบรนด์)" value={prompt} onChange={(e) => setPrompt(e.target.value)} data-testid="wp4-prompt" />
+          <textarea className="textarea textarea-bordered textarea-sm w-full min-h-64 leading-relaxed" rows={10} placeholder="prompt วิดีโอ (กรอกเอง หรือกดสร้างอัตโนมัติจากข้อมูลเมนู/แบรนด์)" value={prompt} onChange={(e) => setPrompt(e.target.value)} data-testid="wp4-prompt" />
           <div className="flex gap-2 mt-2">
             <button type="button" className="btn btn-sm btn-outline" onClick={handleAutoPrompt} data-testid="wp4-auto-prompt">✨ สร้าง/ปรับ prompt อัตโนมัติ</button>
             {mode === 'overlay' && (
@@ -306,9 +306,10 @@ export function MarketingGrowthPanel() {
           </div>
         )}
 
+        <div className="text-xs text-brand-muted mb-1">แสดง 3 รายการล่าสุด (รายการเก่ายังอยู่ในระบบ)</div>
         <div className="overflow-x-auto">
           <table className="table table-sm"><thead><tr><th>Prompt</th><th>Model</th><th>Status</th><th>Output</th></tr></thead><tbody>
-            {videos.map((v) => <tr key={v.id}><td className="max-w-xs truncate">{v.prompt}</td><td>{v.model}</td><td>{v.status}</td><td>{v.output_url ? <a className="link" href={v.output_url} target="_blank" rel="noreferrer">เปิด</a> : v.error || '-'}</td></tr>)}
+            {videos.slice(0, 3).map((v) => <tr key={v.id}><td className="max-w-xs truncate">{v.prompt}</td><td>{v.model}</td><td>{v.status}</td><td>{v.output_url ? <a className="link" href={v.output_url} target="_blank" rel="noreferrer">เปิด</a> : v.error || '-'}</td></tr>)}
           </tbody></table>
         </div>
       </section>
