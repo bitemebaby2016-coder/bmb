@@ -172,8 +172,20 @@ export async function createVideoJob(input: {
 
   const { error: invokeErr } = await supabase.functions.invoke('video-gen', { body: { job_id: id } })
   if (invokeErr) {
-    await supabase.from('marketing_video_jobs').update({ status: 'failed', error: invokeErr.message, updated_at: new Date().toISOString() }).eq('id', id)
-    throw new Error(invokeErr.message)
+    // Surface the function's real error body (e.g. 402 insufficient credits)
+    // instead of the generic "non-2xx" message.
+    let detail = invokeErr.message
+    try {
+      const ctx = (invokeErr as { context?: Response }).context
+      if (ctx) {
+        const b = await ctx.clone().json().catch(() => null) as { error?: string; detail?: string; attempts?: string[] } | null
+        if (b) {
+          detail = [b.error, b.detail, Array.isArray(b.attempts) ? b.attempts.join(' · ') : ''].filter(Boolean).join(' — ').slice(0, 300) || detail
+        }
+      }
+    } catch { /* keep generic message */ }
+    await supabase.from('marketing_video_jobs').update({ status: 'failed', error: detail, updated_at: new Date().toISOString() }).eq('id', id)
+    throw new Error(detail)
   }
   const { data, error: readErr } = await supabase.from('marketing_video_jobs').select('*').eq('id', id).single()
   if (readErr) throw new Error(readErr.message)

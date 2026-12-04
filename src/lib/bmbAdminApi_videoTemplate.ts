@@ -169,9 +169,19 @@ export async function createComposeJob(input: {
   // stays 'pending' (queued) with a note — the client falls back to preview.
   const { error: invokeErr } = await supabase.functions.invoke('video-compose-worker', { body: { job_id: id } })
   if (invokeErr) {
+    // Keep the job queued (the local poller will still pick it up) but record
+    // the real reason instead of a generic message.
+    let detail = 'ERR_WORKER_UNAVAILABLE'
+    try {
+      const ctx = (invokeErr as { context?: Response }).context
+      if (ctx) {
+        const b = await ctx.clone().json().catch(() => null) as { error?: string } | null
+        if (b?.error) detail = b.error
+      }
+    } catch { /* keep fallback */ }
     await supabase
       .from('video_compose_jobs')
-      .update({ error: 'ERR_WORKER_UNAVAILABLE', updated_at: new Date().toISOString() })
+      .update({ error: detail, updated_at: new Date().toISOString() })
       .eq('id', id)
   }
 
