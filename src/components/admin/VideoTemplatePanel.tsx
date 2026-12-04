@@ -1,0 +1,356 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { showToast } from '@/components/ui/ToastContainer'
+import { getProducts } from '@/lib/bmbAdminApi_products'
+import { uploadMediaAsset } from '@/lib/bmbAdminApi_media'
+import {
+  createComposeJob, createVideoTemplate, deleteVideoTemplate, listComposeJobs,
+  listVideoTemplates, updateVideoTemplate, type ComposeJobRow,
+} from '@/lib/bmbAdminApi_videoTemplate'
+import {
+  emptyImageSlotWarnings, normalizeScenes, storyboardDuration, validateIngredients,
+  type ComposeIngredients, type StoryboardScene, type VideoTemplate,
+} from '@/lib/videoStoryboard'
+import { defaultVideoPromoBrand, type VideoPromoBrand } from '@/lib/videoPromo'
+import type { Product } from '@/types'
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`
+}
+
+interface PickedFile {
+  url: string
+  name: string
+  size: number
+}
+
+export function VideoTemplatePanel() {
+  const [templates, setTemplates] = useState<VideoTemplate[]>([])
+  const [jobs, setJobs] = useState<ComposeJobRow[]>([])
+  const [catalog, setCatalog] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  // Template authoring
+  const [newName, setNewName] = useState('')
+  const [newVideo, setNewVideo] = useState<PickedFile | null>(null)
+  const [uploadingNew, setUploadingNew] = useState(false)
+  const newVideoRef = useRef<HTMLInputElement | null>(null)
+  const [selectedId, setSelectedId] = useState('')
+  const [sceneDraft, setSceneDraft] = useState<StoryboardScene[]>([])
+
+  // Compose ingredients
+  const [brand, setBrand] = useState<VideoPromoBrand>(() => defaultVideoPromoBrand())
+  const [slotProduct, setSlotProduct] = useState<Record<number, string>>({})
+  const [audioMode, setAudioMode] = useState<'replace' | 'mix' | 'keep'>('keep')
+  const [audioFile, setAudioFile] = useState<PickedFile | null>(null)
+  const [logoFile, setLogoFile] = useState<PickedFile | null>(null)
+  const [uploadingAudio, setUploadingAudio] = useState(false)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
+  const audioRef = useRef<HTMLInputElement | null>(null)
+  const logoRef = useRef<HTMLInputElement | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [t, j, prods] = await Promise.all([listVideoTemplates(), listComposeJobs(), getProducts()])
+      setTemplates(t)
+      setJobs(j)
+      setCatalog((prods ?? []).filter((p) => !p.archived))
+      setSelectedId((prev) => (prev && t.some((x) => x.id === prev) ? prev : t[0]?.id ?? ''))
+    } catch (err) {
+      showToast('โหลดเทมเพลตไม่สำเร็จ: ' + String((err as Error)?.message || err).slice(0, 140), 'error')
+    } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const selected = useMemo(() => templates.find((t) => t.id === selectedId) || null, [templates, selectedId])
+  const published = useMemo(() => templates.filter((t) => t.status === 'published'), [templates])
+
+  useEffect(() => {
+    setSceneDraft(selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined) : [])
+    setSlotProduct({})
+  }, [selected])
+
+  async function run(fn: () => Promise<unknown>, ok: string) {
+    setBusy(true)
+    try { await fn(); showToast(ok, 'success'); await load() }
+    catch (err) { showToast(String((err as Error)?.message || err).slice(0, 180), 'error') }
+    finally { setBusy(false) }
+  }
+
+  async function handleNewVideo(file: File | undefined) {
+    if (!file) return
+    setUploadingNew(true)
+    try {
+      const asset = await uploadMediaAsset(file, 'video', 'wp4 template reference video')
+      if (!asset) { showToast('อัปโหลดวิดีโอไม่สำเร็จ', 'error'); return }
+      setNewVideo({ url: asset.url, name: file.name, size: file.size })
+      showToast('อัปโหลดวิดีโอเทมเพลตแล้ว', 'success')
+    } catch (err) {
+      showToast('อัปโหลดวิดีโอผิดพลาด: ' + String((err as Error)?.message || err).slice(0, 160), 'error')
+    } finally {
+      setUploadingNew(false)
+      if (newVideoRef.current) newVideoRef.current.value = ''
+    }
+  }
+
+  async function handleCreateTemplate() {
+    if (!newName.trim()) { showToast('กรอกชื่อเทมเพลต', 'error'); return }
+    await run(() => createVideoTemplate({ name: newName, source_video_url: newVideo?.url ?? null, scenes: [] }), 'สร้างเทมเพลตแล้ว')
+    setNewName(''); setNewVideo(null)
+  }
+
+  function updateScene(index: number, patch: Partial<StoryboardScene>) {
+    setSceneDraft((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)))
+  }
+  function addScene() {
+    setSceneDraft((prev) => {
+      const last = prev[prev.length - 1]
+      const start = last ? last.endTime : 0
+      return [...prev, { sceneIndex: prev.length, startTime: start, endTime: start + 3, imageSlotType: 'menu', textZone: { x: 0.1, y: 0.12, w: 0.8, h: 0.2 } }]
+    })
+  }
+  function removeScene(index: number) {
+    setSceneDraft((prev) => prev.filter((_, i) => i !== index).map((s, i) => ({ ...s, sceneIndex: i })))
+  }
+
+  const menuImages = useMemo(
+    () => Object.entries(slotProduct)
+      .map(([idx, pid]) => {
+        const p = catalog.find((x) => x.id === pid)
+        return p ? { sceneIndex: Number(idx), image_url: p.image_url, name: p.name } : null
+      })
+      .filter((x): x is { sceneIndex: number; image_url: string; name: string } => !!x),
+    [slotProduct, catalog],
+  )
+
+  const ingredients: ComposeIngredients = useMemo(() => ({
+    brand, menuImages, replacementAudioUrl: audioFile?.url ?? null,
+    logoUrl: logoFile?.url ?? null, audioMode,
+  }), [brand, menuImages, audioFile, logoFile, audioMode])
+
+  const warnings = useMemo(
+    () => (selected ? emptyImageSlotWarnings(selected.storyboard?.scenes as StoryboardScene[] | undefined, ingredients) : []),
+    [selected, ingredients],
+  )
+
+  async function handleUploadAudio(file: File | undefined) {
+    if (!file) return
+    setUploadingAudio(true)
+    try {
+      const asset = await uploadMediaAsset(file, 'audio', 'wp4 replacement audio')
+      if (!asset) { showToast('อัปโหลดออดิโอไม่สำเร็จ', 'error'); return }
+      setAudioFile({ url: asset.url, name: file.name, size: file.size })
+    } catch (err) { showToast('อัปโหลดออดิโอผิดพลาด: ' + String((err as Error)?.message || err).slice(0, 160), 'error') }
+    finally { setUploadingAudio(false); if (audioRef.current) audioRef.current.value = '' }
+  }
+  async function handleUploadLogo(file: File | undefined) {
+    if (!file) return
+    setUploadingLogo(true)
+    try {
+      const asset = await uploadMediaAsset(file, 'image', 'wp4 logo')
+      if (!asset) { showToast('อัปโหลดโลโก้ไม่สำเร็จ', 'error'); return }
+      setLogoFile({ url: asset.url, name: file.name, size: file.size })
+    } catch (err) { showToast('อัปโหลดโลโก้ผิดพลาด: ' + String((err as Error)?.message || err).slice(0, 160), 'error') }
+    finally { setUploadingLogo(false); if (logoRef.current) logoRef.current.value = '' }
+  }
+
+  async function handleSubmitCompose() {
+    if (!selected) { showToast('เลือกเทมเพลตก่อน', 'error'); return }
+    const v = validateIngredients(ingredients)
+    if (!v.ok) { showToast(v.errors[0], 'error'); return }
+    await run(() => createComposeJob({ template_id: selected.id, ingredients }), 'ติดคิวงาน compose แล้ว')
+  }
+
+  if (loading) return <div className="card p-4 text-sm text-brand-muted">กำลังโหลดเทมเพลต…</div>
+
+  const slotScenes = selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined).filter((s) => s.imageSlotType) : []
+
+  return (
+    <div className="space-y-6">
+      <section className="card p-4" data-testid="wp4-template-section">
+        <h2 className="text-lg font-bold text-brand-accent mb-2">🎞️ WP4 — เทมเพลตวิดีโอ (Storyboard + ffmpeg)</h2>
+
+        {/* Create template */}
+        <div className="mb-4" data-testid="wp4-template-create">
+          <div className="text-sm font-semibold mb-1">สร้างเทมเพลตใหม่ (อัปโหลดวิดีโออ้างอิง)</div>
+          <div className="flex flex-col md:flex-row gap-2 items-start">
+            <input className="input input-bordered input-sm md:w-64" placeholder="ชื่อเทมเพลต" value={newName} onChange={(e) => setNewName(e.target.value)} data-testid="wp4-template-name" />
+            <input ref={newVideoRef} type="file" accept="video/*" className="file-input file-input-bordered file-input-sm" disabled={uploadingNew} onChange={(e) => void handleNewVideo(e.target.files?.[0])} data-testid="wp4-template-file" />
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy || uploadingNew || !newName.trim()} onClick={() => void handleCreateTemplate()} data-testid="wp4-template-create-btn">สร้างเทมเพลต</button>
+          </div>
+          {uploadingNew && <div className="text-xs text-brand-muted mt-1">กำลังอัปโหลดวิดีโอ…</div>}
+          {newVideo && <div className="text-xs text-brand-muted mt-1">{newVideo.name} · {formatBytes(newVideo.size)}</div>}
+        </div>
+
+        {/* Template list */}
+        <div className="mb-4">
+          <div className="text-sm font-semibold mb-1">เทมเพลตทั้งหมด ({templates.length})</div>
+          {templates.length === 0 && <div className="text-xs text-brand-muted">ยังไม่มีเทมเพลต</div>}
+          <div className="flex flex-wrap gap-2">
+            {templates.map((t) => (
+              <button key={t.id} type="button" className={`btn btn-xs ${t.id === selectedId ? 'btn-primary' : 'btn-outline'}`} onClick={() => setSelectedId(t.id)} data-testid={`wp4-template-pick-${t.id}`}>
+                {t.name} · {t.status}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Storyboard editor */}
+        {selected && (
+          <div className="mb-4" data-testid="wp4-storyboard-editor">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="text-sm font-semibold">Storyboard: {selected.name}</div>
+              <button type="button" className="btn btn-xs btn-outline" onClick={() => void run(() => updateVideoTemplate(selected.id, { scenes: sceneDraft }), 'บันทึก storyboard แล้ว')} data-testid="wp4-scenes-save">บันทึก</button>
+              <button type="button" className="btn btn-xs btn-outline" onClick={() => void run(() => updateVideoTemplate(selected.id, { status: selected.status === 'published' ? 'draft' : 'published' }), 'อัปเดตสถานะเทมเพลตแล้ว')} data-testid="wp4-template-toggle">
+                {selected.status === 'published' ? 'ยกเลิกเผยแพร่' : 'เผยแพร่'}
+              </button>
+              <button type="button" className="btn btn-xs btn-error btn-outline" onClick={() => void run(() => deleteVideoTemplate(selected.id), 'ลบเทมเพลตแล้ว')} data-testid="wp4-template-delete">ลบ</button>
+            </div>
+            <div className="space-y-2">
+              {sceneDraft.map((s, i) => (
+                <div key={i} className="flex flex-wrap items-end gap-2 border border-base-300 rounded p-2" data-testid={`wp4-scene-${i}`}>
+                  <div className="text-xs font-semibold w-16">ฉาก {i + 1}</div>
+                  <label className="text-xs">เริ่ม
+                    <input type="number" step="0.1" className="input input-bordered input-xs w-20 ml-1" value={s.startTime} onChange={(e) => updateScene(i, { startTime: Number(e.target.value) })} />
+                  </label>
+                  <label className="text-xs">จบ
+                    <input type="number" step="0.1" className="input input-bordered input-xs w-20 ml-1" value={s.endTime} onChange={(e) => updateScene(i, { endTime: Number(e.target.value) })} />
+                  </label>
+                  <label className="text-xs">ช่องภาพ
+                    <select className="select select-bordered select-xs ml-1" value={s.imageSlotType ?? ''} onChange={(e) => updateScene(i, { imageSlotType: e.target.value || null })}>
+                      <option value="">(ไม่มี)</option>
+                      <option value="menu">menu</option>
+                      <option value="logo">logo</option>
+                    </select>
+                  </label>
+                  <button type="button" className="btn btn-xs btn-error btn-outline" onClick={() => removeScene(i)}>ลบฉาก</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-xs btn-outline" onClick={addScene} data-testid="wp4-scene-add">+ เพิ่มฉาก</button>
+            </div>
+            {sceneDraft.length > 0 && <div className="text-xs text-brand-muted mt-1">ความยาวรวม: {storyboardDuration(sceneDraft).toFixed(1)} วินาที</div>}
+          </div>
+        )}
+      </section>
+
+      {/* Compose */}
+      <section className="card p-4" data-testid="wp4-compose-section">
+        <h2 className="text-lg font-bold text-brand-accent mb-2">🧩 ประกอบวิดีโอโปรโมท (จาก ffmpeg)</h2>
+        {published.length === 0 ? (
+          <div className="text-sm text-brand-muted">ยังไม่มีเทมเพลตที่เผยแพร่ — สร้างและเผยแพร่เทมเพลตก่อน</div>
+        ) : (
+          <>
+            <div className="mb-3">
+              <select className="select select-bordered select-sm w-full md:w-96" value={selectedId} onChange={(e) => setSelectedId(e.target.value)} data-testid="wp4-compose-template">
+                {published.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+
+            {/* Brand text */}
+            <div className="mb-3">
+              <div className="text-sm font-semibold mb-1">ข้อความแบรนด์</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <input className="input input-bordered input-sm" placeholder="ชื่อแบรนด์" value={brand.brandName} onChange={(e) => setBrand({ ...brand, brandName: e.target.value })} data-testid="wp4-c-brand" />
+                <input className="input input-bordered input-sm" placeholder="ข้อความหลัก" value={brand.headline} onChange={(e) => setBrand({ ...brand, headline: e.target.value })} data-testid="wp4-c-headline" />
+                <input className="input input-bordered input-sm" placeholder="เวลาเปิด-ปิด" value={brand.hours} onChange={(e) => setBrand({ ...brand, hours: e.target.value })} data-testid="wp4-c-hours" />
+                <input className="input input-bordered input-sm" placeholder="ช่องทางติดต่อ" value={brand.contact} onChange={(e) => setBrand({ ...brand, contact: e.target.value })} data-testid="wp4-c-contact" />
+              </div>
+            </div>
+
+            {/* Menu image per slot */}
+            {slotScenes.length > 0 && (
+              <div className="mb-3">
+                <div className="text-sm font-semibold mb-1">ภาพเมนูต่อช่อง</div>
+                {slotScenes.map((s) => (
+                  <div key={s.sceneIndex} className="flex items-center gap-2 mb-1" data-testid={`wp4-slot-${s.sceneIndex}`}>
+                    <span className="text-xs w-20">ฉาก {s.sceneIndex + 1}</span>
+                    <select className="select select-bordered select-sm flex-1" value={slotProduct[s.sceneIndex] ?? ''} onChange={(e) => setSlotProduct((prev) => ({ ...prev, [s.sceneIndex]: e.target.value }))}>
+                      <option value="">(ยังไม่เลือก — โชว์ placeholder)</option>
+                      {catalog.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Audio + logo */}
+            <div className="mb-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <div className="text-sm font-semibold mb-1">ออดิโอ</div>
+                <select className="select select-bordered select-sm w-full mb-1" value={audioMode} onChange={(e) => setAudioMode(e.target.value as 'replace' | 'mix' | 'keep')} data-testid="wp4-audio-mode">
+                  <option value="keep">keep (ของต้นฉบับ)</option>
+                  <option value="replace">replace (แทน)</option>
+                  <option value="mix">mix (ผสม)</option>
+                </select>
+                {audioMode !== 'keep' && (
+                  <>
+                    <input ref={audioRef} type="file" accept="audio/*" className="file-input file-input-bordered file-input-sm w-full" disabled={uploadingAudio} onChange={(e) => void handleUploadAudio(e.target.files?.[0])} data-testid="wp4-audio-file" />
+                    {uploadingAudio && <div className="text-xs text-brand-muted">กำลังอัปโหลด…</div>}
+                    {audioFile && <div className="text-xs text-brand-muted">{audioFile.name} · {formatBytes(audioFile.size)}</div>}
+                  </>
+                )}
+              </div>
+              <div>
+                <div className="text-sm font-semibold mb-1">โลโก้ (ไม่บังคับ)</div>
+                <input ref={logoRef} type="file" accept="image/*" className="file-input file-input-bordered file-input-sm w-full" disabled={uploadingLogo} onChange={(e) => void handleUploadLogo(e.target.files?.[0])} data-testid="wp4-logo-file" />
+                {uploadingLogo && <div className="text-xs text-brand-muted">กำลังอัปโหลด…</div>}
+                {logoFile && <div className="text-xs text-brand-muted">{logoFile.name} · {formatBytes(logoFile.size)}</div>}
+              </div>
+            </div>
+
+            {/* Preview + submit */}
+            <div className="flex gap-3 items-start mb-3">
+              <div className="relative w-32 h-[284px] border-2 border-brand-accent rounded overflow-hidden bg-base-100 flex flex-col" data-testid="wp4-compose-preview">
+                <div className="p-1 bg-brand-accent text-white text-center text-[10px] font-bold leading-tight">
+                  <div>{brand.headline || '(ไม่มีข้อความหลัก)'}</div>
+                  <div className="text-[8px] font-normal">{brand.brandName}</div>
+                </div>
+                <div className="flex-1 overflow-y-auto p-1 grid grid-cols-2 gap-1 content-start">
+                  {menuImages.length === 0 && <div className="col-span-2 text-[9px] text-brand-muted text-center mt-4">ยังไม่มีภาพเมนู</div>}
+                  {menuImages.map((m, i) => (
+                    <div key={`${m.sceneIndex}-${i}`} className="border border-base-300 rounded overflow-hidden">
+                      <img src={m.image_url} alt={m.name} className="w-full h-10 object-cover" />
+                      <div className="text-[8px] truncate px-0.5">{m.name}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="p-1 bg-base-200 text-[8px] text-center leading-tight">
+                  <div>{brand.hours || '—'}</div>
+                  <div className="truncate">{brand.contact || '—'}</div>
+                </div>
+              </div>
+              <div className="text-xs text-brand-muted max-w-xs">
+                {warnings.length > 0
+                  ? <div className="text-warning">ช่องภาพที่ยังไม่มีภาพ: ฉาก {warnings.map((w) => w + 1).join(', ')} — จะโชว์ placeholder</div>
+                  : <div>พรีวิว 9:16 ฝั่ง client (ร่างกายจริง เรนเดอร์ด้วย ffmpeg บนโฮสต์)</div>}
+                <button type="button" className="btn btn-primary btn-sm mt-2" disabled={busy} onClick={() => void handleSubmitCompose()} data-testid="wp4-compose-submit">ติดคิว compose</button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Jobs status */}
+      <section className="card p-4" data-testid="wp4-jobs-section">
+        <h2 className="text-lg font-bold text-brand-accent mb-2">📋 สถานะงาน compose</h2>
+        <div className="overflow-x-auto">
+          <table className="table table-sm"><thead><tr><th>Job</th><th>Template</th><th>Status</th><th>Output</th></tr></thead><tbody>
+            {jobs.map((j) => (
+              <tr key={j.id}>
+                <td className="max-w-xs truncate">{j.id}</td>
+                <td>{j.template_id}</td>
+                <td>{j.status}{j.error ? ` · ${j.error}` : ''}</td>
+                <td>{j.output_url ? <a className="link" href={j.output_url} target="_blank" rel="noreferrer">เปิด</a> : '-'}</td>
+              </tr>
+            ))}
+            {jobs.length === 0 && <tr><td colSpan={4} className="text-brand-muted">ยังไม่มีงาน</td></tr>}
+          </tbody></table>
+        </div>
+      </section>
+    </div>
+  )
+}

@@ -53,6 +53,7 @@
 | AM-REC-05 | Phase 1 gates | DONE | tsc 0 · lint OK · vitest 294/3319 · build OK |
 | AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | PARTIAL | WP3 recovery pending |
 | AM-WP4-01..07 | Video integration | PARTIAL | R175: WP4-01 (chain+worker+refs/overlay) READY_FOR_TEST · WP4-02..07 pending |
+| AM-WP4-TMPL-01 | Template-based promo (storyboard + ffmpeg) | IMPLEMENTED · TESTED_LOCAL · DEPLOY_PENDING | R177 · migration 253 APPLIED (ledger ครบ, ไม่มี drift) · `_shared/videoCompose.ts` builder + ffprobe helpers · `video-compose-worker` (compose.ts + index.ts + poll.ts + Dockerfile; ffprobe auto-detect; fail-closed no FFMPEG_PATH) · `VideoTemplatePanel` · gates 298/3,373 · BLOCKED: infra deploy (ffmpeg host) เท่านั้น |
 | AM-WP5-01..06 | Meta Ads governance | DRAFT_ONLY | WP5 integration pending approval |
 
 ---

@@ -9,6 +9,7 @@ import {
 import { getProducts } from '@/lib/bmbAdminApi_products'
 import { uploadMediaAsset } from '@/lib/bmbAdminApi_media'
 import type { Product } from '@/types'
+import { VideoTemplatePanel } from '@/components/admin/VideoTemplatePanel'
 import {
   buildOverlaySpec, buildVideoPrompt, defaultVideoPromoBrand, describeOverlay,
   MAX_OVERLAY_MENUS, type OverlaySpec, type VideoPromoBrand, type VideoPromoMode,
@@ -311,6 +312,9 @@ export function MarketingGrowthPanel() {
           </tbody></table>
         </div>
       </section>
+
+      {/* WP4 — Template-based promo (storyboard + ffmpeg composition) */}
+      <VideoTemplatePanel />
 
       <section className="card p-4">
         <h2 className="text-lg font-bold text-brand-accent mb-2">💰 WP5 — Meta Ads / Budget governance</h2>

@@ -1,0 +1,324 @@
+// ============================================
+// Bite Me Baby — WP4 ffmpeg composition command builder (shared, pure)
+// Pure, I/O-free. Given a ComposeSpec it returns the ffmpeg argument list.
+// No child_process / fs / network / Deno access so it is fully unit-testable
+// and safe to import from both the client (src) and the compose worker (EF).
+// The worker executes the returned args with the host ffmpeg binary.
+// ============================================
+
+/** Output aspect ratio (locked to 9:16 for promo). */
+export type ComposeAspect = '9:16'
+
+/** How the template audio is handled during composition. */
+export type ComposeAudioMode = 'replace' | 'mix' | 'keep'
+
+export const COMPOSE_WIDTH = 1080
+export const COMPOSE_HEIGHT = 1920
+
+/** Normalized (0..1) rectangle for a text zone inside the 9:16 frame. */
+export interface ComposeTextZone {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** One scene's overlay/text input for composition. */
+export interface ComposeSceneInput {
+  sceneIndex: number
+  startTime: number
+  endTime: number
+  /** Menu image URL bound to this scene (optional). */
+  image_url?: string | null
+  /** Brand text to draw for this scene (optional). */
+  text?: string | null
+  /** Normalized text zone (0..1). */
+  textZone?: ComposeTextZone | null
+}
+
+/** Audio handling for composition. */
+export interface ComposeAudioInput {
+  mode: ComposeAudioMode
+  url?: string | null
+  /** 0..1 gain for replacement/mixed audio. */
+  volume?: number
+  /** Fade in/out seconds. */
+  fade?: number
+  /** Start offset (seconds) into replacement audio. */
+  start?: number
+}
+
+/** Brand text used for composition. */
+export interface ComposeBrand {
+  brandName: string
+  headline: string
+  hours: string
+  contact: string
+}
+
+/** Full composition specification. */
+export interface ComposeSpec {
+  background: { type: 'video' | 'image'; url: string; loop?: boolean }
+  width?: number
+  height?: number
+  scenes: ComposeSceneInput[]
+  brand: ComposeBrand
+  audio?: ComposeAudioInput | null
+  logoUrl?: string | null
+  /** Path to a Thai-capable TTF (Sarabun/Prompt/Kanit). If null, text is skipped. */
+  fontPath?: string | null
+  output: string
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  if (value < 0) return 0
+  if (value > 1) return 1
+  return value
+}
+
+/** Clamp a normalized text zone into [0,1]. */
+export function normalizeComposeZone(zone: ComposeTextZone | null | undefined): ComposeTextZone {
+  const z = zone ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.2 }
+  return { x: clamp01(z.x), y: clamp01(z.y), w: clamp01(z.w), h: clamp01(z.h) }
+}
+
+/** Escape a literal string for use inside a drawtext `text=` value. */
+export function escapeDrawText(text: string): string {
+  return (text ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/%/g, '\\%')
+}
+
+/** Filter that scales+crops a background to fill the target frame. */
+export function buildScaleCropFilter(width: number, height: number): string {
+  return `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`
+}
+
+/** Build the enable expression for a scene time window. */
+export function buildEnable(start: number, end: number): string {
+  return `between(t,${start},${end})`
+}
+
+/** Build a drawtext filter for one brand text line. */
+export function buildDrawText(
+  text: string,
+  fontPath: string,
+  fontSize: number,
+  zone: ComposeTextZone,
+  width: number,
+  height: number,
+  start: number,
+  end: number,
+): string {
+  const z = normalizeComposeZone(zone)
+  const x = Math.round(z.x * width)
+  const y = Math.round(z.y * height)
+  return (
+    `drawtext=fontfile='${fontPath}':text='${escapeDrawText(text)}':` +
+    `fontcolor=white:fontsize=${fontSize}:x=${x}:y=${y}:` +
+    `enable='${buildEnable(start, end)}'`
+  )
+}
+
+function audioGain(volume: number | undefined): number {
+  const v = typeof volume === 'number' && Number.isFinite(volume) ? volume : 1
+  return v < 0 ? 0 : v > 4 ? 4 : v
+}
+
+/**
+ * Build the full ffmpeg argument list (without the binary name).
+ * Deterministic for a given spec.
+ */
+export function buildFfmpegArgs(spec: ComposeSpec): string[] {
+  const width = spec.width ?? COMPOSE_WIDTH
+  const height = spec.height ?? COMPOSE_HEIGHT
+  const args: string[] = []
+
+  // --- Inputs ---
+  if (spec.background.type === 'video' && spec.background.loop) args.push('-stream_loop', '-1')
+  args.push('-i', spec.background.url)
+
+  const imageInputs: number[] = []
+  for (const scene of spec.scenes) {
+    if (scene.image_url) {
+      imageInputs.push(args.length)
+      args.push('-i', scene.image_url)
+    }
+  }
+
+  let logoInput = -1
+  if (spec.logoUrl) {
+    logoInput = args.length
+    args.push('-i', spec.logoUrl)
+  }
+
+  const audio = spec.audio ?? null
+  let audioInput = -1
+  if (audio && audio.mode !== 'keep' && audio.url) {
+    audioInput = args.length
+    args.push('-i', audio.url)
+  }
+
+  // --- filter_complex ---
+  const filters: string[] = []
+  filters.push(`[0:v]${buildScaleCropFilter(width, height)}[bg]`)
+
+  let last = 'bg'
+  let imgIdx = 0
+  for (const scene of spec.scenes) {
+    if (!scene.image_url) continue
+    const inputIndex = imageInputs[imgIdx]
+    const tag = `img${imgIdx}`
+    const out = `v${imgIdx}`
+    const targetW = Math.round(width * 0.8)
+    filters.push(`[${inputIndex}:v]scale=${targetW}:-1[${tag}]`)
+    filters.push(
+      `[${last}][${tag}]overlay=x=(W-w)/2:y=H*0.30:enable='${buildEnable(scene.startTime, scene.endTime)}'[${out}]`,
+    )
+    last = out
+    imgIdx += 1
+  }
+
+  if (logoInput >= 0) {
+    const logoW = Math.round(width * 0.3)
+    filters.push(`[${logoInput}:v]scale=${logoW}:-1[logo]`)
+    filters.push(`[${last}][logo]overlay=x=(W-w)/2:y=H*0.05[${last}logo]`)
+    last = `${last}logo`
+  }
+
+  // Text overlays (Thai) — only when a font is available.
+  if (spec.fontPath) {
+    let tIdx = 0
+    for (const scene of spec.scenes) {
+      if (!scene.text) continue
+      const tag = `t${tIdx}`
+      filters.push(
+        `[${last}]${buildDrawText(scene.text, spec.fontPath, Math.round(height * 0.045), scene.textZone ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.2 }, width, height, scene.startTime, scene.endTime)}[${tag}]`,
+      )
+      last = tag
+      tIdx += 1
+    }
+  }
+
+  filters.push(`[${last}]format=yuv420p[vout]`)
+
+  // --- Audio graph ---
+  let aout = ''
+  if (audio && audio.mode === 'replace' && audioInput >= 0) {
+    const gain = audioGain(audio.volume)
+    const start = audio.start && audio.start > 0 ? audio.start : 0
+    const fade = audio.fade && audio.fade > 0 ? audio.fade : 0
+    let chain = `[${audioInput}:a]atrim=start=${start},asetpts=PTS-STARTPTS,volume=${gain}`
+    if (fade > 0) chain += `,afade=t=in:st=0:d=${fade},afade=t=out:st=0:d=${fade}`
+    chain += '[aout]'
+    filters.push(chain)
+    aout = 'aout'
+  } else if (audio && audio.mode === 'mix' && audioInput >= 0) {
+    const gain = audioGain(audio.volume)
+    const start = audio.start && audio.start > 0 ? audio.start : 0
+    filters.push(`[${audioInput}:a]atrim=start=${start},asetpts=PTS-STARTPTS,volume=${gain}[a2]`)
+    filters.push(`[0:a][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]`)
+    aout = 'aout'
+  } else {
+    aout = '0:a'
+  }
+
+  args.push('-filter_complex', filters.join(';'))
+  args.push('-map', '[vout]')
+  args.push('-map', aout)
+  args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20')
+  args.push('-c:a', 'aac', '-b:a', '192k')
+  args.push('-shortest', '-y', spec.output)
+  return args
+}
+
+/** Convenience: full command string (binary + args) for logging. */
+export function buildFfmpegCommand(spec: ComposeSpec, ffmpegPath = 'ffmpeg'): string {
+  return [ffmpegPath, ...buildFfmpegArgs(spec)].join(' ')
+}
+
+// ============================================
+// ffprobe scene auto-detection (pure)
+// The worker runs `ffprobe` on the host to detect scene changes, then turns the
+// raw timestamps into a storyboard. Kept pure + I/O-free so it is unit-testable
+// and shared by the client (src) and the worker (EF).
+// ============================================
+
+/** A detected scene span (subset of a storyboard scene). */
+export interface DetectedScene {
+  sceneIndex: number
+  startTime: number
+  endTime: number
+}
+
+/**
+ * Parse the raw stdout of an ffprobe scene-detection pass into a sorted,
+ * de-duplicated list of scene-change timestamps (seconds).
+ *
+ * Accepts the default `csv` / `compact` / `flat` writer output, one value per
+ * line (e.g. `0.000000`, `2.500000`, `N/A`), tolerant of blank lines, extra
+ * whitespace, trailing commas, and `N/A` sentinels. Pure.
+ */
+export function parseSceneTimestamps(raw: string): number[] {
+  if (!raw || typeof raw !== 'string') return []
+  const out: number[] = []
+  for (const line of raw.split(/\r?\n/)) {
+    for (const token of line.trim().split(/[\s,]+/)) {
+      const t = token.trim()
+      if (!t || t === 'N/A') continue
+      const n = Number(t)
+      if (Number.isFinite(n) && n >= 0) out.push(n)
+    }
+  }
+  out.sort((a, b) => a - b)
+  const deduped: number[] = []
+  for (const t of out) {
+    if (deduped.length === 0 || Math.abs(t - deduped[deduped.length - 1]) > 1e-6) deduped.push(t)
+  }
+  return deduped
+}
+
+/**
+ * Turn a list of scene-change timestamps into contiguous scene spans.
+ * Boundaries are `[0, ...timestamps, duration]`; each consecutive pair becomes
+ * one scene. Spans shorter than `minScene` seconds are merged into a neighbour
+ * so the result stays contiguous from 0..end with no sub-minScene gaps (and at
+ * least one scene is always returned when duration > 0). Pure.
+ */
+export function buildScenesFromTimestamps(
+  timestamps: number[],
+  duration: number,
+  minScene = 1,
+): DetectedScene[] {
+  const total = Number.isFinite(duration) ? duration : 0
+  const changes = (Array.isArray(timestamps) ? timestamps : [])
+    .map((t) => (Number.isFinite(t) ? t : 0))
+    .filter((t) => t > 0 && total > 0 && t < total)
+  const end = total > 0 ? total : changes.reduce((m, t) => Math.max(m, t), 0)
+  if (end <= 0) return []
+
+  const bounds = Array.from(new Set([0, ...changes, end])).sort((a, b) => a - b)
+  const spans: DetectedScene[] = []
+  for (let i = 0; i < bounds.length - 1; i += 1) {
+    spans.push({ sceneIndex: i, startTime: bounds[i], endTime: bounds[i + 1] })
+  }
+  const min = Number.isFinite(minScene) && minScene > 0 ? minScene : 0
+  const merged: DetectedScene[] = []
+  for (const s of spans) {
+    if (merged.length === 0) {
+      merged.push({ ...s })
+      continue
+    }
+    const prev = merged[merged.length - 1]
+    if (prev.endTime - prev.startTime < min || s.endTime - s.startTime < min) {
+      prev.endTime = s.endTime
+    } else {
+      merged.push({ ...s })
+    }
+  }
+  const usable = merged.length > 0 ? merged : spans.slice(0, 1)
+  return usable.map((s, i) => ({ sceneIndex: i, startTime: s.startTime, endTime: s.endTime }))
+}

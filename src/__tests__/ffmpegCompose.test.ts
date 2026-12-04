@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildDrawText, buildEnable, buildFfmpegArgs, buildFfmpegCommand,
+  buildScaleCropFilter, escapeDrawText, type ComposeSpec,
+} from '../lib/ffmpegCompose'
+
+const base: ComposeSpec = {
+  background: { type: 'video', url: 'https://x/ref.mp4', loop: true },
+  scenes: [
+    { sceneIndex: 0, startTime: 0, endTime: 5, image_url: 'https://x/p1.jpg', text: 'WE ARE OPEN', textZone: { x: 0.1, y: 0.1, w: 0.8, h: 0.2 } },
+    { sceneIndex: 1, startTime: 5, endTime: 10, image_url: 'https://x/p2.jpg' },
+  ],
+  brand: { brandName: 'Bite Me Baby', headline: 'WE ARE OPEN', hours: '10:00–20:00', contact: 'ทักแชท' },
+  audio: { mode: 'keep' },
+  fontPath: '/usr/share/fonts/truetype/sarabun/Sarabun-Regular.ttf',
+  output: 'videos/job-1.mp4',
+}
+
+describe('escapeDrawText', () => {
+  it('escapes backslash, colon, quote and percent', () => {
+    expect(escapeDrawText("a:b'c%d\\e")).toBe("a\\:b\\'c\\%d\\\\e")
+  })
+})
+
+describe('buildScaleCropFilter / buildEnable', () => {
+  it('fills target frame', () => {
+    expect(buildScaleCropFilter(1080, 1920)).toBe('scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1')
+  })
+  it('builds between() enable', () => {
+    expect(buildEnable(0, 5)).toBe('between(t,0,5)')
+  })
+})
+
+describe('buildDrawText', () => {
+  it('includes fontfile, text, enable and pixel coords', () => {
+    const f = buildDrawText('WE ARE OPEN', '/f.ttf', 80, { x: 0.1, y: 0.1, w: 0.8, h: 0.2 }, 1080, 1920, 0, 5)
+    expect(f).toContain("fontfile='/f.ttf'")
+    expect(f).toContain('text=\'WE ARE OPEN\'')
+    expect(f).toContain('fontsize=80')
+    expect(f).toContain('x=108')
+    expect(f).toContain('y=192')
+    expect(f).toContain("enable='between(t,0,5)'")
+  })
+})
+
+describe('buildFfmpegArgs', () => {
+  it('loops the background video input', () => {
+    const args = buildFfmpegArgs(base)
+    expect(args.slice(0, 2)).toEqual(['-stream_loop', '-1'])
+  })
+  it('scales/crops bg and overlays each scene image with enable', () => {
+    const args = buildFfmpegArgs(base)
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[bg]')
+    expect(fc).toContain("overlay=x=(W-w)/2:y=H*0.30:enable='between(t,0,5)'")
+    expect(fc).toContain("overlay=x=(W-w)/2:y=H*0.30:enable='between(t,5,10)'")
+  })
+  it('draws Thai text only when a font path is set', () => {
+    const withFont = buildFfmpegArgs(base).join(';')
+    expect(withFont).toContain('drawtext=fontfile=')
+    const noFont = buildFfmpegArgs({ ...base, fontPath: null }).join(';')
+    expect(noFont).not.toContain('drawtext=')
+  })
+  it('maps libx264 + aac and the output path', () => {
+    const args = buildFfmpegArgs(base)
+    expect(args).toContain('libx264')
+    expect(args).toContain('aac')
+    expect(args[args.length - 1]).toBe('videos/job-1.mp4')
+  })
+  it('keeps original audio when mode = keep', () => {
+    const args = buildFfmpegArgs(base)
+    expect(args).toContain('0:a')
+    expect(args.join(';')).not.toContain('amix')
+  })
+  it('replaces audio when mode = replace', () => {
+    const args = buildFfmpegArgs({ ...base, audio: { mode: 'replace', url: 'https://x/song.mp3', volume: 0.8, fade: 1, start: 2 } })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('atrim=start=2')
+    expect(fc).toContain('volume=0.8')
+    expect(fc).toContain('[aout]')
+  })
+  it('mixes audio when mode = mix', () => {
+    const args = buildFfmpegArgs({ ...base, audio: { mode: 'mix', url: 'https://x/song.mp3', volume: 0.5 } })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('amix=inputs=2:duration=first')
+  })
+  it('is deterministic', () => {
+    expect(buildFfmpegArgs(base)).toEqual(buildFfmpegArgs(base))
+  })
+  it('buildFfmpegCommand prefixes the binary', () => {
+    expect(buildFfmpegCommand(base, '/usr/bin/ffmpeg').startsWith('/usr/bin/ffmpeg ')).toBe(true)
+  })
+})
