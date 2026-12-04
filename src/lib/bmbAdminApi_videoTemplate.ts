@@ -43,6 +43,8 @@ export async function listVideoTemplates(): Promise<VideoTemplate[]> {
 export async function createVideoTemplate(input: {
   name: string
   source_video_url?: string | null
+  background_url?: string | null
+  background_type?: 'video' | 'image'
   duration?: number | null
   scenes?: StoryboardScene[]
   status?: TemplateStatus
@@ -57,6 +59,8 @@ export async function createVideoTemplate(input: {
     brand_id: brandId,
     name: input.name.trim(),
     source_video_url: input.source_video_url ?? null,
+    background_url: input.background_url ?? null,
+    background_type: input.background_type ?? 'video',
     duration: input.duration ?? null,
     aspect: '9:16',
     storyboard: buildStoryboardJson(scenes),
@@ -74,6 +78,8 @@ export async function updateVideoTemplate(
   patch: {
     name?: string
     source_video_url?: string | null
+    background_url?: string | null
+    background_type?: 'video' | 'image'
     duration?: number | null
     scenes?: StoryboardScene[]
     status?: TemplateStatus
@@ -82,6 +88,8 @@ export async function updateVideoTemplate(
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (patch.name !== undefined) update.name = patch.name.trim()
   if (patch.source_video_url !== undefined) update.source_video_url = patch.source_video_url
+  if (patch.background_url !== undefined) update.background_url = patch.background_url
+  if (patch.background_type !== undefined) update.background_type = patch.background_type
   if (patch.duration !== undefined) update.duration = patch.duration
   if (patch.status !== undefined) update.status = patch.status
   if (patch.scenes !== undefined) update.storyboard = buildStoryboardJson(normalizeScenes(patch.scenes))

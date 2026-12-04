@@ -15,6 +15,9 @@ const FFMPEG_PATH = Deno.env.get('FFMPEG_PATH') || ''
 const FFPROBE_PATH = Deno.env.get('FFPROBE_PATH') || ''
 const THAI_FONT_PATH = Deno.env.get('THAI_FONT_PATH') || ''
 const SCENE_THRESHOLD = Deno.env.get('FFPROBE_SCENE_THRESHOLD') || '0.4'
+// Hard cap on output length (seconds). Defaults to 15 so a generated promo never
+// exceeds ~15s even when the source video or audio is longer. Set 0 to disable.
+const MAX_DURATION = Number(Deno.env.get('COMPOSE_MAX_DURATION') || '15')
 
 export type Admin = ReturnType<typeof createClient>
 
@@ -38,7 +41,8 @@ export interface Ingredients {
 
 function buildSpec(
   jobId: string,
-  sourceVideoUrl: string,
+  backgroundUrl: string,
+  backgroundType: 'video' | 'image',
   scenes: SceneRow[],
   ing: Ingredients,
 ): ComposeSpec {
@@ -67,12 +71,13 @@ function buildSpec(
   })
 
   return {
-    background: { type: 'video', url: sourceVideoUrl, loop: true },
+    background: { type: backgroundType, url: backgroundUrl, loop: backgroundType === 'video' },
     scenes: composed,
     brand,
     audio: { mode: ing.audioMode ?? 'keep', url: ing.replacementAudioUrl ?? null, volume: 1 },
     logoUrl: ing.logoUrl ?? null,
     fontPath: THAI_FONT_PATH || null,
+    maxDuration: MAX_DURATION > 0 ? MAX_DURATION : undefined,
     output: `/tmp/${jobId}.mp4`,
   }
 }
@@ -173,27 +178,40 @@ export async function processJob(admin: Admin, jobId: string): Promise<{ status:
 
   const { data: tpl } = await admin
     .from('video_templates')
-    .select('id,source_video_url')
+    .select('id,source_video_url,background_url,background_type')
     .eq('id', job.template_id)
     .maybeSingle()
-  if (!tpl?.source_video_url) {
+
+  // Background = explicit background asset, else fall back to the reference video.
+  const rawBgUrl = (tpl?.background_url as string | null) || (tpl?.source_video_url as string | null) || ''
+  const rawBgType = (tpl?.background_type as string | null) || ''
+  const bgType: 'video' | 'image' = rawBgType === 'image'
+    ? 'image'
+    : rawBgType === 'video'
+      ? 'video'
+      : (/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(rawBgUrl) ? 'image' : 'video')
+  if (!rawBgUrl) {
     const msg = 'ERR_TEMPLATE_SOURCE_REQUIRED'
     await admin.from('video_compose_jobs').update({ status: 'failed', error: msg, updated_at: new Date().toISOString() }).eq('id', job.id)
     return { status: 502, body: { error: msg } }
   }
 
+  // Reference video for ffprobe scene detection (background video may serve as one).
+  const referenceUrl = (tpl?.source_video_url as string | null)
+    || (bgType === 'video' ? rawBgUrl : '')
+
   let scenes = await fetchScenes(admin, job.template_id)
-  if (scenes.length === 0) {
-    scenes = await autoDetectScenes(admin, job.template_id, tpl.source_video_url as string, job.id)
+  if (scenes.length === 0 && referenceUrl) {
+    scenes = await autoDetectScenes(admin, job.template_id, referenceUrl, job.id)
   }
   if (scenes.length === 0) {
     const msg = 'ERR_STORYBOARD_EMPTY'
     await admin.from('video_compose_jobs').update({ status: 'failed', error: msg, updated_at: new Date().toISOString() }).eq('id', job.id)
-    return { status: 422, body: { error: msg, detail: 'No storyboard scenes and ffprobe auto-detect unavailable (set FFPROBE_PATH).' } }
+    return { status: 422, body: { error: msg, detail: 'No storyboard scenes and ffprobe auto-detect unavailable (set FFPROBE_PATH or add scenes).' } }
   }
 
   const ing = (job.input_assets ?? {}) as Ingredients
-  const spec = buildSpec(job.id, tpl.source_video_url as string, scenes, ing)
+  const spec = buildSpec(job.id, rawBgUrl, bgType, scenes, ing)
   const args = buildFfmpegArgs(spec)
 
   await admin.from('video_compose_jobs').update({ status: 'running', updated_at: new Date().toISOString() }).eq('id', job.id)

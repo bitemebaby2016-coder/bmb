@@ -55,6 +55,10 @@ export interface VideoTemplate {
   brand_id?: string | null
   name: string
   source_video_url?: string | null
+  /** Separate background asset (image OR video). NULL = fall back to source_video_url. */
+  background_url?: string | null
+  /** Background media type. */
+  background_type?: 'video' | 'image'
   duration?: number | null
   aspect: VideoAspect
   storyboard?: Record<string, unknown> | null

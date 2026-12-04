@@ -20,6 +20,8 @@
 - **เทส:** `contracts_253_video_templates.test.ts`(source-contract 12) · `e2e/contracts_253_video_templates.sql`(schema/RLS/CHECK/cascade) · `videoStoryboard.test.ts`(+9 ffprobe: parse/buildScenes) · `ffmpegCompose.test.ts`
 - **บล็อก/ค้าง:** (1) migration 253 **apply แล้ว** (ledger Remote ครบ, ไม่มี drift) (2) ffmpeg host: มี `Dockerfile`+`poll.ts` แล้ว — เหลือ **deploy** บน VPS/container (ตั้ง `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/`FFMPEG_PATH`/`FFPROBE_PATH`/`THAI_FONT_PATH`) (3) ffprobe auto-detect ทำงานได้เมื่อมี `FFPROBE_PATH` (ถ้าไม่มี = manual authoring / `ERR_STORYBOARD_EMPTY`)
 - **หมายเหตุ:** ไม่ deploy EF/host (ยังไม่มี infra) · commit/push เฉพาะไฟล์ R177 (ห้ามแตะ README/.kilo/plans/งาน chat อื่น)
+- **เพิ่ม max duration:** `COMPOSE_MAX_DURATION` (default 15) → `buildFfmpegArgs` เพิ่ม `-t <max>` ก่อน `-shortest` ทำคลิปล็อก <=15s (กัน `-shortest` ตัดตามเสียง ซึ่งไม่แน่นอน) · หน่วยงาน worker/Dockerfile/worker.env · เพิ่ม unit test ffmpegCompose (13→16) · ยัง **ไม่ commit** (รอ live test ตามที่ Owner ระบุ)
+- **แยกพื้นหลังออกจากวิดีโออ้างอิง (migration 254):** เพิ่ม `background_url` + `background_type('video'|'image')` แยกจาก `source_video_url`(อ้างอิง/หาฉาก) · worker เลือกพื้นหลัง = background_url || source_video_url, loop เฉพาะวิดีโอ · UI แบ่งช่อง "วิดีโออ้างอิง" กับ "พื้นหลัง(ภาพ/วิดีโอ)" · ปุ่มติดคิวเปลี่ยนเป็นส้ม(กำลังติดคิว)→กลับ normal เมื่อเสร็จ · พรีวิวสูงขึ้น(h-430) · ตารางงานแสดง 3 รายการล่าสุด · gates: tsc 0 · lint OK · vitest 298/3,377 · build OK · migration 254 **ยังไม่ apply**(รอ Owner) · ยังไม่ commit
 
 
 ## R176 — 2026-12-04 — WP4 video-gen FIX: wrong OpenRouter endpoint (chat/completions → /api/v1/videos)

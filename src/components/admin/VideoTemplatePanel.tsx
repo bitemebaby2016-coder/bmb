@@ -38,6 +38,15 @@ export function VideoTemplatePanel() {
   const [newVideo, setNewVideo] = useState<PickedFile | null>(null)
   const [uploadingNew, setUploadingNew] = useState(false)
   const newVideoRef = useRef<HTMLInputElement | null>(null)
+  // Separate background asset (image OR video), decoupled from the reference video.
+  const [newBgType, setNewBgType] = useState<'video' | 'image'>('video')
+  const [newBg, setNewBg] = useState<PickedFile | null>(null)
+  const [uploadingNewBg, setUploadingNewBg] = useState(false)
+  const newBgRef = useRef<HTMLInputElement | null>(null)
+  // Replace background on an existing (selected) template.
+  const [editBgType, setEditBgType] = useState<'video' | 'image'>('video')
+  const [uploadingEditBg, setUploadingEditBg] = useState(false)
+  const editBgRef = useRef<HTMLInputElement | null>(null)
   const [selectedId, setSelectedId] = useState('')
   const [sceneDraft, setSceneDraft] = useState<StoryboardScene[]>([])
 
@@ -130,10 +139,47 @@ export function VideoTemplatePanel() {
     }
   }
 
+  async function handleNewBackground(file: File | undefined) {
+    if (!file) return
+    setUploadingNewBg(true)
+    try {
+      const asset = await uploadMediaAsset(file, newBgType, 'wp4 template background')
+      if (!asset) { showToast('อัปโหลดพื้นหลังไม่สำเร็จ', 'error'); return }
+      setNewBg({ url: asset.url, name: file.name, size: file.size })
+      showToast('อัปโหลดพื้นหลังแล้ว', 'success')
+    } catch (err) {
+      showToast('อัปโหลดพื้นหลังผิดพลาด: ' + String((err as Error)?.message || err).slice(0, 160), 'error')
+    } finally {
+      setUploadingNewBg(false)
+      if (newBgRef.current) newBgRef.current.value = ''
+    }
+  }
+
+  async function handleEditBackground(file: File | undefined) {
+    if (!file || !selected) return
+    setUploadingEditBg(true)
+    try {
+      const asset = await uploadMediaAsset(file, editBgType, 'wp4 template background')
+      if (!asset) { showToast('อัปโหลดพื้นหลังไม่สำเร็จ', 'error'); return }
+      await run(() => updateVideoTemplate(selected.id, { background_url: asset.url, background_type: editBgType }), 'อัปเดตพื้นหลังแล้ว')
+    } catch (err) {
+      showToast('อัปโหลดพื้นหลังผิดพลาด: ' + String((err as Error)?.message || err).slice(0, 160), 'error')
+    } finally {
+      setUploadingEditBg(false)
+      if (editBgRef.current) editBgRef.current.value = ''
+    }
+  }
+
   async function handleCreateTemplate() {
     if (!newName.trim()) { showToast('กรอกชื่อเทมเพลต', 'error'); return }
-    await run(() => createVideoTemplate({ name: newName, source_video_url: newVideo?.url ?? null, scenes: [] }), 'สร้างเทมเพลตแล้ว')
-    setNewName(''); setNewVideo(null)
+    await run(() => createVideoTemplate({
+      name: newName,
+      source_video_url: newVideo?.url ?? null,
+      background_url: newBg?.url ?? null,
+      background_type: newBgType,
+      scenes: [],
+    }), 'สร้างเทมเพลตแล้ว')
+    setNewName(''); setNewVideo(null); setNewBg(null)
   }
 
   function updateScene(index: number, patch: Partial<StoryboardScene>) {
@@ -209,14 +255,31 @@ export function VideoTemplatePanel() {
 
         {/* Create template */}
         <div className="mb-4" data-testid="wp4-template-create">
-          <div className="text-sm font-semibold mb-1">สร้างเทมเพลตใหม่ (อัปโหลดวิดีโออ้างอิง)</div>
-          <div className="flex flex-col md:flex-row gap-2 items-start">
-            <input className="input input-bordered input-sm md:w-64" placeholder="ชื่อเทมเพลต" value={newName} onChange={(e) => setNewName(e.target.value)} data-testid="wp4-template-name" />
-            <input ref={newVideoRef} type="file" accept="video/*" className="file-input file-input-bordered file-input-sm" disabled={uploadingNew} onChange={(e) => void handleNewVideo(e.target.files?.[0])} data-testid="wp4-template-file" />
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy || uploadingNew || !newName.trim()} onClick={() => void handleCreateTemplate()} data-testid="wp4-template-create-btn">สร้างเทมเพลต</button>
+          <div className="text-sm font-semibold mb-1">สร้างเทมเพลตใหม่</div>
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col md:flex-row gap-2 items-start">
+              <input className="input input-bordered input-sm md:w-64" placeholder="ชื่อเทมเพลต" value={newName} onChange={(e) => setNewName(e.target.value)} data-testid="wp4-template-name" />
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy || uploadingNew || uploadingNewBg || !newName.trim()} onClick={() => void handleCreateTemplate()} data-testid="wp4-template-create-btn">สร้างเทมเพลต</button>
+            </div>
+            {/* Reference / sample video (used for ffprobe scene auto-detect) */}
+            <div className="flex flex-col md:flex-row gap-2 items-start">
+              <span className="text-xs font-semibold w-40 shrink-0">วิดีโออ้างอิง (หาฉาก)</span>
+              <input ref={newVideoRef} type="file" accept="video/*" className="file-input file-input-bordered file-input-sm" disabled={uploadingNew} onChange={(e) => void handleNewVideo(e.target.files?.[0])} data-testid="wp4-template-file" />
+              {newVideo && <span className="text-xs text-brand-muted">{newVideo.name} · {formatBytes(newVideo.size)}</span>}
+            </div>
+            {/* Background (image OR video) — separate from the reference video */}
+            <div className="flex flex-col md:flex-row gap-2 items-start">
+              <span className="text-xs font-semibold w-40 shrink-0">พื้นหลัง (ภาพ/วิดีโอ)</span>
+              <select className="select select-bordered select-xs w-24" value={newBgType} onChange={(e) => { setNewBgType(e.target.value as 'video' | 'image'); setNewBg(null) }} data-testid="wp4-bg-type">
+                <option value="video">วิดีโอ</option>
+                <option value="image">ภาพ</option>
+              </select>
+              <input ref={newBgRef} type="file" accept={newBgType === 'video' ? 'video/*' : 'image/*'} className="file-input file-input-bordered file-input-sm" disabled={uploadingNewBg} onChange={(e) => void handleNewBackground(e.target.files?.[0])} data-testid="wp4-bg-file" />
+              {newBg && <span className="text-xs text-brand-muted">{newBg.name} · {formatBytes(newBg.size)}</span>}
+            </div>
+            {uploadingNew && <div className="text-xs text-brand-muted">กำลังอัปโหลดวิดีโออ้างอิง…</div>}
+            {uploadingNewBg && <div className="text-xs text-brand-muted">กำลังอัปโหลดพื้นหลัง…</div>}
           </div>
-          {uploadingNew && <div className="text-xs text-brand-muted mt-1">กำลังอัปโหลดวิดีโอ…</div>}
-          {newVideo && <div className="text-xs text-brand-muted mt-1">{newVideo.name} · {formatBytes(newVideo.size)}</div>}
         </div>
 
         {/* Template list */}
@@ -242,6 +305,16 @@ export function VideoTemplatePanel() {
                 {selected.status === 'published' ? 'ยกเลิกเผยแพร่' : 'เผยแพร่'}
               </button>
               <button type="button" className="btn btn-xs btn-error btn-outline" onClick={() => void run(() => deleteVideoTemplate(selected.id), 'ลบเทมเพลตแล้ว')} data-testid="wp4-template-delete">ลบ</button>
+            </div>
+            {/* Background (image/video) of this template — replaceable */}
+            <div className="flex flex-col md:flex-row gap-2 items-start mb-2" data-testid="wp4-edit-bg">
+              <span className="text-xs font-semibold w-40 shrink-0">พื้นหลัง: {selected.background_type === 'image' ? 'ภาพ' : selected.background_type === 'video' ? 'วิดีโอ' : 'วิดีโอ(อ้างอิง)'}</span>
+              <select className="select select-bordered select-xs w-24" value={editBgType} onChange={(e) => setEditBgType(e.target.value as 'video' | 'image')} data-testid="wp4-edit-bg-type">
+                <option value="video">วิดีโอ</option>
+                <option value="image">ภาพ</option>
+              </select>
+              <input ref={editBgRef} type="file" accept={editBgType === 'video' ? 'video/*' : 'image/*'} className="file-input file-input-bordered file-input-sm" disabled={uploadingEditBg} onChange={(e) => void handleEditBackground(e.target.files?.[0])} data-testid="wp4-edit-bg-file" />
+              {uploadingEditBg && <span className="text-xs text-brand-muted">กำลังอัปโหลด…</span>}
             </div>
             <div className="space-y-2">
               {sceneDraft.map((s, i) => (
@@ -354,16 +427,16 @@ export function VideoTemplatePanel() {
 
             {/* Preview + submit */}
             <div className="flex gap-3 items-start mb-3">
-              <div className="relative w-32 h-[284px] border-2 border-brand-accent rounded overflow-hidden bg-base-100 flex flex-col" data-testid="wp4-compose-preview">
+              <div className="relative w-64 h-[560px] border-2 border-brand-accent rounded overflow-hidden bg-base-100 flex flex-col" data-testid="wp4-compose-preview">
                 <div className="p-1 bg-brand-accent text-white text-center text-[10px] font-bold leading-tight">
                   <div>{brand.headline || '(ไม่มีข้อความหลัก)'}</div>
                   <div className="text-[8px] font-normal">{brand.brandName}</div>
                 </div>
-                <div className="flex-1 overflow-y-auto p-1 grid grid-cols-2 gap-1 content-start">
-                  {menuImages.length === 0 && <div className="col-span-2 text-[9px] text-brand-muted text-center mt-4">ยังไม่มีภาพเมนู</div>}
+                <div className="flex-1 overflow-y-auto p-1 grid grid-cols-3 gap-1 content-start">
+                  {menuImages.length === 0 && <div className="col-span-3 text-[9px] text-brand-muted text-center mt-4">ยังไม่มีภาพเมนู</div>}
                   {menuImages.map((m, i) => (
                     <div key={`${m.sceneIndex}-${i}`} className="border border-base-300 rounded overflow-hidden">
-                      <img src={m.image_url} alt={m.name} className="w-full h-10 object-cover" />
+                      <img src={m.image_url} alt={m.name} className="w-full h-12 object-cover" />
                       <div className="text-[8px] truncate px-0.5">{m.name}</div>
                     </div>
                   ))}
@@ -377,7 +450,7 @@ export function VideoTemplatePanel() {
                 {warnings.length > 0
                   ? <div className="text-warning">ช่องภาพที่ยังไม่มีภาพ: ฉาก {warnings.map((w) => w + 1).join(', ')} — จะโชว์ placeholder</div>
                   : <div>พรีวิว 9:16 ฝั่ง client (ร่างกายจริง เรนเดอร์ด้วย ffmpeg บนโฮสต์)</div>}
-                <button type="button" className="btn btn-primary btn-sm mt-2" disabled={busy} onClick={() => void handleSubmitCompose()} data-testid="wp4-compose-submit">ติดคิว compose</button>
+                <button type="button" className={`btn btn-sm mt-2 ${busy ? 'btn-warning' : 'btn-primary'}`} disabled={busy} onClick={() => void handleSubmitCompose()} data-testid="wp4-compose-submit">{busy ? 'กำลังติดคิว…' : 'ติดคิว compose'}</button>
               </div>
             </div>
           </>
@@ -386,10 +459,10 @@ export function VideoTemplatePanel() {
 
       {/* Jobs status */}
       <section className="card p-4" data-testid="wp4-jobs-section">
-        <h2 className="text-lg font-bold text-brand-accent mb-2">📋 สถานะงาน compose</h2>
+        <h2 className="text-lg font-bold text-brand-accent mb-2">📋 สถานะงาน compose (3 รายการล่าสุด)</h2>
         <div className="overflow-x-auto">
           <table className="table table-sm"><thead><tr><th>Job</th><th>Template</th><th>Status</th><th>Output</th></tr></thead><tbody>
-            {jobs.map((j) => (
+            {jobs.slice(0, 3).map((j) => (
               <tr key={j.id}>
                 <td className="max-w-xs truncate">{j.id}</td>
                 <td>{j.template_id}</td>

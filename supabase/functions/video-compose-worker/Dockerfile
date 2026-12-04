@@ -17,7 +17,8 @@ ENV FFMPEG_PATH=/usr/bin/ffmpeg \
     FFPROBE_PATH=/usr/bin/ffprobe \
     THAI_FONT_PATH=/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf \
     POLL_INTERVAL_MS=5000 \
-    POLL_BATCH=1
+    POLL_BATCH=1 \
+    COMPOSE_MAX_DURATION=15
 
 # Pre-cache the jsr dependency so cold starts are fast.
 RUN deno cache video-compose-worker/poll.ts

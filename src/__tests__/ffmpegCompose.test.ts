@@ -48,6 +48,11 @@ describe('buildFfmpegArgs', () => {
     const args = buildFfmpegArgs(base)
     expect(args.slice(0, 2)).toEqual(['-stream_loop', '-1'])
   })
+  it('does not loop an image background', () => {
+    const args = buildFfmpegArgs({ ...base, background: { type: 'image', url: 'https://x/bg.jpg' } })
+    expect(args.slice(0, 2)).toEqual(['-i', 'https://x/bg.jpg'])
+    expect(args).not.toContain('-stream_loop')
+  })
   it('scales/crops bg and overlays each scene image with enable', () => {
     const args = buildFfmpegArgs(base)
     const fc = args[args.indexOf('-filter_complex') + 1]
@@ -89,5 +94,21 @@ describe('buildFfmpegArgs', () => {
   })
   it('buildFfmpegCommand prefixes the binary', () => {
     expect(buildFfmpegCommand(base, '/usr/bin/ffmpeg').startsWith('/usr/bin/ffmpeg ')).toBe(true)
+  })
+  it('omits -t when maxDuration is unset', () => {
+    const args = buildFfmpegArgs(base)
+    expect(args).not.toContain('-t')
+  })
+  it('adds -t <maxDuration> when set, before -shortest', () => {
+    const args = buildFfmpegArgs({ ...base, maxDuration: 15 })
+    const ti = args.indexOf('-t')
+    expect(ti).toBeGreaterThan(-1)
+    expect(args[ti + 1]).toBe('15')
+    // -t must precede -shortest so the cap is applied.
+    expect(args.indexOf('-shortest')).toBeGreaterThan(ti)
+  })
+  it('ignores non-positive maxDuration', () => {
+    const args = buildFfmpegArgs({ ...base, maxDuration: 0 })
+    expect(args).not.toContain('-t')
   })
 })

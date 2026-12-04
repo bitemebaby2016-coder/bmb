@@ -67,6 +67,9 @@ export interface ComposeSpec {
   logoUrl?: string | null
   /** Path to a Thai-capable TTF (Sarabun/Prompt/Kanit). If null, text is skipped. */
   fontPath?: string | null
+  /** Hard cap on output length (seconds) via `-t`. When set, ffmpeg stops at
+   * this duration regardless of source/audio length (default: unset = no cap). */
+  maxDuration?: number
   output: string
 }
 
@@ -231,6 +234,13 @@ export function buildFfmpegArgs(spec: ComposeSpec): string[] {
   args.push('-map', aout)
   args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20')
   args.push('-c:a', 'aac', '-b:a', '192k')
+  // Optional hard cap: stop at maxDuration seconds no matter how long the
+  // source/audio is. `-shortest` alone cuts to the shortest stream, which is
+  // unreliable (looped background + keep audio are infinite; replace/mix cut
+  // to the audio length). This makes the length deterministic.
+  if (spec.maxDuration && spec.maxDuration > 0) {
+    args.push('-t', String(spec.maxDuration))
+  }
   args.push('-shortest', '-y', spec.output)
   return args
 }
