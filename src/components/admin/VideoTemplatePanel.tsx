@@ -356,6 +356,19 @@ export function VideoTemplatePanel() {
                       <option value="logo">logo</option>
                     </select>
                   </label>
+                  {s.imageSlotType && (() => {
+                    const pid = slotProduct[i] ?? ''
+                    const prod = pid ? catalog.find((x) => x.id === pid) : null
+                    return (
+                      <label className="text-xs">รูปเมนู
+                        <select className="select select-bordered select-xs ml-1 max-w-[12rem]" value={pid} onChange={(e) => setSlotProduct((prev) => ({ ...prev, [i]: e.target.value }))} data-testid={`wp4-scene-img-${i}`}>
+                          <option value="">(ยังไม่เลือก)</option>
+                          {catalog.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                        {prod?.image_url ? <img src={prod.image_url} alt={prod.name} className="inline-block w-8 h-8 object-cover rounded border ml-1 align-middle" /> : <span className="text-[10px] text-brand-muted ml-1">ไม่มีรูป</span>}
+                      </label>
+                    )
+                  })()}
                   <button type="button" className="btn btn-xs btn-error btn-outline" onClick={() => removeScene(i)}>ลบฉาก</button>
                 </div>
               ))}
