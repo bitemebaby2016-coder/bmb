@@ -252,6 +252,10 @@ export function VideoTemplatePanel() {
     <div className="space-y-6">
       <section className="card p-4" data-testid="wp4-template-section">
         <h2 className="text-lg font-bold text-brand-accent mb-2">🎞️ WP4 — เทมเพลตวิดีโอ (Storyboard + ffmpeg)</h2>
+        <div className="mb-3 text-xs bg-base-200 rounded p-2 leading-relaxed" data-testid="wp4-mode-banner">
+          <div className="font-semibold text-brand-fg">🆓 โหมดนี้ = ไม่เสียเงิน (compose)</div>
+          <div className="text-brand-muted">ใช้ ffmpeg ประกอบวิดีโอจากเทมเพลต + ภาพเมนูของคุณเอง ไม่พึ่ง OpenRouter — ส่วน "สร้างวิดีโอ" แบบ seedance ด้านบน (ตาราง Prompt/Model) = เสียเงิน</div>
+        </div>
 
         {/* Create template */}
         <div className="mb-4" data-testid="wp4-template-create">
@@ -383,7 +387,7 @@ export function VideoTemplatePanel() {
 
             {/* Brand text */}
             <div className="mb-3">
-              <div className="text-sm font-semibold mb-1">ข้อความแบรนด์</div>
+              <div className="text-sm font-semibold mb-1">ขั้นที่ 1 · ข้อความแบรนด์</div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <input className="input input-bordered input-sm" placeholder="ชื่อแบรนด์" value={brand.brandName} onChange={(e) => setBrand({ ...brand, brandName: e.target.value })} data-testid="wp4-c-brand" />
                 <input className="input input-bordered input-sm" placeholder="ข้อความหลัก" value={brand.headline} onChange={(e) => setBrand({ ...brand, headline: e.target.value })} data-testid="wp4-c-headline" />
@@ -395,7 +399,8 @@ export function VideoTemplatePanel() {
             {/* Menu image per slot */}
             {slotScenes.length > 0 && (
               <div className="mb-3">
-                <div className="text-sm font-semibold mb-1">ภาพเมนูต่อช่อง</div>
+                <div className="text-sm font-semibold mb-1">ขั้นที่ 2 · วัตถุดิบ (ภาพเมนูต่อฉาก)</div>
+                <div className="text-[11px] text-brand-muted mb-1">เลือกเมนูของคุณใส่แทนแต่ละฉาก — นี่คือการเปลี่ยนวัตถุดิบ (ไม่ต้องใช้ prompt ของส่วนเสียเงิน)</div>
                 {slotScenes.map((s) => (
                   <div key={s.sceneIndex} className="flex items-center gap-2 mb-1" data-testid={`wp4-slot-${s.sceneIndex}`}>
                     <span className="text-xs w-20">ฉาก {s.sceneIndex + 1}</span>
@@ -455,6 +460,7 @@ export function VideoTemplatePanel() {
                 </div>
               </div>
               <div className="text-xs text-brand-muted max-w-xs">
+                <div className="font-semibold text-brand-fg mb-1">ขั้นที่ 3 · พรีวิวและติดคิว</div>
                 {warnings.length > 0
                   ? <div className="text-warning">ช่องภาพที่ยังไม่มีภาพ: ฉาก {warnings.map((w) => w + 1).join(', ')} — จะโชว์ placeholder</div>
                   : <div>พรีวิว 9:16 ฝั่ง client (ร่างกายจริง เรนเดอร์ด้วย ffmpeg บนโฮสต์)</div>}
@@ -469,12 +475,15 @@ export function VideoTemplatePanel() {
       <section className="card p-4" data-testid="wp4-jobs-section">
         <h2 className="text-lg font-bold text-brand-accent mb-2">📋 สถานะงาน compose (3 รายการล่าสุด)</h2>
         <div className="overflow-x-auto">
-          <table className="table table-sm"><thead><tr><th>Job</th><th>Template</th><th>Status</th><th>Output</th></tr></thead><tbody>
+          <table className="table table-sm"><thead><tr><th>Job</th><th>Template</th><th>สถานะ</th><th>Output</th></tr></thead><tbody>
             {jobs.slice(0, 3).map((j) => (
               <tr key={j.id}>
                 <td className="max-w-xs truncate">{j.id}</td>
-                <td>{j.template_id}</td>
-                <td>{j.status}{j.error ? ` · ${j.error}` : ''}</td>
+                <td className="max-w-xs truncate">{j.template_id}</td>
+                <td>
+                  <span className={`badge ${j.status === 'completed' ? 'badge-success' : j.status === 'failed' ? 'badge-error' : j.status === 'running' ? 'badge-warning' : 'badge-ghost'}`}>{j.status}</span>
+                  {j.error && <div className="text-[10px] text-error truncate max-w-xs" title={j.error}>{j.error}</div>}
+                </td>
                 <td>{j.output_url ? <a className="link" href={j.output_url} target="_blank" rel="noreferrer">เปิด</a> : '-'}</td>
               </tr>
             ))}
