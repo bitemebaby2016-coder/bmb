@@ -1,14 +1,14 @@
 // BMB Edge Function: video-compose-worker (WP4 template-based promo)
-// Admin-only HTTP entry. Claims a pending video_compose_jobs row and composes it
-// via the shared core in ./compose.ts (also used by the standalone poll.ts).
+// Admin-only HTTP entry. QUEUE-ONLY: verifies the job exists and returns
+// immediately so the admin UI is not blocked for the whole ffmpeg render.
+// The actual compose is executed by the local worker container (poll.ts)
+// which polls video_compose_jobs for pending rows every few seconds.
 //
-// INFRA: ffmpeg + ffprobe + Thai fonts must be installed on the host
-// (FFMPEG_PATH, FFPROBE_PATH, THAI_FONT_PATH). Edge functions do NOT ship ffmpeg —
-// when FFMPEG_PATH is unset the worker fails closed with ERR_FFMPEG_UNCONFIGURED.
-// The canonical, unit-tested command builder + ffprobe helpers live in
+// INFRA: the ffmpeg host runs the `bmb-video` container (Dockerfile in
+// video-compose-worker/). Edge functions do NOT ship ffmpeg — never render
+// here. The canonical, unit-tested command builder + ffprobe helpers live in
 // ../_shared/videoCompose.ts.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { makeAdmin, processJob } from './compose.ts'
 
 const SB_URL = Deno.env.get('SUPABASE_URL') || ''
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
@@ -45,7 +45,17 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({})) as { job_id?: string }
   if (!body.job_id) return json({ error: 'ERR_JOB_REQUIRED' }, 400)
+
+  // Queue-only handoff: confirm the job exists, then return at once.
+  // The local container poller (poll.ts) claims pending jobs and renders.
   const admin = createClient(SB_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { status, body: out } = await processJob(admin, body.job_id)
-  return json(out, status)
+  const { data: job, error: readErr } = await admin
+    .from('video_compose_jobs')
+    .select('id,status')
+    .eq('id', body.job_id)
+    .maybeSingle()
+  if (readErr) return json({ error: readErr.message }, 500)
+  if (!job) return json({ error: 'ERR_JOB_NOT_FOUND' }, 404)
+
+  return json({ job_id: job.id, status: 'queued', detail: 'handed off to local worker poller' })
 })

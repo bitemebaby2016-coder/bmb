@@ -52,7 +52,7 @@ export interface BuildOverlaySpecInput {
 }
 
 export const DEFAULT_BRAND_NAME = 'Bite Me Baby'
-export const MAX_OVERLAY_MENUS = 6
+export const MAX_OVERLAY_MENUS = 12
 
 /** Default brand text used when the admin has not typed anything. */
 export function defaultVideoPromoBrand(): VideoPromoBrand {

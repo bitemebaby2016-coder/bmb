@@ -45,7 +45,7 @@ describe('videoPromo buildOverlaySpec', () => {
   })
 
   it('caps menu frames at MAX_OVERLAY_MENUS', () => {
-    const many: VideoPromoMenuRef[] = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, name: `เมนู${i}`, image_url: `https://x/${i}.jpg` }))
+    const many: VideoPromoMenuRef[] = Array.from({ length: MAX_OVERLAY_MENUS + 2 }, (_, i) => ({ id: `p${i}`, name: `เมนู${i}`, image_url: `https://x/${i}.jpg` }))
     const spec = buildOverlaySpec({ brand, menus: many })
     expect(spec!.menuFrames).toHaveLength(MAX_OVERLAY_MENUS)
   })
