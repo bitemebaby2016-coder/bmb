@@ -141,28 +141,36 @@ export function buildFfmpegArgs(spec: ComposeSpec): string[] {
   const args: string[] = []
 
   // --- Inputs ---
+  // Track the input index with a dedicated counter (NOT args.length, which
+  // counts array elements — each `-i` adds two elements, so args.length is not
+  // the ffmpeg input index).
+  let inputIdx = 0
   if (spec.background.type === 'video' && spec.background.loop) args.push('-stream_loop', '-1')
   args.push('-i', spec.background.url)
+  inputIdx += 1
 
   const imageInputs: number[] = []
   for (const scene of spec.scenes) {
     if (scene.image_url) {
-      imageInputs.push(args.length)
+      imageInputs.push(inputIdx)
       args.push('-i', scene.image_url)
+      inputIdx += 1
     }
   }
 
   let logoInput = -1
   if (spec.logoUrl) {
-    logoInput = args.length
+    logoInput = inputIdx
     args.push('-i', spec.logoUrl)
+    inputIdx += 1
   }
 
   const audio = spec.audio ?? null
   let audioInput = -1
   if (audio && audio.mode !== 'keep' && audio.url) {
-    audioInput = args.length
+    audioInput = inputIdx
     args.push('-i', audio.url)
+    inputIdx += 1
   }
 
   // --- filter_complex ---
