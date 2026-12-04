@@ -53,6 +53,7 @@ export function VideoTemplatePanel() {
   // Compose ingredients
   const [brand, setBrand] = useState<VideoPromoBrand>(() => defaultVideoPromoBrand())
   const [slotProduct, setSlotProduct] = useState<Record<number, string>>({})
+  const [galleryScene, setGalleryScene] = useState(0)
   const [audioMode, setAudioMode] = useState<'replace' | 'mix' | 'keep'>('keep')
   const [audioFile, setAudioFile] = useState<PickedFile | null>(null)
   const [logoFile, setLogoFile] = useState<PickedFile | null>(null)
@@ -401,15 +402,52 @@ export function VideoTemplatePanel() {
               <div className="mb-3">
                 <div className="text-sm font-semibold mb-1">ขั้นที่ 2 · วัตถุดิบ (ภาพเมนูต่อฉาก)</div>
                 <div className="text-[11px] text-brand-muted mb-1">เลือกเมนูของคุณใส่แทนแต่ละฉาก — นี่คือการเปลี่ยนวัตถุดิบ (ไม่ต้องใช้ prompt ของส่วนเสียเงิน)</div>
-                {slotScenes.map((s) => (
-                  <div key={s.sceneIndex} className="flex items-center gap-2 mb-1" data-testid={`wp4-slot-${s.sceneIndex}`}>
-                    <span className="text-xs w-20">ฉาก {s.sceneIndex + 1}</span>
-                    <select className="select select-bordered select-sm flex-1" value={slotProduct[s.sceneIndex] ?? ''} onChange={(e) => setSlotProduct((prev) => ({ ...prev, [s.sceneIndex]: e.target.value }))}>
-                      <option value="">(ยังไม่เลือก — โชว์ placeholder)</option>
-                      {catalog.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
+
+                {/* Menu catalog gallery — เห็นรูปจริง คลิกเพื่อใส่ลงฉากที่เลือก */}
+                <div className="border border-base-300 rounded p-2 mb-2 bg-base-200/40" data-testid="wp4-menu-gallery">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="text-xs font-semibold">คลังเมนูของคุณ ({catalog.length})</span>
+                    <label className="text-xs">ใส่รูปนี้ในฉาก
+                      <select className="select select-bordered select-xs ml-1" value={galleryScene} onChange={(e) => setGalleryScene(Number(e.target.value))} data-testid="wp4-gallery-scene">
+                        {slotScenes.map((s) => <option key={s.sceneIndex} value={s.sceneIndex}>ฉาก {s.sceneIndex + 1}</option>)}
+                      </select>
+                    </label>
                   </div>
-                ))}
+                  {catalog.length === 0 ? (
+                    <div className="text-xs text-error">ยังไม่มีเมนูใน admin — เพิ่มสินค้า/เมนูก่อน แล้วค่อยกลับมาเลือก</div>
+                  ) : (
+                    <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
+                      {catalog.map((p) => (
+                        <button key={p.id} type="button" className={`border rounded p-1 text-left ${slotProduct[galleryScene] === p.id ? 'border-primary bg-primary/10' : 'border-base-300'}`} onClick={() => setSlotProduct((prev) => ({ ...prev, [galleryScene]: p.id }))} data-testid={`wp4-gallery-pick-${p.id}`}>
+                          {p.image_url ? <img src={p.image_url} alt={p.name} className="w-full h-16 object-cover rounded" /> : <div className="w-full h-16 bg-base-300 rounded flex items-center justify-center text-[10px]">ไม่มีรูป</div>}
+                          <div className="text-[10px] truncate mt-0.5">{p.name}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {slotScenes.map((s) => {
+                  const pid = slotProduct[s.sceneIndex] ?? ''
+                  const prod = pid ? catalog.find((x) => x.id === pid) : null
+                  return (
+                    <div key={s.sceneIndex} className="flex items-center gap-2 mb-1" data-testid={`wp4-slot-${s.sceneIndex}`}>
+                      <span className="text-xs w-20">ฉาก {s.sceneIndex + 1}</span>
+                      {prod?.image_url ? (
+                        <a href={prod.image_url} target="_blank" rel="noreferrer" className="shrink-0" data-testid={`wp4-slot-thumb-${s.sceneIndex}`}>
+                          <img src={prod.image_url} alt={prod.name} className="w-12 h-12 object-cover rounded border" />
+                        </a>
+                      ) : (
+                        <div className="w-12 h-12 bg-base-300 rounded shrink-0 flex items-center justify-center text-[10px]" data-testid={`wp4-slot-thumb-${s.sceneIndex}`}>ไม่มีรูป</div>
+                      )}
+                      <select className="select select-bordered select-sm flex-1" value={pid} onChange={(e) => setSlotProduct((prev) => ({ ...prev, [s.sceneIndex]: e.target.value }))}>
+                        <option value="">(ยังไม่เลือก — โชว์ placeholder)</option>
+                        {catalog.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </div>
+                  )
+                })}
+                <div className="text-[11px] text-brand-muted mt-1">รูปที่ซ้อนในวิดีโอคือ image_url ของเมนูที่เลือก · ถ้าอยากได้เมนูใหม่ให้เพิ่มสินค้าใน admin ก่อน</div>
               </div>
             )}
 
