@@ -65,6 +65,15 @@ export function MarketingGrowthPanel() {
 
   useEffect(() => { void load() }, [load])
 
+  // Auto-refresh the video job list while any job is pending/running, so the
+  // user sees progress without manually reloading (the invoke runs server-side).
+  useEffect(() => {
+    const active = videos.some((v) => v.status === 'pending' || v.status === 'running')
+    if (!active) return
+    const t = setInterval(() => { void listVideoJobs().then(setVideos).catch(() => {}) }, 5000)
+    return () => clearInterval(t)
+  }, [videos])
+
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true)
     try { await fn(); showToast(ok, 'success'); await load() }

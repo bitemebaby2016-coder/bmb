@@ -170,23 +170,10 @@ export async function createVideoJob(input: {
     return data as VideoJobRow
   }
 
-  const { error: invokeErr } = await supabase.functions.invoke('video-gen', { body: { job_id: id } })
-  if (invokeErr) {
-    // Surface the function's real error body (e.g. 402 insufficient credits)
-    // instead of the generic "non-2xx" message.
-    let detail = invokeErr.message
-    try {
-      const ctx = (invokeErr as { context?: Response }).context
-      if (ctx) {
-        const b = await ctx.clone().json().catch(() => null) as { error?: string; detail?: string; attempts?: string[] } | null
-        if (b) {
-          detail = [b.error, b.detail, Array.isArray(b.attempts) ? b.attempts.join(' · ') : ''].filter(Boolean).join(' — ').slice(0, 300) || detail
-        }
-      }
-    } catch { /* keep generic message */ }
-    await supabase.from('marketing_video_jobs').update({ status: 'failed', error: detail, updated_at: new Date().toISOString() }).eq('id', id)
-    throw new Error(detail)
-  }
+  // Fire-and-forget: the edge function submits + polls + downloads server-side
+  // (up to ~180s). Do NOT block the UI for the whole render — the admin panel
+  // auto-refreshes the job list while status is pending/running.
+  void supabase.functions.invoke('video-gen', { body: { job_id: id } }).catch(() => {})
   const { data, error: readErr } = await supabase.from('marketing_video_jobs').select('*').eq('id', id).single()
   if (readErr) throw new Error(readErr.message)
   return data as VideoJobRow
