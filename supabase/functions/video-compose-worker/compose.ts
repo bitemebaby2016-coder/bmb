@@ -5,6 +5,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
   buildFfmpegArgs,
   buildScenesFromTimestamps,
+  computeDHash,
+  DHASH_FRAME_BYTES,
+  framesToSceneStamps,
   parseSceneTimestamps,
   type ComposeSpec,
 } from '../_shared/videoCompose.ts'
@@ -15,6 +18,10 @@ const FFMPEG_PATH = Deno.env.get('FFMPEG_PATH') || ''
 const FFPROBE_PATH = Deno.env.get('FFPROBE_PATH') || ''
 const THAI_FONT_PATH = Deno.env.get('THAI_FONT_PATH') || ''
 const SCENE_THRESHOLD = Deno.env.get('FFPROBE_SCENE_THRESHOLD') || '0.4'
+// dHash frame-diff detection: 2 frames/sec, flag a scene change when the 64-bit
+// dHash differs by more than this many bits from the previous frame.
+const DHASH_INTERVAL_SEC = Number(Deno.env.get('DHASH_INTERVAL_SEC') || '0.5')
+const DHASH_THRESHOLD_BITS = Number(Deno.env.get('DHASH_THRESHOLD_BITS') || '20')
 // Hard cap on output length (seconds). Defaults to 15 so a generated promo never
 // exceeds ~15s even when the source video or audio is longer. Set 0 to disable.
 const MAX_DURATION = Number(Deno.env.get('COMPOSE_MAX_DURATION') || '15')
@@ -92,10 +99,28 @@ async function downloadSource(url: string, jobId: string): Promise<string> {
   return path
 }
 
+/** Read the source duration (seconds) via ffprobe; 0 when unavailable. */
+async function probeDuration(local: string): Promise<number> {
+  if (!FFPROBE_PATH) return 0
+  try {
+    const cmd = new Deno.Command(FFPROBE_PATH, {
+      args: ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', local],
+      stdout: 'piped', stderr: 'piped',
+    })
+    const { code, stdout } = await cmd.output()
+    if (code !== 0) return 0
+    const n = Number(new TextDecoder().decode(stdout).trim())
+    return Number.isFinite(n) && n > 0 ? n : 0
+  } catch { return 0 }
+}
+
 /**
  * Auto-detect scenes for a template with no storyboard yet. Returns the freshly
  * inserted SceneRow[] (or [] when detection is unavailable / produced nothing).
- * Failures are swallowed so the caller can fall back / fail closed.
+ * Detection = union of ffprobe scene-score cuts (hard cuts) and dHash frame-diffs
+ * (catches crossfades/slideshows that never trip scene score), with an even-split
+ * fallback (~2s per scene) so a usable storyboard is produced whenever the video
+ * is readable. Failures are swallowed so the caller can fall back / fail closed.
  */
 export async function autoDetectScenes(
   admin: Admin,
@@ -103,28 +128,59 @@ export async function autoDetectScenes(
   sourceUrl: string,
   jobId: string,
 ): Promise<SceneRow[]> {
-  if (!FFPROBE_PATH) return []
   let local = ''
   try {
     local = await downloadSource(sourceUrl, jobId)
-    const args = [
-      '-v', 'error',
-      '-f', 'lavfi',
-      '-i', `movie=${local},select=gt(scene\\,${SCENE_THRESHOLD})`,
-      '-show_entries', 'frame=pts_time',
-      '-of', 'csv=p=0',
-    ]
-    const cmd = new Deno.Command(FFPROBE_PATH, { args, stdout: 'piped', stderr: 'piped' })
-    const { code, stdout } = await cmd.output()
-    if (code !== 0) return []
-    const raw = new TextDecoder().decode(stdout)
-    const stamps = parseSceneTimestamps(raw)
-    if (stamps.length === 0) return []
-    // ffprobe reports scene-change points; extend the tail so the final scene
-    // always covers to the end (ffmpeg -shortest clamps to the real duration).
-    const last = stamps[stamps.length - 1]
-    const duration = last + 60
-    const detected = buildScenesFromTimestamps(stamps, duration, 1)
+
+    // 1) ffprobe scene-score cuts (hard cuts)
+    const stamps: number[] = []
+    if (FFPROBE_PATH) {
+      const args = [
+        '-v', 'error',
+        '-f', 'lavfi',
+        '-i', `movie=${local},select=gt(scene\\,${SCENE_THRESHOLD})`,
+        '-show_entries', 'frame=pts_time',
+        '-of', 'csv=p=0',
+      ]
+      const cmd = new Deno.Command(FFPROBE_PATH, { args, stdout: 'piped', stderr: 'piped' })
+      const { code, stdout } = await cmd.output()
+      if (code === 0) stamps.push(...parseSceneTimestamps(new TextDecoder().decode(stdout)))
+    }
+
+    // 2) dHash frame-diffs (crossfades / slideshows)
+    if (FFMPEG_PATH && DHASH_INTERVAL_SEC > 0) {
+      const fps = 1 / DHASH_INTERVAL_SEC
+      const cmd = new Deno.Command(FFMPEG_PATH, {
+        args: ['-v', 'error', '-i', local, '-vf', `fps=${fps},scale=9:8,format=gray`, '-f', 'rawvideo', '-'],
+        stdout: 'piped', stderr: 'piped',
+      })
+      const { code, stdout } = await cmd.output()
+      if (code === 0) {
+        const buf = stdout
+        const hashes: bigint[] = []
+        for (let off = 0; off + DHASH_FRAME_BYTES <= buf.length; off += DHASH_FRAME_BYTES) {
+          hashes.push(computeDHash(buf.slice(off, off + DHASH_FRAME_BYTES)))
+        }
+        stamps.push(...framesToSceneStamps(hashes, DHASH_INTERVAL_SEC, DHASH_THRESHOLD_BITS))
+      }
+    }
+
+    // 3) union + sort + dedupe (0.01s resolution)
+    const changes = Array.from(new Set(stamps.map((t) => Math.round(t * 100) / 100))).sort((a, b) => a - b)
+
+    // 4) real duration; even-split fallback (~2s per scene, 2..8 scenes) when
+    //    fewer than 2 usable cuts were found
+    let duration = await probeDuration(local)
+    if (duration <= 0) duration = changes.length > 0 ? changes[changes.length - 1] + 60 : 0
+    if (duration <= 0) return []
+    if (changes.length < 2) {
+      const target = Math.min(8, Math.max(2, Math.round(duration / 2)))
+      const step = duration / target
+      for (let i = 1; i < target; i += 1) changes.push(Math.round(step * i * 100) / 100)
+      changes.sort((a, b) => a - b)
+    }
+
+    const detected = buildScenesFromTimestamps(changes, duration, 1)
     if (detected.length === 0) return []
 
     const rows: SceneRow[] = detected.map((s) => ({

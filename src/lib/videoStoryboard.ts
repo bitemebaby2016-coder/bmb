@@ -220,7 +220,11 @@ export function normalizeTextZone(zone: TextZone | null | undefined): TextZone {
 
 /**
  * Parse the raw stdout of an ffprobe scene-detection pass into a sorted,
- * de-duplicated list of scene-change timestamps (seconds).
+ * de-duplicated list of scene-change timestamps (seconds), plus the dHash
+ * perceptual helpers used to catch crossfades/slideshows.
  * Canonical implementation lives in supabase/functions/_shared/videoCompose.ts.
  */
-export { parseSceneTimestamps, buildScenesFromTimestamps } from './ffmpegCompose'
+export {
+  parseSceneTimestamps, buildScenesFromTimestamps,
+  computeDHash, hammingDistance, framesToSceneStamps, DHASH_FRAME_BYTES,
+} from './ffmpegCompose'

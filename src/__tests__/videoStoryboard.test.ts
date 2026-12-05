@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildScenesFromTimestamps, buildStoryboardJson, emptyImageSlotWarnings, normalizeScenes,
+  buildScenesFromTimestamps, buildStoryboardJson, computeDHash, DHASH_FRAME_BYTES,
+  emptyImageSlotWarnings, framesToSceneStamps, hammingDistance, normalizeScenes,
   normalizeTextZone, parseSceneTimestamps, readStoryboardJson, sceneAtTime, storyboardDuration,
   validateIngredients, type ComposeIngredients, type StoryboardScene,
 } from '../lib/videoStoryboard'
@@ -126,5 +127,62 @@ describe('buildScenesFromTimestamps', () => {
   it('ignores change points outside (0, duration)', () => {
     const out = buildScenesFromTimestamps([0, 3, 99], 10)
     expect(out.map((s) => [s.startTime, s.endTime])).toEqual([[0, 3], [3, 10]])
+  })
+})
+
+describe('computeDHash', () => {
+  it('produces a 64-bit hash from a 9x8 grayscale frame', () => {
+    const frame = new Uint8Array(DHASH_FRAME_BYTES).fill(128)
+    const h = computeDHash(frame)
+    expect(typeof h).toBe('bigint')
+    expect(h).toBe(0n) // flat frame: no pixel is greater than its left neighbour
+  })
+  it('sets bits where a pixel is brighter than its left neighbour', () => {
+    const frame = new Uint8Array(DHASH_FRAME_BYTES).fill(0)
+    frame[1] = 255 // row 0, x=1 brighter than x=0
+    const h = computeDHash(frame)
+    // The first comparison (y=0,x=1) is shifted left 63 times → lands on bit 63.
+    expect(h).toBe(1n << 63n)
+  })
+  it('is order-sensitive (different gradients hash differently)', () => {
+    const a = new Uint8Array(DHASH_FRAME_BYTES)
+    const b = new Uint8Array(DHASH_FRAME_BYTES)
+    for (let i = 0; i < DHASH_FRAME_BYTES; i += 1) { a[i] = i * 4; b[i] = 255 - i * 4 }
+    expect(computeDHash(a)).not.toBe(computeDHash(b))
+  })
+})
+
+describe('hammingDistance', () => {
+  it('is 0 for identical hashes', () => {
+    expect(hammingDistance(123n, 123n)).toBe(0)
+  })
+  it('counts differing bits', () => {
+    expect(hammingDistance(0n, 0b1011n)).toBe(3)
+    expect(hammingDistance(0b1111n, 0b0000n)).toBe(4)
+  })
+  it('handles the full 64-bit range', () => {
+    const hi = 1n << 63n
+    expect(hammingDistance(0n, hi)).toBe(1)
+    expect(hammingDistance(hi, hi)).toBe(0)
+  })
+})
+
+describe('framesToSceneStamps', () => {
+  it('flags frames whose hash differs by more than thresholdBits', () => {
+    const flat = new Uint8Array(DHASH_FRAME_BYTES).fill(100)
+    const hashes = [computeDHash(flat), computeDHash(flat)]
+    expect(framesToSceneStamps(hashes, 0.5, 20)).toEqual([])
+  })
+  it('records a change at i * intervalSec', () => {
+    const a = new Uint8Array(DHASH_FRAME_BYTES)
+    const b = new Uint8Array(DHASH_FRAME_BYTES)
+    for (let i = 0; i < DHASH_FRAME_BYTES; i += 1) { a[i] = i * 4; b[i] = 255 - i * 4 }
+    const hashes = [computeDHash(a), computeDHash(b), computeDHash(b)]
+    const stamps = framesToSceneStamps(hashes, 0.5, 5)
+    expect(stamps).toEqual([0.5])
+  })
+  it('returns [] for fewer than 2 hashes or bad interval', () => {
+    expect(framesToSceneStamps([1n], 0.5)).toEqual([])
+    expect(framesToSceneStamps([1n, 2n], 0)).toEqual([])
   })
 })

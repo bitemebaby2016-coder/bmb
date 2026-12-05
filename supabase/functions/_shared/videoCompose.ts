@@ -340,3 +340,60 @@ export function buildScenesFromTimestamps(
   const usable = merged.length > 0 ? merged : spans.slice(0, 1)
   return usable.map((s, i) => ({ sceneIndex: i, startTime: s.startTime, endTime: s.endTime }))
 }
+
+// ============================================
+// Perceptual-hash scene detection (pure)
+// Crossfades / slideshows never trip ffprobe's scene score, so the worker also
+// extracts low-res grayscale frames and compares dHashes to find "big picture
+// change" points. Pure + I/O-free so it is unit-testable and shared.
+// ============================================
+
+/** dHash frame size: 9x8 grayscale bytes → 8x8 = 64-bit hash. */
+export const DHASH_WIDTH = 9
+export const DHASH_HEIGHT = 8
+/** Bytes per raw frame produced by `ffmpeg -vf scale=9:8,format=gray`. */
+export const DHASH_FRAME_BYTES = DHASH_WIDTH * DHASH_HEIGHT
+
+/**
+ * Compute the 64-bit dHash of one 9x8 grayscale frame (row-major bytes).
+ * Each bit compares a pixel to its left neighbour. Returns a bigint so the
+ * full 64 bits survive (bit 63 set is fine). Pure.
+ */
+export function computeDHash(frame: Uint8Array): bigint {
+  let hash = 0n
+  for (let y = 0; y < DHASH_HEIGHT; y += 1) {
+    for (let x = 1; x < DHASH_WIDTH; x += 1) {
+      const left = frame[y * DHASH_WIDTH + (x - 1)] ?? 0
+      const cur = frame[y * DHASH_WIDTH + x] ?? 0
+      hash = (hash << 1n) | (cur > left ? 1n : 0n)
+    }
+  }
+  return hash
+}
+
+/** Hamming distance between two 64-bit hashes (0..64). Pure. */
+export function hammingDistance(a: bigint, b: bigint): number {
+  let x = a ^ b
+  let n = 0
+  while (x !== 0n) { n += Number(x & 1n); x >>= 1n }
+  return n
+}
+
+/**
+ * Turn a sequence of per-frame dHashes (fixed `intervalSec` apart) into
+ * scene-change timestamps: a change is recorded at frame i when the hash
+ * differs from the previous frame by more than `thresholdBits` bits. Pure.
+ */
+export function framesToSceneStamps(
+  hashes: bigint[],
+  intervalSec: number,
+  thresholdBits = 20,
+): number[] {
+  const step = Number.isFinite(intervalSec) && intervalSec > 0 ? intervalSec : 0
+  const limit = Number.isFinite(thresholdBits) ? thresholdBits : 20
+  const out: number[] = []
+  for (let i = 1; i < hashes.length; i += 1) {
+    if (hammingDistance(hashes[i - 1], hashes[i]) > limit) out.push(i * step)
+  }
+  return out
+}
