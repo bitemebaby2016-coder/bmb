@@ -115,7 +115,7 @@ export function VideoTemplatePanel() {
   useEffect(() => {
     setSceneDraft(selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined) : [])
     setSlotProduct({})
-  }, [selected])
+  }, [selectedId])
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true)
@@ -247,17 +247,20 @@ export function VideoTemplatePanel() {
     if (!selected) { showToast('เลือกเทมเพลตก่อน', 'error'); return }
     const v = validateIngredients(ingredients)
     if (!v.ok) { showToast(v.errors[0], 'error'); return }
-    await run(() => createComposeJob({ template_id: selected.id, ingredients }), 'ติดคิวงาน compose แล้ว')
+    await run(async () => {
+      await updateVideoTemplate(selected.id, { scenes: sceneDraft })
+      await createComposeJob({ template_id: selected.id, ingredients })
+    }, 'บันทึก storyboard + ติดคิว compose แล้ว')
   }
 
   useEffect(() => {
-    const ss = selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined).filter((s) => s.imageSlotType) : []
+    const ss = sceneDraft.filter((s) => s.imageSlotType)
     if (ss.length > 0 && !ss.some((s) => s.sceneIndex === galleryScene)) setGalleryScene(ss[0].sceneIndex)
-  }, [selected, galleryScene])
+  }, [sceneDraft, galleryScene])
 
   if (loading) return <div className="card p-4 text-sm text-brand-muted">กำลังโหลดเทมเพลต…</div>
 
-  const slotScenes = selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined).filter((s) => s.imageSlotType) : []
+  const slotScenes = sceneDraft.filter((s) => s.imageSlotType)
 
   return (
     <div className="space-y-6">
