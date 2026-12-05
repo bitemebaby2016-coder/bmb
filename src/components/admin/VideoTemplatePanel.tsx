@@ -258,6 +258,15 @@ export function VideoTemplatePanel() {
     if (ss.length > 0 && !ss.some((s) => s.sceneIndex === galleryScene)) setGalleryScene(ss[0].sceneIndex)
   }, [sceneDraft, galleryScene])
 
+  // Auto-refresh compose job list while a job is in flight
+  useEffect(() => {
+    if (!jobs.some((j) => j.status === 'pending' || j.status === 'running')) return
+    const t = setInterval(() => {
+      listComposeJobs().then((j) => setJobs(j)).catch(() => {})
+    }, 5000)
+    return () => clearInterval(t)
+  }, [jobs])
+
   if (loading) return <div className="card p-4 text-sm text-brand-muted">กำลังโหลดเทมเพลต…</div>
 
   const slotScenes = sceneDraft.filter((s) => s.imageSlotType)
