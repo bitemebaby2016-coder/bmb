@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildDrawText, buildEnable, buildFfmpegArgs, buildFfmpegCommand,
-  buildScaleCropFilter, escapeDrawText, type ComposeSpec,
+  buildDrawText, buildEnable, buildFadeFilter, buildFfmpegArgs, buildFfmpegCommand,
+  buildRotateFilter, buildScaleCropFilter, buildSlideX, buildZoompanFilter, escapeDrawText,
+  type ComposeSpec,
 } from '../lib/ffmpegCompose'
 
 const base: ComposeSpec = {
-  background: { type: 'video', url: 'https://x/ref.mp4', loop: true },
+  base: { type: 'video', url: 'https://x/ref.mp4', loop: true },
   scenes: [
     { sceneIndex: 0, startTime: 0, endTime: 5, image_url: 'https://x/p1.jpg', text: 'WE ARE OPEN', textZone: { x: 0.1, y: 0.1, w: 0.8, h: 0.2 } },
     { sceneIndex: 1, startTime: 5, endTime: 10, image_url: 'https://x/p2.jpg' },
@@ -48,17 +49,17 @@ describe('buildFfmpegArgs', () => {
     const args = buildFfmpegArgs(base)
     expect(args.slice(0, 2)).toEqual(['-stream_loop', '-1'])
   })
-  it('does not loop an image background', () => {
-    const args = buildFfmpegArgs({ ...base, background: { type: 'image', url: 'https://x/bg.jpg' } })
+  it('does not loop an image base', () => {
+    const args = buildFfmpegArgs({ ...base, base: { type: 'image', url: 'https://x/bg.jpg' } })
     expect(args.slice(0, 2)).toEqual(['-i', 'https://x/bg.jpg'])
     expect(args).not.toContain('-stream_loop')
   })
-  it('scales/crops bg and overlays each scene image with enable', () => {
+  it('scales/crops base and overlays each scene image with enable', () => {
     const args = buildFfmpegArgs(base)
     const fc = args[args.indexOf('-filter_complex') + 1]
-    expect(fc).toContain('scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[bg]')
-    expect(fc).toContain("overlay=x=(W-w)/2:y=H*0.30:enable='between(t,0,5)'")
-    expect(fc).toContain("overlay=x=(W-w)/2:y=H*0.30:enable='between(t,5,10)'")
+    expect(fc).toContain('scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[basev]')
+    expect(fc).toContain("overlay=x='(W-w)/2':y=H*0.30:enable='between(t,0,5)'")
+    expect(fc).toContain("overlay=x='(W-w)/2':y=H*0.30:enable='between(t,5,10)'")
   })
   it('draws Thai text only when a font path is set', () => {
     const withFont = buildFfmpegArgs(base).join(';')
@@ -110,5 +111,69 @@ describe('buildFfmpegArgs', () => {
   it('ignores non-positive maxDuration', () => {
     const args = buildFfmpegArgs({ ...base, maxDuration: 0 })
     expect(args).not.toContain('-t')
+  })
+})
+
+describe('effect filter builders', () => {
+  it('buildFadeFilter fades in and out with alpha', () => {
+    const f = buildFadeFilter(0, 4, 0.5)
+    expect(f).toContain('fade=t=in:st=0:d=0.5:alpha=1')
+    expect(f).toContain('fade=t=out:st=3.5:d=0.5:alpha=1')
+  })
+  it('buildZoompanFilter sets output size and frame count', () => {
+    const z = buildZoompanFilter(864, 1536, 4, 30)
+    expect(z).toContain('zoompan=')
+    expect(z).toContain('d=120')
+    expect(z).toContain('s=864x1536')
+  })
+  it('buildRotateFilter oscillates gently', () => {
+    expect(buildRotateFilter()).toContain('rotate=')
+    expect(buildRotateFilter()).toContain('sin')
+  })
+  it('buildSlideX slides in then centers', () => {
+    const x = buildSlideX(2)
+    expect(x).toContain('t,2+0.5')
+    expect(x).toContain('(W-w)/2')
+  })
+})
+
+describe('buildFfmpegArgs effects + backdrop', () => {
+  it('draws backdrop behind the base when present', () => {
+    const args = buildFfmpegArgs({ ...base, backdrop: { type: 'image', url: 'https://x/back.jpg' } })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('[bg]')
+    expect(fc).toContain('[bg][basev]overlay=0:0[v0]')
+    // backdrop is input 0, base is input 1
+    expect(args[1]).toBe('https://x/back.jpg')
+  })
+  it('applies zoom effect via zoompan', () => {
+    const args = buildFfmpegArgs({ ...base, effect: 'zoom' })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('zoompan=')
+  })
+  it('applies rotate effect via rotate + rgba', () => {
+    const args = buildFfmpegArgs({ ...base, effect: 'rotate' })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('format=rgba')
+    expect(fc).toContain('rotate=')
+  })
+  it('applies fade effect via fade alpha', () => {
+    const args = buildFfmpegArgs({ ...base, effect: 'fade' })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('fade=t=in')
+  })
+  it('applies slide effect via slide x expression', () => {
+    const args = buildFfmpegArgs({ ...base, effect: 'slide' })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('overlay=x=\'if(lt(t,')
+  })
+  it('per-scene effect overrides the default', () => {
+    const args = buildFfmpegArgs({
+      ...base,
+      effect: 'none',
+      scenes: [{ sceneIndex: 0, startTime: 0, endTime: 5, image_url: 'https://x/p1.jpg', effect: 'zoom' }],
+    })
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('zoompan=')
   })
 })

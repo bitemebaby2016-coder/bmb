@@ -12,8 +12,25 @@ export type ComposeAspect = '9:16'
 /** How the template audio is handled during composition. */
 export type ComposeAudioMode = 'replace' | 'mix' | 'keep'
 
+/** Motion/transition effect applied to a scene's menu overlay. */
+export type SceneEffect = 'none' | 'fade' | 'zoom' | 'rotate' | 'slide'
+
+/** All supported scene effects (order used for UI pickers). */
+export const SCENE_EFFECTS: SceneEffect[] = ['none', 'fade', 'zoom', 'rotate', 'slide']
+
+/** Default effect when a scene does not specify one. */
+export const DEFAULT_SCENE_EFFECT: SceneEffect = 'fade'
+
 export const COMPOSE_WIDTH = 1080
 export const COMPOSE_HEIGHT = 1920
+
+/** One visual layer (base main clip or backdrop sheet). */
+export interface ComposeLayer {
+  type: 'video' | 'image'
+  url: string
+  /** Loop a video/image layer to cover the full duration. */
+  loop?: boolean
+}
 
 /** Normalized (0..1) rectangle for a text zone inside the 9:16 frame. */
 export interface ComposeTextZone {
@@ -34,6 +51,8 @@ export interface ComposeSceneInput {
   text?: string | null
   /** Normalized text zone (0..1). */
   textZone?: ComposeTextZone | null
+  /** Motion effect for this scene's overlay (defaults to spec.effect). */
+  effect?: SceneEffect
 }
 
 /** Audio handling for composition. */
@@ -58,7 +77,10 @@ export interface ComposeBrand {
 
 /** Full composition specification. */
 export interface ComposeSpec {
-  background: { type: 'video' | 'image'; url: string; loop?: boolean }
+  /** Main clip that plays (ต้นแบบ = source_video_url). */
+  base: ComposeLayer
+  /** Optional sheet behind the base (พื้นหลัง = background_url). */
+  backdrop?: ComposeLayer | null
   width?: number
   height?: number
   scenes: ComposeSceneInput[]
@@ -67,6 +89,8 @@ export interface ComposeSpec {
   logoUrl?: string | null
   /** Path to a Thai-capable TTF (Sarabun/Prompt/Kanit). If null, text is skipped. */
   fontPath?: string | null
+  /** Default motion effect for scenes without an explicit effect. */
+  effect?: SceneEffect
   /** Hard cap on output length (seconds) via `-t`. When set, ffmpeg stops at
    * this duration regardless of source/audio length (default: unset = no cap). */
   maxDuration?: number
@@ -115,15 +139,45 @@ export function buildDrawText(
   height: number,
   start: number,
   end: number,
+  effect: SceneEffect = 'none',
 ): string {
   const z = normalizeComposeZone(zone)
   const x = Math.round(z.x * width)
   const y = Math.round(z.y * height)
+  let alpha = ''
+  if (effect === 'fade') {
+    const d = 0.3
+    const outStart = Math.max(start, end - d)
+    alpha = `:alpha='if(lt(t,${start}+${d}),(t-${start})/${d},if(gt(t,${outStart}),(${end}-t)/${d},1))'`
+  }
   return (
     `drawtext=fontfile='${fontPath}':text='${escapeDrawText(text)}':` +
-    `fontcolor=white:fontsize=${fontSize}:x=${x}:y=${y}:` +
+    `fontcolor=white:fontsize=${fontSize}:x=${x}:y=${y}${alpha}:` +
     `enable='${buildEnable(start, end)}'`
   )
+}
+
+/** Alpha fade in/out filter for an overlay image (needs rgba). */
+export function buildFadeFilter(start: number, end: number, fadeSec = 0.4): string {
+  const d = Number.isFinite(fadeSec) && fadeSec > 0 ? fadeSec : 0.4
+  const outStart = Math.max(start, end - d)
+  return `fade=t=in:st=${start}:d=${d}:alpha=1,fade=t=out:st=${outStart}:d=${d}:alpha=1`
+}
+
+/** Slow zoom (Ken Burns) filter for a still menu image. */
+export function buildZoompanFilter(width: number, height: number, durationSec: number, fps = 30): string {
+  const frames = Math.max(1, Math.round((Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 1) * fps))
+  return `zoompan=z='min(zoom+0.0015,1.5)':d=${frames}:s=${width}x${height}:fps=${fps}`
+}
+
+/** Gentle oscillating rotation filter (needs rgba). */
+export function buildRotateFilter(): string {
+  return `rotate=a='0.05*sin(2*PI*t/4)':fillcolor=none`
+}
+
+/** Overlay x expression that slides the image in from the left over 0.5s. */
+export function buildSlideX(start: number): string {
+  return `if(lt(t,${start}+0.5),-w+(w+(W-w)/2)*(t-${start})/0.5,(W-w)/2)`
 }
 
 function audioGain(volume: number | undefined): number {
@@ -145,15 +199,29 @@ export function buildFfmpegArgs(spec: ComposeSpec): string[] {
   // counts array elements — each `-i` adds two elements, so args.length is not
   // the ffmpeg input index).
   let inputIdx = 0
-  if (spec.background.type === 'video' && spec.background.loop) args.push('-stream_loop', '-1')
-  args.push('-i', spec.background.url)
+
+  // Backdrop (พื้นหลัง / แผ่นรอง) — drawn behind the base.
+  let backdropInput = -1
+  if (spec.backdrop && spec.backdrop.url) {
+    backdropInput = inputIdx
+    if (spec.backdrop.type === 'video' && spec.backdrop.loop) args.push('-stream_loop', '-1')
+    args.push('-i', spec.backdrop.url)
+    inputIdx += 1
+  }
+
+  // Base (ต้นแบบ / main clip) — the clip that plays.
+  const baseInput = inputIdx
+  if (spec.base.type === 'video' && spec.base.loop) args.push('-stream_loop', '-1')
+  args.push('-i', spec.base.url)
   inputIdx += 1
 
+  // Menu images are looped so effects (zoom/fade/rotate) animate over time,
+  // then shifted to the scene start with setpts.
   const imageInputs: number[] = []
   for (const scene of spec.scenes) {
     if (scene.image_url) {
       imageInputs.push(inputIdx)
-      args.push('-i', scene.image_url)
+      args.push('-loop', '1', '-i', scene.image_url)
       inputIdx += 1
     }
   }
@@ -175,19 +243,41 @@ export function buildFfmpegArgs(spec: ComposeSpec): string[] {
 
   // --- filter_complex ---
   const filters: string[] = []
-  filters.push(`[0:v]${buildScaleCropFilter(width, height)}[bg]`)
+  filters.push(`[${baseInput}:v]${buildScaleCropFilter(width, height)}[basev]`)
 
-  let last = 'bg'
+  let last = 'basev'
+  if (backdropInput >= 0) {
+    filters.push(`[${backdropInput}:v]${buildScaleCropFilter(width, height)}[bg]`)
+    filters.push(`[bg][basev]overlay=0:0[v0]`)
+    last = 'v0'
+  }
+
+  const defaultEffect: SceneEffect = spec.effect ?? DEFAULT_SCENE_EFFECT
   let imgIdx = 0
   for (const scene of spec.scenes) {
     if (!scene.image_url) continue
     const inputIndex = imageInputs[imgIdx]
     const tag = `img${imgIdx}`
     const out = `v${imgIdx}`
+    const effect: SceneEffect = scene.effect ?? defaultEffect
+    const dur = Math.max(0.1, scene.endTime - scene.startTime)
     const targetW = Math.round(width * 0.8)
-    filters.push(`[${inputIndex}:v]scale=${targetW}:-1[${tag}]`)
+    const targetH = Math.round((targetW * height) / width)
+
+    let chain = `[${inputIndex}:v]scale=${targetW}:-1`
+    if (effect === 'zoom') {
+      chain += `,${buildZoompanFilter(targetW, targetH, dur, 30)}`
+    } else if (effect === 'rotate') {
+      chain += `,format=rgba,${buildRotateFilter()}`
+    } else if (effect === 'fade') {
+      chain += `,format=rgba,${buildFadeFilter(0, dur)}`
+    }
+    chain += `,setpts=PTS+${scene.startTime}/TB[${tag}]`
+    filters.push(chain)
+
+    const xExpr = effect === 'slide' ? buildSlideX(scene.startTime) : '(W-w)/2'
     filters.push(
-      `[${last}][${tag}]overlay=x=(W-w)/2:y=H*0.30:enable='${buildEnable(scene.startTime, scene.endTime)}'[${out}]`,
+      `[${last}][${tag}]overlay=x='${xExpr}':y=H*0.30:enable='${buildEnable(scene.startTime, scene.endTime)}'[${out}]`,
     )
     last = out
     imgIdx += 1
@@ -206,8 +296,9 @@ export function buildFfmpegArgs(spec: ComposeSpec): string[] {
     for (const scene of spec.scenes) {
       if (!scene.text) continue
       const tag = `t${tIdx}`
+      const effect: SceneEffect = scene.effect ?? defaultEffect
       filters.push(
-        `[${last}]${buildDrawText(scene.text, spec.fontPath, Math.round(height * 0.045), scene.textZone ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.2 }, width, height, scene.startTime, scene.endTime)}[${tag}]`,
+        `[${last}]${buildDrawText(scene.text, spec.fontPath, Math.round(height * 0.045), scene.textZone ?? { x: 0.1, y: 0.1, w: 0.8, h: 0.2 }, width, height, scene.startTime, scene.endTime, effect)}[${tag}]`,
       )
       last = tag
       tIdx += 1
@@ -231,10 +322,10 @@ export function buildFfmpegArgs(spec: ComposeSpec): string[] {
     const gain = audioGain(audio.volume)
     const start = audio.start && audio.start > 0 ? audio.start : 0
     filters.push(`[${audioInput}:a]atrim=start=${start},asetpts=PTS-STARTPTS,volume=${gain}[a2]`)
-    filters.push(`[0:a][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]`)
+    filters.push(`[${baseInput}:a][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]`)
     aout = 'aout'
   } else {
-    aout = '0:a'
+    aout = `${baseInput}:a`
   }
 
   args.push('-filter_complex', filters.join(';'))

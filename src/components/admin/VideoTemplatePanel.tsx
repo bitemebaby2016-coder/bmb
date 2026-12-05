@@ -8,7 +8,8 @@ import {
 } from '@/lib/bmbAdminApi_videoTemplate'
 import {
   emptyImageSlotWarnings, normalizeScenes, parseComposeDraft, storyboardDuration, validateIngredients,
-  type ComposeIngredients, type StoryboardScene, type VideoComposeDraft, type VideoTemplate,
+  DEFAULT_SCENE_EFFECT, SCENE_EFFECTS,
+  type ComposeIngredients, type SceneEffect, type StoryboardScene, type VideoComposeDraft, type VideoTemplate,
 } from '@/lib/videoStoryboard'
 import { defaultVideoPromoBrand, type VideoPromoBrand } from '@/lib/videoPromo'
 import { getWorkerStatus, startWorker, stopWorker } from '@/lib/workerBridge'
@@ -63,6 +64,9 @@ export function VideoTemplatePanel() {
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const audioRef = useRef<HTMLInputElement | null>(null)
   const logoRef = useRef<HTMLInputElement | null>(null)
+  // Motion effect (global default + per-scene override)
+  const [effect, setEffect] = useState<SceneEffect>(DEFAULT_SCENE_EFFECT)
+  const [sceneEffects, setSceneEffects] = useState<Record<number, SceneEffect>>({})
 
   // Worker (ffmpeg host) toggle
   const [workerRunning, setWorkerRunning] = useState(false)
@@ -125,10 +129,14 @@ export function VideoTemplatePanel() {
     setAudioMode(saved?.audioMode ?? 'keep')
     setAudioFile(saved?.replacementAudioUrl ? { url: saved.replacementAudioUrl, name: saved.replacementAudioName ?? 'audio', size: 0 } : null)
     setLogoFile(saved?.logoUrl ? { url: saved.logoUrl, name: saved.logoName ?? 'logo', size: 0 } : null)
+    setEffect(saved?.effect ?? DEFAULT_SCENE_EFFECT)
+    setSceneEffects(saved?.sceneEffects
+      ? Object.fromEntries(Object.entries(saved.sceneEffects).map(([k, v]) => [Number(k), v as SceneEffect]))
+      : {})
     window.setTimeout(() => { skipDraftSaveRef.current = false }, 120)
   }, [selectedId])
 
-  // Auto-save the compose draft (menu picks, brand text, audio/logo) onto the template.
+  // Auto-save the compose draft (menu picks, brand text, audio/logo, effects) onto the template.
   useEffect(() => {
     if (skipDraftSaveRef.current || !selected) return
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
@@ -140,7 +148,7 @@ export function VideoTemplatePanel() {
     }, 900)
     return () => { if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current) }
     // eslint-safe: selected.id is stable per template; state deps above drive re-runs
-  }, [brand, slotProduct, audioMode, audioFile, logoFile, sceneDraft, selectedId])
+  }, [brand, slotProduct, audioMode, audioFile, logoFile, effect, sceneEffects, sceneDraft, selectedId])
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true)
@@ -158,6 +166,8 @@ export function VideoTemplatePanel() {
       replacementAudioName: audioFile?.name ?? null,
       logoUrl: logoFile?.url ?? null,
       logoName: logoFile?.name ?? null,
+      effect,
+      sceneEffects: Object.fromEntries(Object.entries(sceneEffects)),
     }
   }
 
@@ -251,8 +261,9 @@ export function VideoTemplatePanel() {
 
   const ingredients: ComposeIngredients = useMemo(() => ({
     brand, menuImages, replacementAudioUrl: audioFile?.url ?? null,
-    logoUrl: logoFile?.url ?? null, audioMode,
-  }), [brand, menuImages, audioFile, logoFile, audioMode])
+    logoUrl: logoFile?.url ?? null, audioMode, effect,
+    sceneEffects: Object.fromEntries(Object.entries(sceneEffects)),
+  }), [brand, menuImages, audioFile, logoFile, audioMode, effect, sceneEffects])
 
   const warnings = useMemo(
     () => (selected ? emptyImageSlotWarnings(selected.storyboard?.scenes as StoryboardScene[] | undefined, ingredients) : []),
@@ -325,15 +336,15 @@ export function VideoTemplatePanel() {
               <input className="input input-bordered input-sm md:w-64" placeholder="ชื่อเทมเพลต" value={newName} onChange={(e) => setNewName(e.target.value)} data-testid="wp4-template-name" />
               <button type="button" className="btn btn-primary btn-sm" disabled={busy || uploadingNew || uploadingNewBg || !newName.trim()} onClick={() => void handleCreateTemplate()} data-testid="wp4-template-create-btn">สร้างเทมเพลต</button>
             </div>
-            {/* Reference / sample video (used for ffprobe scene auto-detect) */}
+            {/* ต้นแบบ = คลิปหลักที่เล่น (base) + หาฉากอัตโนมัติ */}
             <div className="flex flex-col md:flex-row gap-2 items-start">
-              <span className="text-xs font-semibold w-40 shrink-0">วิดีโออ้างอิง (หาฉาก)</span>
+              <span className="text-xs font-semibold w-40 shrink-0">ต้นแบบ (คลิปหลัก)</span>
               <input ref={newVideoRef} type="file" accept="video/*" className="file-input file-input-bordered file-input-sm" disabled={uploadingNew} onChange={(e) => void handleNewVideo(e.target.files?.[0])} data-testid="wp4-template-file" />
               {newVideo && <span className="text-xs text-brand-muted">{newVideo.name} · {formatBytes(newVideo.size)}</span>}
             </div>
-            {/* Background (image OR video) — separate from the reference video */}
+            {/* พื้นหลัง = แผ่นรองด้านหลัง (ภาพ/วิดีโอสั้น) — ไม่บังคับ */}
             <div className="flex flex-col md:flex-row gap-2 items-start">
-              <span className="text-xs font-semibold w-40 shrink-0">พื้นหลัง (ภาพ/วิดีโอ)</span>
+              <span className="text-xs font-semibold w-40 shrink-0">พื้นหลัง (แผ่นรอง)</span>
               <select className="select select-bordered select-xs w-24" value={newBgType} onChange={(e) => { setNewBgType(e.target.value as 'video' | 'image'); setNewBg(null) }} data-testid="wp4-bg-type">
                 <option value="video">วิดีโอ</option>
                 <option value="image">ภาพ</option>
@@ -341,6 +352,7 @@ export function VideoTemplatePanel() {
               <input ref={newBgRef} type="file" accept={newBgType === 'video' ? 'video/*' : 'image/*'} className="file-input file-input-bordered file-input-sm" disabled={uploadingNewBg} onChange={(e) => void handleNewBackground(e.target.files?.[0])} data-testid="wp4-bg-file" />
               {newBg && <span className="text-xs text-brand-muted">{newBg.name} · {formatBytes(newBg.size)}</span>}
             </div>
+            <div className="text-[10px] text-brand-muted leading-relaxed">ต้นแบบ = คลิปหลักที่เล่น (ฐานภาพ) + ใช้หาฉากอัตโนมัติ · พื้นหลัง = แผ่นรองด้านหลังต้นแบบ (ถ้าไม่มีต้นแบบ จะใช้พื้นหลังเป็นฐานแทน)</div>
             {uploadingNew && <div className="text-xs text-brand-muted">กำลังอัปโหลดวิดีโออ้างอิง…</div>}
             {uploadingNewBg && <div className="text-xs text-brand-muted">กำลังอัปโหลดพื้นหลัง…</div>}
           </div>
@@ -532,12 +544,24 @@ export function VideoTemplatePanel() {
                         <option value="">(ยังไม่เลือก — โชว์ placeholder)</option>
                         {catalog.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
+                      <select className="select select-bordered select-sm w-24" value={sceneEffects[s.sceneIndex] ?? effect} onChange={(e) => setSceneEffects((prev) => ({ ...prev, [s.sceneIndex]: e.target.value as SceneEffect }))} data-testid={`wp4-scene-effect-${s.sceneIndex}`}>
+                        {SCENE_EFFECTS.map((ef) => <option key={ef} value={ef}>{ef}</option>)}
+                      </select>
                     </div>
                   )
                 })}
                 <div className="text-[11px] text-brand-muted mt-1">รูปที่ซ้อนในวิดีโอคือ image_url ของเมนูที่เลือก · เลือกครั้งเดียว ระบบบันทึกลงเทมเพลตให้เอง (สลับเทมเพลต/ปิดหน้าแล้วค่ายังอยู่) · ถ้าอยากได้เมนูใหม่ให้เพิ่มสินค้าใน admin ก่อน</div>
               </div>
             )}
+
+            {/* Motion effect (global default) */}
+            <div className="mb-3">
+              <div className="text-sm font-semibold mb-1">เอฟเฟคการเคลื่อนไหว (ค่าเริ่มต้นทุกฉาก)</div>
+              <select className="select select-bordered select-sm w-full md:w-64" value={effect} onChange={(e) => setEffect(e.target.value as SceneEffect)} data-testid="wp4-effect-global">
+                {SCENE_EFFECTS.map((ef) => <option key={ef} value={ef}>{ef}</option>)}
+              </select>
+              <div className="text-[10px] text-brand-muted mt-1">none=นิ่ง · fade=เฟดเข้า/ออก · zoom=ซูมช้า ๆ (Ken Burns) · rotate=หมุนเบา ๆ · slide=เลื่อนเข้าจากซ้าย — ปรับเฉพาะฉากได้ที่แถวด้านบน</div>
+            </div>
 
             {/* Audio + logo */}
             <div className="mb-3 grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -10,6 +10,7 @@ import {
   framesToSceneStamps,
   parseSceneTimestamps,
   type ComposeSpec,
+  type SceneEffect,
 } from '../_shared/videoCompose.ts'
 
 const SB_URL = Deno.env.get('SUPABASE_URL') || ''
@@ -44,12 +45,23 @@ export interface Ingredients {
   replacementAudioUrl?: string | null
   logoUrl?: string | null
   audioMode?: 'replace' | 'mix' | 'keep'
+  /** Default motion effect for all scenes. */
+  effect?: SceneEffect
+  /** Per-scene effect override (key = sceneIndex as string). */
+  sceneEffects?: Record<string, SceneEffect>
+}
+
+/** Guess a layer type from an explicit hint, else the file extension. */
+function detectType(url: string, hint: string): 'video' | 'image' {
+  if (hint === 'image') return 'image'
+  if (hint === 'video') return 'video'
+  return /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(url) ? 'image' : 'video'
 }
 
 function buildSpec(
   jobId: string,
-  backgroundUrl: string,
-  backgroundType: 'video' | 'image',
+  base: { url: string; type: 'video' | 'image' },
+  backdrop: { url: string; type: 'video' | 'image' } | null,
   scenes: SceneRow[],
   ing: Ingredients,
 ): ComposeSpec {
@@ -74,13 +86,16 @@ function buildSpec(
       image_url: imageByScene.get(idx) ?? null,
       text: textParts.length > 0 ? textParts.join(' · ') : null,
       textZone: s.text_zone ?? { x: 0.1, y: 0.12, w: 0.8, h: 0.2 },
+      effect: ing.sceneEffects?.[String(idx)] ?? ing.effect,
     }
   })
 
   return {
-    background: { type: backgroundType, url: backgroundUrl, loop: backgroundType === 'video' },
+    base: { type: base.type, url: base.url, loop: base.type === 'video' },
+    backdrop: backdrop ? { type: backdrop.type, url: backdrop.url, loop: backdrop.type === 'video' } : null,
     scenes: composed,
     brand,
+    effect: ing.effect,
     audio: { mode: ing.audioMode ?? 'keep', url: ing.replacementAudioUrl ?? null, volume: 1 },
     logoUrl: ing.logoUrl ?? null,
     fontPath: THAI_FONT_PATH || null,
@@ -238,23 +253,25 @@ export async function processJob(admin: Admin, jobId: string): Promise<{ status:
     .eq('id', job.template_id)
     .maybeSingle()
 
-  // Background = explicit background asset, else fall back to the reference video.
-  const rawBgUrl = (tpl?.background_url as string | null) || (tpl?.source_video_url as string | null) || ''
-  const rawBgType = (tpl?.background_type as string | null) || ''
-  const bgType: 'video' | 'image' = rawBgType === 'image'
-    ? 'image'
-    : rawBgType === 'video'
-      ? 'video'
-      : (/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(rawBgUrl) ? 'image' : 'video')
-  if (!rawBgUrl) {
+  // Role separation:
+  //   base (ต้นแบบ)     = source_video_url — the main clip that plays
+  //   backdrop (พื้นหลัง) = background_url   — sheet behind the base (optional)
+  const sourceUrl = (tpl?.source_video_url as string | null) || ''
+  const bgUrl = (tpl?.background_url as string | null) || ''
+  const bgHint = (tpl?.background_type as string | null) || ''
+
+  const baseRaw = sourceUrl || bgUrl
+  if (!baseRaw) {
     const msg = 'ERR_TEMPLATE_SOURCE_REQUIRED'
     await admin.from('video_compose_jobs').update({ status: 'failed', error: msg, updated_at: new Date().toISOString() }).eq('id', job.id)
     return { status: 502, body: { error: msg } }
   }
+  const baseType = detectType(baseRaw, sourceUrl ? 'video' : bgHint)
+  // Backdrop only when a distinct background asset exists.
+  const backdrop = bgUrl && bgUrl !== baseRaw ? { url: bgUrl, type: detectType(bgUrl, bgHint) } : null
 
-  // Reference video for ffprobe scene detection (background video may serve as one).
-  const referenceUrl = (tpl?.source_video_url as string | null)
-    || (bgType === 'video' ? rawBgUrl : '')
+  // Reference video for ffprobe scene detection (base video may serve as one).
+  const referenceUrl = sourceUrl || (baseType === 'video' ? baseRaw : '')
 
   let scenes = await fetchScenes(admin, job.template_id)
   if (scenes.length === 0 && referenceUrl) {
@@ -267,7 +284,7 @@ export async function processJob(admin: Admin, jobId: string): Promise<{ status:
   }
 
   const ing = (job.input_assets ?? {}) as Ingredients
-  const spec = buildSpec(job.id, rawBgUrl, bgType, scenes, ing)
+  const spec = buildSpec(job.id, { url: baseRaw, type: baseType }, backdrop, scenes, ing)
   const args = buildFfmpegArgs(spec)
 
   await admin.from('video_compose_jobs').update({ status: 'running', updated_at: new Date().toISOString() }).eq('id', job.id)

@@ -12,6 +12,15 @@ export type VideoAspect = '9:16'
 /** How the template audio is handled during composition. */
 export type AudioMode = 'replace' | 'mix' | 'keep'
 
+/** Motion/transition effect applied to a scene's menu overlay. */
+export type SceneEffect = 'none' | 'fade' | 'zoom' | 'rotate' | 'slide'
+
+/** All supported scene effects (order used for UI pickers). */
+export const SCENE_EFFECTS: SceneEffect[] = ['none', 'fade', 'zoom', 'rotate', 'slide']
+
+/** Default effect when a scene does not specify one. */
+export const DEFAULT_SCENE_EFFECT: SceneEffect = 'fade'
+
 /** Template / compose job lifecycle states. */
 export type TemplateStatus = 'draft' | 'published'
 export type ComposeStatus = 'pending' | 'running' | 'completed' | 'failed'
@@ -81,6 +90,10 @@ export interface ComposeIngredients {
   replacementAudioUrl?: string | null
   logoUrl?: string | null
   audioMode?: AudioMode
+  /** Default motion effect for all scenes. */
+  effect?: SceneEffect
+  /** Per-scene effect override (key = sceneIndex as string). */
+  sceneEffects?: Record<string, SceneEffect>
 }
 
 /**
@@ -96,6 +109,10 @@ export interface VideoComposeDraft {
   replacementAudioName?: string | null
   logoUrl?: string | null
   logoName?: string | null
+  /** Default motion effect for all scenes. */
+  effect?: SceneEffect
+  /** Per-scene effect override (key = sceneIndex as string). */
+  sceneEffects?: Record<string, SceneEffect>
 }
 
 export const DEFAULT_ASPECT: VideoAspect = '9:16'
