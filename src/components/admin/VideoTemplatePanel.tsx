@@ -7,8 +7,8 @@ import {
   listVideoTemplates, updateVideoTemplate, type ComposeJobRow,
 } from '@/lib/bmbAdminApi_videoTemplate'
 import {
-  emptyImageSlotWarnings, normalizeScenes, storyboardDuration, validateIngredients,
-  type ComposeIngredients, type StoryboardScene, type VideoTemplate,
+  emptyImageSlotWarnings, normalizeScenes, parseComposeDraft, storyboardDuration, validateIngredients,
+  type ComposeIngredients, type StoryboardScene, type VideoComposeDraft, type VideoTemplate,
 } from '@/lib/videoStoryboard'
 import { defaultVideoPromoBrand, type VideoPromoBrand } from '@/lib/videoPromo'
 import { getWorkerStatus, startWorker, stopWorker } from '@/lib/workerBridge'
@@ -54,6 +54,8 @@ export function VideoTemplatePanel() {
   const [brand, setBrand] = useState<VideoPromoBrand>(() => defaultVideoPromoBrand())
   const [slotProduct, setSlotProduct] = useState<Record<number, string>>({})
   const [galleryScene, setGalleryScene] = useState(0)
+  const skipDraftSaveRef = useRef(true)
+  const saveTimerRef = useRef<number | null>(null)
   const [audioMode, setAudioMode] = useState<'replace' | 'mix' | 'keep'>('keep')
   const [audioFile, setAudioFile] = useState<PickedFile | null>(null)
   const [logoFile, setLogoFile] = useState<PickedFile | null>(null)
@@ -67,8 +69,8 @@ export function VideoTemplatePanel() {
   const [bridgeOnline, setBridgeOnline] = useState(true)
   const [workerBusy, setWorkerBusy] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true)
     try {
       const [t, j, prods] = await Promise.all([listVideoTemplates(), listComposeJobs(), getProducts()])
       setTemplates(t)
@@ -113,15 +115,50 @@ export function VideoTemplatePanel() {
   const published = useMemo(() => templates.filter((t) => t.status === 'published'), [templates])
 
   useEffect(() => {
+    skipDraftSaveRef.current = true
+    const saved = selected ? parseComposeDraft(selected.storyboard) : null
     setSceneDraft(selected ? normalizeScenes(selected.storyboard?.scenes as StoryboardScene[] | undefined) : [])
-    setSlotProduct({})
+    setBrand(saved?.brand ? { ...defaultVideoPromoBrand(), ...saved.brand } : defaultVideoPromoBrand())
+    setSlotProduct(saved?.slotProduct
+      ? Object.fromEntries(Object.entries(saved.slotProduct).map(([k, v]) => [Number(k), String(v)]))
+      : {})
+    setAudioMode(saved?.audioMode ?? 'keep')
+    setAudioFile(saved?.replacementAudioUrl ? { url: saved.replacementAudioUrl, name: saved.replacementAudioName ?? 'audio', size: 0 } : null)
+    setLogoFile(saved?.logoUrl ? { url: saved.logoUrl, name: saved.logoName ?? 'logo', size: 0 } : null)
+    window.setTimeout(() => { skipDraftSaveRef.current = false }, 120)
   }, [selectedId])
+
+  // Auto-save the compose draft (menu picks, brand text, audio/logo) onto the template.
+  useEffect(() => {
+    if (skipDraftSaveRef.current || !selected) return
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+    const id = selected.id
+    saveTimerRef.current = window.setTimeout(() => {
+      void updateVideoTemplate(id, { scenes: sceneDraft, composeDraft: buildComposeDraft() })
+        .then(() => load({ silent: true }))
+        .catch((err) => showToast('บันทึกอัตโนมัติไม่สำเร็จ: ' + String((err as Error)?.message || err).slice(0, 120), 'error'))
+    }, 900)
+    return () => { if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current) }
+    // eslint-safe: selected.id is stable per template; state deps above drive re-runs
+  }, [brand, slotProduct, audioMode, audioFile, logoFile, sceneDraft, selectedId])
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true)
     try { await fn(); showToast(ok, 'success'); await load() }
     catch (err) { showToast(String((err as Error)?.message || err).slice(0, 180), 'error') }
     finally { setBusy(false) }
+  }
+
+  function buildComposeDraft(): VideoComposeDraft {
+    return {
+      brand,
+      slotProduct: Object.fromEntries(Object.entries(slotProduct)),
+      audioMode,
+      replacementAudioUrl: audioFile?.url ?? null,
+      replacementAudioName: audioFile?.name ?? null,
+      logoUrl: logoFile?.url ?? null,
+      logoName: logoFile?.name ?? null,
+    }
   }
 
   async function handleNewVideo(file: File | undefined) {
@@ -248,7 +285,7 @@ export function VideoTemplatePanel() {
     const v = validateIngredients(ingredients)
     if (!v.ok) { showToast(v.errors[0], 'error'); return }
     await run(async () => {
-      await updateVideoTemplate(selected.id, { scenes: sceneDraft })
+      await updateVideoTemplate(selected.id, { scenes: sceneDraft, composeDraft: buildComposeDraft() })
       await createComposeJob({ template_id: selected.id, ingredients })
     }, 'บันทึก storyboard + ติดคิว compose แล้ว')
   }
@@ -498,7 +535,7 @@ export function VideoTemplatePanel() {
                     </div>
                   )
                 })}
-                <div className="text-[11px] text-brand-muted mt-1">รูปที่ซ้อนในวิดีโอคือ image_url ของเมนูที่เลือก · ถ้าอยากได้เมนูใหม่ให้เพิ่มสินค้าใน admin ก่อน</div>
+                <div className="text-[11px] text-brand-muted mt-1">รูปที่ซ้อนในวิดีโอคือ image_url ของเมนูที่เลือก · เลือกครั้งเดียว ระบบบันทึกลงเทมเพลตให้เอง (สลับเทมเพลต/ปิดหน้าแล้วค่ายังอยู่) · ถ้าอยากได้เมนูใหม่ให้เพิ่มสินค้าใน admin ก่อน</div>
               </div>
             )}
 

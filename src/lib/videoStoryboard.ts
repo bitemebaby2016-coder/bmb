@@ -83,6 +83,21 @@ export interface ComposeIngredients {
   audioMode?: AudioMode
 }
 
+/**
+ * Persisted ingredient picks saved on a template's storyboard JSON
+ * (sibling key `compose_draft`) so a template is reusable without re-picking.
+ */
+export interface VideoComposeDraft {
+  brand?: VideoPromoBrand
+  /** sceneIndex (string key in JSON) -> product id */
+  slotProduct?: Record<string, string>
+  audioMode?: AudioMode
+  replacementAudioUrl?: string | null
+  replacementAudioName?: string | null
+  logoUrl?: string | null
+  logoName?: string | null
+}
+
 export const DEFAULT_ASPECT: VideoAspect = '9:16'
 export const COMPOSE_WIDTH = 1080
 export const COMPOSE_HEIGHT = 1920
@@ -183,6 +198,14 @@ export function readStoryboardJson(storyboard: Record<string, unknown> | null | 
   const raw = (storyboard as { scenes?: unknown }).scenes
   if (!Array.isArray(raw)) return []
   return normalizeScenes(raw as StoryboardScene[])
+}
+
+/** Read the persisted compose draft out of a template.storyboard JSON object. */
+export function parseComposeDraft(storyboard: Record<string, unknown> | null | undefined): VideoComposeDraft | null {
+  if (!storyboard || typeof storyboard !== 'object') return null
+  const raw = (storyboard as { compose_draft?: unknown }).compose_draft
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  return raw as VideoComposeDraft
 }
 
 /** Clamp a normalized text zone into [0,1] with w/h >= 0. */

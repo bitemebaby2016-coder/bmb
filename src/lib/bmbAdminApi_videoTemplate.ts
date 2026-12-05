@@ -4,7 +4,7 @@ import { resolveActiveBrandId } from './tenantScopedReads'
 import {
   buildStoryboardJson, normalizeScenes,
   type ComposeIngredients, type ComposeStatus, type StoryboardScene,
-  type TemplateStatus, type VideoTemplate,
+  type TemplateStatus, type VideoComposeDraft, type VideoTemplate,
 } from './videoStoryboard'
 
 export interface ComposeJobRow {
@@ -82,6 +82,7 @@ export async function updateVideoTemplate(
     background_type?: 'video' | 'image'
     duration?: number | null
     scenes?: StoryboardScene[]
+    composeDraft?: VideoComposeDraft | null
     status?: TemplateStatus
   },
 ): Promise<VideoTemplate> {
@@ -92,7 +93,18 @@ export async function updateVideoTemplate(
   if (patch.background_type !== undefined) update.background_type = patch.background_type
   if (patch.duration !== undefined) update.duration = patch.duration
   if (patch.status !== undefined) update.status = patch.status
-  if (patch.scenes !== undefined) update.storyboard = buildStoryboardJson(normalizeScenes(patch.scenes))
+  if (patch.scenes !== undefined || patch.composeDraft !== undefined) {
+    // Merge into the existing storyboard JSON so sibling keys (scenes / compose_draft) survive.
+    const { data: existingRow } = await supabase.from('video_templates').select('storyboard').eq('id', id).maybeSingle()
+    const prev = (existingRow?.storyboard ?? {}) as Record<string, unknown>
+    const next: Record<string, unknown> = { ...prev }
+    if (patch.scenes !== undefined) Object.assign(next, buildStoryboardJson(normalizeScenes(patch.scenes)))
+    if (patch.composeDraft !== undefined) {
+      if (patch.composeDraft === null) delete next.compose_draft
+      else next.compose_draft = patch.composeDraft
+    }
+    update.storyboard = next
+  }
 
   const { error } = await supabase.from('video_templates').update(update).eq('id', id)
   if (error) throw new Error(error.message)
