@@ -58,6 +58,9 @@
 
 ---
 
+## R178 — Food-card อยู่ทรงเท่ากัน (แก้ "แสดงไม่เท่ากัน") — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+> การ์ดอาหารแต่ละใบสูง/สัดส่วนรูปไม่ตรงกัน · ต้นเหตุ (1) `.theater-rec-media` เคย 16/9 ต่างจากการ์ดอื่น 4/3 (2) ไม่มี uniform height/CTA ไม่ชิดล่าง/description ไม่สงวนช่อง · แก้ `src/index.css` เท่านั้น (aspect-ratio 4/3 ทุกการ์ด + CTA ชิดล่าง + `/menu` grid สูงเต็มแถว + สงวนช่อง description; เธียเตอร์ ring 3D ไม่ยืด) + เทส `r178CardConsistency.test.ts`(6) · gates: tsc 0 / lint OK / vitest 299/3,402 / build OK · **LIVE_TEST_PENDING:** Owner visual `/shop` (ส่งวันนี้/พรีออเดอร์/หมวดเมนู/เธียเตอร์ สูงเท่ากัน รูป 4/3 เท่าทุกใบ CTA ชิดล่าง) + `/menu` (การ์ดแถวเดียวกันสูงเท่ากัน ปุ่มชิดล่าง)
+
 ## R174 — Auto-slide ทุก 1 วินาที + หมุนวนตลอด, หยุดเมื่อเลื่อนหลุดเซ็กชั่น (IntersectionObserver) — **CODE_CLOSED + GATES PASS · DEPLOYED · LIVE_TEST_PENDING**
 > เลื่อนอัตโนมัติแล้วไม่วน (ค้างไฟล์ 1) เพราะ setInterval เกิด stale closure (index ค้าง) · แก้ `FoodTheater.tsx` เพิ่ม `indexRef` + sync effect → interval อ่านค่าล่าสุด → ถึงไฟล์สุดท้าย wrap กลับไฟล์แรก (วน) ทุก 1 วินาที; manual = resetAutoplayTimer; เลื่อนหลุดเซ็กชั่น (IntersectionObserver) = หยุด · gates: tsc 0 / vitest 290/3,294 / build OK · **LIVE_TEST_PENDING:** Owner ทดสอบว่าcarousel เลื่อนอัตโนมัติทุก 1 วินาที + วน (ถึงไฟล์สุดท้ายกลับไฟล์แรก) ตลอด, เลื่อนหลุดเซ็กชั่นแล้วหยุด
 

@@ -9,6 +9,22 @@
 ---
 
 
+## R178 — 2026-12-06 — Food-card อยู่ทรงเท่ากัน (แก้อาการ "แสดงไม่เท่ากัน")
+- **สถานะ:** CODE_CLOSED + GATES PASS · **client-only (ไม่มี migration/EF)** · gates 4/4 (tsc 0 · lint OK · vitest 299/3,402 · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner visual)
+- **อาการ (Owner):** การ์ดอาหารในคารูเซล/หน้าเมนู "แสดงไม่เท่ากัน" แต่ละใบสูง/สัดส่วนรูปไม่ตรงกัน · อาจมีจุดอื่นๆอีก (หลายคอมโพเนนต์การ์ด)
+- **ต้นเหตุ (วินิจฉัยจากโค้ด — 2 ข้อหลัก):**
+  1. **RC-1 สัดส่วนรูปไม่เท่ากันข้ามคอมโพเนนต์:** `.theater-rec-media` (RecommendationCard ใน FoodTheater) ใช้ `aspect-ratio: 16 / 9` ขณะที่การ์ดอื่นทั้งหมด (`.home-card-media` · `.drink-card-media`/`.snack-card-media` · `.fmc-img-wrap` · `.theater-hero-media`) ใช้ `4 / 3` → การ์ดเมนูเดียวกันดู shorter/wider ใน FoodTheater คำแนะนำ เทียบกับหน้าแรก/หน้าเมนู
+  2. **RC-2/RC-3 ไม่มีความสูงการ์ดที่บังคับเท่ากัน + เนื้อหาเป็นตัวเลือก:** การ์ดใช้ `height:100%` แต่ไม่มี `min-height` คงที่ และเนื้อหา (badge/สต็อก/ปฏิทิน/description/เรตติ้ง/ปุ่ม) เลือกได้ → ใน `/menu` grid การ์ดถูกยืดแต่ CTA ไม่ชิดล่าง (ลอยตามความยาวเนื้อหา) และการ์ดหน้าแรกที่ไม่มี description สั้นกว่าใบที่มี
+- **แก้ (atomic — `src/index.css` เท่านั้น, ไม่ต้องแก้ markup):**
+  - **RC-1:** `.theater-rec-media` `aspect-ratio: 16 / 9` → `4 / 3` (ตรงกับการ์ดที่เหลือทุกใบ)
+  - **RC-2/RC-3 (การ์ดที่เรียงกันแบบ flex/grid — home/drink/snack/fmc):** เพิ่มบล็อก "Uniform food-card sizing" — CTA ชิดล่าง (`.drink-card-body/.snack-card-body > div:last-child { margin-top:auto }`) · `/menu` grid การ์ดสูงเต็มแถว + ปุ่มชิดล่าง (`.fmc-card { height:100% }` + `.fmc-card > div:last-child { margin-top:auto }`) · สงวนช่องคำอธิบาย 1 บรรทัด (`.home-card-body > p { min-height:1.4em }`)
+  - **ข้อยกเว้น:** การ์ดเธียเตอร์ (theater-hero/rec) เป็น ring 3D ที่ตั้งใจให้ขนาดต่างกันตามตำแหน่ง จึง **ไม่** ใส่กฎเท่าความสูง — แก้เฉพาะ aspect-ratio รูปให้ตรงกัน
+- **เทสใหม่:** `src/__tests__/r178CardConsistency.test.ts` (6 tests — CSS contract ล็อก: การ์ดทุกใบ 4/3 · ไม่มีการ์ดใดเหลือ 16/9 (เหลือเฉพาะ `.lazy-video` ที่ตั้งใจ) · CTA ชิดล่าง · `/menu` grid สูงเท่ากัน · สงวนช่อง description)
+- **ตรวจ:** tsc 0 · lint OK (brandNameGuard 737 ไฟล์/languageSanity 2286 ไฟล์) · vitest **299 ไฟล์/3,402 ผ่าน** (+1 ไฟล์/+6 tests) · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **ไฟล์:** `src/index.css` (แก้ 2 จุด + บล็อกใหม่) · ใหม่ `src/__tests__/r178CardConsistency.test.ts`
+- **LIVE_TEST_PENDING (Owner):** `/shop` หน้าแรก — การ์ดส่งวันนี้/พรีออเดอร์/หมวดเมนู/เธียเตอร์ สูงเท่ากัน รูป 4/3 เท่ากันทุกใบ CTA ชิดล่าง · `/menu` — การ์ดในแถวเดียวกันสูงเท่ากัน ปุ่มชิดล่างไม่ลอยตามความยาวเนื้อหา
+
+
 ## R177 — 2026-12-04 — WP4 Template-Based Video Promo (storyboard + ffmpeg composition)
 - **สถานะ:** IMPLEMENTED · TESTED_LOCAL · **MIGRATION 253 APPLIED (Remote ledger ครบ 001–253 ไม่มี drift)** · **MIGRATION 254 APPLIED (background_url/background_type)** · **INFRA: มี Dockerfile + poll.ts แล้ว (รอ deploy บน ffmpeg host)** · gates 4/4 (tsc 0 · lint OK · vitest 298/3,377 · build PWA v1.3.0)
 - **R177b UX fix (หลัง feedback production):** ตารางงาน seedance แสดง 3 รายการล่าสุด + กล่อง prompt สูงขึ้น (rows 10 / min-h-64) · แผงแทนที่พื้นหลังใน editor WP4 จัดใหม่ชัดเจน "แทนที่ทับเทมเพลตนี้ ไม่ต้องสร้างใหม่" + ลิงก์เปิดไฟล์ปัจจุบัน + toast ระบุชื่อเทมเพลต

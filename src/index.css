@@ -1111,6 +1111,25 @@ html[data-theme='graphite'] .review-album-close:hover {
 .home-card-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .home-card-cta { margin-top: auto; }
 
+/* ============================================
+   R178 — Uniform food-card sizing (แก้อาการ "แสดงไม่เท่ากัน")
+   เป้าหมาย: การ์ดอาหารทุกใบที่วางเรียงกัน (home / drink-snack / fmc) สูงเท่ากัน
+   และ CTA ชิดล่างเสมอ ไม่ขึ้นกับความยาวเนื้อหา (คำอธิบาย/เรตติ้ง/ป้าย/ปุ่มที่มีอยู่)
+   ใช้ได้ทั้งกับ flex carousel (align-items:stretch) และ CSS grid (stretch) โดยไม่ต้องแก้ markup:
+   - body ยืด (flex:1) + CTA ชิดล่าง (margin-top:auto)
+   - สงวนช่องคำอธิบายไว้ล่วงหน้า (min-height) กันการ์ดสั้น/ยาวต่างกันตามเนื้อหา
+   หมายเหตุ: การ์ดเธียเตอร์ (theater-hero/rec) เป็น ring 3D ที่ตั้งใจให้ขนาดต่างกันตามตำแหน่ง
+   จึงไม่ใส่กฎยืด/เท่าความสูงที่นี่ — แก้เฉพาะ aspect-ratio ของรูปให้ตรงกัน (ดูท้ายไฟล์)
+   ============================================ */
+/* CTA ชิดล่างของการ์ดที่มีเนื้อหาเป็นตัวเลือก */
+.drink-card-body > div:last-child,
+.snack-card-body > div:last-child { margin-top: auto; }
+/* /menu grid: การ์ดสูงเท่ากันในแถว + ปุ่มชิดล่าง */
+.fmc-card { height: 100%; }
+.fmc-card > div:last-child { margin-top: auto; }
+/* สงวนช่องคำอธิบาย 1 บรรทัด (การ์ดหน้าแรก) — กันความสูงขยับตามเนื้อหา description */
+.home-card-body > p { min-height: 1.4em; }
+
 /* Pre-order card — calendar-ish motif */
 .home-card--preorder .home-card-media::after {
   content: '📅';
@@ -2537,7 +2556,8 @@ html[data-theme='dark'], html[data-theme='graphite'] {
   border: 1px solid rgba(var(--theater-accent-rgb), 0.3);
   box-shadow: var(--theater-rec-shadow);
 }
-.theater-rec-media { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--theater-surface-dark); }
+/* R178: รูปการ์ดแนะนำใช้ 4/3 เดียวกับการ์ดหน้าแรก/หน้าเมนู (เคย 16/9 → การ์ดดูไม่เท่ากัน) */
+.theater-rec-media { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: var(--theater-surface-dark); }
 .theater-rec-media img { width: 100%; height: 100%; object-fit: cover; }
 .theater-rec-media-glow {
   position: absolute; inset: 0;
