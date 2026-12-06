@@ -58,6 +58,9 @@
 
 ---
 
+## R179 — ห้ามสินค้าหมวดเดียวกันขึ้นอยู่ติดกัน (เธียเตอร์ + เซกชันเมนูแนะนำ) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+> เมนูหมวดเดียวกันขึ้นเวที/ในช่องแนะนำติดกันเป็นคู่ · เพิ่ม pure helper `src/lib/categoryDiversity.ts` (`diversifyByCategory` round-robin greedy กระจายหมวด, best-effort) + ประยุกต์ `resolvePopularItems` (เมนูแนะนำ), `pickTheaterStage`, `FoodTheater.picks` (admin + daily) · เทส `r179CategoryDiversity.test.ts`(7) · gates: tsc 0 / lint OK / vitest 300/3,409 / build OK · **LIVE_TEST_PENDING:** Owner visual `/shop` เธียเตอร์ + เซกชันเมนูแนะนำ ไม่มีหมวดเดียวกันติดกัน
+
 ## R178 — Food-card อยู่ทรงเท่ากัน (แก้ "แสดงไม่เท่ากัน") — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > การ์ดอาหารแต่ละใบสูง/สัดส่วนรูปไม่ตรงกัน · ต้นเหตุ (1) `.theater-rec-media` เคย 16/9 ต่างจากการ์ดอื่น 4/3 (2) ไม่มี uniform height/CTA ไม่ชิดล่าง/description ไม่สงวนช่อง · แก้ `src/index.css` เท่านั้น (aspect-ratio 4/3 ทุกการ์ด + CTA ชิดล่าง + `/menu` grid สูงเต็มแถว + สงวนช่อง description; เธียเตอร์ ring 3D ไม่ยืด) + เทส `r178CardConsistency.test.ts`(6) · gates: tsc 0 / lint OK / vitest 299/3,402 / build OK · **LIVE_TEST_PENDING:** Owner visual `/shop` (ส่งวันนี้/พรีออเดอร์/หมวดเมนู/เธียเตอร์ สูงเท่ากัน รูป 4/3 เท่าทุกใบ CTA ชิดล่าง) + `/menu` (การ์ดแถวเดียวกันสูงเท่ากัน ปุ่มชิดล่าง)
 

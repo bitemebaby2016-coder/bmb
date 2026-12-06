@@ -9,6 +9,20 @@
 ---
 
 
+## R179 — 2026-12-06 — ห้ามสินค้าหมวดเดียวกันขึ้นอยู่ติดกัน (เธียเตอร์ + เซกชันเมนูแนะนำ)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **client-only (ไม่มี migration/EF)** · gates 4/4 (tsc 0 · lint OK · vitest 300/3,409 · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner visual)
+- **อาการ (Owner):** "การขึ้นแสดงของเธียเตอร์และเซ็กชั่นเมนูแนะนำ ห้ามให้สินค้าจากหมวดเดียวกันแสดงอยู่ติดกัน" — เมนูหมวดเดียวกันขึ้นเวที/ในช่องแนะนำติดกันเป็นคู่
+- **ต้นเหตุ:** picks ทั้งสองช่องเรียงตามลำดับคัดเลือก/สุ่ม (pickTopAvailable / shuffle / productIds) โดยไม่มีการกระจายหมวด → สินค้าหมวดเดียวกันติดกันได้
+- **แก้ (atomic — เพิ่ม pure helper + ประยุกต์ 3 จุด, ไม่กระทบ eligibility/จำนวน):**
+  - ใหม่ `src/lib/categoryDiversity.ts` — `diversifyByCategory(items, categoryOf)`: round-robin greedy หยิบจากหมวดที่ยังเหลือมากที่สุดที่ไม่เท่ากับหมวดล่าสุด → กระจายหมวดสลับกัน (best-effort; หมวดเดียวหมด/ไม่มีหมวดจริง = คงลำดับเดิม; รายการไร้หมวด = ตัวแยกกัน)
+  - `resolvePopularItems` (เซกชันเมนูแนะนำ `home-sec-recommended`): กระจายหมวดบน `visible` ก่อน autoRotate + slice
+  - `pickTheaterStage` (lib) + `FoodTheater.picks` (ทั้ง admin theaterItems และ getDailyTheaterPicks): ห่อ `diversifyByCategory(..., p => p.category_id)`
+- **เทสใหม่:** `src/__tests__/r179CategoryDiversity.test.ts` (7 tests — helper กระจายหมวด/คงสมาชิก · หมวดเดียว=คงเดิม · ไร้หมวด=แยกตัว · 0–1 รายการ · resolvePopularItems ไม่ติดกัน · pickTheaterStage ไม่ติดกัน)
+- **ตรวจ:** tsc 0 · lint OK (brandNameGuard 739 ไฟล์/languageSanity 2288 ไฟล์) · vitest **300 ไฟล์/3,409 ผ่าน** (+1 ไฟล์/+7 tests) · build OK (PWA v1.3.0) · client-only (ไม่มี migration)
+- **ไฟล์:** ใหม่ `src/lib/categoryDiversity.ts` + `src/__tests__/r179CategoryDiversity.test.ts` · แก้ `src/lib/homePopular.ts` · `src/lib/theaterStage.ts` · `src/components/theater/FoodTheater.tsx`
+- **LIVE_TEST_PENDING (Owner):** `/shop` — เธียเตอร์และเซกชัน "เมนูแนะนำ" ไม่มีสินค้าหมวดเดียวกันติดกัน (เลื่อนดูหลายรอบ/รอ autoRotate ครบรอบ)
+
+
 ## R178 — 2026-12-06 — Food-card อยู่ทรงเท่ากัน (แก้อาการ "แสดงไม่เท่ากัน")
 - **สถานะ:** CODE_CLOSED + GATES PASS · **client-only (ไม่มี migration/EF)** · gates 4/4 (tsc 0 · lint OK · vitest 299/3,402 · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner visual)
 - **อาการ (Owner):** การ์ดอาหารในคารูเซล/หน้าเมนู "แสดงไม่เท่ากัน" แต่ละใบสูง/สัดส่วนรูปไม่ตรงกัน · อาจมีจุดอื่นๆอีก (หลายคอมโพเนนต์การ์ด)

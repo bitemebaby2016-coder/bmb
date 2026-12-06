@@ -9,6 +9,7 @@
 // ============================================
 import type { Product } from '@/types'
 import { deriveOrderMode, pickTopAvailable } from './talkToBite'
+import { diversifyByCategory } from './categoryDiversity'
 
 export type TheaterScheduleMap = Record<string, string>
 
@@ -18,14 +19,16 @@ export function theaterStageEligible(p: Product, schedule: TheaterScheduleMap = 
   return !(deriveOrderMode(p) === 'PRE_ORDER' && !schedule[p.id])
 }
 
-/** picks ของเวที = pickTopAvailable ที่ผ่านกติกาเวที (same-day คงอยู่เสมอ) */
+/** picks ของเวที = pickTopAvailable ที่ผ่านกติกาเวที (same-day คงอยู่เสมอ)
+ *  R179 (Owner 2026-12-06): ห้ามสินค้าจากหมวดเดียวกันขึ้นอยู่ติดกันบนเวที → กระจายหมวด */
 export function pickTheaterStage(
   products: Product[],
   schedule: TheaterScheduleMap = {},
   count = 3,
 ): Product[] {
-  return pickTopAvailable(
+  const picked = pickTopAvailable(
     (products || []).filter((p) => theaterStageEligible(p, schedule)),
     count,
   )
+  return diversifyByCategory(picked, (p) => p.category_id)
 }

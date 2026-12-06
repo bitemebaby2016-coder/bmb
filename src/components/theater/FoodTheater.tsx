@@ -35,6 +35,7 @@ import { showToast } from '@/components/ui/ToastContainer'
 import { TheaterHeroCard, RecommendationCard } from './TheaterCards'
 import { ReloadChannel } from '@/lib/reloadChannel'
 import { buildNameIndex, nameMatchKey, findByMatchKey } from '@/lib/normalizeName'
+import { diversifyByCategory } from '@/lib/categoryDiversity'
 
 const PICK_COUNT = 7
 
@@ -210,7 +211,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
       //   tier 1 = product_id exact match
       //   tier 2 = normalized name match (item.title against products)
       //   tier 3 = unresolved → hide the item (don't show a broken snapshot)
-      return theaterItems
+      return diversifyByCategory(theaterItems
         .map((item) => {
           const byId = item.product_id ? products.find((p) => p.id === item.product_id) : undefined
           const byName = findByMatchKey(nameIndex, item.title)
@@ -236,9 +237,13 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
         .filter((x): x is NonNullable<typeof x> => x !== null) as (Product & {
         _theaterItem: TheaterCarouselItem
         _realProduct?: Product
-      })[]
+      })[], (p) => p.category_id)
     }
-    return getDailyTheaterPicks(products, schedule, PICK_COUNT) as (Product & { _theaterItem?: TheaterCarouselItem; _realProduct?: Product })[]
+    // R179 (Owner 2026-12-06): ห้ามสินค้าจากหมวดเดียวกันขึ้นอยู่ติดกันบนเวทีเธียเตอร์
+    return diversifyByCategory(
+      getDailyTheaterPicks(products, schedule, PICK_COUNT) as (Product & { _theaterItem?: TheaterCarouselItem; _realProduct?: Product })[],
+      (p) => p.category_id,
+    )
   }, [theaterItems, products, schedule, nameIndex, nameToScheduleMap])
 
   // Hero copy/image comes from platform config (business_settings.hero_config via

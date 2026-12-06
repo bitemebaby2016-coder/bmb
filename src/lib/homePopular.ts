@@ -11,6 +11,7 @@
 
 import type { HomeProduct, Product, ProductCategory } from '@/types'
 import type { ProductScheduleMap } from './productSchedule'
+import { diversifyByCategory } from './categoryDiversity'
 
 export const HOME_POPULAR_KEY = 'home_popular_menu'
 export const SITE_COPY_KEY = 'site_copy'
@@ -143,8 +144,11 @@ export function resolvePopularItems(
     return true
   })
   if (visible.length === 0) return []
-  const offset = popularRotationOffset(visible.length, nowMs, config.autoRotate)
-  const rotated = visible.slice(offset).concat(visible.slice(0, offset))
+  // R179 (Owner 2026-12-06): ห้ามสินค้าจากหมวดเดียวกันแสดงติดกันในเซกชันเมนูแนะนำ
+  // — จัดลำดับกระจายหมวดก่อน แล้วค่อยสลับรอบเวลา (autoRotate) + ตัด showCount
+  const diversified = diversifyByCategory(visible, (p) => p.category_id)
+  const offset = popularRotationOffset(diversified.length, nowMs, config.autoRotate)
+  const rotated = diversified.slice(offset).concat(diversified.slice(0, offset))
   return rotated.slice(0, Math.min(config.showCount, rotated.length))
 }
 
