@@ -998,6 +998,7 @@ html[data-theme='graphite'] .review-album-close:hover {
 .hc-track {
   display: flex;
   gap: 16px;
+  align-items: stretch; /* R178b: ยืดทุกสไลด์ให้สูงเท่ากัน (กันการ์ดสูงไม่เท่ากัน) */
   overflow-x: auto;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
@@ -1012,6 +1013,7 @@ html[data-theme='graphite'] .review-album-close:hover {
 .hc-slide {
   scroll-snap-align: start;
   flex: 0 0 auto;
+  align-self: stretch; /* R178b: กันสไลด์สูงไม่เท่ากันตามเนื้อหาในแต่ละใบ */
   width: min(78vw, 250px);
 }
 .hc-slide > .review-card-3d { width: 100%; }
