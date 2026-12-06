@@ -1014,6 +1014,7 @@ html[data-theme='graphite'] .review-album-close:hover {
   scroll-snap-align: start;
   flex: 0 0 auto;
   align-self: stretch; /* R178b: กันสไลด์สูงไม่เท่ากันตามเนื้อหาในแต่ละใบ */
+  height: 100%;         /* R178b: ให้ .home-card height:100% มีพ่ออ้างอิง → stretch จริง */
   width: min(78vw, 250px);
 }
 .hc-slide > .review-card-3d { width: 100%; }
