@@ -47,6 +47,7 @@ const m = vi.hoisted(() => ({
   getPromotionsAdmin: vi.fn(),
   getVerifiedReviewsForProducts: vi.fn(),
   showToast: vi.fn(),
+  showModeNotice: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('@/store/orderBuilderStore', () => ({
@@ -75,6 +76,10 @@ vi.mock('@/lib/reviewApi', () => ({
 
 vi.mock('@/components/ui/ToastContainer', () => ({
   showToast: m.showToast,
+}))
+
+vi.mock('@/lib/orderNotice', () => ({
+  showModeNotice: m.showModeNotice,
 }))
 
 // R5c: ปุ่ม "จองล่วงหน้า" บนการ์ดต้องมีป้ายปฏิทิน — mock วันเมนูให้สินค้า pre-1

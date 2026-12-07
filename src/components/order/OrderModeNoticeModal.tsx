@@ -1,11 +1,10 @@
 // ============================================
 // Bite Me Baby — OrderModeNoticeModal (R132)
 // ============================================
-// Global informational popup shown after add-to-cart (mounted by Layout).
-// Subscribes to ORDER_MODE_ADD_EVENT (fired by cartStore.addItem on 'added'),
+// Global blocking notice shown BEFORE add-to-cart (mounted by Layout).
+// Subscribes to ORDER_MODE_NOTICE_SHOW_EVENT (fired by showModeNotice),
 // and shows a one-time-per-mode notice while the per-subject+mode count is
-// < NOTICE_MAX. Informational only — the item is already in the cart; a single
-// accept button ("เข้าใจแล้ว ดำเนินการต่อ") bumps the counter and closes.
+// < NOTICE_MAX. Blocks until user clicks "เข้าใจแล้ว" / presses ESC / clicks backdrop.
 // Address the customer by the name the AI uses (server memory → auth name).
 // z-[60] so it sits above OrderBuilderModal (z-50).
 // ============================================
@@ -15,7 +14,7 @@ import type { OrderMode } from '@/config/platformConfig'
 import { useAuthStore } from '@/store/authStore'
 import { hydrateMemoryFromServer } from '@/lib/aiServerMemory'
 import {
-  ORDER_MODE_ADD_EVENT,
+  ORDER_MODE_NOTICE_SHOW_EVENT,
   noticeSubject,
   shouldShowNotice,
   bumpNoticeCount,
@@ -23,24 +22,42 @@ import {
   noticeContent,
 } from '@/lib/orderNotice'
 
+interface PendingRequest {
+  requestId: string
+  mode: OrderMode
+}
+
 export function OrderModeNoticeModal() {
   const customer = useAuthStore((s) => s.customer)
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<OrderMode>('SAME_DAY')
   const [who, setWho] = useState('คุณ')
-  // Ref mirrors `open` so rapid multi-adds are ignored synchronously (a second
-  // event in the same tick must not stack a second modal).
+  // Queue of pending show requests (for rapid multi-clicks)
+  const pendingQueue = useRef<PendingRequest[]>([])
+  // Ref mirrors `open` so rapid multi-adds are ignored synchronously
   const openRef = useRef(false)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const onAdd = (e: Event) => {
-      if (openRef.current) return // already open → ignore (no stacking)
-      const detail = (e as CustomEvent).detail as { mode?: OrderMode } | undefined
-      const incoming: OrderMode = detail?.mode === 'PRE_ORDER' ? 'PRE_ORDER' : 'SAME_DAY'
-      const subject = noticeSubject(customer?.id)
-      if (!shouldShowNotice(subject, incoming)) return
 
+    const onShow = (e: CustomEvent<{ mode: OrderMode; requestId: string }>) => {
+      const { mode: incomingMode, requestId } = e.detail
+      const incoming: OrderMode = incomingMode === 'PRE_ORDER' ? 'PRE_ORDER' : 'SAME_DAY'
+      const subject = noticeSubject(customer?.id)
+
+      // If notice already shown max times, resolve immediately
+      if (!shouldShowNotice(subject, incoming)) {
+        window.dispatchEvent(new CustomEvent(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', { detail: { requestId } }))
+        return
+      }
+
+      // Queue the request
+      pendingQueue.current.push({ requestId, mode: incoming })
+
+      // If already open, just queue — current modal will resolve all when dismissed
+      if (openRef.current) return
+
+      // Open the modal
       openRef.current = true
       setMode(incoming)
       setOpen(true)
@@ -59,19 +76,50 @@ export function OrderModeNoticeModal() {
         setWho(noticeWho(name))
       })()
     }
-    window.addEventListener(ORDER_MODE_ADD_EVENT, onAdd as EventListener)
-    return () => window.removeEventListener(ORDER_MODE_ADD_EVENT, onAdd as EventListener)
-  }, [customer?.id, customer?.name])
+
+    window.addEventListener(ORDER_MODE_NOTICE_SHOW_EVENT, onShow as EventListener)
+    return () => window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT, onShow as EventListener)
+  }, [customer?.id, customer?.name, open])
 
   if (!open) return null
 
   const content = noticeContent(mode, who)
 
+  const resolveAllPending = () => {
+    const queue = pendingQueue.current
+    pendingQueue.current = []
+    for (const req of queue) {
+      window.dispatchEvent(new CustomEvent(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', { detail: { requestId: req.requestId } }))
+    }
+  }
+
   const accept = () => {
     bumpNoticeCount(noticeSubject(customer?.id), mode)
     openRef.current = false
+    resolveAllPending()
     setOpen(false)
   }
+
+  // Close on backdrop click or ESC — treat as acceptance
+  const handleBackdropClick = () => {
+    bumpNoticeCount(noticeSubject(customer?.id), mode)
+    openRef.current = false
+    resolveAllPending()
+    setOpen(false)
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        bumpNoticeCount(noticeSubject(customer?.id), mode)
+        openRef.current = false
+        resolveAllPending()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, customer?.id])
 
   return (
     <div
@@ -80,8 +128,9 @@ export function OrderModeNoticeModal() {
       aria-modal="true"
       aria-label={content.title}
       data-testid="order-mode-notice"
+      onClick={handleBackdropClick}
     >
-      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-brand-accent">{content.title}</h3>
         <p className="mt-3 text-sm text-brand-muted whitespace-pre-line">{content.body}</p>
         <button

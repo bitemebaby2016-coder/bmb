@@ -24,7 +24,7 @@ import type { Product } from '@/types'
 import type { OrderMode } from '@/config/platformConfig'
 import type { AddToCartResult } from '@/store/cartStore'
 import { useOrderBuilderStore, type OrderBuilderResult } from '@/store/orderBuilderStore'
-import { emitOrderModeAdd } from '@/lib/orderNotice'
+import { showModeNotice } from '@/lib/orderNotice'
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
@@ -64,22 +64,22 @@ export interface OrderEntryOptions {
 /**
  * เส้นทางสั่งซื้อเดียวของ storefront — ปุ่ม "สั่งเลย / จองล่วงหน้า" ทุกปุ่มต้องผ่านฟังก์ชันนี้
  *
- * Flow: หาสินค้า -> order builder (add-on/upsell) -> addItem(mode)
+ * Flow: หาสินค้า -> showModeNotice(mode) -> order builder (add-on/upsell) -> addItem(mode)
  *       -> gate 'added' (คืนทันทีถ้าไม่สำเร็จ) -> เพิ่ม recommended -> toast สำเร็จ
  *       -> คงอยู่หน้าเดิมทั้งสองโหมด (Owner 2026-10-27: "อย่าเพิ่งส่งไปเช็คเอาท์ ให้มีปุ่ม
  *          เพิ่มรายการอาหารอื่น ๆ ใส่ตะกร้าด้วยได้") — ลูกค้าเพิ่มเมนูอื่น/สั่งทันทีเข้ารอบ
  *          เดียวกันต่อได้ แล้วค่อยไป /cart -> /checkout เองเมื่อพร้อม
  */
-export function runOrderBuilder(opts: OrderEntryOptions): void {
+export async function runOrderBuilder(opts: OrderEntryOptions): Promise<void> {
   const { productId, products, mode, addItem, toast, notFound, blockedToast, onAdded } = opts
   const product = products.find((p) => p.id === productId)
   if (!product) {
     toast(notFound, 'error')
     return
   }
-  // R132: fire the order-mode notice at the add-click, BEFORE the add-on /
+  // R132: show the order-mode notice as a blocking gate BEFORE the add-on /
   // add-to-cart sheet opens (Owner: ต้องขึ้นก่อนหน้าต่าง add-on/add-to-cart).
-  emitOrderModeAdd(mode)
+  await showModeNotice(mode)
   useOrderBuilderStore.getState().openBuilder(product, products, (result) => {
     const customizations: Record<string, any> = {}
     if (result.addOns.length > 0) {

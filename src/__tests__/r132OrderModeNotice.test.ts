@@ -8,7 +8,7 @@
 // ============================================
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  ORDER_MODE_ADD_EVENT,
+  ORDER_MODE_NOTICE_SHOW_EVENT,
   NOTICE_MAX,
   noticeKey,
   noticeSubject,
@@ -17,7 +17,7 @@ import {
   bumpNoticeCount,
   shouldShowNotice,
   noticeContent,
-  emitOrderModeAdd,
+  showModeNotice,
 } from '@/lib/orderNotice'
 import cartStoreSrc from '../store/cartStore.ts?raw'
 import orderEntrySrc from '../lib/orderEntry.ts?raw'
@@ -32,7 +32,7 @@ beforeEach(() => {
 
 describe('R132 — orderNotice helpers', () => {
   it('event name + max constant', () => {
-    expect(ORDER_MODE_ADD_EVENT).toBe('bmb:order-mode-add')
+    expect(ORDER_MODE_NOTICE_SHOW_EVENT).toBe('bmb:order-mode-notice-show')
     expect(NOTICE_MAX).toBe(2)
   })
 
@@ -86,32 +86,24 @@ describe('R132 — orderNotice helpers', () => {
     expect(same.body).toContain('คุณกำลังสั่งอาหารส่งวันนี้')
     expect(same.button).toBe('เข้าใจแล้ว ดำเนินการต่อ')
   })
-  it('emitOrderModeAdd dispatches ORDER_MODE_ADD_EVENT with the mode', () => {
-    let seen: unknown = null
-    const onEvt = (e: Event) => { seen = (e as CustomEvent).detail }
-    window.addEventListener(ORDER_MODE_ADD_EVENT, onEvt)
-    emitOrderModeAdd('PRE_ORDER')
-    window.removeEventListener(ORDER_MODE_ADD_EVENT, onEvt)
-    expect(seen).toEqual({ mode: 'PRE_ORDER' })
-  })
 })
 
-describe('R132 — source wiring (event fires at add-click, BEFORE the add-on sheet)', () => {
+describe('R132 — source wiring (notice fires at add-click, BEFORE the add-on sheet)', () => {
   it('cartStore.addItem NO LONGER dispatches (moved to add-click entry)', () => {
-    expect(cartStoreSrc).not.toContain('ORDER_MODE_ADD_EVENT')
-    expect(cartStoreSrc).not.toContain('dispatchEvent(new CustomEvent(ORDER_MODE_ADD_EVENT')
+    expect(cartStoreSrc).not.toContain('ORDER_MODE_NOTICE_SHOW_EVENT')
+    expect(cartStoreSrc).not.toContain('dispatchEvent(new CustomEvent(ORDER_MODE_NOTICE_SHOW_EVENT')
   })
 
-  it('runOrderBuilder emits BEFORE openBuilder (sheet opens after notice)', () => {
-    expect(orderEntrySrc).toContain('emitOrderModeAdd(mode)')
-    const emitIdx = orderEntrySrc.indexOf('emitOrderModeAdd(mode)')
+  it('runOrderBuilder calls showModeNotice BEFORE openBuilder (sheet opens after notice)', () => {
+    expect(orderEntrySrc).toContain('await showModeNotice(mode)')
+    const emitIdx = orderEntrySrc.indexOf('await showModeNotice(mode)')
     const openIdx = orderEntrySrc.indexOf('openBuilder(product, products')
     expect(emitIdx).toBeGreaterThanOrEqual(0)
     expect(openIdx).toBeGreaterThan(emitIdx)
   })
 
-  it('direct-add path (FoodTheater.add) emits the notice too', () => {
-    expect(foodTheaterSrc).toContain('emitOrderModeAdd(mode)')
+  it('direct-add path (FoodTheater.add) calls showModeNotice too', () => {
+    expect(foodTheaterSrc).toContain('await showModeNotice(mode)')
   })
 
   it('Layout mounts OrderModeNoticeModal', () => {
@@ -127,7 +119,7 @@ describe('R132 — source wiring (event fires at add-click, BEFORE the add-on sh
     expect(orderNoticeSrc).toContain('ส่งวันนี้ (Same-day)')
     // Modal structure: overlay z-[60], dialog semantics, accept button, event subscription.
     expect(modalSrc).toContain('z-[60]')
-    expect(modalSrc).toContain('ORDER_MODE_ADD_EVENT')
+    expect(modalSrc).toContain('ORDER_MODE_NOTICE_SHOW_EVENT')
     expect(modalSrc).toContain('data-testid="order-mode-notice-accept"')
     expect(modalSrc).toContain('noticeContent(mode, who)')
   })

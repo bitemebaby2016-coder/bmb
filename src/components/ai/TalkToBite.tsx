@@ -26,7 +26,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { useRiderIdentity } from '@/hooks/useRiderIdentity'
 import { useCartStore } from '@/store/cartStore'
-import { emitOrderModeAdd } from '@/lib/orderNotice'
+import { showModeNotice } from '@/lib/orderNotice'
 import { useBiteAIStore } from '@/stores/useBiteAIStore'
 import { MascotBadge } from '@/components/MascotBadge'
 import { RecommendationCard } from '@/components/theater/TheaterCards'
@@ -705,32 +705,30 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
 
   // --- Commerce actions (via the canonical cart path only) ---
 
-  function addToCart(product: Product) {
+  async function addToCart(product: Product) {
     const mode: OrderMode = product.available_preorder && !product.available_same_day ? 'PRE_ORDER' : 'SAME_DAY'
     // L-8 (N-4 #8): pre-order-only ที่ยังไม่ลงปฏิทิน/เลยรอบ → ห้ามกดเพิ่มจากแชตด้วย
     if (mode === 'PRE_ORDER') {
-      void (async () => {
-        const { getProductScheduleMap } = await import('@/lib/productSchedule')
-        const scheduleMap = await getProductScheduleMap()
-        if (!scheduleMap[product.id]) {
-          showToast('เมนูนี้ยังไม่ลงปฏิทินรอบถัดไป — ยังจองไม่ได้', 'warning')
-          return
-        }
-        // R132: notice at add-click (direct add — no add-on sheet on this path).
-        emitOrderModeAdd(mode)
-        const gated = useCartStore.getState().addItem(product, 1, {}, mode)
-        if (gated === 'added') {
-          showToast(`เพิ่ม ${product.name} ลงตะกร้าแล้ว 🛒`)
-          setBiteState('SUCCESS')
-          window.setTimeout(() => setBiteState('IDLE'), 800)
-        } else {
-          showToast('เพิ่มไม่ได้ในตอนนี้ กรุณาลองใหม่ครับ', 'warning')
-        }
-      })()
+      const { getProductScheduleMap } = await import('@/lib/productSchedule')
+      const scheduleMap = await getProductScheduleMap()
+      if (!scheduleMap[product.id]) {
+        showToast('เมนูนี้ยังไม่ลงปฏิทินรอบถัดไป — ยังจองไม่ได้', 'warning')
+        return
+      }
+      // R132: show order-mode notice as blocking gate before add-to-cart (direct add — no add-on sheet on this path).
+      await showModeNotice(mode)
+      const gated = useCartStore.getState().addItem(product, 1, {}, mode)
+      if (gated === 'added') {
+        showToast(`เพิ่ม ${product.name} ลงตะกร้าแล้ว 🛒`)
+        setBiteState('SUCCESS')
+        window.setTimeout(() => setBiteState('IDLE'), 800)
+      } else {
+        showToast('เพิ่มไม่ได้ในตอนนี้ กรุณาลองใหม่ครับ', 'warning')
+      }
       return
     }
-    // R132: notice at add-click (direct add — no add-on sheet on this path).
-    emitOrderModeAdd(mode)
+    // R132: show order-mode notice as blocking gate before add-to-cart (direct add — no add-on sheet on this path).
+    await showModeNotice(mode)
     const res = useCartStore.getState().addItem(product, 1, {}, mode)
     if (res === 'added') {
       showToast(`เพิ่ม ${product.name} ลงตะกร้าแล้ว 🛒`)
@@ -741,7 +739,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     }
   }
 
-  function confirmDraft(draft: DraftLine[]) {
+  async function confirmDraft(draft: DraftLine[]) {
     // Check if this is a modify-order draft (stored in localStorage)
     const modifyingOrder = window.localStorage.getItem('bmb:modifying_order')
     if (modifyingOrder) {
@@ -756,8 +754,8 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     for (const line of draft) {
       const p = line.product
       const mode: OrderMode = p.available_preorder && !p.available_same_day ? 'PRE_ORDER' : 'SAME_DAY'
-      // R132: notice at add-click (one event per line; modal dedupes while open).
-      emitOrderModeAdd(mode)
+      // R132: show order-mode notice as blocking gate before each add-to-cart.
+      await showModeNotice(mode)
       const res = useCartStore.getState().addItem(p, line.quantity, line.customizations ?? {}, mode)
       if (res === 'added') addedCount += 1
       else failedNames.push(p.name)

@@ -18,6 +18,9 @@ import type { OrderMode } from '@/config/platformConfig'
 /** Window event fired by cartStore.addItem on a successful ('added') add. */
 export const ORDER_MODE_ADD_EVENT = 'bmb:order-mode-add'
 
+/** Internal event to request showing the notice modal (with Promise resolution). */
+export const ORDER_MODE_NOTICE_SHOW_EVENT = 'bmb:order-mode-notice-show'
+
 /** Show the notice while count < this; increment on accept. */
 export const NOTICE_MAX = 2
 
@@ -30,6 +33,56 @@ export const NOTICE_MAX = 2
 export function emitOrderModeAdd(mode: OrderMode): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent(ORDER_MODE_ADD_EVENT, { detail: { mode } }))
+}
+
+/**
+ * Show the order-mode notice as a blocking gate.
+ * Returns a Promise that resolves when the user acknowledges the notice
+ * (clicks "เข้าใจแล้ว", presses ESC, or clicks backdrop).
+ * If the notice has already been shown NOTICE_MAX times, resolves immediately.
+ */
+export function showModeNotice(mode: OrderMode): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve()
+      return
+    }
+    // Fire event with a unique request ID and resolver
+    const requestId = Math.random().toString(36).slice(2)
+    const detail = { mode, requestId }
+    const event = new CustomEvent(ORDER_MODE_NOTICE_SHOW_EVENT, { detail })
+
+    // Listen for resolution
+    const onResolve = (e: CustomEvent<{ requestId: string }>) => {
+      if (e.detail.requestId === requestId) {
+        window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
+        resolve()
+      }
+    }
+    window.addEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
+
+    // Timeout safety: resolve after 30s even if modal doesn't respond
+    const timeout = setTimeout(() => {
+      window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
+      resolve()
+    }, 30000)
+
+    // Cleanup timeout on resolve
+    const originalResolve = resolve
+    const wrappedResolve = () => {
+      clearTimeout(timeout)
+      originalResolve()
+    }
+    // Replace the resolve in the listener
+    window.addEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', ((e: CustomEvent<{ requestId: string }>) => {
+      if (e.detail.requestId === requestId) {
+        window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
+        wrappedResolve()
+      }
+    }) as EventListener)
+
+    window.dispatchEvent(event)
+  })
 }
 
 const NOTICE_KEY_PREFIX = 'bmb:order-notice:v1'

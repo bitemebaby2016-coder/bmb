@@ -24,7 +24,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useBiteAIStore } from '@/stores/useBiteAIStore'
 import { MascotBadge } from '@/components/MascotBadge'
 import { deriveOrderMode } from '@/lib/talkToBite'
-import { emitOrderModeAdd } from '@/lib/orderNotice'
+import { showModeNotice } from '@/lib/orderNotice'
 import { recommendReason } from '@/lib/theaterReasons'
 import { theaterPosFor, clampIndex } from '@/lib/theaterGeometry'
 import { readTheaterOpen, writeTheaterOpen } from '@/lib/theaterPreferences'
@@ -388,7 +388,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     setIndex((prev) => clampIndex(prev, picks.length))
   }, [picks.length])
 
-  function add(p: Product & { _theaterItem?: TheaterCarouselItem }, quantity: number) {
+  async function add(p: Product & { _theaterItem?: TheaterCarouselItem }, quantity: number) {
     resetAutoplayTimer() // R174-fix: จิ้มเพิ่มลงตะกร้า = รีเซ็ตตัวจับเวลา
     const productToAdd = p._theaterItem?.product_id
       ? products.find((prod) => prod.id === p._theaterItem!.product_id)
@@ -397,8 +397,8 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     const mode = deriveOrderMode(productToAdd)
     if (!mode) { showToast('สินค้านี้ยังไม่เปิดให้สั่งในขณะนี้ค่ะ', 'warning'); return }
     if (mode === 'PRE_ORDER' && !schedule[productToAdd.id]) { showToast('เมนูนี้ยังไม่ลงปฏิทินรอบถัดไป — ยังจองไม่ได้', 'warning'); return }
-    // R132: notice at add-click (direct add — no add-on sheet on this path).
-    emitOrderModeAdd(mode)
+    // R132: show order-mode notice as blocking gate before add-to-cart (direct add — no add-on sheet on this path).
+    await showModeNotice(mode)
     const res = useCartStore.getState().addItem(productToAdd, quantity, {}, mode)
     if (res === 'added') {
       showToast('เพิ่ม ' + productToAdd.name + ' ลงตะกร้าแล้ว 🛒')
@@ -407,7 +407,7 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     } else { showToast('เพิ่มไม่ได้ในตอนนี้ กรุณาลองใหม่ครับ', 'warning') }
   }
 
-  function customize(p: Product & { _theaterItem?: TheaterCarouselItem }) {
+  async function customize(p: Product & { _theaterItem?: TheaterCarouselItem }) {
     resetAutoplayTimer() // R174-fix: จิ้มปรับแต่ง = รีเซ็ตตัวจับเวลา
     const productToAdd = p._theaterItem?.product_id
       ? products.find((prod) => prod.id === p._theaterItem!.product_id)
@@ -417,9 +417,13 @@ export function FoodTheater({ products, schedule = {}, onCustomize, onPreOrder, 
     if (!mode) { showToast('สินค้านี้ยังไม่เปิดให้สั่งในขณะนี้ค่ะ', 'warning'); return }
     if (mode === 'PRE_ORDER') {
       if (!schedule[productToAdd.id]) { showToast('เมนูนี้ยังไม่ลงปฏิทินรอบถัดไป — ยังจองไม่ได้', 'warning'); return }
+      // R132: show order-mode notice as blocking gate before OrderBuilder opens.
+      await showModeNotice(mode)
       onPreOrder({ productId: productToAdd.id, quantity: 1, deliveryRoundId: '', scheduledDate: '' })
       return
     }
+    // R132: show order-mode notice as blocking gate before OrderBuilder opens.
+    await showModeNotice(mode)
     onCustomize({
       productId: productToAdd.id,
       quantity: 1,
