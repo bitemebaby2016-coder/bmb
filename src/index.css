@@ -325,10 +325,6 @@ html[data-theme='dark'] .bg-black\/90, html[data-theme='graphite'] .bg-black\/90
   transition: transform 0.5s ease;
 }
 
-.food-card:hover .food-card-image img {
-  transform: scale(1.05);
-}
-
 .hero-section {
   background: linear-gradient(135deg, var(--color-brand-bg-warm) 0%, var(--color-brand-bg) 100%);
   border-radius: var(--radius-3xl);
@@ -845,9 +841,17 @@ html[data-theme='graphite'] .review-date {
   .star-3d-img,
   .mascot-mini,
   .review-float-logo,
-  .drink-card,
-  .drink-card-media img {
+  .food-card-image img,
+  .home-card-media img,
+  .drink-card-media img,
+  .snack-card-media img,
+  .fmc-img,
+  .menu-card-media img,
+  .review-gallery-img,
+  .review-card-img {
     animation: none;
+    transform: none;
+    box-shadow: none;
   }
 }
 
@@ -1083,8 +1087,84 @@ html[data-theme='graphite'] .review-album-close:hover {
   object-fit: cover;
   transition: transform 0.3s ease;
 }
-.home-card:hover .home-card-media img { transform: scale(1.06); }
 .home-card-fallback { font-size: 48px; opacity: 0.5; }
+
+/* ============================================
+   Unified Image Hover System — รวมทุกการ์ดให้ใช้ paradigm เดียว
+   Tier: Standard (scale 1.04 + card lift) / Emphasis (3D tilt + scale 1.08) / Subtle (scale 1.04) / None
+   ============================================ */
+
+/* Base state — ทุก media image ใช้ base เดียวกัน */
+.food-card-image img,
+.home-card-media img,
+.drink-card-media img,
+.snack-card-media img,
+.fmc-img,
+.menu-card-media img,
+.review-gallery-img,
+.review-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transform: scale(1);
+}
+
+/* Tier: Standard — food-card, home-card, drink-card, snack-card, fmc-card, menu-card, promo-card */
+.food-card:hover .food-card-image img,
+.home-card:hover .home-card-media img,
+.drink-card:hover .drink-card-media img,
+.snack-card:hover .snack-card-media img,
+.fmc-card:hover .fmc-img,
+.menu-card:hover .menu-card-media img {
+  transform: scale(1.04);
+}
+
+/* Card lift + shadow for standard tier cards */
+.food-card:hover,
+.home-card:hover,
+.drink-card:hover,
+.snack-card:hover,
+.fmc-card:hover,
+.menu-card:hover,
+.promo-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(28, 25, 23, 0.18);
+}
+
+/* Tier: Emphasis — review-card-3d (keep unique 3D tilt + scale) */
+.review-card-3d:hover .review-card-img {
+  transform: scale(1.08);
+}
+
+/* Tier: Subtle — review-gallery-item */
+.review-gallery-item:hover .review-gallery-img {
+  transform: scale(1.04);
+}
+
+/* Tier: None — theater cards, flad-card, hero-section keep existing (no image zoom) */
+/* These already have no image hover zoom defined */
+
+/* Media containers — reset overflow/visible from old floating system */
+.food-card-image,
+.home-card-media,
+.drink-card-media,
+.snack-card-media,
+.fmc-img-wrap,
+.menu-card-media {
+  overflow: hidden;
+  /* aspect-ratio defined per component (not forced by frameCanonical) */
+}
+
+/* Badges/chips on media — ensure they stay above media */
+.food-card-badge,
+.home-card-badge,
+.home-card-stock,
+.drink-card-badge,
+.snack-card-badge,
+.fmc-chip {
+  z-index: 40;
+}
 .home-card-badge {
   position: absolute;
   top: 8px; left: 8px;
@@ -1441,8 +1521,6 @@ html[data-theme='dark'] .flad-notice, html[data-theme='graphite'] .flad-notice {
   object-fit: cover;
   transition: transform 0.3s ease;
 }
-.drink-card:hover .drink-card-media img,
-.snack-card:hover .snack-card-media img { transform: scale(1.06); }
 .drink-card-badge,
 .snack-card-badge {
   position: absolute;
@@ -1636,52 +1714,6 @@ html[data-theme='dark'] .fmc-chip-status, html[data-theme='graphite'] .fmc-chip-
   color: #FCA5A5;
 }
 
-/* --- hover: รูปเมนูลอยเหนือกรอบ (ทุกการ์ด) ---
-   Owner 2026-10-17: รูปเมนู "ลอยเหนือกรอบของตัวเองขึ้นด้านบนนิดหน่อย" ตั้งแต่
-   สถานะปกติ (มือถือดูเหมือนมี hover ตลอด) ส่วนเดสก์ท็อป hover = ขยับขึ้นอีก
-   ชั้นจากจุดที่ยกอยู่แล้ว (รูป pointer-events: none — กันกินพื้นที่แตะของการ์ดข้าง) */
-.drink-card, .snack-card, .home-card, .fmc-card, .menu-card { position: relative; overflow: visible; }
-/* การ์ดแนวตั้ง (หน้าเมนู) — เว้นที่เหนือการ์ดให้รูปยกไม่ทับหัวข้อเซกชัน */
-.fmc-card, .menu-card { margin-top: 18px; }
-.drink-card-media, .snack-card-media, .home-card-media, .fmc-img-wrap, .menu-card-media { overflow: visible; }
-.drink-card-media, .snack-card-media, .home-card-media { border-radius: 20px 20px 0 0; }
-.drink-card-media img, .snack-card-media img, .home-card-media img, .fmc-img, .menu-card-media img {
-  transition: transform 0.32s ease, box-shadow 0.32s ease, border-radius 0.32s ease;
-  position: relative;
-  z-index: 5;
-  pointer-events: none;
-  /* สถานะปกติ = ยกเหนือกรอบนิดหน่อย (กรอบ/เงา เหมือน hover อ่อน ๆ) */
-  transform: translateY(-10px) scale(1.04);
-  border-radius: 18px;
-  box-shadow: 0 14px 22px rgba(28, 25, 23, 0.22);
-}
-/* ป้ายบนรูป (badge/chip) ต้องอยู่ "เหนือ" รูปที่ยกเสมอ — รวมตอน hover ที่รูปได้ z-30 */
-.home-card-badge, .home-card-stock, .fmc-chip { z-index: 40; }
-.home-card--preorder .home-card-media::after { z-index: 40; }
-.drink-card:hover, .snack-card:hover, .home-card:hover, .fmc-card:hover, .menu-card:hover {
-  overflow: visible;
-  z-index: 20;
-}
-.drink-card:hover .drink-card-media,
-.snack-card:hover .snack-card-media,
-.home-card:hover .home-card-media,
-.fmc-card:hover .fmc-img-wrap,
-.menu-card:hover .menu-card-media {
-  overflow: visible;
-  z-index: 21;
-}
-.drink-card:hover .drink-card-media img,
-.snack-card:hover .snack-card-media img,
-.home-card:hover .home-card-media img,
-.fmc-card:hover .fmc-img,
-.menu-card:hover .menu-card-media img {
-  transform: translateY(-16px) scale(1.08);
-  border-radius: 18px;
-  box-shadow: 0 22px 38px rgba(28, 25, 23, 0.32);
-  position: relative;
-  z-index: 30;
-}
-
 /* ============================================
    ป้ายปฏิทินมุมการ์ด + ปฏิทินลอย (เมนูจองล่วงหน้า)
    — แสดง "วันจริงของเมนู" ที่หัวมุม แล้วลอยเป็นปฏิทินเดือนนั้น (hover/โฟกัส/แตะ)
@@ -1849,21 +1881,16 @@ html[data-theme='dark'] .sched-cal-corner, html[data-theme='graphite'] .sched-ca
 .bmb-toggle.is-disabled { opacity: 0.55; cursor: not-allowed; }
 .bmb-toggle-track:focus-visible { outline: 3px solid rgba(255, 94, 30, 0.45); outline-offset: 2px; }
 
-/* ผู้ใช้ขอลดการเคลื่อนไหว — ไม่ต้องให้รูปลอย (รวมสถานะปกติ ไม่ใช่แค่ hover) */
+/* ผู้ใช้ขอลดการเคลื่อนไหว — ปิด transform ทั้งหมด của unified hover system */
 @media (prefers-reduced-motion: reduce) {
+  .food-card-image img,
+  .home-card-media img,
   .drink-card-media img,
   .snack-card-media img,
-  .home-card-media img,
   .fmc-img,
-  .menu-card-media img {
-    transform: none;
-    box-shadow: none;
-  }
-  .drink-card:hover .drink-card-media img,
-  .snack-card:hover .snack-card-media img,
-  .home-card:hover .home-card-media img,
-  .fmc-card:hover .fmc-img,
-  .menu-card:hover .menu-card-media img {
+  .menu-card-media img,
+  .review-gallery-img,
+  .review-card-img {
     transform: none;
     box-shadow: none;
   }
@@ -2132,7 +2159,7 @@ html[data-theme='dark'] .ob-close, html[data-theme='graphite'] .ob-close {
 /* Reduced motion — kill ambient animation, keep static states usable */
 @media (prefers-reduced-motion: reduce) {
   .home-card, .promo-card, .hc-nav, .floating-cart { transition: none; }
-  .home-card:hover, .home-card:hover .home-card-media img { transform: none; }
+  .home-card:hover { transform: none; }
 }
 
 /* ============================================
