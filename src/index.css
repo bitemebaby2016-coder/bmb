@@ -1013,8 +1013,7 @@ html[data-theme='graphite'] .review-album-close:hover {
 .hc-slide {
   scroll-snap-align: start;
   flex: 0 0 auto;
-  align-self: stretch; /* R178b: กันสไลด์สูงไม่เท่ากันตามเนื้อหาในแต่ละใบ */
-  height: 100%;         /* R178b: ให้ .home-card height:100% มีพ่ออ้างอิง → stretch จริง */
+  height: 420px;        /* R178d: ความสูงตายตัว → การ์ดทุกใบเท่ากันเสมอ ไม่ขึ้นกับเนื้อหา (กัน CTA ไม่เท่ากัน) */
   width: min(78vw, 250px);
 }
 .hc-slide > .review-card-3d { width: 100%; }
