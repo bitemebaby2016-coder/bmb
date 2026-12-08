@@ -77,6 +77,12 @@ export function OrderBuilderModal() {
   // เรียงตาม sort_order ที่แอดมินตั้งใน AddonUpsellManager (ต่ำสุดขึ้นก่อน)
   const addonsForSale = [...addonsList].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
 
+  function optionPrice(addon: ProductAddon, opt: string): number {
+    const table = (addon as unknown as Record<string, unknown>).option_prices as Record<string, number> | undefined
+    const p = table?.[opt.trim()]
+    return typeof p === 'number' && p > 0 ? p : effectiveAddonPrice(addon as unknown as Record<string, unknown>)
+  }
+
   function selectedCount(addonId: string): number {
     return (addOns[addonId]?.selected ?? []).length
   }
@@ -208,7 +214,8 @@ export function OrderBuilderModal() {
                           className={`ob-chip ${(addOns[addon.id]?.selected ?? []).includes(opt) ? 'ob-chip--on' : ''}`}
                           onClick={() => setRadio(addon, opt)}
                         >
-                          {opt}
+                          <span>{opt}</span>
+                          <span className="text-xs text-brand-muted ml-1">+฿{optionPrice(addon, opt)}</span>
                         </button>
                       ))}
                     </div>
@@ -224,7 +231,8 @@ export function OrderBuilderModal() {
                           className={`ob-chip ${(addOns[addon.id]?.selected ?? []).includes(opt) ? 'ob-chip--on' : ''}`}
                           onClick={() => toggleOption(addon, opt)}
                         >
-                          {opt}
+                          <span>{opt}</span>
+                          <span className="text-xs text-brand-muted ml-1">+฿{optionPrice(addon, opt)}</span>
                         </button>
                       ))}
                       <div className="text-xs text-brand-muted">
