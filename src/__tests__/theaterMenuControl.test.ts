@@ -1,32 +1,39 @@
 // ============================================
-// Bite Me Baby — Theater Menu Control + flat toggle
+// Bite Me Baby — HomeTheaterManager (รวม Theater + Popular) + flat toggle
 // ============================================
 import { describe, it, expect } from 'vitest'
 import homeSrc from '../pages/HomePage.tsx?raw'
 import adminProductsSrc from '../pages/admin/AdminProducts.tsx?raw'
-import controlSrc from '../components/home/TheaterMenuControl.tsx?raw'
+import homeTheaterSrc from '../components/admin/HomeTheaterManager.tsx?raw'
 import cssSrc from '../index.css?raw'
 
-describe('Theater Menu Control (admin box บน /admin/products เหนือเมนูยอดนิยม)', () => {
-  it('AdminProducts เรนเดอร์ control ก่อน HomePopularManager (เซกชัน 🔥 เมนูยอดนิยม)', () => {
-    const controlIdx = adminProductsSrc.indexOf('<TheaterMenuControl')
-    const popularIdx = adminProductsSrc.indexOf('<HomePopularManager')
-    expect(controlIdx).toBeGreaterThan(-1)
-    expect(popularIdx).toBeGreaterThan(-1)
-    expect(controlIdx).toBeLessThan(popularIdx)
+describe('HomeTheaterManager (แท็บ "เมนูยอดนิยมและเธียเตอร์" รวม Theater + Popular)', () => {
+  it('AdminProducts ไม่มี TheaterMenuControl และ HomePopularManager แล้ว (ย้ายไปแท็บใหม่)', () => {
+    expect(adminProductsSrc).not.toContain('<TheaterMenuControl')
+    expect(adminProductsSrc).not.toContain('<HomePopularManager')
   })
 
-  it('HomePage (/shop) ไม่มี control อีกแล้ว (ย้ายไป admin แล้ว)', () => {
+  it('HomeTheaterManager มี Theater control (admin-only + canonical portfolio)', () => {
+    expect(homeTheaterSrc).toContain('useAuthStore')
+    expect(homeTheaterSrc).toContain('ADMIN_ROLES')
+    expect(homeTheaterSrc).toContain('is_theater_carousel')
+    expect(homeTheaterSrc).toContain('createPortfolioItem')
+    expect(homeTheaterSrc).toContain('updatePortfolioItem')
+    expect(homeTheaterSrc).toContain('data-testid="theater-menu-control"')
+  })
+
+  it('HomeTheaterManager มี Popular manager (business_settings + config)', () => {
+    expect(homeTheaterSrc).toContain('HOME_POPULAR_KEY')
+    expect(homeTheaterSrc).toContain('SITE_COPY_KEY')
+    expect(homeTheaterSrc).toContain('setBusinessSetting')
+    expect(homeTheaterSrc).toContain('data-testid="home-popular-manager"')
+    expect(homeTheaterSrc).toContain('testId="popular-auto-rotate"')
+    expect(homeTheaterSrc).toContain('data-testid="popular-change-image"')
+    expect(homeTheaterSrc).toContain('testId="popular-item-toggle"')
+  })
+
+  it('HomePage (/shop) ไม่มี TheaterMenuControl (ย้ายไป admin แล้ว)', () => {
     expect(homeSrc).not.toContain('<TheaterMenuControl')
-  })
-
-  it('control เป็น admin-only + ใช้ canonical portfolio (is_theater_carousel)', () => {
-    expect(controlSrc).toContain('useAuthStore')
-    expect(controlSrc).toContain('ADMIN_ROLES')
-    expect(controlSrc).toContain('is_theater_carousel')
-    expect(controlSrc).toContain('createPortfolioItem')
-    expect(controlSrc).toContain('updatePortfolioItem')
-    expect(controlSrc).toContain('data-testid="theater-menu-control"')
   })
 })
 

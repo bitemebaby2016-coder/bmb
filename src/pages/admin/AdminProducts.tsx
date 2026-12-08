@@ -1,17 +1,14 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { showToast } from '@/components/ui/ToastContainer'
+import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
 import { getProducts, createProduct, updateProduct, archiveProduct, restoreProduct, getCategories, getCategoriesAdmin, createCategory, updateCategory, archiveCategory, restoreCategory, deleteCategory, deleteProduct } from '@/lib/bmbAdminApi_products'
 import { invalidateProductCache } from '@/lib/productCache'
 import { ReloadChannel } from '@/lib/reloadChannel'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
-import { HomePopularManager } from '@/components/admin/HomePopularManager'
-import { TheaterMenuControl } from '@/components/home/TheaterMenuControl'
 import { uploadProductImage, validateImageFile, downscaleImageFile, listAiAlbumFiles, PRODUCT_IMAGE_MAX_SIDE, type AiAlbumFile } from '@/lib/bmbAdminApi_media'
 import { slugifyCategory, blankCategoryForm } from '@/lib/adminUi'
 import { customerVisibilityIssue, CUSTOMER_VISIBILITY_LABEL } from '@/lib/catalogStructure'
-// R21 Phase 3: โหลดเมนูไม่สำเร็จต้องฟ้อง (ห้ามโชว์หน้าเปล่าเหมือนไม่มีเมนู)
-import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
 import { toAddonDrafts, type AddonDraft } from '@/components/admin/AddonsEditor'
 import { ProductAddonChips } from '@/components/admin/ProductAddonChips'
 import { AddonMarginPolicyCard } from '@/components/admin/AddonMarginPolicyCard'
@@ -727,12 +724,6 @@ async function handleDeleteProduct(id: string) {
           )}
         </div>
       </div>
-
-      {/* กล่องควบคุมเมนูที่จะโชว์ในเธียเตอร์ (แอดมิน) — เหนือแผง 🔥 เมนูยอดนิยม */}
-      <TheaterMenuControl products={products} />
-
-      {/* แผงจัดการ "เมนูยอดนิยม" (แถวพิเศษหน้าแรก) + ข้อความหน้าเว็บ */}
-      <HomePopularManager products={products} categories={adminCats} />
 
       {/* Feature C (Owner 2026-10-25): แท็บหมวดหมู่สินค้า — เลือกแท็บ = กรอง + แสดงเป็นหัวข้อ */}
       <div className="flex flex-wrap gap-2 mb-3" role="tablist" aria-label="แท็บหมวดหมู่สินค้า">
