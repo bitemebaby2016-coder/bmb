@@ -11,7 +11,6 @@ import { slugifyCategory, blankCategoryForm } from '@/lib/adminUi'
 import { customerVisibilityIssue, CUSTOMER_VISIBILITY_LABEL } from '@/lib/catalogStructure'
 import { toAddonDrafts, type AddonDraft } from '@/components/admin/AddonsEditor'
 import { ProductAddonChips } from '@/components/admin/ProductAddonChips'
-import { AddonMarginPolicyCard } from '@/components/admin/AddonMarginPolicyCard'
 import { writeAuditLog } from '@/lib/auditLog'
 import type { Product, ProductCategory } from '@/types'
 // R21 Phase 2 (Owner 2026-10-29): Gross Margin / Net Profit real-time จากต้นทุนที่แอดมินกรอก
@@ -624,9 +623,6 @@ async function handleDeleteProduct(id: string) {
           </div>
         </div>
       )}
-
-      {/* R49: กฎกำไรแอดออน (Admin Control Panel) — เพดานส่วนลด/กำไรขั้นต่ำ/บังคับเมนูหลัก/cross-sell */}
-      <AddonMarginPolicyCard />
 
       {/* ── ระบบ "หัวข้อเมนู" เดียว (2026-10-17) — เพิ่ม/แก้/เรียง/ซ่อน/ลบ + ย้ายเมนู ── */}
       <div className="card mb-6 bg-brand-bg">
