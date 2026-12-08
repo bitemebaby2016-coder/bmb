@@ -51,8 +51,11 @@ export function OrderModeNoticeModal() {
         return
       }
 
-      // Queue the request
-      pendingQueue.current.push({ requestId, mode: incoming })
+      // Avoid duplicate entries for the same requestId
+      const alreadyQueued = pendingQueue.current.some((r) => r.requestId === requestId)
+      if (!alreadyQueued) {
+        pendingQueue.current.push({ requestId, mode: incoming })
+      }
 
       // If already open, just queue — current modal will resolve all when dismissed
       if (openRef.current) return
@@ -81,6 +84,20 @@ export function OrderModeNoticeModal() {
     return () => window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT, onShow as EventListener)
   }, [customer?.id, customer?.name, open])
 
+  // Keyboard ESC handler — must be registered before early return to keep hook count stable
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        bumpNoticeCount(noticeSubject(customer?.id), mode)
+        openRef.current = false
+        resolveAllPending()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, customer?.id])
+
   if (!open) return null
 
   const content = noticeContent(mode, who)
@@ -107,19 +124,6 @@ export function OrderModeNoticeModal() {
     resolveAllPending()
     setOpen(false)
   }
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        bumpNoticeCount(noticeSubject(customer?.id), mode)
-        openRef.current = false
-        resolveAllPending()
-        setOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [mode, customer?.id])
 
   return (
     <div

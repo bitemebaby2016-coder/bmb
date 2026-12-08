@@ -49,38 +49,23 @@ export function showModeNotice(mode: OrderMode): Promise<void> {
     }
     // Fire event with a unique request ID and resolver
     const requestId = Math.random().toString(36).slice(2)
-    const detail = { mode, requestId }
-    const event = new CustomEvent(ORDER_MODE_NOTICE_SHOW_EVENT, { detail })
+    const RESOLVE_EVENT = ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve'
+    let settled = false
 
-    // Listen for resolution
-    const onResolve = (e: CustomEvent<{ requestId: string }>) => {
-      if (e.detail.requestId === requestId) {
-        window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
-        resolve()
-      }
-    }
-    window.addEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
-
-    // Timeout safety: resolve after 30s even if modal doesn't respond
-    const timeout = setTimeout(() => {
-      window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
+    const done = () => {
+      if (settled) return
+      settled = true
+      window.removeEventListener(RESOLVE_EVENT, done)
+      window.clearTimeout(timer)
       resolve()
-    }, 30000)
-
-    // Cleanup timeout on resolve
-    const originalResolve = resolve
-    const wrappedResolve = () => {
-      clearTimeout(timeout)
-      originalResolve()
     }
-    // Replace the resolve in the listener
-    window.addEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', ((e: CustomEvent<{ requestId: string }>) => {
-      if (e.detail.requestId === requestId) {
-        window.removeEventListener(ORDER_MODE_NOTICE_SHOW_EVENT + ':resolve', onResolve as EventListener)
-        wrappedResolve()
-      }
-    }) as EventListener)
 
+    const timer = setTimeout(done, 30000)
+
+    const event = new CustomEvent(ORDER_MODE_NOTICE_SHOW_EVENT, {
+      detail: { mode, requestId }
+    })
+    window.addEventListener(RESOLVE_EVENT, done)
     window.dispatchEvent(event)
   })
 }
