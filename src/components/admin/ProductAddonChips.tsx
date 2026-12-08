@@ -114,24 +114,23 @@ export function ProductAddonChips({ productId, productName }: Props) {
                     const g = lib.groups.find((gg) => String(gg.id) === String(link.addon_group_id))
                     if (!g) return null
                     return (
-                      <button
+                      <div
                         key={g.id}
-                        type="button"
                         draggable={canManage}
                         data-testid="product-addon-chip-drag"
-                        disabled={busy || !canManage}
                         onDragStart={(e) => handleDragStart(e, g.id)}
                         onDragOver={handleDragOver}
                         onDrop={(e) => handleDrop(e, g.id)}
                         onDragEnd={handleDragEnd}
-                        className={`w-full text-left rounded-full border px-3 py-1.5 text-xs transition flex items-center gap-2 ${
+                        onMouseDown={(e) => e.stopPropagation()}
+                        className={`w-full rounded-full border px-3 py-1.5 text-xs transition flex items-center gap-2 cursor-grab ${
                           draggingId === g.id ? 'opacity-50 rotate-1' : ''
                         } border-brand-primary bg-brand-primary/5 text-brand-accent`}
                       >
-                        <span className="cursor-grab text-brand-muted" aria-hidden="true">⋮⋮</span>
+                        <span className="text-brand-muted" aria-hidden="true">⋮⋮</span>
                         <span className="flex-1 truncate">{g.name} · ฿{g.price}</span>
                         <span className="text-xs text-brand-muted">#{idx + 1}</span>
-                      </button>
+                      </div>
                     )
                   })}
                 </div>
