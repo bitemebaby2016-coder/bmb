@@ -152,7 +152,7 @@ describe('R152-4 · source contract (แท็บเดียว + deep-link + �
 
   it('ฝั่งลูกค้า: OrderBuilder ใช้หัวข้อ config + Cross-sell ใช้ allowlist', () => {
     expect(modalSrc).toContain('upsellCfg.title')
-    expect(modalSrc).toContain('pickRecommendations(product, catalog, 4, c)')
+    expect(modalSrc).toContain('pickRecommendations(product, catalog, c.maxItems, c)')
     expect(stripSrc).toContain('crossSellDecision(upsell, id)')
   })
 })

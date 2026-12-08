@@ -50,9 +50,9 @@ export function OrderBuilderModal() {
         .then((s) => {
           const c = parseUpsellConfig(s?.[UPSELL_CONFIG_KEY])
           setUpsellCfg(c)
-          setRecCandidates(pickRecommendations(product, catalog, 4, c))
+          setRecCandidates(pickRecommendations(product, catalog, c.maxItems, c))
         })
-        .catch(() => setRecCandidates(pickRecommendations(product, catalog)))
+        .catch(() => setRecCandidates(pickRecommendations(product, catalog, upsellCfg.maxItems, upsellCfg)))
       setNotice('')
     }
   }, [open, product, catalog, preselectAddonId])
@@ -185,7 +185,7 @@ export function OrderBuilderModal() {
           {addonsForSale.length > 0 && (
             <section className="ob-section">
               <h4 className="ob-section-title">➕ แอดออน / ตัวเลือกเพิ่มเติม</h4>
-              <p className="text-[11px] text-brand-muted -mt-1 mb-1">เรียงตามกำไรสูงสุดจากที่ร้านตั้งค่าไว้</p>
+              
               {addonsForSale.map((addon) => (
                 <div key={addon.id} className="ob-addon" data-testid="ob-addon">
                   <div className="flex items-center justify-between gap-2">
