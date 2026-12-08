@@ -3,10 +3,11 @@
 // ============================================
 // ปุ่ม "➕ จิ้มแอดออน" บนการ์ดเมนูใน /admin/products → popover ชิปกลุ่มจากคลัง
 //   กดชิป = ผูก/ถอดกลุ่ม (linkGroup/unlinkGroup) → recompose products.addons อัตโนมัติ
+//   ลากชิปที่ผูกแล้ว = เรียงลำดับ sort_order (linkGroup with sortOrder)
 // อ่านอย่างเดียวเมื่อ role ไม่ใช่ admin/tenant_admin (ตรง RLS m071)
 // ============================================
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { listAddonLibrary, linkGroup, unlinkGroup, type AddonLibrary } from '@/lib/bmbAdminApi_addonLibrary'
 import { useAuthStore } from '@/store/authStore'
 import { showToast } from '@/components/ui/ToastContainer'
@@ -22,6 +23,7 @@ export function ProductAddonChips({ productId, productName }: Props) {
   const [lib, setLib] = useState<AddonLibrary | null>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [draggingId, setDraggingId] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -29,12 +31,10 @@ export function ProductAddonChips({ productId, productName }: Props) {
     return () => { alive = false }
   }, [])
 
-  const linkedIds = new Set(
-    (lib?.links ?? [])
-      .filter((l) => String(l.product_id) === String(productId) && l.is_active !== false)
-      .map((l) => String(l.addon_group_id)),
-  )
-  const linkedCount = linkedIds.size
+  const linkedLinks = (lib?.links ?? [])
+    .filter((l) => String(l.product_id) === String(productId) && l.is_active !== false)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+  const linkedIds = new Set(linkedLinks.map((l) => String(l.addon_group_id)))
 
   async function reload() {
     const fresh = await listAddonLibrary().catch(() => null)
@@ -51,6 +51,39 @@ export function ProductAddonChips({ productId, productName }: Props) {
     await reload()
   }
 
+  async function handleDragStart(e: React.DragEvent, groupId: string) {
+    if (!canManage) { e.preventDefault(); return }
+    setDraggingId(groupId)
+    e.dataTransfer.effectAllowed = 'move'
+  }
+
+  async function handleDragOver(e: React.DragEvent) {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+
+  async function handleDrop(e: React.DragEvent, targetGroupId: string) {
+    e.preventDefault()
+    if (!canManage || !draggingId || draggingId === targetGroupId) { setDraggingId(null); return }
+    const fromIdx = linkedLinks.findIndex((l) => String(l.addon_group_id) === draggingId)
+    const toIdx = linkedLinks.findIndex((l) => String(l.addon_group_id) === targetGroupId)
+    if (fromIdx === -1 || toIdx === -1) { setDraggingId(null); return }
+    const newLinks = [...linkedLinks]
+    const [moved] = newLinks.splice(fromIdx, 1)
+    newLinks.splice(toIdx, 0, moved)
+    setBusy(true)
+    for (let i = 0; i < newLinks.length; i++) {
+      await linkGroup(productId, newLinks[i].addon_group_id, { sortOrder: i })
+    }
+    setBusy(false)
+    setDraggingId(null)
+    await reload()
+  }
+
+  function handleDragEnd() {
+    setDraggingId(null)
+  }
+
   return (
     <div className="relative inline-block" data-testid="product-addon-chips">
       <button
@@ -60,7 +93,7 @@ export function ProductAddonChips({ productId, productName }: Props) {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        ➕ จิ้มแอดออน{linkedCount > 0 ? ` (${linkedCount})` : ''}
+        ➕ จิ้มแอดออน{linkedLinks.length > 0 ? ` (${linkedLinks.length})` : ''}
       </button>
       {open && (
         <div
@@ -73,24 +106,56 @@ export function ProductAddonChips({ productId, productName }: Props) {
           ) : lib.groups.length === 0 ? (
             <p className="text-xs text-brand-muted italic px-1">ยังไม่มีกลุ่มในคลัง — สร้างที่แท็บ “➕ แอดออน & อัพเซล” ก่อน</p>
           ) : (
-            lib.groups.map((g) => {
-              const on = linkedIds.has(g.id)
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  data-testid="product-addon-chip"
-                  aria-pressed={on}
-                  disabled={busy || !canManage}
-                  onClick={() => void toggle(g.id)}
-                  className={`w-full text-left rounded-full border px-3 py-1 text-xs transition ${
-                    on ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white text-brand-accent hover:bg-brand-bg'
-                  } ${!canManage ? 'opacity-60 cursor-not-allowed' : ''}`}
-                >
-                  {on ? '✓ ' : ''}{g.name} · ฿{g.price}
-                </button>
-              )
-            })
+            <>
+              {linkedLinks.length > 0 && (
+                <div className="px-1 pt-1 pb-2 border-b border-brand-border">
+                  <p className="text-xs font-medium text-brand-accent mb-1">ลากเพื่อเรียงลำดับ (แสดงหน้าลูกค้าตามนี้)</p>
+                  {linkedLinks.map((link, idx) => {
+                    const g = lib.groups.find((gg) => String(gg.id) === String(link.addon_group_id))
+                    if (!g) return null
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        draggable={canManage}
+                        data-testid="product-addon-chip-drag"
+                        disabled={busy || !canManage}
+                        onDragStart={(e) => handleDragStart(e, g.id)}
+                        onDragOver={handleDragOver}
+                        onDrop={(e) => handleDrop(e, g.id)}
+                        onDragEnd={handleDragEnd}
+                        className={`w-full text-left rounded-full border px-3 py-1.5 text-xs transition flex items-center gap-2 ${
+                          draggingId === g.id ? 'opacity-50 rotate-1' : ''
+                        } border-brand-primary bg-brand-primary/5 text-brand-accent`}
+                      >
+                        <span className="cursor-grab text-brand-muted" aria-hidden="true">⋮⋮</span>
+                        <span className="flex-1 truncate">{g.name} · ฿{g.price}</span>
+                        <span className="text-xs text-brand-muted">#{idx + 1}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <p className="text-xs text-brand-muted px-1 pb-1 truncate">คลังแอดออน (กดเพื่อผูก/ถอด)</p>
+              {lib.groups.map((g) => {
+                const on = linkedIds.has(g.id)
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    data-testid="product-addon-chip"
+                    aria-pressed={on}
+                    disabled={busy || !canManage}
+                    onClick={() => void toggle(g.id)}
+                    className={`w-full text-left rounded-full border px-3 py-1 text-xs transition ${
+                      on ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white text-brand-accent hover:bg-brand-bg'
+                    } ${!canManage ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  >
+                    {on ? '✓ ' : ''}{g.name} · ฿{g.price}
+                  </button>
+                )
+              })}
+            </>
           )}
         </div>
       )}
