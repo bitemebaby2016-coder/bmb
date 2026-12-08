@@ -23,12 +23,14 @@ import {
   createGroup,
   updateGroup,
   softDeleteGroup,
+  hardDeleteGroup,
   createOption,
   updateOption,
   deleteOption,
   linkGroup,
   unlinkGroup,
   importAddonsFromProducts,
+  recomposeProductsForGroup,
   type AddonLibrary,
 } from '@/lib/bmbAdminApi_addonLibrary'
 import { useAuthStore } from '@/store/authStore'
@@ -44,6 +46,11 @@ import type { Product, ProductCategory, AddonGroup } from '@/types'
 function num(v: unknown, def = 0): number {
   const n = Number(v)
   return Number.isFinite(n) ? n : def
+}
+
+/** คำนวณราคาที่จะโชว์ใน UI (promo_price > 0 ใช้ promo, มิฉะนั้นใช้ price) */
+function displayPrice(group: AddonGroup): number {
+  return num(group.promo_price) > 0 ? num(group.promo_price) : num(group.price)
 }
 
 /** แปลงกลุ่มคลัง + ตัวเลือก เป็น AddonDraft เดียว (สำหรับโหลดเข้า AddonsEditor) */
@@ -200,11 +207,24 @@ export function AddonUpsellManager() {
   async function removeGroup(g: AddonGroup) {
     if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
     setBusy(true)
-    const ok = await softDeleteGroup(g.id)
+    const hasLinks = linkedCount(g) > 0
+    const ok = hasLinks ? await softDeleteGroup(g.id) : await hardDeleteGroup(g.id)
     setBusy(false)
     if (editGroupId === g.id) { setEditGroupId(null); setEditDraft(null) }
     await reloadLibrary()
-    showToast(ok ? 'ลบ/ปิดกลุ่มแล้ว' : 'ลบไม่สำเร็จ', ok ? 'success' : 'error')
+    showToast(ok ? (hasLinks ? 'ปิดกลุ่มแล้ว (ยังมีลิงก์)' : 'ลบกลุ่มถาวรแล้ว') : 'ลบไม่สำเร็จ', ok ? 'success' : 'error')
+  }
+
+  async function forceHardDeleteGroup(g: AddonGroup) {
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    if (linkedCount(g) === 0) { showToast('กลุ่มนี้ไม่มีลิงก์ — ใช้ปุ่ม "ลบ" ธรรมดาได้เลย', 'info'); return }
+    if (!confirm(`⚠️ ยืนยันลบถาวร?\nกลุ่ม "${g.name}" มีลิงก์กับ ${linkedCount(g)} เมนู\nจะถอดลิงก์ทั้งหมด แล้วลบกลุ่มและตัวเลือกทิ้งเลย (ไม่สามารถกู้คืนได้)`)) return
+    setBusy(true)
+    const ok = await hardDeleteGroup(g.id)
+    setBusy(false)
+    if (editGroupId === g.id) { setEditGroupId(null); setEditDraft(null) }
+    await reloadLibrary()
+    showToast(ok ? 'ลบกลุ่มถาวรแล้ว (ถอดลิงก์ครบแล้ว)' : 'ลบไม่สำเร็จ', ok ? 'success' : 'error')
   }
 
   // ── คลัง: บันทึกกลุ่มที่แก้ (สร้างใหม่ หรือ อัปเดต + sync ตัวเลือก) ──
@@ -272,6 +292,26 @@ export function AddonUpsellManager() {
     await reloadLibrary()
     setProducts(await getProducts().catch(() => products))
     showToast(`นำเข้าแล้ว: กลุ่ม ${res.groups} · ตัวเลือก ${res.options} · ลิงก์ ${res.links}${res.skipped ? ` · ข้าม ${res.skipped}` : ''}`, 'success')
+  }
+
+  // ── Recompose ทั้งร้าน: เขียน products.addons ใหม่จากคลังสำหรับทุกเมนู ──
+  async function recomposeAll() {
+    if (!canManage) { showToast('สิทธิ์: อ่านอย่างเดียว', 'warning'); return }
+    setBusy(true)
+    const lib = await listAddonLibrary()
+    let okCount = 0
+    for (const g of lib.groups) {
+      try {
+        await recomposeProductsForGroup(g.id)
+        okCount++
+      } catch {
+        // ignore error, count only success
+      }
+    }
+    setBusy(false)
+    await reloadLibrary()
+    setProducts(await getProducts().catch(() => products))
+    showToast(`Recompose เสร็จ: อัปเดต ${okCount}/${lib.groups.length} กลุ่ม`, 'success')
   }
 
   function toggleDisabled(id: string) {
@@ -407,7 +447,7 @@ export function AddonUpsellManager() {
                         on ? 'border-brand-primary bg-brand-primary text-white' : 'border-brand-border bg-white text-brand-accent hover:bg-brand-bg'
                       }`}
                     >
-                      {on ? '✓ ' : ''}{g.name} · ฿{g.price}
+                      {on ? '✓ ' : ''}{g.name} · ฿{displayPrice(g)}
                     </button>
                   )
                 })}
@@ -431,9 +471,14 @@ export function AddonUpsellManager() {
       <section className="card bg-brand-bg" data-testid="addon-library">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <h2 className="text-lg font-bold text-brand-accent">📚 คลังแอดออน</h2>
-          <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-new-2" disabled={!canManage} onClick={startNewGroup}>
-            ➕ สร้างกลุ่มใหม่
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-new-2" disabled={!canManage} onClick={startNewGroup}>
+              ➕ สร้างกลุ่มใหม่
+            </button>
+            <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-recompose-all" disabled={busy || !canManage} onClick={() => void recomposeAll()}>
+              🔄 Recompose ทั้งร้าน
+            </button>
+          </div>
         </div>
         <p className="text-xs text-brand-muted mb-3">
           กลุ่ม/ตัวเลือกกลางของร้าน — แก้ที่นี่ครั้งเดียว เมนูที่ผูกกลุ่มนี้จะอัปเดตราคาตามทันที (ผ่าน compose)
@@ -466,7 +511,7 @@ export function AddonUpsellManager() {
               <li key={g.id} className="rounded-xl border border-brand-border bg-white p-3 flex flex-wrap items-center gap-2">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-brand-accent truncate">
-                    {g.name} · ฿{g.price} · {g.type === 'text' ? 'ข้อความ' : g.type === 'radio' ? 'Radio' : 'Checkbox'}
+                    {g.name} · ฿{displayPrice(g)} · {g.type === 'text' ? 'ข้อความ' : g.type === 'radio' ? 'Radio' : 'Checkbox'}
                     {g.is_active === false ? ' (ปิด)' : ''}
                   </p>
                   <p className="text-xs text-brand-muted">
@@ -476,7 +521,14 @@ export function AddonUpsellManager() {
                 <div className={`flex gap-2 ${!canManage ? 'pointer-events-none opacity-60' : ''}`}>
                   <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-edit" disabled={!canManage} onClick={() => editGroup(g)}>✏️ แก้ไข</button>
                   <button type="button" className="btn btn-outline text-xs" data-testid="addon-lib-dup" disabled={busy || !canManage} onClick={() => void duplicateGroup(g)}>⧉ ทำซ้ำ</button>
-                  <button type="button" className="btn btn-outline text-xs text-red-500" data-testid="addon-lib-del" disabled={busy || !canManage} onClick={() => void removeGroup(g)}>🗑️ ลบ</button>
+                  {linkedCount(g) > 0 ? (
+                    <>
+                      <button type="button" className="btn btn-outline text-xs text-amber-600" data-testid="addon-lib-soft-del" disabled={busy || !canManage} onClick={() => void removeGroup(g)}>🚫 ปิดการใช้งาน</button>
+                      <button type="button" className="btn btn-outline text-xs text-red-600" data-testid="addon-lib-hard-del" disabled={busy || !canManage} onClick={() => void forceHardDeleteGroup(g)}>🗑️ ลบถาวร</button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn-outline text-xs text-red-500" data-testid="addon-lib-del" disabled={busy || !canManage} onClick={() => void removeGroup(g)}>🗑️ ลบ</button>
+                  )}
                 </div>
               </li>
             ))}

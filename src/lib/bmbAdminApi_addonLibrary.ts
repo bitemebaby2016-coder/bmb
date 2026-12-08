@@ -133,6 +133,30 @@ export async function softDeleteGroup(id: string): Promise<boolean> {
   return true
 }
 
+/** Hard delete กลุ่มแอดออน: ถอดลิงก์ทั้งหมด → ลบตัวเลือก → ลบกลุ่ม (ใช้เมื่อต้องการลบทิ้งจริง) */
+export async function hardDeleteGroup(id: string): Promise<boolean> {
+  const tenant = resolveAdminTenantId()
+  // 1. ถอดลิงก์ทั้งหมด
+  const { error: unlinkErr } = await supabase
+    .from('product_addon_groups')
+    .delete()
+    .eq('addon_group_id', id)
+    .eq('tenant_id', tenant)
+  if (unlinkErr) { console.error('[hardDeleteGroup] unlink error:', unlinkErr); return false }
+  // 2. ลบตัวเลือกทั้งหมด
+  const { error: optErr } = await supabase
+    .from('addons')
+    .delete()
+    .eq('addon_group_id', id)
+    .eq('tenant_id', tenant)
+  if (optErr) { console.error('[hardDeleteGroup] option delete error:', optErr); return false }
+  // 3. ลบกลุ่ม
+  const { error } = await supabase.from('addon_groups').delete().eq('id', id).eq('tenant_id', tenant)
+  if (error) { console.error('[hardDeleteGroup] group delete error:', error); return false }
+  writeAuditLog({ action: 'settings_change', entity_type: 'addon_group', entity_id: id, description: 'ลบกลุ่มแอดออนในคลังแบบบังคับ (hard delete — ถอดลิงก์แล้วลบ)' })
+  return true
+}
+
 // ───────────────────────── Options ─────────────────────────
 
 export interface OptionInput {
@@ -293,7 +317,7 @@ export async function importAddonsFromProducts(tenantId?: string): Promise<Impor
 
   const lib = await listAddonLibrary(tenant)
   const groupsByName = new Map<string, AddonGroup>()
-  for (const g of lib.groups) groupsByName.set(String(g.name).trim().toLowerCase(), g)
+  for (const g of lib.groups) groupsByName.set(String(g.name).trim().toLowerCase() + '|' + g.type, g)
   const optionsByGroup = new Map<string, Set<string>>()
   for (const o of lib.options) {
     const key = String(o.addon_group_id)
@@ -310,7 +334,8 @@ export async function importAddonsFromProducts(tenantId?: string): Promise<Impor
       if (!a || !a.id) continue
       const name = String(a.name || '').trim()
       if (!name) { result.skipped++; continue }
-      const key = name.toLowerCase()
+      const type = a.type === 'text' ? 'text' : a.type === 'radio' ? 'radio' : 'checkbox'
+      const key = name.toLowerCase() + '|' + type
 
       let group = groupsByName.get(key)
       if (!group) {
