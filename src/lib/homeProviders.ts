@@ -82,12 +82,44 @@ function calculatePreOrderRemaining(
   return remaining > 0 ? remaining : null
 }
 
+/**
+ * R100 (Same-day): คำนวณจำนวนเหลือจริงสำหรับเซมเดย์ (จาก max_capacity - current_count ของรอบวันนี้)
+ * ใช้แทน p.stock (legacy seed value) สำหรับการ์ดเซมเดย์
+ * @param rounds Delivery rounds data สำหรับวันนี้ (หลายรอบ)
+ * @returns Real remaining capacity รวมทุกรอบวันนี้ (null = ไม่มีรอบ/ไม่มีข้อมูล)
+ */
+export function calculateSameDayRemaining(rounds: any[]): number | null {
+  const today = new Date().toISOString().slice(0, 10) // ใช้ ISO date (Bangkok time จะ handle ใน caller)
+  // หาทุกรอบของวันนี้ที่ active
+  const todayRounds = (rounds || []).filter((r) => {
+    const d = r.scheduled_date ? String(r.scheduled_date).slice(0, 10) : null
+    return d === today && r.status === 'active'
+  })
+
+  if (todayRounds.length === 0) return null
+
+  // รวม remaining capacity ทุกรอบวันนี้
+  let totalRemaining = 0
+  for (const round of todayRounds) {
+    const maxCap = Number(round.max_capacity) || 0
+    const currentCount = Number(round.current_count) || 0
+    const remaining = maxCap - currentCount
+    if (remaining > 0) totalRemaining += remaining
+  }
+
+  return totalRemaining > 0 ? totalRemaining : null
+}
+
 function toHomeProduct(p: Product, cat: ProductCategory | undefined, mode: 'same-day' | 'pre-order' = 'same-day', schedule: ProductScheduleMap = {}, rounds: any[] = []): HomeProduct {
   // migration 012 real columns win; MOCK_* overlays removed.
   // R100: สำหรับ pre-order = ใช้ remaining capacity จาก delivery_rounds (ไม่ใช่ p.stock)
+  // R100 (Same-day): ใช้ remaining capacity รวมทุกรอบวันนี้จาก delivery_rounds
   let stock = p.stock ?? 0
   if (mode === 'pre-order') {
     const remaining = calculatePreOrderRemaining(p, schedule, rounds)
+    if (remaining !== null) stock = remaining
+  } else if (mode === 'same-day') {
+    const remaining = calculateSameDayRemaining(rounds)
     if (remaining !== null) stock = remaining
   }
   // RE-D3: products.rating/review_count are LEGACY SEED VALUES (migration 012),

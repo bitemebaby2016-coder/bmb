@@ -12,6 +12,7 @@
 import type { HomeProduct, Product, ProductCategory } from '@/types'
 import type { ProductScheduleMap } from './productSchedule'
 import { diversifyByCategory } from './categoryDiversity'
+import { calculateSameDayRemaining } from './homeProviders'
 
 export const HOME_POPULAR_KEY = 'home_popular_menu'
 export const SITE_COPY_KEY = 'site_copy'
@@ -153,7 +154,8 @@ export function resolvePopularItems(
 }
 
 /** map Product → HomeProduct ของการ์ด "เมนูยอดนิยม" (โหมดขายจริง + วันจัดส่งจาก menu_schedule)
- * R100: สำหรับ pre-order = ใช้ remaining capacity จาก delivery_rounds (ไม่ใช่ p.stock) */
+ * R100: สำหรับ pre-order = ใช้ remaining capacity จาก delivery_rounds (ไม่ใช่ p.stock)
+ * R100 (Same-day): ใช้ remaining capacity รวมทุกรอบวันนี้จาก delivery_rounds */
 export function toPopularHomeProduct(p: Product, cat: ProductCategory | undefined, schedule: ProductScheduleMap = {}, rounds: any[] = []): HomeProduct {
   const mode = productModeOf(p)
   let stock = p.stock ?? 0
@@ -174,6 +176,10 @@ export function toPopularHomeProduct(p: Product, cat: ProductCategory | undefine
         if (remaining > 0) stock = remaining
       }
     }
+  } else if (mode === 'same-day') {
+    // R100 (Same-day): ใช้ remaining capacity รวมทุกรอบวันนี้จาก delivery_rounds
+    const remaining = calculateSameDayRemaining(rounds)
+    if (remaining !== null) stock = remaining
   }
   return {
     id: p.id,
