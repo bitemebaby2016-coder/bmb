@@ -96,6 +96,8 @@ export interface ProductAddon {
   max_len?: number;
   /** R49 (Admin ตั้ง): น้ำหนักกำไร (คะแนน 0-100) สำหรับเรียง cross-sell เมื่อไม่กรอกต้นทุน */
   margin_weight?: number;
+  /** ลำดับการแสดงของกลุ่มแอดออนในเมนูนี้ (มาจาก product_addon_groups.sort_order) */
+  sort_order?: number;
 }
 
 // ============================================

@@ -11,7 +11,7 @@ import type { Product, ProductAddon } from '@/types'
 import { useOrderBuilderStore, pickRecommendations, type AddOnChoice, type OrderBuilderResult } from '@/store/orderBuilderStore'
 import { useCartStore } from '@/store/cartStore'
 import { showToast } from '@/components/ui/ToastContainer'
-import { sortAddonsByMargin, effectiveAddonPrice } from '@/lib/addonMarginGuard'
+import { effectiveAddonPrice } from '@/lib/addonMarginGuard'
 import { addonSelectionsPrice } from '@/lib/addonDisplay'
 // R152: หัวข้อ/รายการอัพเซลที่แอดมินตั้ง (ถ้าไม่มี config = ใช้กฎเดิม)
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
@@ -74,8 +74,8 @@ export function OrderBuilderModal() {
   // R151: กลุ่มที่แอดมินปิด (is_active=false) ต้องไม่โชว์/ไม่คิดราคา
   const addonsList: ProductAddon[] = (Array.isArray(product.addons) ? product.addons : [])
     .filter((a) => (a as unknown as Record<string, unknown>).is_active !== false)
-  // R49: Cross-sell = เรียงตามกำไรสูงสุดก่อน (Profit Weight — cost/margin_weight ที่แอดมินตั้ง)
-  const addonsForSale = sortAddonsByMargin(addonsList as unknown as Array<Record<string, unknown>>) as unknown as ProductAddon[]
+  // เรียงตาม sort_order ที่แอดมินตั้งใน AddonUpsellManager (ต่ำสุดขึ้นก่อน)
+  const addonsForSale = [...addonsList].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
 
   function selectedCount(addonId: string): number {
     return (addOns[addonId]?.selected ?? []).length

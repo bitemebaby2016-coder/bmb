@@ -91,6 +91,7 @@ export function composeProductAddons(input: ComposeInput): AddonJson[] {
       type: group.type === 'text' ? 'text' : group.type === 'radio' ? 'radio' : 'checkbox',
       options: optionNames,
       max_selections: maxSelections,
+      sort_order: num(link.sort_order),
       ...(Object.keys(optionPrices).length > 0 ? { option_prices: optionPrices } : {}),
       ...(promo > 0 ? { promo_price: promo } : {}),
       ...(cost > 0 ? { cost } : {}),
