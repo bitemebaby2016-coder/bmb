@@ -95,11 +95,11 @@ describe('R74 ④ — print_jobs job_type sticker + ป้ายสถานะ�
     expect(migrationSrc).toContain("p_job_type NOT IN ('receipt', 'kitchen_ticket', 'sticker')")
   })
 
-  it('AdminOrders: ป้ายสถานะสติกเกอร์ + resolveStickerShift + enqueueStickerJob', () => {
+  it('AdminOrders: ป้ายสถานะสติกเกอร์ + resolveStickerShift + beginStickerPrintJob (R185)', () => {
     expect(adminOrdersSrc).toContain('stickerStatusBadge')
     expect(adminOrdersSrc).toContain('admin-order-sticker-status')
     expect(adminOrdersSrc).toContain('resolveStickerShift')
-    expect(adminOrdersSrc).toContain('enqueueStickerJob')
+    expect(adminOrdersSrc).toContain('beginStickerPrintJob')
     expect(adminOrdersSrc).toContain('fetchStickerJobStatuses')
   })
 })

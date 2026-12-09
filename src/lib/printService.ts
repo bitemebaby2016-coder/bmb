@@ -619,6 +619,68 @@ export async function fetchStickerJobStatuses(orderNumbers: string[]): Promise<R
   return map
 }
 /**
+ * R185 (Owner 2026-12-09): "ทำสัญลักษณ์ให้ด้วยว่าออเดอร์ไหนพิมพ์สติกเกอร์ไปแล้ว
+ * บางครั้งมันไม่ได้พิมพ์อัตโนมัติ กลัวหลงออเดอร์" — ป้ายสถานะสติกเกอร์ต่อออเดอร์
+ * (ย้ายจาก AdminOrders มาที่นี่ — pure · test ได้ · แหล่งเดียวของข้อความ+สี+ความหมาย "ค้างพิมพ์")
+ * outstanding = ยังต้องพิมพ์ (printed เท่านั้นที่จบงาน · sent/acknowledged รอยืนยัน = ยังค้าง)
+ */
+export function stickerStatusBadge(status: PrintJobStatus | undefined): { cls: string; label: string; outstanding: boolean } {
+  switch (status) {
+    case 'printed': return { cls: 'badge-success', label: '✅ พิมพ์สติกเกอร์แล้ว', outstanding: false }
+    case 'sent': return { cls: 'badge-info', label: '🖨 ส่งสติกเกอร์ไปเครื่องแล้ว รอยืนยัน…', outstanding: true }
+    case 'acknowledged': return { cls: 'badge-info', label: '🖨 เครื่องรับสติกเกอร์แล้ว รอพิมพ์เสร็จ…', outstanding: true }
+    case 'failed': return { cls: 'badge-danger', label: '❌ พิมพ์สติกเกอร์ไม่สำเร็จ', outstanding: true }
+    case 'requested': return { cls: 'badge-warning', label: '⏳ รอพิมพ์สติกเกอร์', outstanding: true }
+    default: return { cls: 'badge-warning', label: '🏷 ยังไม่พิมพ์สติกเกอร์', outstanding: true }
+  }
+}
+
+/**
+ * R185: ออเดอร์นี้ "ค้างพิมพ์สติกเกอร์" หรือไม่ (ใช้กับตัวกรอง+ตัวนับกันหลงออเดอร์)
+ * ออเดอร์ pending (ยังไม่รับ — สติกเกอร์พิมพ์ตอนรับออเดอร์) / cancelled / failed (จบงานแล้ว)
+ * ไม่นับว่าค้าง · ที่เหลือ = ค้างจนกว่าสถานะงานสติกเกอร์จะเป็น printed
+ */
+export function isStickerOutstanding(orderStatus: string, stickerStatus: PrintJobStatus | undefined): boolean {
+  if (orderStatus === 'pending' || orderStatus === 'cancelled' || orderStatus === 'failed') return false
+  return stickerStatusBadge(stickerStatus).outstanding
+}
+
+/**
+ * R185: ลำดับ mark_print_job ที่ถูกต้องก่อนพิมพ์ตามสถานะปัจจุบัน (pure — test ได้ตรง)
+ * failed→[requested,sent] (retry gate) · acknowledged/printed→[] (ข้าม sent / ไม่แตะสถานะ)
+ * อื่น ๆ (requested/sent/ยังไม่มีงาน)→[sent] (sent ซ้ำ = no-op ใน RPC)
+ */
+export function stickerJobBeginMarks(cur: PrintJobStatus | undefined): PrintJobStatus[] {
+  if (cur === 'failed') return ['requested', 'sent']
+  if (cur === 'acknowledged' || cur === 'printed') return []
+  return ['sent']
+}
+
+/**
+ * R185: เปิดรอบพิมพ์สติกเกอร์แบบเคารพ state machine ของ print_jobs (m128)
+ * requested→sent→acknowledged→printed|failed · failed→requested (retry) · printed = ปลายทาง
+ * - printed แล้ว: คืน alreadyPrinted=true (ผู้เรียกพิมพ์ซ้ำได้โดยไม่แตะสถานะ)
+ * - failed: ย้อนไป requested ก่อน (attempts+1 ใน RPC) แล้ว sent
+ * - acknowledged: ข้ามขั้น sent (RPC ไม่อนุญาตถอยหลัง)
+ * บันทึกสถานะพัง = ไม่หยุดการพิมพ์ (jobId=null → finish เป็น no-op)
+ */
+export async function beginStickerPrintJob(orderNumber: string): Promise<{ jobId: string | null; alreadyPrinted: boolean }> {
+  const statuses = await fetchStickerJobStatuses([orderNumber])
+  const cur = statuses[orderNumber]
+  const jobId = await enqueueStickerJob(orderNumber)
+  if (!jobId) return { jobId: null, alreadyPrinted: false }
+  if (cur === 'printed') return { jobId, alreadyPrinted: true }
+  for (const mark of stickerJobBeginMarks(cur)) await markPrintJob(jobId, mark)
+  return { jobId, alreadyPrinted: false }
+}
+
+/** R185: ปิดรอบพิมพ์สติกเกอร์ — สำเร็จ = printed · ล้ม = failed (พร้อมเหตุผล) · jobId=null = ข้ามเงียบ */
+export async function finishStickerPrintJob(jobId: string | null, ok: boolean, error?: string): Promise<void> {
+  if (!jobId) return
+  await markPrintJob(jobId, ok ? 'printed' : 'failed', error)
+}
+
+/**
  * R73 (Owner 2026-11-05: "Notice ต้องพิมพ์จากลิงก์จริงของลูกค้ามาปริ้นด้วย"):
  * ดึงข้อความแชตที่ "ลูกค้า" พิมพ์จากลิงก์จริงของตน (order_messages.sender_role='customer')
  * มารวมเป็นโน้ตสำหรับช่อง NOTICE ของสติกเกอร์ — ล้มเหลว = คืน '' (การพิมพ์เดินหน้าต่อเสมอ)

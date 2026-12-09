@@ -12,7 +12,8 @@ import {
 // R21 (Owner 2026-10-29): พิมพ์ใบสั่งอาหารเข้าครัว/ใบเสร็จจากเทมเพลตเดิมของระบบ
 import {
   loadPrinterSettings, runAutoPrint, printOrderTicket, describePrinterTarget, buildPrintOrderData,
-  resolveStickerShift, enqueueStickerJob, markPrintJob, fetchStickerJobStatuses,
+  resolveStickerShift, beginStickerPrintJob, finishStickerPrintJob, fetchStickerJobStatuses,
+  stickerStatusBadge, isStickerOutstanding,
   type PrintJobType, type PrintJobStatus,
 } from '@/lib/printService'
 // R31: คิวสติกเกอร์ Bluetooth อัตโนมัติ (1 ดวง/ชิ้น ต่อคิว) + แปล error ไทย
@@ -42,17 +43,8 @@ import { SlipThumb } from '@/components/admin/SlipThumb'
 
 const PAGE_SIZE = 25
 
-// R74: ป้ายสถานะสติกเกอร์บนหน้าสรุปออเดอร์ (จาก print_jobs job_type='sticker')
-function stickerStatusBadge(status: PrintJobStatus | undefined): { cls: string; label: string } {
-  switch (status) {
-    case 'printed': return { cls: 'badge-success', label: '🖨 พิมพ์สติกเกอร์แล้ว' }
-    case 'sent': return { cls: 'badge-info', label: '⏳ ส่งสติกเกอร์ไปยังเครื่อง' }
-    case 'acknowledged': return { cls: 'badge-info', label: '⏳ เครื่องรับออเดอร์แล้ว' }
-    case 'failed': return { cls: 'badge-danger', label: '❌ พิมพ์สติกเกอร์ล้มเหลว' }
-    case 'requested': return { cls: 'badge-warning', label: '⏳ รอพิมพ์สติกเกอร์' }
-    default: return { cls: 'badge-primary', label: '— ยังไม่พิมพ์สติกเกอร์' }
-  }
-}
+// R185: ป้ายสถานะสติกเกอร์ + เกณฑ์ "ค้างพิมพ์" ย้ายไปแหล่งเดียวที่ printService
+// (stickerStatusBadge / isStickerOutstanding) — ไฟล์นี้แค่ import มาใช้
 
 const STATUS_FILTERS = [
   { key: 'all', label: 'All' },
@@ -109,6 +101,9 @@ export function AdminOrders() {
   const [intentsByOrder, setIntentsByOrder] = useState<Record<string, PaymentIntentLite[]>>({})
   // R74: สถานะงานสติกเกอร์ (print_jobs job_type='sticker') ต่อออเดอร์ — โชว์ป้ายในหน้าสรุป
   const [stickerStatusByOrder, setStickerStatusByOrder] = useState<Record<string, PrintJobStatus>>({})
+  // R185: ตัวกรอง "ค้างพิมพ์สติกเกอร์" (กันหลงออเดอร์) + ออเดอร์ที่กำลังพิมพ์สติกเกอร์อยู่ (กันกดซ้ำ)
+  const [stickerOnlyPending, setStickerOnlyPending] = useState(false)
+  const [printingStickerFor, setPrintingStickerFor] = useState<string | null>(null)
   // R21 (Owner ask #3): ประตูตรวจสลิปก่อนรับออเดอร์ — เงินโอนค้างตรวจ → ต้องดูรูป
   // + ยืนยัน (confirm_offline_payment ตัวเดิม) ก่อน/พร้อมกด "รับออเดอร์"
   const [slipGate, setSlipGate] = useState<string | null>(null)
@@ -327,6 +322,15 @@ export function AdminOrders() {
     }
   }
 
+  // R185: รีเฟรชป้ายสถานะสติกเกอร์ของออเดอร์เดียวทันทีหลังพิมพ์ (ไม่ต้องรอโหลดหน้าใหม่/โฟกัสหน้าต่าง)
+  // อ่านไม่ได้/ไม่มีงาน = คงป้ายเดิมไว้ (โหลดหน้าใหม่จะตรงเอง) — ห้ามเคลียร์ป้ายที่ถูกต้องทิ้งเงียบ ๆ
+  async function refreshStickerStatus(orderNumber: string) {
+    const m = await fetchStickerJobStatuses([orderNumber])
+    const fresh = m[orderNumber]
+    if (!fresh) return
+    setStickerStatusByOrder((prev) => (prev[orderNumber] === fresh ? prev : { ...prev, [orderNumber]: fresh }))
+  }
+
   // R31 (Owner 2026-10-30): คิวสติกเกอร์ Bluetooth อัตโนมัติหลังรับออเดอร์ — 1 ดวง/ชิ้น ต่อกันหลายใบ
   // (เว็บ/โซเชียล/ข้อความ = orders กลางอยู่แล้ว → getOrder ตัวเดิม cover ทุกช่องทาง · fire-and-forget)
   async function autoPrintStickerRoll(orderNumber: string) {
@@ -335,7 +339,7 @@ export function AdminOrders() {
       const settings = await loadPrinterSettings()
       // R44 (Owner 2026-11-01: "ปริ้นอัตโนมัติหายไป"): ห้ามข้ามเงียบ — ทุกจุดที่ไม่พิมพ์ต้องบอกสาเหตุ
       if (!settings.autoPrintStickers) {
-        showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: สวิตช์ Auto-Print ปิดอยู่ — เปิดได้ที่ ตั้งค่า → เครื่องพิมพ์', 'warning')
+        showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: สวิตช์ Auto-Print ปิดอยู่ — เปิดได้ที่ ตั้งค่า → เครื่องพิมพ์ หรือกด “พิมพ์สติกเกอร์” ที่การ์ดออเดอร์', 'warning')
         return
       }
       if (!niimbotSupported()) {
@@ -351,19 +355,63 @@ export function AdminOrders() {
       const shift = await resolveStickerShift(full.delivery_round_id)
       const payload = buildPrintOrderData({ ...full, delivery_shift: shift })
       const roll = stickerRollForOrder(payload)
-      // R74: บันทึกงานสติกเกอร์ลง print_jobs (audit surface) — requested → sent → printed|failed
-      stickerJobId = await enqueueStickerJob(orderNumber)
-      if (stickerJobId) await markPrintJob(stickerJobId, 'sent')
+      // R185: เปิดรอบพิมพ์แบบรู้ state machine (failed→requested→sent · acknowledged ข้าม sent · printed แล้วข้ามอัตโนมัติ)
+      const begun = await beginStickerPrintJob(orderNumber)
+      if (begun.alreadyPrinted) {
+        showToast('ออเดอร์นี้พิมพ์สติกเกอร์ไปแล้ว — ข้ามพิมพ์อัตโนมัติ (พิมพ์ซ้ำได้จากปุ่มที่การ์ดออเดอร์)', 'info')
+        return
+      }
+      stickerJobId = begun.jobId
       showToast(`กำลังพิมพ์สติกเกอร์ 1 ใบ (Bluetooth ต่อคิว)…`, 'info')
       // R33: ชดเชยฟีด + R34: ความสูงหน้าจริง จากหน้าตั้งค่า (default 0 / 709) — ทุกใบเลื่อนเท่ากัน
       // R51: density (1-5 · default 3) จากหน้าตั้งค่าเดียวกัน — "ดังแต่ไม่ออก" = แอดมินเพิ่มได้เอง
       await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })
-      if (stickerJobId) await markPrintJob(stickerJobId, 'printed')
+      await finishStickerPrintJob(stickerJobId, true)
       showToast(`✅ สติกเกอร์ 1 ใบ — เครื่องยืนยันครบแล้ว`, 'success')
     } catch (e) {
       console.warn('[AdminOrders] auto sticker roll failed (order unaffected):', e)
-      if (stickerJobId) await markPrintJob(stickerJobId, 'failed', describeStickerRollError(e))
+      await finishStickerPrintJob(stickerJobId, false, describeStickerRollError(e))
       showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
+    } finally {
+      void refreshStickerStatus(orderNumber)
+    }
+  }
+
+  // R185 (Owner 2026-12-09): พิมพ์สติกเกอร์เองจากปุ่มต่อการ์ด — กันหลงออเดอร์เมื่อพิมพ์อัตโนมัติไม่ผ่าน
+  // (สวิตช์ Auto-Print ปิด/เครื่องไม่ต่อ/Bluetooth หลุดตอนรับออเดอร์) · กดเอง = เจตนาชัดเจน
+  // จึงข้ามสวิตช์ Auto-Print เสมอ (แต่ยังต้องรองรับ Web Bluetooth) · พิมพ์ซ้ำบนงาน printed
+  // พิมพ์กระดาษอย่างเดียว ไม่แตะสถานะเดิม (state machine m128: printed เป็นปลายทาง)
+  async function printStickerManually(orderNumber: string) {
+    if (printingStickerFor) return
+    setPrintingStickerFor(orderNumber)
+    let stickerJobId: string | null = null
+    try {
+      const settings = await loadPrinterSettings()
+      if (!niimbotSupported()) {
+        showToast('เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — เปิดหน้าแอดมินด้วย Chrome/Edge (https) แล้วลองใหม่', 'error')
+        return
+      }
+      const full = await getOrder(orderNumber)
+      if (!full) {
+        showToast('โหลดข้อมูลออเดอร์ไม่สำเร็จ — ลองใหม่', 'error')
+        return
+      }
+      const shift = await resolveStickerShift(full.delivery_round_id)
+      const payload = buildPrintOrderData({ ...full, delivery_shift: shift })
+      const roll = stickerRollForOrder(payload)
+      const begun = await beginStickerPrintJob(orderNumber)
+      stickerJobId = begun.alreadyPrinted ? null : begun.jobId
+      showToast(begun.alreadyPrinted ? 'กำลังพิมพ์สติกเกอร์ซ้ำ…' : 'กำลังพิมพ์สติกเกอร์…', 'info')
+      await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })
+      await finishStickerPrintJob(stickerJobId, true)
+      showToast(begun.alreadyPrinted ? '✅ พิมพ์สติกเกอร์ซ้ำแล้ว' : '✅ สติกเกอร์ 1 ใบ — เครื่องยืนยันครบแล้ว', 'success')
+    } catch (e) {
+      console.warn('[AdminOrders] manual sticker print failed:', e)
+      await finishStickerPrintJob(stickerJobId, false, describeStickerRollError(e))
+      showToast('พิมพ์สติกเกอร์ไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
+    } finally {
+      setPrintingStickerFor(null)
+      void refreshStickerStatus(orderNumber)
     }
   }
 
@@ -471,7 +519,12 @@ export function AdminOrders() {
   }
 
   // W4-A: server already filtered the current page — no client re-filter.
-  const filteredOrders = orders
+  // R185: ตัวกรอง "ค้างพิมพ์สติกเกอร์" เป็น client filter บนหน้าปัจจุบันเท่านั้น
+  // (สถานะสติกเกอร์โหลดแบบ batch ต่อหน้า — ป้ายบอกขอบเขต "(หน้านี้)" ชัด ไม่โม้ว่าครบทั้งระบบ)
+  const stickerPendingCount = orders.filter((o) => isStickerOutstanding(o.status, stickerStatusByOrder[o.order_number])).length
+  const filteredOrders = stickerOnlyPending
+    ? orders.filter((o) => isStickerOutstanding(o.status, stickerStatusByOrder[o.order_number]))
+    : orders
 
   // STEP 3B-2B: PRE_ORDER queue grouping (display only — canonical spine columns)
   const preGroupsByKey: Record<string, ReturnType<typeof groupPreOrders>[number]> = {}
@@ -543,7 +596,31 @@ export function AdminOrders() {
             {monthChipLabel(k)}
           </button>
         ))}
+        <span className="text-brand-muted px-1 select-none" aria-hidden="true">|</span>
+        {/* R185: กรองเฉพาะออเดอร์ค้างพิมพ์สติกเกอร์ (กันหลงออเดอร์เมื่อพิมพ์อัตโนมัติไม่ผ่าน) */}
+        <button
+          type="button"
+          data-testid="sticker-pending-filter"
+          aria-pressed={stickerOnlyPending}
+          onClick={() => setStickerOnlyPending((v) => !v)}
+          className={`px-4 py-2 rounded-full font-medium whitespace-nowrap transition-all text-sm ${
+            stickerOnlyPending
+              ? 'bg-amber-600 text-white'
+              : stickerPendingCount > 0
+                ? 'bg-amber-100 text-amber-900 border border-amber-500'
+                : 'bg-brand-surface text-brand-accent hover:bg-brand-bg'
+          }`}
+        >
+          🏷 ค้างพิมพ์สติกเกอร์ (<span data-testid="sticker-pending-count">{stickerPendingCount}</span>)
+        </button>
       </div>
+
+      {/* R185: แถบเตือนค้างพิมพ์ — เห็นทันทีที่เข้าหน้า ไม่ต้องกวาดตาทุกการ์ด */}
+      {stickerPendingCount > 0 && !stickerOnlyPending && (
+        <div className="card mb-3 border border-amber-400 bg-amber-50 text-sm text-amber-900" data-testid="sticker-pending-banner">
+          ⚠️ มีออเดอร์ค้างพิมพ์สติกเกอร์ <b>{stickerPendingCount} ออเดอร์</b> ในหน้านี้ — กดปุ่ม “🏷 ค้างพิมพ์สติกเกอร์” ด้านบนเพื่อกรองดูเฉพาะที่ค้าง หรือกด “🖨 พิมพ์สติกเกอร์” ที่การ์ดออเดอร์ได้เลย
+        </div>
+      )}
 
       {/* R3 (D-08): error ของการอ่าน payment_intents ต้องมองเห็น ไม่หายเงียบ */}
       {paymentReadError && (
@@ -612,6 +689,10 @@ export function AdminOrders() {
           const dlvBadge = deliveryStateBadge(assignmentByOrder[order.order_number])
           // R51: ป้าย "รับที่ร้าน" — pickup ไม่พึ่งไรเดอร์ (ส่งมอบหน้าเคาน์เตอร์ด้วยรหัส)
           const ffbBadge = fulfillmentBadge(order.delivery_method)
+          // R185: ป้ายสถานะสติกเกอร์ + ค้างพิมพ์หรือไม่ (แหล่งเดียวที่ printService)
+          const stkStatus = stickerStatusByOrder[order.order_number]
+          const stkBadge = stickerStatusBadge(stkStatus)
+          const stkOutstanding = isStickerOutstanding(order.status, stkStatus)
           // 3B-2B queue context: group header before the first order of each (date|round) group
           const grp = filterMode === 'PRE_ORDER' ? preGroupsByKey[`${order.scheduled_date || '—'}|${order.delivery_round_id || '—'}`] : null
           const cap = grp ? roundCapacityState(roundsById[grp.roundId] ?? null, grp.orders.length) : null
@@ -654,7 +735,7 @@ export function AdminOrders() {
                     <span className={`badge ${payBadge.cls}`}>{payBadge.label}</span>
                     <span className="badge badge-primary">{order.payment_method || '—'}</span>
                     <span className={`badge ${dlvBadge.cls}`} data-testid="admin-order-delivery-state">{dlvBadge.label}</span>
-                    <span className={`badge ${stickerStatusBadge(stickerStatusByOrder[order.order_number]).cls}`} data-testid="admin-order-sticker-status">{stickerStatusBadge(stickerStatusByOrder[order.order_number]).label}</span>
+                    <span className={`badge ${stkBadge.cls}`} data-testid="admin-order-sticker-status">{stkBadge.label}</span>
                   </div>
                 </div>
               </div>
@@ -782,6 +863,20 @@ export function AdminOrders() {
                 🍜 พิมพ์ใบสั่งครัว
               </button>
 
+              {/* R185: พิมพ์สติกเกอร์เองต่อการ์ด — ทางออกเมื่อพิมพ์อัตโนมัติไม่ผ่าน (ป้ายค้างพิมพ์ด้านบนบอกชัด) */}
+              <button
+                className="btn btn-outline text-sm"
+                data-testid={`print-sticker-${order.order_number}`}
+                disabled={printingStickerFor === order.order_number}
+                onClick={() => { void printStickerManually(order.order_number) }}
+              >
+                {printingStickerFor === order.order_number
+                  ? '🖨 กำลังพิมพ์…'
+                  : stkOutstanding
+                    ? (stkStatus === 'failed' ? '🖨 พิมพ์สติกเกอร์ซ้ำ' : '🖨 พิมพ์สติกเกอร์')
+                    : '🖨 พิมพ์สติกเกอร์ซ้ำ'}
+              </button>
+
               {/* GAP-A2: canonical atomic cancel via cancel_order RPC (any non-terminal state) */}
               {isCancellable(order.status) && (
                 <button onClick={() => handleCancelOrder(order.order_number)} className="btn btn-danger text-sm">✖ Cancel</button>
@@ -840,12 +935,16 @@ export function AdminOrders() {
       {filteredOrders.length === 0 && (
         <div className="text-center py-12">
           <div className="text-6xl mb-4">📋</div>
-          <h3 className="text-xl font-bold text-brand-accent">No orders found</h3>
+          <h3 className="text-xl font-bold text-brand-accent">
+            {stickerOnlyPending && orders.length > 0 ? 'ไม่มีออเดอร์ค้างพิมพ์สติกเกอร์แล้ว 🎉' : 'No orders found'}
+          </h3>
           {/* Owner 2026-11-07: default = วันนี้เท่านั้น — จอว่างต้องบอกทางไปแท็บเดือน ไม่ให้เข้าใจผิดว่าออเดอร์หาย */}
           <p className="text-sm text-brand-muted mt-2">
-            {scope.kind === 'today'
-              ? 'วันนี้ยังไม่มีออเดอร์ในสโคปนี้ — ดูออเดอร์อดีตได้จากแท็บเดือน (เช่น พ.ย. 2026) บนแถบด้านบน'
-              : `ยังไม่มีออเดอร์ในเดือน ${monthChipLabel(scope.month)} (เมื่อรวมกับตัวกรองสถานะ/โหมดปัจจุบัน)`}
+            {stickerOnlyPending && orders.length > 0
+              ? 'ทุกออเดอร์ในหน้านี้พิมพ์สติกเกอร์ครบแล้ว — ปิดตัวกรอง “ค้างพิมพ์สติกเกอร์” ด้านบนเพื่อดูออเดอร์ทั้งหมด'
+              : scope.kind === 'today'
+                ? 'วันนี้ยังไม่มีออเดอร์ในสโคปนี้ — ดูออเดอร์อดีตได้จากแท็บเดือน (เช่น พ.ย. 2026) บนแถบด้านบน'
+                : `ยังไม่มีออเดอร์ในเดือน ${monthChipLabel(scope.month)} (เมื่อรวมกับตัวกรองสถานะ/โหมดปัจจุบัน)`}
           </p>
         </div>
       )}
