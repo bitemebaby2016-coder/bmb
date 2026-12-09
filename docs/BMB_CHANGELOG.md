@@ -4,6 +4,23 @@
 
 ---
 
+## R184 — 2026-12-09 — Prompt rework: พรีวิว=ของจริง, prompt สั้นตามที่กรอก, ยุบ food purpose, aspect Facebook, แก้พรอมป์เอง, overlay ข้อความ
+- **สถานะ:** CODE_CLOSED + GATES PASS · client + EF (ไม่มี migration) · EF `image-gen` **DEPLOYED** · gates 4/4 (tsc 0 · lint OK 746 ไฟล์ · vitest **303 ไฟล์/3,446 ผ่าน** · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner)
+- **อาการ (Owner จากภาพจริง):** ภาพโดนล็อกเยอะ (Geometry Lock/พื้นขาว/45°) · แก้ prompt ไม่ได้ · ภาพสแควร์ทุกประเภท · promo โดน "ส่วนลด 0%" / โมเดลแต่งเงื่อนไข · มาสคอต/ตัวละครโดนวาดเองซ้อนลายน้ำ · แถบลายน้ำทับข้อความ
+- **ต้นเหตุ (พิสูจน์จากโค้ด + ภาพ):** (1) พรีวิว 7 ส่วนโกหกครึ่งหนึ่ง — ① Core/⑥ Negative/⑦ Output ไม่เคยถูกส่ง EF (ส่งจริงแค่ kind preset + system rules) → ห้ามตัวละครไม่ได้ (2) `systemRules` ขัด user prompt (Geometry Lock "ตามภาพต้นฉบับ" ทั้งที่ไม่มีต้นฉบับ) (3) R183 purposeNote ต่อซ้ำทั้ง note+extra (4) EF ล็อก `size=1024x1024` ตายตัว (5) ช่อง % บังคับทำให้เกิด "0%"/โมเดลเดา 10% (6) ไม่มีช่องรับ prompt ฉบับแก้
+- **แก้ (atomic):**
+  - `src/lib/unifiedImageGeneration.ts` (เขียนใหม่): `assembleUserPrompt` สั้นเฉพาะส่วนที่มีค่า (ไม่กรอก=ไม่สร้าง) · `customPrompt` override · `resolveKind(purpose, foodMode)` + `resolveAspect` (อาหาร 1:1, promo/festival/floating 4:5) · system rules mirror ตรง EF · guard โปรรับเงื่อนไขข้อความทุกแบบ · `cropToAspect` + `applyTextOverlay` + `formatThaiPeriod`
+  - `supabase/functions/image-gen/index.ts`: รับ `custom_prompt`/`aspect` (path เดิมคงไว้), custom path ใช้กฎขั้นต่ำ + `size` ตาม aspect, คืน `system_rules` — **DEPLOYED 2026-12-09**
+  - `aiImageStudio.ts`: `applyBrandWatermark` รับตำแหน่ง (ล่างขวาเริ่มต้นเดิม/ล่างซ้าย/บนซ้าย/บนขวา)
+  - `AdminMarketing.tsx` + `ContentTab.tsx`: purpose 4 แบบ (ยุบ food_photo + โหมดภาพถ่าย/ตัดพื้นหลัง), ช่องฉาก (พื้นหลัง/มุม/แสง), สัดส่วน, มุมลายน้ำ, ห้ามมีในภาพ, ข้อความบนภาพ + toggle overlay, **แก้พรอมป์เอง** (textarea + คืนค่าเริ่มต้น), promo fields ใหม่ (หัวข้อ/เงื่อนไข/โค้ด/วันที่), จำ purpose ข้ามหน้า
+- **เทส:** เขียนใหม่ `r182UnifiedImageGeneration.test.ts` (15) · patch `r34Contracts`/`r47AiStudio` (food_photo + food-mode testid + watermark signature)
+- **ไฟล์:** แก้ `src/lib/unifiedImageGeneration.ts`, `src/lib/aiImageStudio.ts`, `supabase/functions/image-gen/index.ts`, `src/pages/admin/AdminMarketing.tsx`, `src/components/admin/ContentTab.tsx`, `src/__tests__/r182UnifiedImageGeneration.test.ts`, `src/__tests__/r34Contracts.test.ts`, `src/__tests__/r47AiStudio.test.ts`
+- **ยังไม่ทำ:** เติม subject จากคำอธิบายเมนูในแคตตาล็อกอัตโนมัติ, generation history ลง DB
+- **LIVE_TEST_PENDING (Owner):** ① เจนครบ 4 purposes — ไม่กรอกฉากต้องไม่ถูกบังคับพื้นขาว/45° ② แก้พรอมป์เองแล้วเจน → ภาพตามฉบับแก้ ③ promo กรอกเงื่อนไขส่งฟรี (ไม่มี %) ต้องเจนผ่าน + ไม่มี "0%" ④ เปิด overlay → ข้อความเป๊ะแถบล่าง ⑤ เปลี่ยนมุมลายน้ำ/สัดส่วน 4:5
+
+---
+
+
 ## R182 — 2026-12-09 — Marketing Creative Unification: unified image generation service + 5 creative purposes + prompt preview (Owner directive §4–§7)
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · gates 4/4 (tsc 0 · lint OK 744 ไฟล์ · vitest **301 ไฟล์/3,429 ผ่าน** · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner)
 - **ต้นเหตุ (audit §3.1):** `AdminMarketing.tsx` (image tab) และ `ContentTab.tsx` มี `handleGenerateImage` สองชุดเกือบเหมือนกัน (build payload → invoke image-gen → finalize/watermark/QA) · note ภาพฉีดเนื้อหาโพสต์ (`bodyText.slice(0,160)`) ปน prompt · UI ล็อก kind ดิบ 4 แบบ ไม่ตรง 5 วัตถุประสงค์ที่อนุมัติ · ไม่มีพรีวิวพรอมป์ก่อนเจน

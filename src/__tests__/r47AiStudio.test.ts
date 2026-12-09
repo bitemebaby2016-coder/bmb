@@ -16,8 +16,8 @@ import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 describe('R47 — ยกเลิกกฎห้ามเจนภาพอาหาร + ข้อความโปรโมตตรงเนื้อหาโพสต์', () => {
   it('UI เสนอภาพเมนู/อาหาร + ไม่บล็อก return + EF prompt ใช้รูปต้นแบบ/ข้อความตามรายละเอียด', () => {
     // R182: 4 kinds → 5 creative purposes (menu/studio/promo/festival ยังครบผ่าน PURPOSE_TO_KIND)
-    expect(marketingSrc).toContain('value="menu_product_studio"')
-    expect(marketingSrc).toContain('value="food_marketing_creative"')
+    expect(marketingSrc).toContain('value="food_photo"')
+    expect(marketingSrc).toContain('data-testid="mk-food-mode-input"')
     expect(marketingSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
     expect(marketingSrc).toContain('ต้นแบบไดคัท')
     // EF presets: เมนูใช้ภาพต้นแบบ · promo/festival เขียนอักษรตาม note ที่ให้มา (ไม่ใช่ "ไม่มีตัวอักษร")
@@ -56,7 +56,7 @@ describe('R47 — ลายน้ำโลโก้จริง + มาสค�
     expect(studioSrc).toContain("key: 'none'")
     // UI เรียก applyBrandWatermark + จำค่าใน localStorage
     // R182: watermark call ย้ายไป unified service (ลายน้ำยังบังคับทุกภาพ)
-    expect(unifiedSrc).toContain('applyBrandWatermark(baseUrl, kind, wmMascot)')
+    expect(unifiedSrc).toContain('applyBrandWatermark(baseUrl, kind, wmMascot,')
     expect(marketingSrc).toContain("localStorage.getItem('bmb:wm-mascot') || 'auto'")
     expect(marketingSrc).toContain("localStorage.setItem('bmb:wm-mascot', v)")
     expect(marketingSrc).toContain('data-testid="mk-wm-mascot"')

@@ -151,7 +151,7 @@ export async function compressGeneratedToWeb(
 }
 
 /** R47: ประกบลายน้ำแบรนด์ (โลโก้จริง + มาสคอต; mascotChoice='none' = ไม่วาดมาสคอต) → อัปไฟล์ webp ลงโฟลเดอร์หมวด */
-export async function applyBrandWatermark(srcUrl: string, kind: string, mascotChoice: string): Promise<string> {
+export async function applyBrandWatermark(srcUrl: string, kind: string, mascotChoice: string, position: 'bottom-right' | 'bottom-left' | 'top-left' | 'top-right' = 'bottom-right'): Promise<string> {
   // กฎใหม่ (Owner): ถ้าไม่ใช้มาสคอต = ต้องไม่ใช้ทั้งมาสคอตและลายน้ำ (คืนภาพเดิม ไม่วาดโลโก้/ข้อความ)
   if (mascotChoice === 'none') return srcUrl
   try {
@@ -173,8 +173,9 @@ export async function applyBrandWatermark(srcUrl: string, kind: string, mascotCh
     const pad = Math.round(minSide * 0.03)
     const pillH = Math.round(minSide * 0.13)
     const pillW = Math.round(pillH * 4.6)
-    const px = w - pad - pillW
-    const py = h - pad - pillH
+    // R184: มุมลายน้ำเลือกได้ (กันทับเนื้อหาป้าย) — ค่าเริ่มต้นเดิมล่างขวา
+    const px = position.endsWith('left') ? pad : w - pad - pillW
+    const py = position.startsWith('top') ? pad : h - pad - pillH
     ctx.save()
     ctx.globalAlpha = 0.88
     ctx.fillStyle = '#FFFFFF'
@@ -195,7 +196,8 @@ export async function applyBrandWatermark(srcUrl: string, kind: string, mascotCh
     if (mascot) {
       const mH = Math.round(pillH * 1.7)
       const mW = Math.round(mascot.width * (mH / mascot.height))
-      ctx.drawImage(mascot, px + pillW - mW - pillH * 0.15, py - mH + pillH * 0.35, mW, mH)
+      const mascotY = position.startsWith('top') ? py + pillH - Math.round(mH * 0.65) : py - mH + pillH * 0.35
+      ctx.drawImage(mascot, px + pillW - mW - pillH * 0.15, mascotY, mW, mH)
     }
     ctx.restore()
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))

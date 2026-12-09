@@ -102,7 +102,7 @@ describe('R34 → R47 — รูปเมนูใช้ภาพจริงเ
     // R78: จิ้มเมนู = append รูปจริงเข้าชุดภาพโพสต์ (สูงสุด 5 รูป — ไม่ทับชุดเดิม)
     expect(marketingSrc).toContain('addImages([p.image_url])')
     // R47 + R182: เมนู/อาหารยังเจนได้ — เป็น creative purpose "Menu Product Studio" (kind=menu ผ่าน PURPOSE_TO_KIND)
-    expect(marketingSrc).toContain('value="menu_product_studio"')
+    expect(marketingSrc).toContain('value="food_photo"')
     expect(unifiedSrc).toContain("menu_product_studio: 'menu'")
     expect(marketingSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
     expect(marketingSrc).not.toContain('สร้างภาพ AI เฉพาะป้ายโปรโมต/เทศกาลเท่านั้น')

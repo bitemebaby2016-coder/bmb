@@ -199,6 +199,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     menu_name?: string; category?: string; container_type?: string; texture_keywords?: unknown;
     package?: string; size?: string; reference_mode?: string;
     ingredients?: unknown; appearance?: string;
+    custom_prompt?: string; aspect?: string;
   }
   try {
     body = await req.json()
@@ -262,8 +263,6 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     ingredients,
     appearance,
   }
-  const userPrompt = KIND_PRESETS[kind](ctx) + ' — ' + STYLE_MODIFIERS[style]
-  // กฎเหล็กแยกเป็น system prompt (เฉพาะภาพเมนู = บังคับ Geometry Lock; ทุกภาพ = ห้ามเจนโลโก้)
   // B (Owner 2026-11-29): studio — บังคับหนึ่งสินค้า/หนึ่งชุด + ภาพต้นแบบ=สไตล์เท่านั้น (กันสองสินค้า/สองแพกเกจ)
   // R143: reference_mode=ingredients → อ้างอิงวัตถุดิบ ไม่คงภาชนะ/พื้นหลังเดิม (ยังห้ามสินค้าซ้ำ)
   const singleProductRule = isStudio
@@ -271,7 +270,16 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
       ? ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นแหล่งวัตถุดิบอาหารเท่านั้น ไม่ต้องคงสินค้าเดิม'
       : ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม')
     : ''
-  const systemRules = isFood ? STUDIO_SYSTEM_RULES + singleProductRule : LOGO_RULE
+  // R184: custom_prompt (client ประกอบ prompt สั้นส่งตรง — พรีวิว=ของจริง) ชนะ preset เสมอ
+  //   system rules ของ path นี้ = กฎขั้นต่ำเท่านั้น (โลโก้ + หนึ่งสินค้าสำหรับ studio) ไม่ใช้ Geometry Lock
+  const customPrompt = String(body.custom_prompt || '').trim()
+  const userPrompt = customPrompt ? customPrompt.slice(0, 4000) : KIND_PRESETS[kind](ctx) + ' — ' + STYLE_MODIFIERS[style]
+  const systemRules = customPrompt
+    ? LOGO_RULE + (isStudio ? ' · ' + singleProductRule : '')
+    : (isFood ? STUDIO_SYSTEM_RULES + singleProductRule : LOGO_RULE)
+  // R184: สัดส่วนภาพจาก client (fallback เดิม 1024x1024 เมื่อ provider ไม่รับ)
+  const ASPECT_SIZES: Record<string, string> = { '1:1': '1024x1024', '4:5': '1024x1280', '4:3': '1344x1024', '9:16': '768x1344' }
+  const reqSize = ASPECT_SIZES[String(body.aspect || '').trim()] || '1024x1024'
   // R39 (Owner): "เอาภาพที่ชี้มาทำร่วมเจนด้วย" — ส่งภาพอ้างอิงเป็น part ที่ 2 ของ message
   // (โมเดลที่รับ image input จะใช้เป็นต้นแบบ · ตัวที่ไม่รับ = HTTP error → วน pass ถัดไปแบบไม่แนบภาพ)
 
@@ -336,7 +344,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
               const j = await r.json().catch(() => null)
               return { r, j }
             }
-            let { r: ir, j: ij } = await callImages({ model, prompt: `${systemRules} · ${userPrompt}`, n: 1, size: '1024x1024' })
+            let { r: ir, j: ij } = await callImages({ model, prompt: `${systemRules} · ${userPrompt}`, n: 1, size: reqSize })
             if (!ir.ok && (ir.status === 400 || ir.status === 422)) {
               attempts.push(`${model}:size_param_unsupported${ir.status}`)
               ;({ r: ir, j: ij } = await callImages({ model, prompt: `${systemRules} · ${userPrompt}`, n: 1 }))
@@ -420,7 +428,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     if (!up.ok) return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: `HTTP ${up.status}` }, 502)
 
     const publicUrl = `${SB_URL}/storage/v1/object/public/bmb-images/${objectPath}`
-    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
+    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
   } catch (e) {
     return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: String(e instanceof Error ? e.message : e).slice(0, 200) }, 502)
   }

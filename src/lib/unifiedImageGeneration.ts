@@ -1,10 +1,15 @@
 // ============================================
-// Bite Me Baby — Unified Image Generation Service
+// Bite Me Baby — Unified Image Generation Service (R184)
 // ============================================
-// Single canonical service for image generation used by both
-// AdminMarketing (Marketing & Promotion → Image tab) and ContentTab.
-// Encapsulates: prompt assembly, reference handling, generation invocation,
-// post-processing, quality verification, and generation history.
+// Canonical service used by AdminMarketing + ContentTab.
+// R184 changes (Owner decisions):
+//  - Prompt สั้น ตรงไปตรงมา: แต่ละส่วนใส่โล่งก็ไม่สร้าง (ไม่มีค่าที่ล็อกตายตัว)
+//  - พรีวิว = ของจริง 100%: user prompt ที่ประกอบ = ที่ส่ง EF ทุกตัวอักษร +
+//    system rules ฝั่งเซิร์ฟเวอร์แสดง verbatim (EF ตอบกลับ system_rules ให้เทียบ)
+//  - ยุบ 01+02 → purpose เดียว 'food_photo' (โหมด photo→menu kind / cutout→studio kind)
+//  - สแควร์ 1:1 เฉพาะเมนู ที่เหลือเหมาะ Facebook (promo/festival/floating = 4:5)
+//  - promo: ตัวเลข % ไม่บังคับอีกต่อไป ใช้ข้อความเงื่อนไข/โค้ดแทน + guard ตรวจรายละเอียดโปร
+//  - ข้อความบนภาพ: AI วาด (ค่าเริ่มต้น) หรือโปรแกรมประกบ overlay (ทางเลือก)
 // ============================================
 
 import { supabase } from '@/lib/supabase'
@@ -19,6 +24,7 @@ import {
   finalizeStudioImage,
   removeGeneratedByUrl,
   autoMascotForKind,
+  fetchBitmap,
   AI_ALBUM_KINDS,
   WM_MASCOTS,
 } from '@/lib/aiImageStudio'
@@ -26,26 +32,37 @@ import { extractReferenceIngredients, shouldAutoExtract } from '@/lib/imageIngre
 import { urlToBase64 } from '@/lib/marketingPostText'
 
 // ============================================
-// 5 Creative Purposes (mapped to existing GenKind)
+// Creative Purposes (R184: 01+02 ยุบเป็น food_photo)
 // ============================================
 
 export type CreativePurpose =
-  | 'menu_product_studio'      // 01 — Create original product/menu image
-  | 'food_marketing_creative'  // 02 — Turn approved food image into marketing artwork
-  | 'promotion_campaign'       // 03 — Create artwork for promotions/campaigns
-  | 'festival_event'           // 04 — Create festival/event artwork
-  | 'web_floating_creative'    // 05 — Create artwork for web placements
+  | 'food_photo'               // ภาพอาหาร/เมนู (ยุบ 01 เมนูต้นฉบับ + 02 มาร์เก็ตติ้งอาหาร)
+  | 'menu_product_studio'      // legacy alias → menu
+  | 'food_marketing_creative'  // legacy alias → studio
+  | 'promotion_campaign'
+  | 'festival_event'
+  | 'web_floating_creative'
 
-// Map creative purposes to existing GenKind
+export type FoodMode = 'photo' | 'cutout'
+export type AspectRatio = '1:1' | '4:5' | '4:3' | '9:16'
+export type WatermarkPosition = 'bottom-right' | 'bottom-left' | 'top-left' | 'top-right'
+
 export const PURPOSE_TO_KIND: Record<CreativePurpose, GenKind> = {
+  food_photo: 'menu',
   menu_product_studio: 'menu',
   food_marketing_creative: 'studio',
   promotion_campaign: 'promo',
   festival_event: 'festival',
-  web_floating_creative: 'promo', // Uses promo kind for web banners
+  web_floating_creative: 'promo',
+}
+
+export function resolveKind(purpose: CreativePurpose, foodMode?: FoodMode): GenKind {
+  if (purpose === 'food_photo') return foodMode === 'cutout' ? 'studio' : 'menu'
+  return PURPOSE_TO_KIND[purpose]
 }
 
 export const PURPOSE_LABELS: Record<CreativePurpose, string> = {
+  food_photo: 'ภาพอาหาร/เมนู (Food Photo)',
   menu_product_studio: 'เมนูสินค้า (Menu Product Studio)',
   food_marketing_creative: 'มาร์เก็ตติ้งอาหาร (Food Marketing Creative)',
   promotion_campaign: 'โปรโมชั่น/แคมเปญ (Promotion & Campaign)',
@@ -54,18 +71,56 @@ export const PURPOSE_LABELS: Record<CreativePurpose, string> = {
 }
 
 export const PURPOSE_DESCRIPTIONS: Record<CreativePurpose, string> = {
-  menu_product_studio: 'สร้างภาพเมนู/สินค้าต้นฉบับ — ผูกกับข้อมูลเมนูจริง วัตถุดิบ/ลักษณะ/แพกเกจ ตามข้อมูลอ้างอิง',
-  food_marketing_creative: 'สร้างภาพศิลปะมาร์เก็ตติ้งจากภาพอาหารที่อนุมัติแล้ว — รักษาตัวตนอาหารจริง พื้นหลัง/องค์ประกอบสร้างสรรค์',
-  promotion_campaign: 'สร้างภาพสำหรับโปรโมชั่น/แคมเปญจริง — ใช้ข้อมูลโปรโมชั่นจริง ราคา/ส่วนลด/เงื่อนไขตรงตามที่ตั้งไว้',
-  festival_event: 'สร้างภาพเทศกาล/กิจกรรม — ใช้บริบทกิจกรรมที่เลือก เนื้อหาสร้างสรรค์ตามเทศกาล/โอกาส',
-  web_floating_creative: 'สร้างภาพสำหรับวางบนเว็บ — แบนเนอร์ Landing Page, โฆษณาลอย, ป๊อปอัป, ขนาด/อัตราส่วนตามตำแหน่งจริง',
+  food_photo: 'ภาพอาหาร/เมนู — เลือกโหมดภาพถ่าย (1:1 สำหรับแคตตาล็อก/Facebook) หรือตัดพื้นหลังโปร่งใสพื้นขาว (สตูดิโอ)',
+  menu_product_studio: 'สร้างภาพเมนู/สินค้าต้นฉบับ — ผูกกับข้อมูลเมนูจริง',
+  food_marketing_creative: 'สร้างภาพศิลปะมาร์เก็ตติ้งจากภาพอาหารที่อนุมัติแล้ว',
+  promotion_campaign: 'สร้างภาพสำหรับโปรโมชั่น/แคมเปญจริง — ข้อความโปรโมชั่นตรงตามที่กรอก ห้ามแต่งเงื่อนไขเอง',
+  festival_event: 'สร้างภาพเทศกาล/กิจกรรม — ใช้เฉพาะรายละเอียดที่กรอก ไม่แต่งเมนู/โปรเอง',
+  web_floating_creative: 'สร้างภาพสำหรับวางบนเว็บ — แบนเนอร์/โฆษณาลอย ขนาดตามตำแหน่งที่เลือก',
+}
+
+// สัดส่วนเริ่มต้นต่อวัตถุประสงค์ (Owner: สแควร์เฉพาะเมนู ที่เหลือเหมาะ Facebook)
+export const PURPOSE_DEFAULT_ASPECT: Record<CreativePurpose, AspectRatio> = {
+  food_photo: '1:1',
+  menu_product_studio: '1:1',
+  food_marketing_creative: '1:1',
+  promotion_campaign: '4:5',
+  festival_event: '4:5',
+  web_floating_creative: '4:5',
+}
+
+export const ASPECT_SIZE_PX: Record<AspectRatio, string> = {
+  '1:1': '1024x1024',
+  '4:5': '1024x1280',
+  '4:3': '1344x1024',
+  '9:16': '768x1344',
+}
+
+export function resolveAspect(req: GenerationRequest): AspectRatio {
+  if (req.aspect && req.aspect !== 'auto') return req.aspect
+  return PURPOSE_DEFAULT_ASPECT[req.purpose] || '1:1'
 }
 
 // ============================================
-// Prompt Assembly — Canonical Mechanism
+// System rules ฝั่งเซิร์ฟเวอร์ (mirror กับ EF — พรีวิวต้องตรงของจริง)
+// ============================================
+
+export const SYSTEM_LOGO_RULE =
+  'ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบโลโก้จริงเองภายหลัง)'
+export const SYSTEM_FOOD_SINGLE_RULE =
+  'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน'
+
+export function systemRulesForKind(kind: GenKind): string {
+  return kind === 'studio' ? `${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_SINGLE_RULE}` : SYSTEM_LOGO_RULE
+}
+
+// ============================================
+// Prompt assembly (สั้น, ใส่เฉพาะส่วนที่มีค่า)
 // ============================================
 
 export interface PromptComponents {
+  /** system prompt ที่เซิร์ฟเวอร์ส่งคู่กับ user prompt (แสดง verbatim) */
+  systemRules: string
   coreRules: string
   categoryTemplate: string
   businessContext: string
@@ -77,25 +132,49 @@ export interface PromptComponents {
 
 export interface GenerationRequest {
   purpose: CreativePurpose
+  foodMode?: FoodMode
   subject: string
   customNote?: string
   customExtra?: string
+  /** พรอมป์ฉบับแก้เอง (advanced) — ถ้ามี จะส่งแทน prompt ที่ประกอบอัตโนมัติทั้งก้อน */
+  customPrompt?: string
   referenceImageUrl?: string
   referenceMode?: ReferenceMode
   packageName?: string
   size?: string
   style?: 'realistic' | 'illustration' | 'poster'
   wmMascot?: string
+  wmPosition?: WatermarkPosition
   ingredients?: string[]
   appearance?: string
-  // Category-specific fields
   menuName?: string
-  category?: string
-  containerType?: string
-  textureKeywords?: string[]
-  // Quality control
+  // scene (ว่าง/auto = ไม่สั่งส่วนนั้น)
+  sceneBackground?: string
+  cameraAngle?: string
+  lighting?: string
+  // ข้อความบนภาพ
+  textOnImage?: string
+  /** true = โปรแกรมประกบข้อความเอง (overlay) และสั่งโมเดลห้ามวาดข้อความ */
+  overlayText?: boolean
+  /** ห้ามมีในภาพ (ว่าง = ไม่สั่ง) */
+  avoidText?: string
+  // promo
+  promoHeadline?: string
+  promoCondition?: string
+  promoCode?: string
+  promoStartDate?: string
+  promoEndDate?: string
+  // festival
+  festivalName?: string
+  festivalDate?: string
+  festivalTheme?: string
+  // floating / web
+  floatingPlacement?: string
+  floatingCTA?: string
+  floatingDestUrl?: string
+  // output
+  aspect?: AspectRatio | 'auto'
   generateCount?: number
-  qualityThreshold?: number
 }
 
 export interface GenerationResult {
@@ -106,227 +185,220 @@ export interface GenerationResult {
   bgRemoved?: boolean
   fallback?: string
   prompt?: string
+  systemRules?: string
   promptComponents?: PromptComponents
   error?: string
   attempts?: string[]
-  /** true = applyBrandWatermark สร้างไฟล์ใหม่จริง (ประกบลายน้ำแล้ว) */
   watermarked?: boolean
+  cropped?: boolean
+  overlaid?: boolean
 }
 
-// Protected Core Rules (cannot be overridden by user input)
-const CORE_BRAND_RULES = `
-BMB Brand Identity Rules (Protected — cannot be overridden):
-- Brand: Bite Me Baby (ร้านอาหารจัดส่งเมืองจันทบุรี)
-- Logo: ระบบประกบโลโก้จริงอัตโนมัติ (ห้าม AI เจน/วาดโลโก้เอง)
-- Mascot: น้อง Bite (มาสคอตลายน้ำ — ระบบเลือก/ประกบอัตโนมัติ)
-- Food Accuracy: วัตถุดิบ/ลักษณะอาหารต้องตรงกับข้อมูลจริง/รูปอ้างอิง
-- Business Data Integrity: ราคา/ส่วนลด/เงื่อนไข/เมนู ต้องมาจากระบบจริง ห้าม AI แต่ง
-- No Hallucination: ห้ามสร้างเมนู/สินค้า/โปรโมชั่น/ราคาที่ไม่มีจริง
-`
-
-// Category Templates (versioned)
-const CATEGORY_TEMPLATES: Record<GenKind, string> = {
-  menu: `
-Category: Menu Product Image (menu)
-Purpose: ภาพเมนูอาหารสำหรับร้าน Bite Me Baby — ภาพเมนูน่ากิน มุม 45 องศา แสงธรรมชาตินุ่ม พื้นหลังสะอาด จาน/ชามเด่นชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 4:3 เต็มกรอบ
-Constraints: ไม่เว้นขอบเยอะ · ใช้รายละเอียดจากชื่อเมนู/โน้ตเป็นข้อมูลหลัก · ถ้ามีภาพอ้างอิง ใช้เป็นต้นแบบไดคัท/จัดวางให้เห็นเมนูชัดเจน
-`,
-  studio: `
-Category: Studio Food Photography (studio)
-Purpose: ภาพเมนูอาหารสตูดิโอสมจริง — จัดจานสวย มุมกล้อง 45 องศา แสงสตูดิโอ 45 องศา แสงนุ่ม พื้นหลังสีขาวล้วน #FFFFFF รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ
-Constraints: พื้นขาว #FFFFFF บังคับ · แสง 45° บังคับ · 100mm macro look · ห้ามโทนพาสเทล/สีอ่อน (ขัดกับสตูดิโอสมจริง) · 1 สินค้า 1 แพกเกจ · ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน
-`,
-  promo: `
-Category: Promotion Banner (promo)
-Purpose: ป้ายโปรโมต/โค้ดลด — ดีไซน์ดึงดูด สีสดใส จุดเด่นที่ข้อเสนอ
-Constraints: ส่วนลด/โค้ดต้องอ้างอิงจาก note เท่านั้น · ห้าม AI เรียกส่วนลดเอง · ถ้ามีภาพอ้างอิง ใช้เป็นองค์ประกอบประกอบป้าย
-`,
-  festival: `
-Category: Festival/Event Artwork (festival)
-Purpose: ภาพบรรยากาศเทศกาล — โทนอบอุ่น สนุก ฉลอง สำหรับโปรโมทร้าน Bite Me Baby — องค์ประกอบเทศกาลชัดเจน
-Constraints: ข้อความบนภาพต้องตรงกับหัวข้อ/โน้ตที่ให้มา · ถ้ามีภาพอ้างอิง ใช้เป็นองค์ประกอบร่วม
-`,
+const STYLE_LABELS: Record<string, string> = {
+  realistic: 'ภาพถ่ายสมจริง แสงนุ่ม รายละเอียดสูง',
+  illustration: 'ภาพประกอบสีน้ำน่ารัก ลายเส้นละมุน',
+  poster: 'กราฟิกป้ายโฆษณา คอนทราสต์สูง ทันสมัย',
 }
 
-// Style Modifiers
-const STYLE_MODIFIERS: Record<string, string> = {
-  realistic: 'สไตล์ภาพถ่ายสมจริง แสงนุ่ม รายละเอียดสูง สมดุลสีธรรมชาติ',
-  illustration: 'สไตล์ภาพประกอบสีน้ำน่ารัก ลายเส้นละมุน พาสเทล',
-  poster: 'สไตล์กราฟิกป้ายโฆษณา รูปทรงหนา คอนทราสต์สูง ดูทันสมัย',
+const BACKGROUND_LABELS: Record<string, string> = {
+  white: 'พื้นหลังขาวล้วน #FFFFFF',
+  restaurant: 'บรรยากาศในร้านอาหาร',
+  table: 'โต๊ะไม้ธรรมชาติ',
+  festival: 'บรรยากาศเทศกาล',
+  minimal: 'พื้นหลังเรียบง่าย สะอาด',
 }
 
-// Negative Instructions (universal)
-const UNIVERSAL_NEGATIVE = `
-Universal Negative Instructions:
-- ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบเอง)
-- ห้ามตีความว่า Bite Me Baby เป็นร้านขนมหวาน — ให้ดูจากชื่อเมนูแล้วสรุปประเภทสินค้าจริง
-- ห้ามเพิ่มสินค้า/พร็อพ/ตัวละคร/ข้อความที่ไม่ได้ระบุ
-- ห้ามเบี้ยว/บิดงอ/ขนาดไม่ตรงกรอบ
-- ห้ามมีพื้นหลังสกปรก/วุ่นวาย (studio = ขาวล้วน #FFFFFF)
-`
+const ANGLE_LABELS: Record<string, string> = {
+  '45': 'มุมกล้อง 45 องศา',
+  top: 'มุมสูงจากด้านบน',
+  close: 'ภาพระยะใกล้ รายละเอียดอาหารคมชัด',
+}
 
-// Output Constraints per Kind
-const OUTPUT_CONSTRAINTS: Record<GenKind, string> = {
-  menu: 'Aspect ratio: 4:3 (เต็มกรอบ, ไม่เว้นขอบเยอะ) · Resolution: ≥1024px · Format: WebP/PNG',
-  studio: 'Aspect ratio: 1:1 หรือ 4:3 (เต็มกรอบ) · Resolution: 1024x1024 · Background: #FFFFFF · Post-process: trim → center-pad 1024 → alpha WebP ≤500KB',
-  promo: 'Aspect ratio: 9:16 หรือ 4:3 · Resolution: ≥1024px · Format: WebP/PNG',
-  festival: 'Aspect ratio: 9:16 หรือ 4:3 · Resolution: ≥1024px · Format: WebP/PNG',
+const LIGHTING_LABELS: Record<string, string> = {
+  studio: 'แสงสตูดิโอนุ่ม',
+  daylight: 'แสงธรรมชาติ',
+  warm: 'แสงอบอุ่น',
+}
+
+const PLACEMENT_LABELS: Record<string, string> = {
+  home_banner: 'แบนเนอร์หน้าแรก',
+  floating_ad: 'โฆษณาลอย',
+  popup: 'ป๊อปอัป',
+  menu_banner: 'แบนเนอร์เมนู',
+}
+
+const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+
+export function formatThaiPeriod(start?: string, end?: string): string {
+  const fmt = (iso: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
+    if (!m) return iso.trim()
+    const y = Number(m[1]) + 543
+    return `${Number(m[3])} ${THAI_MONTHS[Number(m[2]) - 1]} ${y}`
+  }
+  const s = start?.trim() ? fmt(start) : ''
+  const e = end?.trim() ? fmt(end) : ''
+  if (s && e) return `${s} – ${e}`
+  return s || e
+}
+
+function subjectLine(req: GenerationRequest, kind: GenKind): string {
+  const subject = req.menuName || req.subject
+  if (kind === 'promo') return `ป้ายโปรโมชั่น "${subject}" สำหรับร้าน Bite Me Baby`
+  if (kind === 'festival') return `ภาพเทศกาล "${subject}" สำหรับร้าน Bite Me Baby`
+  if (req.purpose === 'web_floating_creative') return `ภาพโฆษณาบนเว็บ "${subject}" สำหรับร้าน Bite Me Baby`
+  return `ภาพอาหาร "${subject}" สำหรับร้าน Bite Me Baby`
 }
 
 /**
- * Assemble the complete prompt from components (for preview/logging)
+ * ประกอบ user prompt แบบสั้น — แต่ละส่วนมีค่าเท่านั้นที่ถูกใส่
+ * (Owner: ไม่กรอก = ไม่สร้างส่วนนั้น)
  */
-export function assemblePrompt(request: GenerationRequest): PromptComponents {
-  const kind = PURPOSE_TO_KIND[request.purpose]
-  const style = request.style || 'realistic'
+export function assembleUserPrompt(request: GenerationRequest): string {
+  const kind = resolveKind(request.purpose, request.foodMode)
+  const lines: string[] = [subjectLine(request, kind)]
 
-  // 1. Core Rules (Protected)
-  const coreRules = CORE_BRAND_RULES.trim()
+  // ฉาก (เฉพาะที่เลือก ไม่ใช่ auto/ว่าง)
+  const sceneParts: string[] = []
+  if (request.sceneBackground && request.sceneBackground !== 'auto' && BACKGROUND_LABELS[request.sceneBackground]) {
+    sceneParts.push(BACKGROUND_LABELS[request.sceneBackground])
+  }
+  if (request.cameraAngle && request.cameraAngle !== 'auto' && ANGLE_LABELS[request.cameraAngle]) {
+    sceneParts.push(ANGLE_LABELS[request.cameraAngle])
+  }
+  if (request.lighting && request.lighting !== 'auto' && LIGHTING_LABELS[request.lighting]) {
+    sceneParts.push(LIGHTING_LABELS[request.lighting])
+  }
+  // โหมดตัดพื้นหลัง (studio) = พื้นขาวโดยนิยามของโหมด (pipeline ลบพื้นหลังอยู่แล้ว)
+  if (kind === 'studio' && !sceneParts.length) sceneParts.push('พื้นหลังขาวล้วน #FFFFFF')
+  if (sceneParts.length) lines.push(sceneParts.join(' · '))
 
-  // 2. Category Template
-  const categoryTemplate = CATEGORY_TEMPLATES[kind].trim()
+  lines.push(`สไตล์: ${STYLE_LABELS[request.style || 'realistic'] || STYLE_LABELS.realistic}`)
 
-  // 3. Business Context
-  const businessContextParts: string[] = []
-  if (request.menuName) businessContextParts.push(`Menu Name: ${request.menuName}`)
-  if (request.category) businessContextParts.push(`Category: ${request.category}`)
-  if (request.containerType) businessContextParts.push(`Container: ${request.containerType}`)
-  if (request.textureKeywords?.length) businessContextParts.push(`Textures: ${request.textureKeywords.join(', ')}`)
-  if (request.packageName) businessContextParts.push(`Package: ${request.packageName}`)
-  if (request.size) businessContextParts.push(`Size: ${request.size}`)
-  const businessContext = businessContextParts.length > 0 ? businessContextParts.join('\n') : '(No specific business context provided)'
-
-  // 4. Reference Interpretation
-  let referenceInterpretation = 'No reference image provided.'
-  if (request.referenceImageUrl) {
-    // R182: undefined = auto (parity กับ server: body.reference_mode || 'auto')
-    const rawMode = request.referenceMode || 'auto'
-    const effectiveMode = rawMode === 'auto'
-      ? (request.packageName ? 'ingredients' : 'style')
-      : rawMode
-    if (effectiveMode === 'ingredients') {
-      referenceInterpretation = `Reference Image: ${request.referenceImageUrl}\nMode: INGREDIENTS — Use reference as source of food ingredients/appearance ONLY. Preserve ingredients from reference, change package to "${request.packageName || 'specified package'}". Do NOT preserve container/background from reference.`
-    } else {
-      referenceInterpretation = `Reference Image: ${request.referenceImageUrl}\nMode: STYLE — Use reference as style/layout/camera angle reference only. Create new product per subject. Do NOT preserve product identity from reference.`
-    }
-    if (request.ingredients?.length) {
-      referenceInterpretation += `\nExtracted Ingredients: ${request.ingredients.join(', ')}`
-    }
-    if (request.appearance) {
-      referenceInterpretation += `\nExtracted Appearance: ${request.appearance}`
+  // รายละเอียดตามวัตถุประสงค์ (เฉพาะที่กรอก)
+  if (request.purpose === 'promotion_campaign') {
+    if (request.promoHeadline?.trim()) lines.push(`ข้อความหัวข้อหลักบนภาพ: "${request.promoHeadline.trim()}"`)
+    if (request.promoCondition?.trim()) lines.push(`เงื่อนไขโปรโมชั่น: ${request.promoCondition.trim()}`)
+    if (request.promoCode?.trim()) lines.push(`โค้ดโปรโมชั่น: ${request.promoCode.trim()}`)
+    const period = formatThaiPeriod(request.promoStartDate, request.promoEndDate)
+    if (period) lines.push(`ระยะเวลาโปรโมชั่น: ${period}`)
+  }
+  if (request.purpose === 'festival_event') {
+    const parts: string[] = []
+    if (request.festivalName?.trim()) parts.push(`เทศกาล: ${request.festivalName.trim()}`)
+    if (request.festivalDate?.trim()) parts.push(`วันที่: ${request.festivalDate.trim()}`)
+    if (request.festivalTheme?.trim()) parts.push(`ธีม: ${request.festivalTheme.trim()}`)
+    if (parts.length) lines.push(parts.join(' · '))
+  }
+  if (request.purpose === 'web_floating_creative') {
+    const parts: string[] = []
+    if (request.floatingPlacement && PLACEMENT_LABELS[request.floatingPlacement]) parts.push(`ตำแหน่งสื่อ: ${PLACEMENT_LABELS[request.floatingPlacement]}`)
+    if (request.floatingCTA?.trim()) parts.push(`ข้อความปุ่ม CTA: "${request.floatingCTA.trim()}"`)
+    if (request.floatingDestUrl?.trim()) parts.push(`ลิงก์ปลายทาง: ${request.floatingDestUrl.trim()}`)
+    if (parts.length) lines.push(parts.join(' · '))
+  }
+  if (kind === 'studio' || kind === 'menu') {
+    const parts: string[] = []
+    if (request.packageName?.trim()) parts.push(`แพกเกจ/ภาชนะ: ${request.packageName.trim()}`)
+    if (request.size?.trim()) parts.push(`ขนาดที่บรรจุ: ${request.size.trim()}`)
+    if (request.ingredients?.length) parts.push(`วัตถุดิบจากรูปต้นแบบ: ${request.ingredients.join(', ')}`)
+    if (request.appearance?.trim()) parts.push(`ลักษณะอาหาร: ${request.appearance.trim()}`)
+    if (parts.length) lines.push(parts.join(' · '))
+    if (request.referenceImageUrl) {
+      const rawMode = request.referenceMode || 'auto'
+      const eff = rawMode === 'auto' ? (request.packageName ? 'ingredients' : 'style') : rawMode
+      lines.push(eff === 'ingredients'
+        ? `ใช้ภาพอ้างอิงเป็นแหล่งวัตถุดิบอาหารเท่านั้น คงวัตถุดิบเดิม เปลี่ยนภาชนะตามที่ระบุ ไม่คงพื้นหลังจากภาพอ้างอิง`
+        : `ใช้ภาพอ้างอิงเป็นต้นแบบสไตล์/มุมกล้องเท่านั้น สร้างสินค้าใหม่ 1 ชิ้นตามหัวข้อ`)
     }
   }
 
-  // 5. Custom Instructions
-  const customParts: string[] = []
-  if (request.subject) customParts.push(`Subject: ${request.subject}`)
-  if (request.customNote) customParts.push(`Note: ${request.customNote}`)
-  if (request.customExtra) customParts.push(`Extra: ${request.customExtra}`)
-  const customInstructions = customParts.length > 0 ? customParts.join('\n') : '(No custom instructions)'
+  if (request.customNote?.trim()) lines.push(`รายละเอียดเพิ่มเติม: ${request.customNote.trim()}`)
+  if (request.customExtra?.trim() && request.customExtra.trim() !== request.customNote?.trim()) {
+    lines.push(`รายละเอียดภาพ: ${request.customExtra.trim()}`)
+  }
 
-  // 6. Negative Instructions
-  const negativeInstructions = UNIVERSAL_NEGATIVE.trim()
+  // ข้อความบนภาพ
+  if (request.overlayText) {
+    lines.push('ห้ามมีข้อความหรือตัวอักษรใด ๆ ในภาพ (ระบบจะประกบข้อความให้ภายหลัง)')
+  } else if (request.textOnImage?.trim()) {
+    lines.push(`ข้อความบนภาพต้องเขียนตามนี้เป๊ะ: "${request.textOnImage.trim()}"`)
+  }
 
-  // 7. Output Constraints
-  const outputConstraints = OUTPUT_CONSTRAINTS[kind]
+  if (request.avoidText?.trim()) lines.push(`ห้าม: ${request.avoidText.trim()}`)
+
+  lines.push(`สัดส่วนภาพ ${resolveAspect(request)}`)
+
+  return lines.join('\n')
+}
+
+/** user prompt ที่จะส่งจริง (customPrompt override ชนะเสมอ) */
+export function buildUserPrompt(request: GenerationRequest): string {
+  const custom = request.customPrompt?.trim()
+  return custom ? custom : assembleUserPrompt(request)
+}
+
+export function assemblePrompt(request: GenerationRequest): PromptComponents {
+  const kind = resolveKind(request.purpose, request.foodMode)
+  const aspect = resolveAspect(request)
+  const userPrompt = buildUserPrompt(request)
+
+  const bgParts: string[] = []
+  if (request.menuName) bgParts.push(`เมนู: ${request.menuName}`)
+  if (request.packageName) bgParts.push(`แพกเกจ: ${request.packageName}`)
+  if (request.size) bgParts.push(`ขนาด: ${request.size}`)
+  if (request.promoCondition) bgParts.push(`เงื่อนไขโปรโมชั่น: ${request.promoCondition}`)
+  if (request.promoCode) bgParts.push(`โค้ด: ${request.promoCode}`)
+  const period = formatThaiPeriod(request.promoStartDate, request.promoEndDate)
+  if (period) bgParts.push(`ระยะเวลา: ${period}`)
+
+  let referenceInterpretation = 'ไม่มีภาพอ้างอิง — ไม่มีการส่งรูปต้นแบบ'
+  if (request.referenceImageUrl) {
+    const rawMode = request.referenceMode || 'auto'
+    const eff = rawMode === 'auto' ? (request.packageName ? 'ingredients' : 'style') : rawMode
+    referenceInterpretation = eff === 'ingredients'
+      ? 'โหมดวัตถุดิบ (ingredients): คงวัตถุดิบอาหารจากรูปต้นแบบ เปลี่ยนภาชนะ/พื้นหลัง'
+      : 'โหมดสไตล์ (style): ใช้รูปต้นแบบเป็นสไตล์/มุมกล้องเท่านั้น'
+    if (request.ingredients?.length) referenceInterpretation += `\nวัตถุดิบที่สกัด: ${request.ingredients.join(', ')}`
+    if (request.appearance) referenceInterpretation += `\nลักษณะที่สกัด: ${request.appearance}`
+  }
 
   return {
-    coreRules,
-    categoryTemplate,
-    businessContext,
+    systemRules: systemRulesForKind(kind),
+    coreRules:
+      'Bite Me Baby · โลโก้จริงประกบโดยระบบ (ห้าม AI วาดโลโก้เอง) · ห้ามแต่งราคา/ส่วนลด/เงื่อนไข/เมนูที่ไม่มีจริง · ' +
+      'ข้อมูลอาหารต้องตรงข้อมูลจริง/รูปอ้างอิง',
+    categoryTemplate: userPrompt.split('\n').slice(0, 2).join('\n'),
+    businessContext: bgParts.length ? bgParts.join('\n') : 'ไม่ได้ระบุข้อมูลธุรกิจเพิ่มเติม',
     referenceInterpretation,
-    customInstructions,
-    negativeInstructions,
-    outputConstraints,
-  }
-}
-
-/**
- * Build the final user prompt sent to the model
- */
-export function buildUserPrompt(request: GenerationRequest): string {
-  const kind = PURPOSE_TO_KIND[request.purpose]
-  const style = request.style || 'realistic'
-
-  // Build context for kind-specific prompt builder
-  const ctx = {
-    subject: request.menuName || request.subject,
-    note: [request.customNote, request.customExtra].filter(Boolean).join(' · '),
-    menuName: request.menuName || request.subject,
-    category: request.category || '',
-    containerType: request.containerType || '',
-    textureKeywords: request.textureKeywords || [],
-    packageName: request.packageName || '',
-    size: request.size || '',
-    referenceMode: request.referenceMode || 'auto',
-    hasReference: !!request.referenceImageUrl,
-    ingredients: request.ingredients || [],
-    appearance: request.appearance || '',
-  }
-
-  // Import kind-specific prompt builders (from aiImageStudio logic replicated here for server parity)
-  const kindPrompt = buildKindPrompt(kind, ctx)
-  const styleModifier = STYLE_MODIFIERS[style] || STYLE_MODIFIERS.realistic
-
-  return `${kindPrompt} — ${styleModifier}`
-}
-
-// Replicate server-side kind prompt builders for client-side preview parity
-function buildKindPrompt(kind: GenKind, ctx: {
-  subject: string
-  note: string
-  menuName: string
-  category: string
-  containerType: string
-  textureKeywords: string[]
-  packageName: string
-  size: string
-  referenceMode: ReferenceMode
-  hasReference: boolean
-  ingredients: string[]
-  appearance: string
-}): string {
-  const ing = ctx.ingredients.length || ctx.appearance
-    ? ` · วัตถุดิบจากรูปต้นแบบ: ${ctx.ingredients.join(', ') || '-'}${ctx.appearance ? ` · ลักษณะ: ${ctx.appearance}` : ''}`
-    : ''
-
-  const ref = ctx.hasReference
-    ? (ctx.referenceMode === 'ingredients'
-      ? ` · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นแหล่งวัตถุดิบ/หัวข้ออาหารเท่านั้น — คงวัตถุดิบอาหารจากภาพอ้างอิง แต่เปลี่ยนแพกเกจเป็น ${ctx.packageName || 'แพกเกจที่ระบุ'} · ห้ามคงภาชนะ/พื้นหลังจากภาพอ้างอิง · ไม่ต้องคงสินค้าเดิม`
-      : ` · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นต้นแบบสไตล์/มุมกล้อง/การจัดจานเท่านั้น (style/layout reference) — สร้างสินค้าใหม่ชิ้นเดียวตาม subject ไม่ต้องคงสินค้าเดิมในภาพอ้างอิง`)
-    : ''
-
-  const singleProductRule = kind === 'studio'
-    ? (ctx.referenceMode === 'ingredients'
-      ? ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นแหล่งวัตถุดิบอาหารเท่านั้น ไม่ต้องคงสินค้าเดิม'
-      : ' · สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม')
-    : ''
-
-  switch (kind) {
-    case 'studio':
-      return `ภาพเมนูอาหาร "${ctx.subject}" สไตล์สตูดิโออาหารพรีเมียม สำหรับร้าน Bite Me Baby — จัดจานสวย มุมกล้อง 45 องศา แสงสตูดิโอ 45 องศา แสงนุ่ม พื้นหลังสีขาวล้วน #FFFFFF รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 1:1 หรือ 4:3 เต็มกรอบ${ctx.note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${ctx.note}` : ''}${ing}${ctx.packageName ? ` · แพกเกจ/ภาชนะ: ${ctx.packageName} (ใช้ภาชนะนี้เพียงคำสั่งเดียว — ห้ามใช้ภาชนะอื่นซ้ำ)` : ''}${ctx.size ? ` · ขนาดที่บรรจุ: ${ctx.size}` : ''}${ref}${singleProductRule}`
-
-    case 'menu':
-      return `ภาพเมนูอาหาร "${ctx.subject}" สำหรับร้าน Bite Me Baby — ภาพเมนูน่ากิน มุม 45 องศา แสงธรรมชาตินุ่ม พื้นหลังสะอาด จาน/ชามเด่นชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง อัตราส่วนภาพ 4:3 เต็มกรอบ ไม่เว้นขอบเยอะ ไม่ต้องมีภาพตัวอย่างก็สร้างได้ — ใช้รายละเอียดต่อไปนี้เป็นข้อมูลหลักในการรังสรรค์ภาพ: ชื่อเมนู "${ctx.subject}"${ctx.note ? ` · รายละเอียด/เนื้อหาที่ต้องใช้ประกอบ: ${ctx.note}` : ''}${ing} · ถ้ามีภาพเมนูตัวอย่างแนบมาให้ใช้เป็นต้นแบบไดคัท/จัดวางให้เห็นเมนูชัดเจนตรงกับต้นแบบ`
-
-    case 'promo': {
-      const hasDiscountDetail = ctx.note && (ctx.note.includes('%') || ctx.note.includes('ลด') || ctx.note.includes('ส่วนลด') || ctx.note.includes('coupon') || ctx.note.includes('โค้ด') || ctx.note.includes('code') || ctx.note.includes('discount'))
-      const discountInstruction = hasDiscountDetail
-        ? ` · ข้อความโปรโมตบนภาพต้องตรงกับรายละเอียดส่วนลดนี้เป๊ะ: ${ctx.note}`
-        : ' · ห้ามเขียนข้อความลดราคา/เปอร์เซ็นต์/คูปอง/โค้ดส่วนลด ใด ๆ บนภาพ (รอแอดมินระบุใน note ก่อน) — ให้โฟกัสที่ชื่อสินค้า/บรรยากาศ/บรรณานุการเท่านั้น'
-      return `ป้ายโปรโมต "${ctx.subject}" สำหรับร้าน Bite Me Baby — ดีไซน์ดึงดูด สีสดใส จุดเด่นที่ข้อเสนอ${discountInstruction} · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นองค์ประกอบประกอบป้าย`
-    }
-
-    case 'festival':
-      return `ภาพบรรยากาศเทศกาล "${ctx.subject}" โทนอบอุ่น สนุก ฉลอง สำหรับโปรโมทร้าน Bite Me Baby — องค์ประกอบเทศกาลชัดเจน${ctx.note ? ` · ข้อความโปรโมต/ตัวอักษรบนภาพต้องตรงกับรายละเอียดนี้เป๊ะ: ${ctx.note}` : ' · ถ้ามีข้อความบนภาพ ให้เขียนตรงกับหัวข้อที่ให้มา'}${ctx.note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้จัดวางเป็นองค์ประกอบร่วม' : ''}`
-
-    default:
-      return `ภาพ "${ctx.subject}" สำหรับร้าน Bite Me Baby${ctx.note ? ` · ${ctx.note}` : ''}`
+    customInstructions: userPrompt,
+    negativeInstructions: request.avoidText?.trim() ? `ห้าม: ${request.avoidText.trim()}` : 'ไม่ได้ระบุข้อห้ามเพิ่มเติม',
+    outputConstraints: `สัดส่วนภาพ ${aspect} (${ASPECT_SIZE_PX[aspect]}) · 1 รูปต่อคำสั่ง`,
   }
 }
 
 // ============================================
-// Reference Ingredients Extraction
+// Promo guard (ตรวจรายละเอียดโปรจากฟิลด์เฉพาะทางหรือ note)
+// ============================================
+
+export function promoDetailText(request: GenerationRequest): string {
+  return [
+    request.promoCondition || '',
+    request.promoCode || '',
+    request.customNote || '',
+    request.customExtra || '',
+    request.customPrompt || '',
+  ].join(' ')
+}
+
+export function hasPromoDetail(request: GenerationRequest): boolean {
+  if (request.promoCondition?.trim() || request.promoCode?.trim()) return true
+  const t = promoDetailText(request)
+  return /%|ลด|ส่วนลด|coupon|โค้ด|code|discount|ส่งฟรี/i.test(t)
+}
+
+// ============================================
+// Reference ingredients (R143–R145 คงเดิม)
 // ============================================
 
 export interface ReferenceExtractionResult {
@@ -341,58 +413,131 @@ export async function extractReferenceIngredientsForGeneration(
   menuName: string
 ): Promise<ReferenceExtractionResult> {
   const result = await extractReferenceIngredients({ imageUrl, menuName })
-  return {
-    ok: result.ok,
-    ingredients: result.ingredients,
-    appearance: result.appearance,
-    reason: result.reason,
-  }
+  return { ok: result.ok, ingredients: result.ingredients, appearance: result.appearance, reason: result.reason }
 }
 
 export function shouldAutoExtractForGeneration(
   purpose: CreativePurpose,
+  foodMode: FoodMode | undefined,
   referenceMode: ReferenceMode | undefined,
   imageUrl?: string
 ): boolean {
-  const kind = PURPOSE_TO_KIND[purpose]
-  return shouldAutoExtract(kind, referenceMode || 'auto', imageUrl)
+  return shouldAutoExtract(resolveKind(purpose, foodMode), referenceMode || 'auto', imageUrl)
 }
 
 // ============================================
-// Generation Invocation
+// Post-processing helpers: crop ตาม aspect + overlay ข้อความ
+// ============================================
+
+async function uploadCanvasToAlbum(canvas: HTMLCanvasElement, kind: GenKind, prefix: string): Promise<string | null> {
+  try {
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
+    if (!blob) return null
+    const path = `ai-generated/${kind}/${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.png`
+    const { error } = await supabase.storage.from('bmb-images').upload(path, blob, { contentType: 'image/png', upsert: false })
+    if (error) return null
+    return supabase.storage.from('bmb-images').getPublicUrl(path).data.publicUrl
+  } catch { return null }
+}
+
+export async function cropToAspect(srcUrl: string, kind: GenKind, aspect: AspectRatio): Promise<string> {
+  if (aspect === '1:1') return srcUrl
+  try {
+    const img = await fetchBitmap(srcUrl)
+    if (!img) return srcUrl
+    const [aw, ah] = aspect.split(':').map(Number)
+    const target = aw / ah
+    const cur = img.width / img.height
+    if (Math.abs(cur - target) < 0.01) return srcUrl
+    let cw = img.width, ch = img.height, cx = 0, cy = 0
+    if (cur > target) { cw = Math.round(img.height * target); cx = Math.round((img.width - cw) / 2) }
+    else { ch = Math.round(img.width / target); cy = Math.round((img.height - ch) / 2) }
+    const canvas = document.createElement('canvas')
+    canvas.width = cw; canvas.height = ch
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return srcUrl
+    ctx.drawImage(img, cx, cy, cw, ch, 0, 0, cw, ch)
+    const uploaded = await uploadCanvasToAlbum(canvas, kind, 'crop')
+    return uploaded || srcUrl
+  } catch { return srcUrl }
+}
+
+export async function applyTextOverlay(srcUrl: string, kind: GenKind, lines: string[]): Promise<string> {
+  const clean = lines.map((l) => l.trim()).filter(Boolean)
+  if (!clean.length) return srcUrl
+  try {
+    const img = await fetchBitmap(srcUrl)
+    if (!img) return srcUrl
+    const w = img.width, h = img.height
+    const canvas = document.createElement('canvas')
+    canvas.width = w; canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return srcUrl
+    ctx.drawImage(img, 0, 0)
+    const fontPx = Math.max(22, Math.round(w * 0.042))
+    const lineH = Math.round(fontPx * 1.45)
+    const stripH = lineH * clean.length + Math.round(fontPx * 1.1)
+    const stripY = h - stripH
+    ctx.fillStyle = 'rgba(24, 16, 10, 0.72)'
+    ctx.fillRect(0, stripY, w, stripH)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = `bold ${fontPx}px sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    clean.forEach((line, i) => {
+      ctx.fillText(line, w / 2, stripY + Math.round(fontPx * 0.55) + i * lineH + lineH / 2, w * 0.92)
+    })
+    const uploaded = await uploadCanvasToAlbum(canvas, kind, 'overlay')
+    return uploaded || srcUrl
+  } catch { return srcUrl }
+}
+
+export function overlayLinesFor(request: GenerationRequest): string[] {
+  const lines: string[] = []
+  if (request.promoHeadline?.trim()) lines.push(request.promoHeadline.trim())
+  if (request.promoCondition?.trim()) lines.push(request.promoCondition.trim())
+  if (request.promoCode?.trim()) lines.push(`โค้ด ${request.promoCode.trim()}`)
+  const period = formatThaiPeriod(request.promoStartDate, request.promoEndDate)
+  if (period) lines.push(period)
+  if (!lines.length && request.textOnImage?.trim()) lines.push(request.textOnImage.trim())
+  return lines
+}
+
+// ============================================
+// Generation invocation
 // ============================================
 
 const IMAGE_GEN_FUNCTION = 'image-gen'
 
-export async function invokeImageGeneration(
-  request: GenerationRequest
-): Promise<GenerationResult> {
-  const kind = PURPOSE_TO_KIND[request.purpose]
+export async function invokeImageGeneration(request: GenerationRequest): Promise<GenerationResult> {
+  const kind = resolveKind(request.purpose, request.foodMode)
+  const aspect = resolveAspect(request)
   const style = request.style || 'realistic'
   const count = request.generateCount || 1
-  // §4.1/03 + R146: โปรโมชั่น = ส่วนลดต้องมาจากผู้ใช้เท่านั้น — ห้าม AI เรียกส่วนลดเอง (fail-closed)
-  const note = [request.customNote, request.customExtra].filter(Boolean).join(' · ')
-  if (kind === 'promo' && !(note && (note.includes('%') || note.includes('ลด') || note.includes('ส่วนลด') || note.includes('coupon') || note.includes('โค้ด') || note.includes('code') || note.includes('discount')))) {
+  // §4.1/03 + R146: โปรโมชั่นต้องมีรายละเอียดที่ผู้ใช้กรอก — ห้าม AI เรียกส่วนลด/เงื่อนไขเอง (fail-closed)
+  if (kind === 'promo' && !hasPromoDetail(request)) {
     return { ok: false, error: 'ERR_PROMO_DISCOUNT_REQUIRED' }
   }
 
-  // Build payload for edge function
+  const userPrompt = buildUserPrompt(request)
+  const note = [request.customNote, request.customExtra].filter(Boolean).join(' · ')
+
   const payload: Record<string, unknown> = {
     kind,
     style,
     subject: request.menuName || request.subject,
     note,
     reference_image_url: request.referenceImageUrl,
+    // R184: prompt ที่ประกอบแล้วส่งตรง (พรีวิว = ของจริง) + สัดส่วนที่เลือก
+    custom_prompt: userPrompt,
+    aspect,
   }
 
-  // Add studio/menu specific fields
   if (kind === 'studio' || kind === 'menu') {
     payload.reference_mode = request.referenceMode || 'auto'
     payload.ingredients = request.ingredients || []
     payload.appearance = request.appearance || ''
   }
-
-  // Add studio payload fields
   if (kind === 'studio') {
     const studioPayload = buildStudioPayload(
       request.menuName || request.subject,
@@ -412,15 +557,11 @@ export async function invokeImageGeneration(
     })
   }
 
-  // For multiple images, we invoke sequentially (edge function handles one at a time)
-  // Return first successful result
   let lastError: string | undefined
   let lastAttempts: string[] = []
 
   for (let i = 0; i < count; i++) {
-    const { data, error } = await supabase.functions.invoke(IMAGE_GEN_FUNCTION, {
-      body: payload,
-    })
+    const { data, error } = await supabase.functions.invoke(IMAGE_GEN_FUNCTION, { body: payload })
 
     if (error || !data?.ok) {
       let detail = data?.error || error?.message || 'ERR_IMAGE_GEN_FAILED'
@@ -428,7 +569,7 @@ export async function invokeImageGeneration(
       if (ctx && typeof ctx.text === 'function') {
         try {
           const raw = await ctx.text()
-          if (raw) {
+          if (ctx && typeof ctx.text === 'function') {
             try {
               const b = JSON.parse(raw) as { error?: string; detail?: string }
               const d = `${b?.error ?? ''} ${b?.detail ?? ''}`.trim()
@@ -442,12 +583,9 @@ export async function invokeImageGeneration(
       continue
     }
 
-    // Success - process the result
     let baseUrl = data.url as string
     let bgRemoved = false
-    let fallback = ''
 
-    // Studio post-processing
     if (kind === 'studio' && data.bg_removed && data.url) {
       const finalized = await finalizeStudioImage(data.url)
       if (finalized !== data.url) await removeGeneratedByUrl(data.url)
@@ -455,18 +593,31 @@ export async function invokeImageGeneration(
       bgRemoved = true
     }
 
-    // Apply watermark
+    // crop ตามสัดส่วน (เฉพาะ non-studio — studio ผ่าน pipeline จัดกรอบแล้ว)
+    let cropped = false
+    if (kind !== 'studio') {
+      const croppedUrl = await cropToAspect(baseUrl, kind, aspect)
+      if (croppedUrl !== baseUrl) { await removeGeneratedByUrl(baseUrl); baseUrl = croppedUrl; cropped = true }
+    }
+
+    // overlay ข้อความด้วยโค้ด (ถ้าเลือก) — ข้อความเป๊ะ ไม่ผ่านโมเดล
+    let overlaid = false
+    if (request.overlayText) {
+      const lines = overlayLinesFor(request)
+      if (lines.length) {
+        const overlaidUrl = await applyTextOverlay(baseUrl, kind, lines)
+        if (overlaidUrl !== baseUrl) { await removeGeneratedByUrl(baseUrl); baseUrl = overlaidUrl; overlaid = true }
+      }
+    }
+
     const wmMascot = request.wmMascot || autoMascotForKind(kind)
-    const wmUrl = await applyBrandWatermark(baseUrl, kind, wmMascot)
+    const wmUrl = await applyBrandWatermark(baseUrl, kind, wmMascot, request.wmPosition)
     if (wmUrl !== baseUrl) await removeGeneratedByUrl(baseUrl)
 
-    // Quality check
     const qa = await checkGenQuality(wmUrl, kind)
-
-    // Build prompt components for preview (client parity) — server prompt จริงมาก่อนเสมอ
     const promptComponents = assemblePrompt(request)
-    const userPrompt = buildUserPrompt(request)
     const serverPrompt = typeof data.prompt === 'string' ? data.prompt : undefined
+    const serverSystem = typeof data.system_rules === 'string' ? data.system_rules : undefined
 
     return {
       ok: true,
@@ -476,21 +627,20 @@ export async function invokeImageGeneration(
       bgRemoved,
       fallback: data.fallback,
       prompt: serverPrompt ?? userPrompt,
-      promptComponents,
+      systemRules: serverSystem ?? promptComponents.systemRules,
+      promptComponents: { ...promptComponents, systemRules: serverSystem ?? promptComponents.systemRules, customInstructions: serverPrompt ?? userPrompt },
       attempts: data.attempts,
       watermarked: wmUrl !== baseUrl,
+      cropped,
+      overlaid,
     }
   }
 
-  return {
-    ok: false,
-    error: lastError || 'ERR_IMAGE_GEN_FAILED',
-    attempts: lastAttempts,
-  }
+  return { ok: false, error: lastError || 'ERR_IMAGE_GEN_FAILED', attempts: lastAttempts }
 }
 
 // ============================================
-// Generation History (optional persistence)
+// Generation history (localStorage helper — คงเดิม)
 // ============================================
 
 export interface GenerationHistoryEntry {
@@ -529,7 +679,7 @@ export function clearGenerationHistory(): void {
 }
 
 // ============================================
-// Preview Helper (for UI Prompt Preview)
+// Prompt preview (ตรงกับที่ส่งจริง — R184)
 // ============================================
 
 export function generatePromptPreview(request: GenerationRequest): {
@@ -542,28 +692,28 @@ export function generatePromptPreview(request: GenerationRequest): {
     referenceMode: string
     hasReference: boolean
     generateCount: number
+    aspect: AspectRatio
   }
 } {
   const components = assemblePrompt(request)
   const fullPrompt = buildUserPrompt(request)
-  const kind = PURPOSE_TO_KIND[request.purpose]
-
   return {
     fullPrompt,
     components,
     metadata: {
       purpose: request.purpose,
-      kind,
+      kind: resolveKind(request.purpose, request.foodMode),
       style: request.style || 'realistic',
       referenceMode: request.referenceMode || 'auto',
       hasReference: !!request.referenceImageUrl,
       generateCount: request.generateCount || 1,
+      aspect: resolveAspect(request),
     },
   }
 }
 
 // ============================================
-// Exports for backward compatibility
+// Backward-compatible re-exports
 // ============================================
 
 export {

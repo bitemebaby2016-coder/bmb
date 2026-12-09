@@ -23,10 +23,13 @@ import { WM_MASCOTS, AI_ALBUM_KINDS, type GenQa } from '@/lib/aiImageStudio'
 import {
   invokeImageGeneration,
   generatePromptPreview,
+  resolveKind,
   type GenerationRequest,
   type CreativePurpose,
   type PromptComponents,
-  PURPOSE_TO_KIND,
+  type AspectRatio,
+  type WatermarkPosition,
+  type FoodMode,
   PURPOSE_DESCRIPTIONS,
 } from '@/lib/unifiedImageGeneration'
 
@@ -54,10 +57,32 @@ export function ContentTab({ load }: ContentTabProps) {
   const [genSize, setGenSize] = useState('')
   // R143: บทบาทรูปต้นแบบ (auto = ingredients เมื่อมี package, มิฉะนั้น style)
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
-  // Creative Purpose (5 approved purposes mapped to GenKind)
-  const [genPurpose, setGenPurpose] = useState<CreativePurpose>('promotion_campaign')
+  // Creative Purpose (R184: ยุบภาพอาหารเป็น purpose เดียว + โหมดพื้นหลัง, จำข้ามหน้า/ข้ามรอบโหลด)
+  const [genPurpose, setGenPurpose] = useState<CreativePurpose>(() => {
+    try {
+      const saved = localStorage.getItem('bmb:gen-purpose') as CreativePurpose | null
+      const valid: CreativePurpose[] = ['food_photo', 'promotion_campaign', 'festival_event', 'web_floating_creative', 'menu_product_studio', 'food_marketing_creative']
+      return saved && valid.includes(saved) ? saved : 'promotion_campaign'
+    } catch { return 'promotion_campaign' }
+  })
+  function changeGenPurpose(v: CreativePurpose) {
+    setGenPurpose(v)
+    try { localStorage.setItem('bmb:gen-purpose', v) } catch { /* quota */ }
+  }
+  const [foodMode, setFoodMode] = useState<FoodMode>('photo')
+  const [genAspect, setGenAspect] = useState<AspectRatio | 'auto'>('auto')
+  const [sceneBackground, setSceneBackground] = useState('auto')
+  const [cameraAngle, setCameraAngle] = useState('auto')
+  const [lightingSel, setLightingSel] = useState('auto')
+  const [avoidText, setAvoidText] = useState('คน, ตัวละคร, มาสคอต, ข้อความอื่นที่ไม่ได้ระบุ')
+  const [textOnImage, setTextOnImage] = useState('')
+  const [overlayText, setOverlayText] = useState(false)
+  const [wmPosition, setWmPosition] = useState<WatermarkPosition>('bottom-right')
+  const [promptEditorOpen, setPromptEditorOpen] = useState(false)
+  const [promptDraft, setPromptDraft] = useState('')
   // Purpose-specific fields
-  const [promoDiscountPercent, setPromoDiscountPercent] = useState('')
+  const [promoHeadline, setPromoHeadline] = useState('')
+  const [promoCondition, setPromoCondition] = useState('')
   const [promoCode, setPromoCode] = useState('')
   const [promoStartDate, setPromoStartDate] = useState('')
   const [promoEndDate, setPromoEndDate] = useState('')
@@ -90,7 +115,7 @@ export function ContentTab({ load }: ContentTabProps) {
   // R145: auto-extract วัตถุดิบ/ลักษณะอาหารจากรูปต้นแบบ (shared hook — แทน state/ฟังก์ชันซ้ำ)
   //  enabled เฉพาะ studio/menu + refMode ≠ style + มีรูปอ้างอิง (ผ่าน shouldAutoExtract)
   const refImageUrl = postImages.length > 0 ? postImages[postImages.length - 1] : undefined
-  const effectiveKind = PURPOSE_TO_KIND[genPurpose]
+  const effectiveKind = resolveKind(genPurpose, foodMode)
   const refIng = useReferenceIngredients({
     imageUrl: refImageUrl,
     menuName: genSubject.trim() || postTitle.trim() || 'เมนูแนะนำ',
@@ -309,6 +334,45 @@ export function ContentTab({ load }: ContentTabProps) {
   // ===== Image Generation =====
   // applyBrandWatermark/fetchBitmap/WM_MASCOTS/บีบขนาดอยู่ที่แหล่งเดียว src/lib/aiImageStudio.ts
 
+  function buildGenRequest(): GenerationRequest {
+    return {
+      purpose: genPurpose,
+      foodMode,
+      subject: genSubject.trim() || postTitle.trim(),
+      customNote: genNote.trim(),
+      customExtra: genExtra.trim(),
+      referenceImageUrl: postImages.length > 0 ? postImages[postImages.length - 1] : undefined,
+      referenceMode: genRefMode,
+      packageName: genPackage.trim() || undefined,
+      size: genSize.trim() || undefined,
+      style: genStyle,
+      wmMascot,
+      wmPosition,
+      ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+      appearance: refIng.appearance.trim(),
+      menuName: genSubject.trim() || postTitle.trim(),
+      aspect: genAspect,
+      sceneBackground,
+      cameraAngle,
+      lighting: lightingSel,
+      avoidText: avoidText.trim(),
+      textOnImage: textOnImage.trim(),
+      overlayText,
+      promoHeadline: promoHeadline.trim(),
+      promoCondition: promoCondition.trim(),
+      promoCode: promoCode.trim(),
+      promoStartDate,
+      promoEndDate,
+      festivalName: festivalName.trim() || undefined,
+      festivalDate: festivalDate || undefined,
+      festivalTheme: festivalTheme.trim() || undefined,
+      floatingPlacement,
+      floatingCTA: floatingCTA.trim(),
+      floatingDestUrl: floatingDestUrl.trim(),
+      generateCount: 1,
+    }
+  }
+
   async function handleGenerateImage() {
     const subject = genSubject.trim() || postTitle.trim()
     if (!subject) { showToast('ใส่โจทย์/หัวข้อ (ช่องภาพ หรือหัวข้อโพสต์) ก่อนสร้างภาพ', 'error'); return }
@@ -318,51 +382,16 @@ export function ContentTab({ load }: ContentTabProps) {
     }
     // กติกาเดิมคงไว้ (UX): โปรโมชั่นต้องระบุส่วนลดใน note — service ตรวจซ้ำอีกชั้น (defense in depth)
     if (effectiveKind === 'promo') {
-      const hasDiscount = genNote && (genNote.includes('%') || genNote.includes('ลด') || genNote.includes('ส่วนลด') || genNote.includes('coupon') || genNote.includes('โค้ด') || genNote.includes('code') || genNote.includes('discount'))
+      const hasDiscount = promoCondition.trim() || promoCode.trim() || (genNote && (genNote.includes('%') || genNote.includes('ลด') || genNote.includes('ส่วนลด') || genNote.includes('coupon') || genNote.includes('โค้ด') || genNote.includes('code') || genNote.includes('discount')))
       if (!hasDiscount) {
-        showToast('โปรโมชั่น: โปรดระบุรายละเอียดส่วนลดในช่อง "เพิ่มเติม" (เช่น ลด 20%, โค้ด BMB20) เพื่อไม่ให้ AI เรียกส่วนลดเอง', 'warning')
+        showToast('โปรโมชั่น: โปรดกรอกเงื่อนไขโปรโมชั่นหรือโค้ดในช่องเฉพาะด้านบน (เช่น สั่งครบ 199.- ส่งฟรี, โค้ด BMB20) เพื่อไม่ให้ AI แต่งเงื่อนไขเอง', 'warning')
         return
       }
     }
     // §5.2: ห้ามฉีดเนื้อหาโพสต์ (postBody) ลง prompt ภาพ — note ของภาพ = genNote + genExtra เท่านั้น
 
-    // Build purpose-specific note parts
-    const purposeNoteParts: string[] = []
-    if (genPurpose === 'promotion_campaign') {
-      if (promoDiscountPercent) purposeNoteParts.push(`ส่วนลด ${promoDiscountPercent}%`)
-      if (promoCode) purposeNoteParts.push(`โค้ด ${promoCode}`)
-      if (promoStartDate) purposeNoteParts.push(`เริ่ม ${promoStartDate}`)
-      if (promoEndDate) purposeNoteParts.push(`สิ้นสุด ${promoEndDate}`)
-    } else if (genPurpose === 'festival_event') {
-      if (festivalName) purposeNoteParts.push(`เทศกาล: ${festivalName}`)
-      if (festivalDate) purposeNoteParts.push(`วันที่: ${festivalDate}`)
-      if (festivalTheme) purposeNoteParts.push(`ธีม: ${festivalTheme}`)
-    } else if (genPurpose === 'web_floating_creative') {
-      if (floatingPlacement) purposeNoteParts.push(`ตำแหน่ง: ${floatingPlacement}`)
-      if (floatingCTA) purposeNoteParts.push(`CTA: ${floatingCTA}`)
-      if (floatingDestUrl) purposeNoteParts.push(`URL: ${floatingDestUrl}`)
-    }
 
-    const purposeNote = purposeNoteParts.length > 0 ? purposeNoteParts.join(' · ') : ''
-    const combinedNote = [genNote.trim(), purposeNote].filter(Boolean).join(' · ')
-    const combinedExtra = [genExtra.trim(), purposeNote].filter(Boolean).join(' · ')
-
-    const request: GenerationRequest = {
-      purpose: genPurpose,
-      subject,
-      customNote: combinedNote,
-      customExtra: combinedExtra,
-      referenceImageUrl: reference,
-      referenceMode: genRefMode,
-      packageName: genPackage.trim() || undefined,
-      size: genSize.trim() || undefined,
-      style: genStyle,
-      wmMascot,
-      ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
-      appearance: refIng.appearance.trim(),
-      menuName: genSubject.trim() || postTitle.trim(),
-      generateCount: 1,
-    }
+    const request: GenerationRequest = { ...buildGenRequest(), customPrompt: promptEditorOpen && promptDraft.trim() ? promptDraft : undefined }
     setGenBusy(true)
     setGenStatus({ phase: 'running' })
     flashTo('mk-gen-status')
@@ -883,9 +912,8 @@ export function ContentTab({ load }: ContentTabProps) {
         <h2 className="font-bold text-brand-accent mb-4">✨ สร้างภาพ</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
           <label className="text-sm">วัตถุประสงค์การสร้าง (Creative Purpose)
-            <select className="input w-full" value={genPurpose} onChange={(e) => setGenPurpose(e.target.value as typeof genPurpose)}>
-              <option value="menu_product_studio">🍽️ เมนูสินค้า (Menu Product Studio) — ภาพเมนู/สินค้าต้นฉบับ</option>
-              <option value="food_marketing_creative">🎨 มาร์เก็ตติ้งอาหาร (Food Marketing Creative) — ศิลปะจากภาพอาหารจริง</option>
+            <select className="input w-full" value={genPurpose} onChange={(e) => changeGenPurpose(e.target.value as typeof genPurpose)}>
+              <option value="food_photo">🍽️ ภาพอาหาร/เมนู (Food Photo) — ต้นฉบับ 1:1 หรือตัดพื้นหลังโปร่งใส</option>
               <option value="promotion_campaign">🎁 โปรโมชั่น/แคมเปญ (Promotion & Campaign) — โปรโมชั่นจริง</option>
               <option value="festival_event">🎪 เทศกาล/กิจกรรม (Festival & Event) — งานเทศกาล/โอกาส</option>
               <option value="web_floating_creative">🌐 เว็บ/โฆษณาลอย (Web & Floating Creative) — แบนเนอร์/โฆษณาลอย</option>
@@ -918,23 +946,18 @@ export function ContentTab({ load }: ContentTabProps) {
         </div>
         {/* Purpose-specific fields */}
         {(() => {
-          const effectiveKind = PURPOSE_TO_KIND[genPurpose]
+          const effectiveKind = resolveKind(genPurpose, foodMode)
           return (
             <>
               {genPurpose === 'promotion_campaign' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="mk-promo-fields">
                   <label className="text-sm block">
-                    ส่วนลด (%)
-                    <input
-                      className="input w-full mt-1"
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={promoDiscountPercent}
-                      onChange={(e) => setPromoDiscountPercent(e.target.value)}
-                      placeholder="เช่น 20"
-                      data-testid="mk-promo-discount"
-                    />
+                    หัวข้อโปรโมชั่นบนภาพ
+                    <input className="input w-full mt-1" value={promoHeadline} onChange={(e) => setPromoHeadline(e.target.value)} placeholder="เช่น โปรส่งฟรีประจำเดือน (ว่าง = ใช้ชื่อสินค้า/หัวข้อ)" data-testid="mk-promo-headline" />
+                  </label>
+                  <label className="text-sm block">
+                    เงื่อนไขโปรโมชั่น (ถ้ามี)
+                    <input className="input w-full mt-1" value={promoCondition} onChange={(e) => setPromoCondition(e.target.value)} placeholder="เช่น สั่งครบ 199.- ส่งฟรี (ระยะ 3.5 กม.)" data-testid="mk-promo-condition" />
                   </label>
                   <label className="text-sm block">
                     โค้ดโปรโมชั่น
@@ -1123,6 +1146,88 @@ export function ContentTab({ load }: ContentTabProps) {
             </label>
           </div>
         )}
+        {/* R184: โหมดภาพอาหาร + ฉาก/สัดส่วน/ข้อความ/แก้พรอมป์เอง (ว่าง = ไม่สั่งส่วนนั้น) */}
+        {genPurpose === 'food_photo' && (
+          <label className="text-sm block mt-3" data-testid="mk-food-mode">
+            โหมดภาพอาหาร
+            <select className="input w-full mt-1" value={foodMode} onChange={(e) => setFoodMode(e.target.value as typeof foodMode)} data-testid="mk-food-mode-input">
+              <option value="photo">📸 ภาพถ่ายเมนู (สแควร์ 1:1 — แคตตาล็อก/Facebook)</option>
+              <option value="cutout">✂️ สตูดิโอตัดพื้นหลังโปร่งใส (พื้นขาว + ไดคัท)</option>
+            </select>
+          </label>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3" data-testid="mk-scene-fields">
+          <label className="text-sm block">พื้นหลัง
+            <select className="input w-full mt-1" value={sceneBackground} onChange={(e) => setSceneBackground(e.target.value)} data-testid="mk-scene-background">
+              <option value="auto">อัตโนมัติ (ไม่สั่ง)</option>
+              <option value="white">ขาวล้วน #FFFFFF</option>
+              <option value="restaurant">ในร้านอาหาร</option>
+              <option value="table">โต๊ะไม้ธรรมชาติ</option>
+              <option value="minimal">เรียบง่าย สะอาด</option>
+            </select>
+          </label>
+          <label className="text-sm block">มุมกล้อง
+            <select className="input w-full mt-1" value={cameraAngle} onChange={(e) => setCameraAngle(e.target.value)} data-testid="mk-camera-angle">
+              <option value="auto">อัตโนมัติ (ไม่สั่ง)</option>
+              <option value="45">45 องศา</option>
+              <option value="top">มุมสูงจากด้านบน</option>
+              <option value="close">ระยะใกล้</option>
+            </select>
+          </label>
+          <label className="text-sm block">แสง
+            <select className="input w-full mt-1" value={lightingSel} onChange={(e) => setLightingSel(e.target.value)} data-testid="mk-lighting">
+              <option value="auto">อัตโนมัติ (ไม่สั่ง)</option>
+              <option value="studio">แสงสตูดิโอนุ่ม</option>
+              <option value="daylight">แสงธรรมชาติ</option>
+              <option value="warm">แสงอบอุ่น</option>
+            </select>
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3" data-testid="mk-output-fields">
+          <label className="text-sm block">สัดส่วนภาพ
+            <select className="input w-full mt-1" value={genAspect} onChange={(e) => setGenAspect(e.target.value as typeof genAspect)} data-testid="mk-aspect">
+              <option value="auto">อัตโนมัติตามประเภท</option>
+              <option value="1:1">1:1 สแควร์</option>
+              <option value="4:5">4:5 (Facebook feed)</option>
+              <option value="4:3">4:3</option>
+              <option value="9:16">9:16 (สตอรี่/แนวตั้ง)</option>
+            </select>
+          </label>
+          <label className="text-sm block">มุมลายน้ำ
+            <select className="input w-full mt-1" value={wmPosition} onChange={(e) => setWmPosition(e.target.value as typeof wmPosition)} data-testid="mk-wm-position">
+              <option value="bottom-right">ล่างขวา (ค่าเริ่มต้น)</option>
+              <option value="bottom-left">ล่างซ้าย</option>
+              <option value="top-left">บนซ้าย</option>
+              <option value="top-right">บนขวา</option>
+            </select>
+          </label>
+          <label className="text-sm block">ห้ามมีในภาพ
+            <input className="input w-full mt-1" value={avoidText} onChange={(e) => setAvoidText(e.target.value)} placeholder="เว้นว่าง = ไม่สั่ง" data-testid="mk-avoid-text" />
+          </label>
+        </div>
+        {(genPurpose === 'promotion_campaign' || genPurpose === 'festival_event' || genPurpose === 'web_floating_creative') && (
+          <div className="mt-3 space-y-2" data-testid="mk-text-fields">
+            <label className="text-sm block">ข้อความบนภาพที่ต้องเป๊ะ (ถ้าไม่ใช้ overlay)
+              <input className="input w-full mt-1" value={textOnImage} onChange={(e) => setTextOnImage(e.target.value)} placeholder="เช่น ส่งฟรี! สั่งครบ 199.-" data-testid="mk-text-on-image" />
+            </label>
+            <label className="text-sm block" data-testid="mk-overlay-wrap">
+              <input type="checkbox" className="mr-1" checked={overlayText} onChange={(e) => setOverlayText(e.target.checked)} data-testid="mk-overlay-toggle" />
+              โปรแกรมประกบข้อความเอง (overlay เป๊ะ ไม่ผ่าน AI — แนะนำโปรโมชั่น/ราคา)
+            </label>
+          </div>
+        )}
+        <div className="mt-3" data-testid="mk-prompt-editor">
+          <label className="text-sm block">
+            <input type="checkbox" className="mr-1" checked={promptEditorOpen} onChange={(e) => { const open = e.target.checked; setPromptEditorOpen(open); if (open) setPromptDraft(generatePromptPreview(buildGenRequest()).fullPrompt) }} data-testid="mk-prompt-edit-toggle" />
+            แก้พรอมป์เอง (ขั้นสูง — ข้อความที่แก้จะถูกส่งตรง พรีวิวด้านล่างตรงตามนี้)
+          </label>
+          {promptEditorOpen && (
+            <>
+              <textarea className="input w-full mt-1" rows={6} value={promptDraft} onChange={(e) => setPromptDraft(e.target.value)} data-testid="mk-prompt-edit-input" />
+              <button type="button" className="btn btn-secondary btn-sm mt-1" onClick={() => setPromptDraft(generatePromptPreview(buildGenRequest()).fullPrompt)}>คืนค่าเริ่มต้น</button>
+            </>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2 mb-4">
           <button className="btn btn-primary" disabled={genBusy} onClick={() => void handleGenerateImage()} data-testid="mk-generate-image">
             {genBusy ? '⏳ กำลังสร้าง…' : '✨ สร้างภาพ'}
@@ -1131,42 +1236,8 @@ export function ContentTab({ load }: ContentTabProps) {
             type="button"
             className="btn btn-secondary"
             onClick={() => {
-              // Build purpose-specific note parts (same as handleGenerateImage)
-              const purposeNoteParts: string[] = []
-              if (genPurpose === 'promotion_campaign') {
-                if (promoDiscountPercent) purposeNoteParts.push(`ส่วนลด ${promoDiscountPercent}%`)
-                if (promoCode) purposeNoteParts.push(`โค้ด ${promoCode}`)
-                if (promoStartDate) purposeNoteParts.push(`เริ่ม ${promoStartDate}`)
-                if (promoEndDate) purposeNoteParts.push(`สิ้นสุด ${promoEndDate}`)
-              } else if (genPurpose === 'festival_event') {
-                if (festivalName) purposeNoteParts.push(`เทศกาล: ${festivalName}`)
-                if (festivalDate) purposeNoteParts.push(`วันที่: ${festivalDate}`)
-                if (festivalTheme) purposeNoteParts.push(`ธีม: ${festivalTheme}`)
-              } else if (genPurpose === 'web_floating_creative') {
-                if (floatingPlacement) purposeNoteParts.push(`ตำแหน่ง: ${floatingPlacement}`)
-                if (floatingCTA) purposeNoteParts.push(`CTA: ${floatingCTA}`)
-                if (floatingDestUrl) purposeNoteParts.push(`URL: ${floatingDestUrl}`)
-              }
-              const purposeNote = purposeNoteParts.length > 0 ? purposeNoteParts.join(' · ') : ''
-              const combinedNote = [genNote.trim(), purposeNote].filter(Boolean).join(' · ')
-              const combinedExtra = [genExtra.trim(), purposeNote].filter(Boolean).join(' · ')
 
-              const request: GenerationRequest = {
-                purpose: genPurpose,
-                subject: genSubject.trim() || postTitle.trim(),
-                customNote: combinedNote,
-                customExtra: combinedExtra,
-                referenceImageUrl: postImages.length > 0 ? postImages[postImages.length - 1] : undefined,
-                referenceMode: genRefMode,
-                packageName: genPackage.trim() || undefined,
-                size: genSize.trim() || undefined,
-                style: genStyle,
-                wmMascot,
-                ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
-                appearance: refIng.appearance.trim(),
-                menuName: genSubject.trim() || postTitle.trim(),
-                generateCount: 1,
-              }
+              const request: GenerationRequest = { ...buildGenRequest(), customPrompt: promptEditorOpen && promptDraft.trim() ? promptDraft : undefined }
               setPromptPreview(generatePromptPreview(request))
               showToast('แสดงพรีวิวพรอมป์แล้ว — เปิด "พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน)" ด้านล่าง', 'info')
             }}
@@ -1200,8 +1271,8 @@ export function ContentTab({ load }: ContentTabProps) {
           <details className="mb-4 text-xs" data-testid="mk-prompt-preview-details">
             <summary className="cursor-pointer text-brand-accent">👁️ พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน — ตรงกับที่ส่งจริง)</summary>
             <div className="mt-1 space-y-1 bg-brand-bg rounded p-2 text-brand-muted">
-              <p className="font-semibold">① Core rules (protected)</p>
-              <pre className="whitespace-pre-wrap break-words">{promptPreview.components.coreRules}</pre>
+              <p className="font-semibold">① System rules (ฝั่งเซิร์ฟเวอร์ ส่งจริง)</p>
+              <pre className="whitespace-pre-wrap break-words">{promptPreview.components.systemRules}</pre>
               <p className="font-semibold">② Category template</p>
               <pre className="whitespace-pre-wrap break-words">{promptPreview.components.categoryTemplate}</pre>
               <p className="font-semibold">③ Business context</p>
