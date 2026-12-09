@@ -56,6 +56,17 @@ export function ContentTab({ load }: ContentTabProps) {
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
   // Creative Purpose (5 approved purposes mapped to GenKind)
   const [genPurpose, setGenPurpose] = useState<CreativePurpose>('promotion_campaign')
+  // Purpose-specific fields
+  const [promoDiscountPercent, setPromoDiscountPercent] = useState('')
+  const [promoCode, setPromoCode] = useState('')
+  const [promoStartDate, setPromoStartDate] = useState('')
+  const [promoEndDate, setPromoEndDate] = useState('')
+  const [festivalName, setFestivalName] = useState('')
+  const [festivalDate, setFestivalDate] = useState('')
+  const [festivalTheme, setFestivalTheme] = useState('')
+  const [floatingPlacement, setFloatingPlacement] = useState('home_banner')
+  const [floatingCTA, setFloatingCTA] = useState('')
+  const [floatingDestUrl, setFloatingDestUrl] = useState('')
   const [wmMascot, setWmMascot] = useState<string>(() => {
     try { return localStorage.getItem('bmb:wm-mascot') || 'auto' } catch { return 'auto' }
   })
@@ -314,11 +325,33 @@ export function ContentTab({ load }: ContentTabProps) {
       }
     }
     // §5.2: ห้ามฉีดเนื้อหาโพสต์ (postBody) ลง prompt ภาพ — note ของภาพ = genNote + genExtra เท่านั้น
+
+    // Build purpose-specific note parts
+    const purposeNoteParts: string[] = []
+    if (genPurpose === 'promotion_campaign') {
+      if (promoDiscountPercent) purposeNoteParts.push(`ส่วนลด ${promoDiscountPercent}%`)
+      if (promoCode) purposeNoteParts.push(`โค้ด ${promoCode}`)
+      if (promoStartDate) purposeNoteParts.push(`เริ่ม ${promoStartDate}`)
+      if (promoEndDate) purposeNoteParts.push(`สิ้นสุด ${promoEndDate}`)
+    } else if (genPurpose === 'festival_event') {
+      if (festivalName) purposeNoteParts.push(`เทศกาล: ${festivalName}`)
+      if (festivalDate) purposeNoteParts.push(`วันที่: ${festivalDate}`)
+      if (festivalTheme) purposeNoteParts.push(`ธีม: ${festivalTheme}`)
+    } else if (genPurpose === 'web_floating_creative') {
+      if (floatingPlacement) purposeNoteParts.push(`ตำแหน่ง: ${floatingPlacement}`)
+      if (floatingCTA) purposeNoteParts.push(`CTA: ${floatingCTA}`)
+      if (floatingDestUrl) purposeNoteParts.push(`URL: ${floatingDestUrl}`)
+    }
+
+    const purposeNote = purposeNoteParts.length > 0 ? purposeNoteParts.join(' · ') : ''
+    const combinedNote = [genNote.trim(), purposeNote].filter(Boolean).join(' · ')
+    const combinedExtra = [genExtra.trim(), purposeNote].filter(Boolean).join(' · ')
+
     const request: GenerationRequest = {
       purpose: genPurpose,
       subject,
-      customNote: genNote.trim(),
-      customExtra: genExtra.trim(),
+      customNote: combinedNote,
+      customExtra: combinedExtra,
       referenceImageUrl: reference,
       referenceMode: genRefMode,
       packageName: genPackage.trim() || undefined,
@@ -883,6 +916,147 @@ export function ContentTab({ load }: ContentTabProps) {
             </select>
           </label>
         </div>
+        {/* Purpose-specific fields */}
+        {(() => {
+          const effectiveKind = PURPOSE_TO_KIND[genPurpose]
+          return (
+            <>
+              {genPurpose === 'promotion_campaign' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="mk-promo-fields">
+                  <label className="text-sm block">
+                    ส่วนลด (%)
+                    <input
+                      className="input w-full mt-1"
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={promoDiscountPercent}
+                      onChange={(e) => setPromoDiscountPercent(e.target.value)}
+                      placeholder="เช่น 20"
+                      data-testid="mk-promo-discount"
+                    />
+                  </label>
+                  <label className="text-sm block">
+                    โค้ดโปรโมชั่น
+                    <input
+                      className="input w-full mt-1"
+                      value={promoCode}
+                      onChange={(e) => setPromoCode(e.target.value)}
+                      placeholder="เช่น BMB20"
+                      data-testid="mk-promo-code"
+                    />
+                  </label>
+                  <label className="text-sm block">
+                    เริ่มต้น (วันที่)
+                    <input
+                      className="input w-full mt-1"
+                      type="date"
+                      value={promoStartDate}
+                      onChange={(e) => setPromoStartDate(e.target.value)}
+                      data-testid="mk-promo-start"
+                    />
+                  </label>
+                  <label className="text-sm block">
+                    สิ้นสุด (วันที่)
+                    <input
+                      className="input w-full mt-1"
+                      type="date"
+                      value={promoEndDate}
+                      onChange={(e) => setPromoEndDate(e.target.value)}
+                      data-testid="mk-promo-end"
+                    />
+                  </label>
+                </div>
+              )}
+              {genPurpose === 'festival_event' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="mk-festival-fields">
+                  <label className="text-sm block">
+                    ชื่อเทศกาล/กิจกรรม
+                    <input
+                      className="input w-full mt-1"
+                      value={festivalName}
+                      onChange={(e) => setFestivalName(e.target.value)}
+                      placeholder="เช่น สงกรานต์ 2569"
+                      data-testid="mk-festival-name"
+                    />
+                  </label>
+                  <label className="text-sm block">
+                    วันที่จัด
+                    <input
+                      className="input w-full mt-1"
+                      type="date"
+                      value={festivalDate}
+                      onChange={(e) => setFestivalDate(e.target.value)}
+                      data-testid="mk-festival-date"
+                    />
+                  </label>
+                  <label className="text-sm block sm:col-span-2">
+                    ธีม/บรรยากาศ
+                    <input
+                      className="input w-full mt-1"
+                      value={festivalTheme}
+                      onChange={(e) => setFestivalTheme(e.target.value)}
+                      placeholder="เช่น สนุก สดใส น้ำพุ"
+                      data-testid="mk-festival-theme"
+                    />
+                  </label>
+                </div>
+              )}
+              {genPurpose === 'web_floating_creative' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4" data-testid="mk-floating-fields">
+                  <label className="text-sm block">
+                    ตำแหน่งวาง
+                    <select
+                      className="input w-full mt-1"
+                      value={floatingPlacement}
+                      onChange={(e) => setFloatingPlacement(e.target.value)}
+                      data-testid="mk-floating-placement"
+                    >
+                      <option value="home_banner">🏠 แบนเนอร์หน้าแรก</option>
+                      <option value="floating_ad">🎈 โฆษณาลอย</option>
+                      <option value="popup">🪟 ป๊อปอัป</option>
+                      <option value="menu_banner">🍽️ แบนเนอร์เมนู</option>
+                    </select>
+                  </label>
+                  <label className="text-sm block">
+                    ข้อความ CTA
+                    <input
+                      className="input w-full mt-1"
+                      value={floatingCTA}
+                      onChange={(e) => setFloatingCTA(e.target.value)}
+                      placeholder="เช่น ดูเมนูเลย"
+                      data-testid="mk-floating-cta"
+                    />
+                  </label>
+                  <label className="text-sm block sm:col-span-2">
+                    URL ปลายทาง
+                    <input
+                      className="input w-full mt-1"
+                      value={floatingDestUrl}
+                      onChange={(e) => setFloatingDestUrl(e.target.value)}
+                      placeholder="เช่น /menu?promo=songkran"
+                      data-testid="mk-floating-dest"
+                    />
+                  </label>
+                </div>
+              )}
+              {effectiveKind === 'studio' && (
+                <label className="text-sm block mb-4" data-testid="mk-studio-extra-prompt">
+                  รายละเอียดเพิ่มเติมสำหรับสร้างภาพ (Studio — เฉพาะภาพเมนู)
+                  <textarea
+                    className="input w-full mt-1"
+                    rows={3}
+                    value={genExtra}
+                    onChange={(e) => setGenExtra(e.target.value)}
+                    placeholder="เช่น วางบนพื้นหินอ่อน ให้เห็นไอร้อน เพิ่มผักสลัดแต่งจาน (ระบบล็อกมุมกล้อง/พื้นขาว #FFFFFF ให้อัตโนมัติ)"
+                    data-testid="mk-studio-extra-input"
+                  />
+                  <span className="block text-xs text-brand-muted mt-1">พรอมป์นี้บังคับเฉพาะภาพเมนูอาหาร (Studio) · ระบบจับคู่หมวด/คอนเทนเนอร์/เท็กซ์เจอร์ให้อัตโนมัติจากชื่อเมนู</span>
+                </label>
+              )}
+            </>
+          )
+        })()}
         {effectiveKind === 'studio' && (
           <label className="text-sm block mb-4" data-testid="mk-studio-extra-prompt">
             รายละเอียดเพิ่มเติมสำหรับสร้างภาพ (Studio — เฉพาะภาพเมนู)
@@ -957,11 +1131,31 @@ export function ContentTab({ load }: ContentTabProps) {
             type="button"
             className="btn btn-secondary"
             onClick={() => {
+              // Build purpose-specific note parts (same as handleGenerateImage)
+              const purposeNoteParts: string[] = []
+              if (genPurpose === 'promotion_campaign') {
+                if (promoDiscountPercent) purposeNoteParts.push(`ส่วนลด ${promoDiscountPercent}%`)
+                if (promoCode) purposeNoteParts.push(`โค้ด ${promoCode}`)
+                if (promoStartDate) purposeNoteParts.push(`เริ่ม ${promoStartDate}`)
+                if (promoEndDate) purposeNoteParts.push(`สิ้นสุด ${promoEndDate}`)
+              } else if (genPurpose === 'festival_event') {
+                if (festivalName) purposeNoteParts.push(`เทศกาล: ${festivalName}`)
+                if (festivalDate) purposeNoteParts.push(`วันที่: ${festivalDate}`)
+                if (festivalTheme) purposeNoteParts.push(`ธีม: ${festivalTheme}`)
+              } else if (genPurpose === 'web_floating_creative') {
+                if (floatingPlacement) purposeNoteParts.push(`ตำแหน่ง: ${floatingPlacement}`)
+                if (floatingCTA) purposeNoteParts.push(`CTA: ${floatingCTA}`)
+                if (floatingDestUrl) purposeNoteParts.push(`URL: ${floatingDestUrl}`)
+              }
+              const purposeNote = purposeNoteParts.length > 0 ? purposeNoteParts.join(' · ') : ''
+              const combinedNote = [genNote.trim(), purposeNote].filter(Boolean).join(' · ')
+              const combinedExtra = [genExtra.trim(), purposeNote].filter(Boolean).join(' · ')
+
               const request: GenerationRequest = {
                 purpose: genPurpose,
                 subject: genSubject.trim() || postTitle.trim(),
-                customNote: genNote.trim(),
-                customExtra: genExtra.trim(),
+                customNote: combinedNote,
+                customExtra: combinedExtra,
                 referenceImageUrl: postImages.length > 0 ? postImages[postImages.length - 1] : undefined,
                 referenceMode: genRefMode,
                 packageName: genPackage.trim() || undefined,
