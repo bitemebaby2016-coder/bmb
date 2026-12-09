@@ -96,7 +96,9 @@ describe('R31/R32 — wiring (source contracts)', () => {
     // R79: picker อ่าน products ผ่าน getProducts() (canonical TEN-06 — ตารางเดิม ผ่าน lib เดียวกับหน้าร้าน)
     expect(mk).toContain('getProducts()')
     expect(mk).toContain('พรีออเดอร์ + เซมเดย์')
-    expect(mk).toContain('context?: Response')
+    // R182: error-detail parsing (context?: Response) ย้ายไป unified service เดียว
+    const unified = (await import('@/lib/unifiedImageGeneration?raw')).default as string
+    expect(unified).toContain('context?: Response')
     expect(ai).toContain('pricesAreReal(polished, realPrices)')
     expect(ai).toContain('.eq(\'is_available\', true)')
     expect(imgGen).toContain('IMAGE_MODEL_CANDIDATES')

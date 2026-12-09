@@ -27,11 +27,16 @@ import { compressToWebLimits, PRODUCT_IMAGE_MAX_SIDE, POST_IMAGE_MAX_SIDE, POST_
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
 import { shouldAutoExtract } from '@/lib/imageIngredients'
 import { useReferenceIngredients } from '@/hooks/useReferenceIngredients'
+import { WM_MASCOTS, AI_ALBUM_KINDS, type GenQa } from '@/lib/aiImageStudio'
 import {
-  applyBrandWatermark, checkGenQuality, WM_MASCOTS,
-  buildStudioPayload, finalizeStudioImage, removeGeneratedByUrl,
-  AI_ALBUM_KINDS, type GenKind, type GenQa,
-} from '@/lib/aiImageStudio'
+  invokeImageGeneration,
+  generatePromptPreview,
+  type GenerationRequest,
+  type CreativePurpose,
+  type PromptComponents,
+  PURPOSE_TO_KIND,
+  PURPOSE_DESCRIPTIONS,
+} from '@/lib/unifiedImageGeneration'
 import { getProducts, getCategories } from '@/lib/bmbAdminApi_products'
 import { buildHeadingGroups } from '@/lib/catalogStructure'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
@@ -116,7 +121,6 @@ export function AdminMarketing() {
   const [browseBusy, setBrowseBusy] = useState(false)
   const browseRef = useRef<HTMLInputElement | null>(null)
 
-  const [genKind, setGenKind] = useState<GenKind>('promo')
   const [genStyle, setGenStyle] = useState<'realistic' | 'illustration' | 'poster'>('realistic')
   const [genSubject, setGenSubject] = useState('')
   const [genNote, setGenNote] = useState('')
@@ -126,13 +130,16 @@ export function AdminMarketing() {
   const [genSize, setGenSize] = useState('')
   // R143: บทบาทรูปต้นแบบ (auto = ingredients เมื่อมี package, มิฉะนั้น style)
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
+  // Creative Purpose (5 approved purposes mapped to GenKind)
+  const [genPurpose, setGenPurpose] = useState<CreativePurpose>('promotion_campaign')
   // R145: auto-extract วัตถุดิบ/ลักษณะอาหารจากรูปต้นแบบ (shared hook — แทน state/ฟังก์ชันซ้ำ)
   //  enabled เฉพาะ studio/menu + refMode ≠ style + มีรูปอ้างอิง (ผ่าน shouldAutoExtract)
   const refImageUrl = images.length > 0 ? images[images.length - 1] : undefined
+  const effectiveKind = PURPOSE_TO_KIND[genPurpose]
   const refIng = useReferenceIngredients({
     imageUrl: refImageUrl,
     menuName: genSubject.trim() || title.trim() || 'เมนูแนะนำ',
-    enabled: shouldAutoExtract(genKind, genRefMode, refImageUrl),
+    enabled: shouldAutoExtract(effectiveKind, genRefMode, refImageUrl),
   })
   // R47 (Owner): มาสคอตสำหรับลายน้ำทุกภาพเจน — เลือกอัตโนมัติตามประเภทภาพ (auto)
   // หรือเลือกเองแล้ว "จำไว้ใช้ทุกครั้ง" (localStorage bmb:wm-mascot)
@@ -164,7 +171,8 @@ export function AdminMarketing() {
   const [genBusy, setGenBusy] = useState(false)
   // R40 (Owner: "ให้มีตัวแสดงสถานะ + พรีวิวรูปที่สร้าง + รู้ว่าสร้างเสร็จหรือยัง ไปอยู่อัลบั้มเดียวกันแยกโฟลเดอร์")
   // R55: + qa (ตรวจขนาด/สัดส่วน — "เบี้ยว/ขนาดไม่ตรง" ต้องเห็นก่อนกดใช้ · ห้ามใช้แทนอัตโนมัติ)
-  const [genStatus, setGenStatus] = useState<{ phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string }>({ phase: 'idle' })
+  const [genStatus, setGenStatus] = useState<{ phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents }>({ phase: 'idle' })
+  const [promptPreview, setPromptPreview] = useState<{ fullPrompt: string; components: PromptComponents } | null>(null)
   // R55 (Owner: "แยกภาพที่เจนออกมาเป็นคนละอัลบั้มตามหมวดหมู่ที่ให้เจน")
   // = โฟลเดอร์ ai-generated/<kind>/ · ปิดใช้งาน = ย้ายไป ai-generated/_disabled/<kind>/ (ย้ายกลับได้)
   type AiAlbumItem = { name: string; url: string; path: string; kind: string; disabled: boolean }
@@ -536,82 +544,64 @@ export function AdminMarketing() {
   }
 
   async function handleGenerateImage() {
-    // R39 (Owner: "ใช้พร้อมอัตโนมัติคิดคอนเท้นเองตามโจทย์ที่ตั้งในรายละเอียดเนื้อหาและรูป"):
-    // subject = ช่องโจทย์ภาพ → fallback หัวข้อโพสต์ · note = โน้ต + เนื้อหาโพสต์ (160 ตัว)
-    // reference = ภาพที่ชี้ล่าสุดในชุด images → ส่งให้โมเดล "ทำร่วม" การเจน (pass 1) · ไม่รับภาพ = retry text-only (pass 2)
     const subject = genSubject.trim() || title.trim()
     if (!subject) { showToast('ใส่โจทย์/หัวข้อ (ช่องภาพ หรือหัวข้อโพสต์) ก่อนสร้างภาพ', 'error'); return }
-    const note = [genNote.trim(), bodyText.trim().slice(0, 160)].filter(Boolean).join(' · ')
+
     const reference = images.length > 0 ? images[images.length - 1] : undefined
-    // R47 (Owner 2026-11-01): "ยกเลิกกฏเจนภาพอาหาร" — เจนเมนู/อาหารได้เลย ·
-    // รูปเมนูตัวอย่างที่แนบไว้ (Planner จิ้มเมนู / browse) = ต้นแบบไดคัทผ่าน reference_image_url อัตโนมัติ
-    if ((genKind === 'menu' || genKind === 'studio') && !reference) {
+
+    // Check reference requirement for food categories
+    if ((effectiveKind === 'menu' || effectiveKind === 'studio') && !reference) {
       showToast('ยังไม่มีรูปเมนูตัวอย่างในชุดภาพ — จิ้มเมนูใน Planner หรือ browse ไฟล์เพื่อใช้เป็นต้นแบบไดคัท (ไม่แนบก็เจนจากโจทย์ข้อความได้)', 'info')
     }
+
+    // Build generation request
+    const request: GenerationRequest = {
+      purpose: genPurpose,
+      subject,
+      customNote: genNote.trim(),
+      customExtra: genExtra.trim(),
+      referenceImageUrl: reference,
+      referenceMode: genRefMode,
+      packageName: genPackage.trim() || undefined,
+      size: genSize.trim() || undefined,
+      style: genStyle,
+      wmMascot: wmMascot,
+      ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+      appearance: refIng.appearance.trim(),
+      menuName: genSubject.trim() || title.trim(),
+      generateCount: 1, // Default to 1 image per request
+    }
+
     setGenBusy(true)
     setGenStatus({ phase: 'running' })
     flashTo('mk-gen-status')
+
     try {
-      // IMG: ภาพเมนู (studio) ส่ง JSON payload มาตรฐาน (menu_name/category/container_type/texture_keywords)
-      const studioPayload = genKind === 'studio'
-        ? buildStudioPayload(subject, [genNote.trim(), genExtra.trim()].filter(Boolean).join(' · '), genPackage, genSize, genRefMode)
-        : undefined
-      const { data, error } = await supabase.functions.invoke('image-gen', {
-        body: {
-          kind: genKind, style: genStyle, subject, note, reference_image_url: reference,
-          ...(genKind === 'studio' || genKind === 'menu'
-            ? {
-              reference_mode: genRefMode,
-              ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
-              appearance: refIng.appearance.trim(),
-            }
-            : {}),
-          ...(studioPayload ? { menu_name: studioPayload.menu_name, category: studioPayload.category, container_type: studioPayload.container_type, texture_keywords: studioPayload.texture_keywords, package: studioPayload.package, size: studioPayload.size, reference_mode: studioPayload.reference_mode } : {}),
-        },
-      })
-      if (error || !data?.ok) {
-        // R32+R40: ดึงรายละเอียดจริงจาก body ของ EF — json ไม่ได้ = อ่านเป็น text เลย (เดิมเห็นแค่ "non-2xx")
-        let detail = data?.error || error?.message || 'ERR_IMAGE_GEN_FAILED'
-        const ctx = (error as unknown as { context?: Response } | null)?.context
-        if (ctx && typeof ctx.text === 'function') {
-          try {
-            const raw = await ctx.text()
-            if (raw) {
-              try {
-                const b = JSON.parse(raw) as { error?: string; detail?: string }
-                const d = `${b?.error ?? ''} ${b?.detail ?? ''}`.trim()
-                if (d) detail = d
-              } catch { detail = `${detail} | ${raw.slice(0, 180)}` }
-            }
-          } catch { /* คง message เดิม */ }
-        }
-        setGenStatus({ phase: 'fail', detail })
+      const result = await invokeImageGeneration(request)
+
+      if (!result.ok) {
+        setGenStatus({ phase: 'fail', detail: result.error })
         flashTo('mk-gen-status')
-        showToast('สร้างภาพไม่สำเร็จ: ' + detail, 'error')
+        showToast('สร้างภาพไม่สำเร็จ: ' + (result.error || 'ERR_IMAGE_GEN_FAILED'), 'error')
       } else {
-        // IMG: ภาพเมนู (studio) ที่ลบพื้นหลังแล้ว (bg_removed) → trim → resize/pad 1024 → webp โปร่งใส
-        let base = data.url as string
-        if (genKind === 'studio' && data.bg_removed && data.url) {
-          setGenStatus({ phase: 'running', step: 'กำลังตัดขอบ/จัดกึ่งกลาง/แปลง webp โปร่งใส…' })
-          flashTo('mk-gen-status')
-          const finalized = await finalizeStudioImage(data.url)
-          if (finalized !== data.url) await removeGeneratedByUrl(data.url)
-          base = finalized
-        }
-        // R47: ประกบลายน้ำแบรนด์ (โลโก้จริง + มาสคอต; mascot=none = ไม่มีลายน้ำ) → อัปไฟล์ wm แล้วลบต้นฉบับ
-        // R55 (Owner 2026-11-02): "ภาพที่เจนมาพอไปอยู่ในเมนูแล้วเบี้ยวเละเทะ ขนาดไม่ตรง
-        //   ห้ามเลือกมาใช้แทนโดยอัตโนมัติ" → ไม่ต่อชุดภาพอัตโนมัติ + ตรวจคุณภาพโชว์ให้เห็น
-        //   การใช้ = แอดมินกด "ใช้" เองจากอัลบั้มเท่านั้น
-        const wmUrl = await applyBrandWatermark(base, genKind, wmMascot)
-        if (wmUrl !== base) await removeGeneratedByUrl(base)
-        const qa = await checkGenQuality(wmUrl, genKind)
-        setGenStatus({ phase: 'ok', url: wmUrl, model: data.model, qa, bgRemoved: !!data.bg_removed, fallback: data.fallback, prompt: typeof data.prompt === 'string' ? data.prompt : undefined })
-        await loadAiAlbum() // ภาพใหม่เข้าอัลบั้มตามหมวดทันที
+        const qa = result.qa!
+        const bgNote = result.bgRemoved ? ' · ลบพื้นหลัง+จัดกรอบ 1024 เรียบร้อย' : (result.fallback === 'manual' ? ' · ยังไม่ลบพื้นหลัง (BEN2 ไม่พร้อม) — ตัดเองได้จากอัลบั้ม' : '')
+        setGenStatus({
+          phase: 'ok',
+          url: result.url,
+          model: result.model,
+          qa,
+          bgRemoved: result.bgRemoved,
+          fallback: result.fallback,
+          prompt: result.prompt,
+          promptComponents: result.promptComponents,
+        })
+        if (result.prompt && result.promptComponents) setPromptPreview({ fullPrompt: result.prompt, components: result.promptComponents })
+        await loadAiAlbum()
         flashTo('mk-gen-status')
-        const bgNote = data.bg_removed ? ' · ลบพื้นหลัง+จัดกรอบ 1024 เรียบร้อย' : (data.fallback === 'manual' ? ' · ยังไม่ลบพื้นหลัง (BEN2 ไม่พร้อม) — ตัดเองได้จากอัลบั้ม' : '')
         showToast(
           qa.ok
-            ? `✅ สร้างภาพสำเร็จ${wmUrl !== base ? ' + ประกบลายน้ำแล้ว' : ''}${bgNote} — อยู่ในอัลบั้มตามหมวด (ไม่แนบเข้าชุดอัตโนมัติ · กด "ใช้" เองเมื่อต้องการ)`
+            ? `✅ สร้างภาพสำเร็จ${result.watermarked ? ' + ประกบลายน้ำแล้ว' : ''}${bgNote} — อยู่ในอัลบั้มตามหมวด (ไม่แนบเข้าชุดอัตโนมัติ · กด "ใช้" เองเมื่อต้องการ)`
             : `⚠️ สร้างภาพสำเร็จ แต่ ${qa.warn} — ระบบไม่เลือกใช้แทนให้อัตโนมัติ (ตรวจดูก่อน แล้วกด "ใช้" เองถ้า OK)`,
           qa.ok ? 'success' : 'warning',
         )
@@ -835,13 +825,17 @@ export function AdminMarketing() {
           <div className="card">
             <h2 className="font-bold text-brand-accent mb-2">🎨 สร้างภาพ</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <label className="text-sm">ประเภทภาพ
-                <select className="input w-full" value={genKind} onChange={(e) => setGenKind(e.target.value as typeof genKind)}>
-                  <option value="promo">ป้ายโปรโมท/โปรโมชั่น/โค้ดลด</option>
-                  <option value="festival">ภาพเทศกาล/กิจกรรม</option>
-                  <option value="menu">ภาพเมนู/อาหารแนะนำ (ผูกกับ Floating Ad)</option>
-                  <option value="studio">ภาพเมนูอาหาร (Studio)</option>
+              <label className="text-sm">วัตถุประสงค์การสร้าง (Creative Purpose)
+                <select className="input w-full" value={genPurpose} onChange={(e) => setGenPurpose(e.target.value as typeof genPurpose)}>
+                  <option value="menu_product_studio">🍽️ เมนูสินค้า (Menu Product Studio) — ภาพเมนู/สินค้าต้นฉบับ</option>
+                  <option value="food_marketing_creative">🎨 มาร์เก็ตติ้งอาหาร (Food Marketing Creative) — ศิลปะจากภาพอาหารจริง</option>
+                  <option value="promotion_campaign">🎁 โปรโมชั่น/แคมเปญ (Promotion & Campaign) — โปรโมชั่นจริง</option>
+                  <option value="festival_event">🎪 เทศกาล/กิจกรรม (Festival & Event) — งานเทศกาล/โอกาส</option>
+                  <option value="web_floating_creative">🌐 เว็บ/โฆษณาลอย (Web & Floating Creative) — แบนเนอร์/โฆษณาลอย</option>
                 </select>
+                <span className="block text-xs text-brand-muted mt-1">
+                  {PURPOSE_DESCRIPTIONS[genPurpose]}
+                </span>
               </label>
               <label className="text-sm">สไตล์ภาพ
                 <select className="input w-full" value={genStyle} onChange={(e) => setGenStyle(e.target.value as typeof genStyle)}>
@@ -862,72 +856,114 @@ export function AdminMarketing() {
                 </select>
               </label>
             </div>
-            {genKind === 'studio' && (
-              <label className="text-sm block mt-3" data-testid="mk-studio-extra-prompt">
-                รายละเอียดเพิ่มเติมสำหรับสร้างภาพ (Studio — เฉพาะภาพเมนู)
-                <textarea
-                  className="input w-full mt-1"
-                  rows={3}
-                  value={genExtra}
-                  onChange={(e) => setGenExtra(e.target.value)}
-                  placeholder="เช่น วางบนพื้นหินอ่อน ให้เห็นไอร้อน เพิ่มผักสลัดแต่งจาน (ระบบล็อกมุมกล้อง/พื้นขาว #FFFFFF ให้อัตโนมัติ)"
-                  data-testid="mk-studio-extra-input"
-                />
-                <span className="block text-xs text-brand-muted mt-1">พรอมป์นี้บังคับเฉพาะภาพเมนูอาหาร (Studio) · ระบบจับคู่หมวด/คอนเทนเนอร์/เท็กซ์เจอร์ให้อัตโนมัติจากชื่อเมนู</span>
-              </label>
-            )}
-            {genKind === 'studio' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" data-testid="mk-studio-package-size">
-                <label className="text-sm block">
-                  แพกเกจ/ภาชนะ (กำหนดเอง)
-                  <input
-                    className="input w-full mt-1"
-                    value={genPackage}
-                    onChange={(e) => setGenPackage(e.target.value)}
-                    placeholder="เช่น กล่องพลาสติก PP ฝาปิดสีดำ / ถุงซิป / ถาด"
-                    data-testid="mk-studio-package-input"
-                  />
-                </label>
-                <label className="text-sm block">
-                  ขนาดที่บรรจุ (กำหนดเอง)
-                  <input
-                    className="input w-full mt-1"
-                    value={genSize}
-                    onChange={(e) => setGenSize(e.target.value)}
-                    placeholder="เช่น 500 กรัม / 6 ชิ้น / 1 ที่"
-                    data-testid="mk-studio-size-input"
-                  />
-                </label>
-                <span className="block text-xs text-brand-muted sm:col-span-2">แพกเกจ = ภาชนะบรรจุ (กำหนดเอง) · ลักษณะอาหารบนจาน = สกัดจากรูปอัตโนมัติ (แก้ได้) — ระบบจะใส่ "แพกเกจ" และ "ขนาดที่บรรจุ" ที่คุณกำหนดเข้าไปในพรอมป์ภาพเมนูโดยตรง (เว้นว่าง = ไม่ระบุ)</span>
-              </div>
-            )}
-            {(genKind === 'studio' || genKind === 'menu') && (
-              <label className="text-sm block mt-3" data-testid="mk-studio-refmode">
-                บทบาทรูปต้นแบบ (Reference)
-                <select className="input w-full mt-1" value={genRefMode} onChange={(e) => setGenRefMode(e.target.value as typeof genRefMode)} data-testid="mk-studio-refmode-input">
-                  <option value="auto">อัตโนมัติ (มีแพกเกจ = ใช้วัตถุดิบจากรูปต้นแบบ · ไม่มี = สไตล์/มุมกล้อง)</option>
-                  <option value="ingredients">ใช้วัตถุดิบจากรูปต้นแบบ (คงวัตถุดิบ เปลี่ยนแพกเกจ)</option>
-                  <option value="style">ต้นแบบสไตล์/มุมกล้องเท่านั้น (ไม่คงสินค้าเดิม)</option>
-                </select>
-                <span className="block text-xs text-brand-muted mt-1">ingredients = เอาวัตถุดิบ/หัวข้ออาหารจากรูปต้นแบบ มาใส่แพกเกจที่ระบุ · style = ใช้รูปต้นแบบเป็นสไตล์/มุมกล้องเท่านั้น</span>
-              </label>
-            )}
-            {(genKind === 'studio' || genKind === 'menu') && genRefMode !== 'style' && (
-              <div className="mt-3 space-y-2" data-testid="mk-ref-ingredients">
-                <button type="button" className="btn btn-secondary" disabled={images.length === 0 || refIng.busy} onClick={() => refIng.reextract()} data-testid="mk-ref-ingredients-btn">
-                  {refIng.busy ? '⏳ กำลังสกัด…' : '🔍 สกัดใหม่'}
-                </button>
-                {refIng.status === 'loading' && <p className="text-xs text-brand-muted" data-testid="mk-ref-ingredients-status">กำลังสกัด…</p>}
-                {refIng.status === 'ok' && <p className="text-xs text-green-600" data-testid="mk-ref-ingredients-status">สกัดแล้ว — แก้ไขได้</p>}
-                {refIng.status === 'error' && <p className="text-xs text-amber-600" data-testid="mk-ref-ingredients-status">สกัดไม่สำเร็จ ({refIng.reason || 'error'}) — ใส่เองได้</p>}
-                <label className="text-sm block">วัตถุดิบจากรูปต้นแบบ (แก้ไขได้)
-                  <input className="input w-full mt-1" value={refIng.ingredients} onChange={(e) => refIng.setIngredients(e.target.value)} placeholder="ชะอม, ไข่เป็ด, กุ้ง" data-testid="mk-ref-ingredients-input" />
-                </label>
-                <label className="text-sm block">ลักษณะอาหารบนจาน (แก้ไขได้)
-                  <input className="input w-full mt-1" value={refIng.appearance} onChange={(e) => refIng.setAppearance(e.target.value)} placeholder="ไข่เจียวสีเหลืองในน้ำแกงกะทิข้น โรยชะอม" data-testid="mk-ref-appearance-input" />
-                </label>
-              </div>
-            )}
+            {/* Prompt Preview Button */}
+            <div className="mt-3">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const request: GenerationRequest = {
+                    purpose: genPurpose,
+                    subject: genSubject.trim() || title.trim(),
+                    customNote: genNote.trim(),
+                    customExtra: genExtra.trim(),
+                    referenceImageUrl: images.length > 0 ? images[images.length - 1] : undefined,
+                    referenceMode: genRefMode,
+                    packageName: genPackage.trim() || undefined,
+                    size: genSize.trim() || undefined,
+                    style: genStyle,
+                    wmMascot,
+                    ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
+                    appearance: refIng.appearance.trim(),
+                    menuName: genSubject.trim() || title.trim(),
+                    generateCount: 1,
+                  }
+                  setPromptPreview(generatePromptPreview(request))
+                  showToast('แสดงพรีวิวพรอมป์แล้ว — เปิด "พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน)" ด้านล่าง', 'info')
+                }}
+                data-testid="mk-prompt-preview"
+              >
+                👁️ พรีวิวพรอมป์ที่จะส่ง
+              </button>
+            </div>
+            {(() => {
+              const effectiveKind = PURPOSE_TO_KIND[genPurpose]
+              return (
+                <>
+                  {effectiveKind === 'studio' && (
+                    <label className="text-sm block mt-3" data-testid="mk-studio-extra-prompt">
+                      รายละเอียดเพิ่มเติมสำหรับสร้างภาพ (Studio — เฉพาะภาพเมนู)
+                      <textarea
+                        className="input w-full mt-1"
+                        rows={3}
+                        value={genExtra}
+                        onChange={(e) => setGenExtra(e.target.value)}
+                        placeholder="เช่น วางบนพื้นหินอ่อน ให้เห็นไอร้อน เพิ่มผักสลัดแต่งจาน (ระบบล็อกมุมกล้อง/พื้นขาว #FFFFFF ให้อัตโนมัติ)"
+                        data-testid="mk-studio-extra-input"
+                      />
+                      <span className="block text-xs text-brand-muted mt-1">พรอมป์นี้บังคับเฉพาะภาพเมนูอาหาร (Studio) · ระบบจับคู่หมวด/คอนเทนเนอร์/เท็กซ์เจอร์ให้อัตโนมัติจากชื่อเมนู</span>
+                    </label>
+                  )}
+                  {effectiveKind === 'studio' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" data-testid="mk-studio-package-size">
+                      <label className="text-sm block">
+                        แพกเกจ/ภาชนะ (กำหนดเอง)
+                        <input
+                          className="input w-full mt-1"
+                          value={genPackage}
+                          onChange={(e) => setGenPackage(e.target.value)}
+                          placeholder="เช่น กล่องพลาสติก PP ฝาปิดสีดำ / ถุงซิป / ถาด"
+                          data-testid="mk-studio-package-input"
+                        />
+                      </label>
+                      <label className="text-sm block">
+                        ขนาดที่บรรจุ (กำหนดเอง)
+                        <input
+                          className="input w-full mt-1"
+                          value={genSize}
+                          onChange={(e) => setGenSize(e.target.value)}
+                          placeholder="เช่น 500 กรัม / 6 ชิ้น / 1 ที่"
+                          data-testid="mk-studio-size-input"
+                        />
+                      </label>
+                      <span className="block text-xs text-brand-muted sm:col-span-2">แพกเกจ = ภาชนะบรรจุ (กำหนดเอง) · ลักษณะอาหารบนจาน = สกัดจากรูปอัตโนมัติ (แก้ได้) — ระบบจะใส่ "แพกเกจ" และ "ขนาดที่บรรจุ" ที่คุณกำหนดเข้าไปในพรอมป์ภาพเมนูโดยตรง (เว้นว่าง = ไม่ระบุ)</span>
+                    </div>
+                  )}
+                  {(effectiveKind === 'studio' || effectiveKind === 'menu') && (
+                    <label className="text-sm block mt-3" data-testid="mk-studio-refmode">
+                      บทบาทรูปต้นแบบ (Reference)
+                      <select className="input w-full mt-1" value={genRefMode} onChange={(e) => setGenRefMode(e.target.value as typeof genRefMode)} data-testid="mk-studio-refmode-input">
+                        <option value="auto">อัตโนมัติ (มีแพกเกจ = ใช้วัตถุดิบจากรูปต้นแบบ · ไม่มี = สไตล์/มุมกล้อง)</option>
+                        <option value="ingredients">ใช้วัตถุดิบจากรูปต้นแบบ (คงวัตถุดิบ เปลี่ยนแพกเกจ)</option>
+                        <option value="style">ต้นแบบสไตล์/มุมกล้องเท่านั้น (ไม่คงสินค้าเดิม)</option>
+                      </select>
+                      <span className="block text-xs text-brand-muted mt-1">ingredients = เอาวัตถุดิบ/หัวข้ออาหารจากรูปต้นแบบ มาใส่แพกเกจที่ระบุ · style = ใช้รูปต้นแบบเป็นสไตล์/มุมกล้องเท่านั้น</span>
+                    </label>
+                  )}
+                </>
+              )
+            })(            )}
+            {(() => {
+              const effectiveKind = PURPOSE_TO_KIND[genPurpose]
+              return (
+                (effectiveKind === 'studio' || effectiveKind === 'menu') && genRefMode !== 'style' && (
+                  <div className="mt-3 space-y-2" data-testid="mk-ref-ingredients">
+                    <button type="button" className="btn btn-secondary" disabled={images.length === 0 || refIng.busy} onClick={() => refIng.reextract()} data-testid="mk-ref-ingredients-btn">
+                      {refIng.busy ? '⏳ กำลังสกัด…' : '🔍 สกัดใหม่'}
+                    </button>
+                    {refIng.status === 'loading' && <p className="text-xs text-brand-muted" data-testid="mk-ref-ingredients-status">กำลังสกัด…</p>}
+                    {refIng.status === 'ok' && <p className="text-xs text-green-600" data-testid="mk-ref-ingredients-status">สกัดแล้ว — แก้ไขได้</p>}
+                    {refIng.status === 'error' && <p className="text-xs text-amber-600" data-testid="mk-ref-ingredients-status">สกัดไม่สำเร็จ ({refIng.reason || 'error'}) — ใส่เองได้</p>}
+                    <label className="text-sm block">วัตถุดิบจากรูปต้นแบบ (แก้ไขได้)
+                      <input className="input w-full mt-1" value={refIng.ingredients} onChange={(e) => refIng.setIngredients(e.target.value)} placeholder="ชะอม, ไข่เป็ด, กุ้ง" data-testid="mk-ref-ingredients-input" />
+                    </label>
+                    <label className="text-sm block">ลักษณะอาหารบนจาน (แก้ไขได้)
+                      <input className="input w-full mt-1" value={refIng.appearance} onChange={(e) => refIng.setAppearance(e.target.value)} placeholder="ไข่เจียวสีเหลืองในน้ำแกงกะทิข้น โรยชะอม" data-testid="mk-ref-appearance-input" />
+                    </label>
+                  </div>
+                )
+              )
+            })()}
             <div className="flex flex-wrap gap-2 mt-3">
               <button className="btn btn-primary" disabled={genBusy} onClick={() => void handleGenerateImage()} data-testid="mk-generate-image">
                 {genBusy ? '⏳ กำลังสร้าง…' : '✨ สร้างภาพ'}
@@ -1006,12 +1042,6 @@ export function AdminMarketing() {
                 {genStatus.phase === 'ok' && genStatus.qa && !genStatus.qa.ok && (
                   <span className="block mt-1 text-amber-700" data-testid="mk-gen-qa-warn">⚠️ {genStatus.qa.warn} — <b>ระบบไม่เลือกใช้แทนให้อัตโนมัติ</b> ตรวจภาพก่อน แล้วกด "ใช้" เองถ้าผ่าน</span>
                 )}
-                {genStatus.phase === 'ok' && genStatus.prompt && (
-                  <details className="mt-2 text-xs" data-testid="mk-gen-prompt">
-                    <summary className="cursor-pointer text-brand-accent">ดูพรอมป์ที่ส่งไปให้โมเดล</summary>
-                    <pre className="mt-1 whitespace-pre-wrap break-words bg-brand-bg rounded p-2 text-brand-muted">{genStatus.prompt}</pre>
-                  </details>
-                )}
                 {genStatus.phase === 'ok' && (
                   <label className="block mt-2 text-xs text-brand-muted" data-testid="mk-gen-confirm">
                     <input type="checkbox" className="mr-1" data-testid="mk-gen-confirm-input" />
@@ -1020,6 +1050,29 @@ export function AdminMarketing() {
                 )}
                 {genStatus.phase === 'fail' && (<span>❌ <b>สร้างไม่สำเร็จ:</b> {genStatus.detail}</span>)}
               </div>
+            )}
+            {promptPreview && (
+              <details className="mt-3 text-xs" data-testid="mk-prompt-preview-details">
+                <summary className="cursor-pointer text-brand-accent">👁️ พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน — ตรงกับที่ส่งจริง)</summary>
+                <div className="mt-1 space-y-1 bg-brand-bg rounded p-2 text-brand-muted">
+                  <p className="font-semibold">① Core rules (protected)</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.coreRules}</pre>
+                  <p className="font-semibold">② Category template</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.categoryTemplate}</pre>
+                  <p className="font-semibold">③ Business context</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.businessContext}</pre>
+                  <p className="font-semibold">④ Reference interpretation</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.referenceInterpretation}</pre>
+                  <p className="font-semibold">⑤ Custom instructions</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.customInstructions}</pre>
+                  <p className="font-semibold">⑥ Negative instructions</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.negativeInstructions}</pre>
+                  <p className="font-semibold">⑦ Output constraints</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.outputConstraints}</pre>
+                  <p className="font-semibold mt-1">สรุป user prompt ที่โมเดลได้รับ (system rules แยกฝั่ง server)</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.fullPrompt}</pre>
+                </div>
+              </details>
             )}
             {genStatus.phase === 'ok' && genStatus.url && (
               <div className="mt-3 flex items-start gap-3" data-testid="mk-gen-result">

@@ -9,14 +9,16 @@
 import { describe, it, expect } from 'vitest'
 import { autoMascotForKind } from '@/pages/admin/AdminMarketing'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
+import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 import studioSrc from '../lib/aiImageStudio.ts?raw'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 
 describe('R47 — ยกเลิกกฎห้ามเจนภาพอาหาร + ข้อความโปรโมตตรงเนื้อหาโพสต์', () => {
   it('UI เสนอภาพเมนู/อาหาร + ไม่บล็อก return + EF prompt ใช้รูปต้นแบบ/ข้อความตามรายละเอียด', () => {
-    expect(marketingSrc).toContain('<option value="menu">')
-    expect(marketingSrc).toContain('<option value="studio">')
-    expect(marketingSrc).toContain("genKind === 'menu' || genKind === 'studio'")
+    // R182: 4 kinds → 5 creative purposes (menu/studio/promo/festival ยังครบผ่าน PURPOSE_TO_KIND)
+    expect(marketingSrc).toContain('value="menu_product_studio"')
+    expect(marketingSrc).toContain('value="food_marketing_creative"')
+    expect(marketingSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
     expect(marketingSrc).toContain('ต้นแบบไดคัท')
     // EF presets: เมนูใช้ภาพต้นแบบ · promo/festival เขียนอักษรตาม note ที่ให้มา (ไม่ใช่ "ไม่มีตัวอักษร")
     expect(imageGenSrc).toContain('ภาพเมนูตัวอย่างแนบมาให้ใช้เป็นต้นแบบไดคัท')
@@ -33,12 +35,13 @@ describe('R47 — ยุบสองเซคชั่นเป็นใบเ�
     expect(marketingSrc).toContain('สองเซคชั่นของหน้าเอไอสตูดิโอ ยุบรวมกัน')
     // R55 (Owner): ห้ามเลือกภาพเจนใช้แทนอัตโนมัติ — ไม่ append เข้าชุด (ต้องกด "ใช้ เองจากอัลบั้ม)
     expect(marketingSrc).not.toContain('setImages((prev) => [...prev, wmUrl])')
-    expect(marketingSrc).toContain('checkGenQuality(wmUrl, genKind)')
+    // R182: QA gate ย้ายไป unified service (ยังบังคับทุกภาพก่อนโชว์)
+    expect(unifiedSrc).toContain('checkGenQuality(wmUrl, kind)')
     expect(marketingSrc).toContain('data-testid={`mk-img-del-${images.indexOf(u)}`}')
     expect(marketingSrc).toContain(".from('bmb-images').remove([path])")
     expect(marketingSrc).toContain('ลบรูปออกจากชุดภาพ + ลบไฟล์จริงจากคลังภาพแล้ว')
     // ลบต้นฉบับหลังอัปรูปลายน้ำ (เหลือเฉพาะรูปที่มีลายน้ำในอัลบั้ม) — ผ่าน helper removeGeneratedByUrl
-    expect(marketingSrc).toContain('removeGeneratedByUrl(base)')
+    expect(unifiedSrc).toContain('removeGeneratedByUrl(base')
   })
 })
 
@@ -52,7 +55,8 @@ describe('R47 — ลายน้ำโลโก้จริง + มาสค�
     expect(studioSrc).toContain("mascotChoice === 'none'")
     expect(studioSrc).toContain("key: 'none'")
     // UI เรียก applyBrandWatermark + จำค่าใน localStorage
-    expect(marketingSrc).toContain('applyBrandWatermark(base, genKind, wmMascot)')
+    // R182: watermark call ย้ายไป unified service (ลายน้ำยังบังคับทุกภาพ)
+    expect(unifiedSrc).toContain('applyBrandWatermark(baseUrl, kind, wmMascot)')
     expect(marketingSrc).toContain("localStorage.getItem('bmb:wm-mascot') || 'auto'")
     expect(marketingSrc).toContain("localStorage.setItem('bmb:wm-mascot', v)")
     expect(marketingSrc).toContain('data-testid="mk-wm-mascot"')

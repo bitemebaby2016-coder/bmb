@@ -7,6 +7,7 @@ const migSrc = read('supabase/migrations/177_marketing_publish_due.sql')
 const feedSrc = read('src/components/home/MarketingFeedSection.tsx')
 const libSrc = read('src/lib/adminMarketing.ts')
 const mkSrc = read('src/pages/admin/AdminMarketing.tsx')
+const unifiedSrc = read('src/lib/unifiedImageGeneration.ts')
 const flashSrc = read('src/lib/uiFlash.ts')
 const cssSrc = read('src/index.css')
 const workerSrc = read('supabase/functions/automation-worker/index.ts')
@@ -74,11 +75,13 @@ describe('R39-2 · image-gen — ภาพอ้างอิงทำร่ว�
     expect(imgSrc).toContain('model: usedModel')
   })
 
-  it('AdminMarketing: auto subject จากหัวข้อโพสต์ · note จากเนื้อหา · reference = ภาพที่ชี้ล่าสุด', () => {
+  it('AdminMarketing: auto subject จากหัวข้อโพสต์ · reference = ภาพที่ชี้ล่าสุด · §5.2 ห้ามฉีดเนื้อหาโพสต์ลง prompt ภาพ (R182)', () => {
     expect(mkSrc).toContain('const subject = genSubject.trim() || title.trim()')
-    expect(mkSrc).toContain('bodyText.trim().slice(0, 160)')
+    // R182 §5.2: เนื้อหาโพสต์ (bodyText) ต้องไม่ถูกฉีดเข้า prompt ภาพอีกต่อไป
+    expect(mkSrc).not.toContain('bodyText.trim().slice(0, 160)')
     expect(mkSrc).toContain('images[images.length - 1]')
-    expect(mkSrc).toContain('reference_image_url: reference')
+    // R182: payload contract ของ image-gen อยู่ที่ unified service เดียว
+    expect(unifiedSrc).toContain('reference_image_url: request.referenceImageUrl')
     expect(mkSrc).toContain("flashTo('mk-images-strip')")
   })
 })

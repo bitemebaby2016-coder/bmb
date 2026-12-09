@@ -4,6 +4,21 @@
 
 ---
 
+## R182 — 2026-12-09 — Marketing Creative Unification: unified image generation service + 5 creative purposes + prompt preview (Owner directive §4–§7)
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · gates 4/4 (tsc 0 · lint OK 744 ไฟล์ · vitest **301 ไฟล์/3,429 ผ่าน** · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner)
+- **ต้นเหตุ (audit §3.1):** `AdminMarketing.tsx` (image tab) และ `ContentTab.tsx` มี `handleGenerateImage` สองชุดเกือบเหมือนกัน (build payload → invoke image-gen → finalize/watermark/QA) · note ภาพฉีดเนื้อหาโพสต์ (`bodyText.slice(0,160)`) ปน prompt · UI ล็อก kind ดิบ 4 แบบ ไม่ตรง 5 วัตถุประสงค์ที่อนุมัติ · ไม่มีพรีวิวพรอมป์ก่อนเจน
+- **แก้ (atomic):**
+  - ใหม่ `src/lib/unifiedImageGeneration.ts` — canonical service เดียว: `PURPOSE_TO_KIND` (5 วัตถุประสงค์ → kind เดิม ไม่แตะ DB/หมวดเก็บภาพ), `assemblePrompt` (7 องค์ประกอบ §5), `buildUserPrompt` (parity กับ image-gen EF builders), `invokeImageGeneration` (payload + finalize studio + watermark + QA + generation history helpers), `generatePromptPreview` (§5.4) · **promo discount guard fail-closed** (`ERR_PROMO_DISCOUNT_REQUIRED` — ห้าม AI เรียกส่วนลดเอง) · default `generateCount=1` (§7)
+  - `AdminMarketing.tsx` + `ContentTab.tsx` — ลบ `handleGenerateImage` ซ้ำ + ลบ state `genKind` · ใช้ selector "วัตถุประสงค์การสร้าง (Creative Purpose)" + `effectiveKind` · ปุ่ม "👁️ พรีวิวพรอมป์" + details 7 ส่วน (`mk-prompt-preview-details`) · หลังเจน = prompt จริงจาก server · toast ใช้ `watermarked` flag จริง
+  - **§5.2:** ตัดการฉีดเนื้อหาโพสต์ (`bodyText.trim().slice(0, 160)`) ออกจาก prompt ภาพ — note ภาพ = `genNote + genExtra` เท่านั้น
+  - **§6:** normalize `referenceMode undefined→auto` ให้ตรงกับ EF (`body.reference_mode || 'auto'`)
+- **เทส:** ใหม่ `r182UnifiedImageGeneration.test.ts` (15 — purpose mapping / prompt parity ทุก kind / 7 องค์ประกอบ / auto→ingredients เมื่อมีแพกเกจ / ห้ามแต่ง ingredients เมื่อไม่มี / default 1 รูป / promo guard) · อัปเดต source-contract 6 ไฟล์ให้ชี้ canonical ใหม่โดยไม่ลด scope: `r130StudioPipeline` (studio-only box + unified service), `r143ImagePromptKinds` (refmode + preview details), `r34Contracts` (menu purpose + effectiveKind), `r39Contracts` (§5.2 not-inject + payload contract), `stickerQueueR31` (error-detail parsing ย้ายแหล่ง), `r47AiStudio` (purposes + QA/watermark/cleanup contracts)
+- **ไฟล์:** ใหม่ `src/lib/unifiedImageGeneration.ts`, `src/__tests__/r182UnifiedImageGeneration.test.ts` · แก้ `src/pages/admin/AdminMarketing.tsx`, `src/components/admin/ContentTab.tsx`, `src/__tests__/r130StudioPipeline.test.ts`, `src/__tests__/r143ImagePromptKinds.test.ts`, `src/__tests__/r34Contracts.test.ts`, `src/__tests__/r39Contracts.test.ts`, `src/__tests__/stickerQueueR31.test.ts`, `src/__tests__/r47AiStudio.test.ts`
+- **ยังไม่ทำ (โปร่งใส):** Phase H เต็มรูป (Marketing Creative Center nav รวม Overview/Create/Library/Placement/Schedule/Analytics), E2E browser production-like, generation history persist ลง DB (ปัจจุบัน localStorage helper)
+- **LIVE_TEST_PENDING (Owner):** ① เจนภาพทั้ง 5 วัตถุประสงค์จากหน้าไหนก็ได้ → ผลและอัลบั้มต้องตรงหมวดเดิม (menu/studio/promo/festival) ② กดพรีวิวพรอมป์ → 7 ส่วนต้องตรงกับที่โมเดลได้รับ ③ โปรโมชั่นไม่ใส่รายละเอียดส่วนลด → ต้องถูกบล็อกด้วยข้อความแนะนำ ④ เนื้อหาโพสต์ยาว ๆ ต้องไม่ปรากฏในพรีวิวพรอมป์ภาพ
+
+---
+
 ## R181 — 2026-12-09 — Structured error logging + Admin API helpers + Apply to 3 admin APIs
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · gates 4/4 (tsc 0 · lint OK 742 ไฟล์ · vitest **300 ไฟล์/3,414 ผ่าน** · build PWA v1.3.0)
 - **แก้ (atomic):**

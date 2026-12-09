@@ -174,6 +174,12 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R182 — Marketing Creative Unification (unified image gen service + 5 creative purposes + prompt preview) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+- **Owner test:** ① `/admin/marketing` (สร้างภาพ) หรือ `/admin/marketing-promotions` → เลือก "วัตถุประสงค์การสร้าง" ทั้ง 5 (เมนูสินค้า / มาร์เก็ตติ้งอาหาร / โปรโมชั่น / เทศกาล / เว็บ-โฆษณาลอย) → เจนได้ทุกแบบ ภาพเข้าอัลบั้มหมวดเดิม (menu/studio/promo/festival) ② กด "👁️ พรีวิวพรอมป์" → เห็น 7 องค์ประกอบ + สรุป prompt ตรงกับที่โมเดลได้รับ (เปิด details หลังเจนเทียบได้) ③ เลือกวัตถุประสงค์ "โปรโมชั่น" โดยไม่ระบุส่วนลดในช่อง "เพิ่มเติม" → ต้องถูกบล็อกพร้อมข้อความแนะนำ (ห้าม AI เรียกส่วนลดเอง) ④ พิมพ์เนื้อหาโพสต์ยาว ๆ แล้วเปิดพรีวิวพรอมป์ → เนื้อหาโพสต์ต้องไม่ปรากฏใน prompt ภาพ (§5.2) ⑤ แนบรูปต้นแบบ + มีแพกเกจ → วัตถุดิบสกัดอัตโนมัติ + แก้ได้ก่อนเจน (R143–R145 คงเดิม)
+- **ยืนยัน:** default 1 รูป/กดสร้าง · ลายน้ำ/QA ทุกภาพเหมือนเดิม · Video Generation แยกจากภาพสมบูรณ์ (ไม่แตะ)
+- **Evidence:** `docs/BMB_CHANGELOG.md` R182 · เทส `r182UnifiedImageGeneration.test.ts` (15) + source-contract 6 ไฟล์อัปเดต · gates 4/4 (vitest 301 ไฟล์/3,429) · client-only (ไม่ deploy EF · ไม่มี migration)
+
+
 ## R146 — Floating Ad เลือกภาพที่ AI เจนทุกหมวดใส่การ์ดได้ (คงกฏหมุนสลับเดิม) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 - **Owner test:** `/admin` → Floating Ad → "รายการว่าง" ต้องมี 🖼️ **ภาพ AI เจน** (menu/studio/promo/festival/รูต) → กดเพิ่มหลายใบ → **บันทึกการตั้งค่าทั้งหมด** → `/shop` เห็นโฆษณาลอย 1 อันแนวตั้งกลางจอ → รีเฟรช/โหลดใหม่ = สลับอันถัดไป (หมุนวน) → กดปิด = หายจนจบ session
 - **ยืนยัน:** การ์ดประเภท "ภาพ AI" มี badge สีเทา · ลิงก์ปลายทาง: รูปเมนู/สตูดิโอ → `/menu`, โปร/เทศกาล/รูต → `/promotions` · ภาพที่ `_disabled` ไม่ขึ้น · การ์ดเมนูเดิม (`menu`) ยังใช้ได้ (backward compatible) · หมุนสลับต่อ user เหมือนเดิม (R142)
