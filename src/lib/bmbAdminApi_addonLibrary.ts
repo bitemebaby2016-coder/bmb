@@ -244,12 +244,23 @@ export async function linkGroup(productId: string, groupId: string, opts?: LinkI
     if (!opts?.skipRecompose) await recomposeProductAddons(productId)
     return data as ProductAddonLink
   }
+  // R180: ผูกกลุ่มใหม่โดยไม่ระบุ sortOrder = ต่อท้ายลำดับเดิมของเมนูนี้ (max+1)
+  // เดิมแปะ 0 ทุกลิงก์ → sort_order ทับซ้อนทั้งเมนู → ลำดับหน้าร้านขึ้นกับ tie-break ที่แอดมินมองไม่เห็น
+  let insertSort = n(opts?.sortOrder)
+  if (opts?.sortOrder === undefined) {
+    const existingSorts = await supabase
+      .from('product_addon_groups')
+      .select('sort_order')
+      .eq('product_id', productId)
+      .eq('tenant_id', tenant)
+    insertSort = (existingSorts.data ?? []).reduce((mx, r) => Math.max(mx, n(r.sort_order, -1)), -1) + 1
+  }
   const row = {
     product_id: productId,
     addon_group_id: groupId,
     tenant_id: tenant,
     max_selection: opts?.maxSelection !== undefined ? n(opts.maxSelection, -1) : -1,
-    sort_order: n(opts?.sortOrder),
+    sort_order: insertSort,
     is_active: true,
   }
   const { data, error } = await supabase.from('product_addon_groups').insert(row).select().single()

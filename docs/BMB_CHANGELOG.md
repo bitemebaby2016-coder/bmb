@@ -8,6 +8,22 @@
 
 ---
 
+## R180 — 2026-12-09 — ลากเรียงกลุ่มแอดออนไม่เคยบันทึก (drop ไม่ยิง) + ช่วงราคากลุ่ม +10-15 + ราคาต่อตัวเลือก + maxItems ตาม admin
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · gates 4/4 (tsc 0 · lint OK 740 ไฟล์ · vitest **300 ไฟล์/3,414 ผ่าน** · build PWA v1.3.0) · **DATA_REPAIR_DONE (สด 6 ลิงก์ 3 เมนู — หลักฐานใน entry นี้)** · LIVE_TEST_PENDING (Owner)
+- **อาการ (Owner):** (1) ลากเรียง "น้ำจิ้มฟรีในเมนู" ขึ้นบน "🥚 Add-On / ท๊อปปิ้ง" ใน popover แล้ว แต่ฝั่งลูกค้าไม่เปลี่ยนลำดับ (2) สงสัย "มันไปทำงานซ้ำ / มีสองการสั่งงานรึเปล่า"
+- **ต้นเหตุ (พิสูจน์จาก DB + audit log + ทดลองจำลอง UPDATE — ไม่เดา):**
+  1. **การลากไม่เคยบันทึกสำเร็จเลย** — ตาราง `product_addon_groups` ทุกลิงก์ `sort_order = 0` (6 ลิงก์ 3 เมนู); ถ้าลากเคยเขียนสำเร็จแม้ครั้งเดียวต้องเป็น 0/1 · ทดลองจำลอง UPDATE แบบเดียวกับแอป (sort 0→0) ผ่าน RLS คืนแถว 1 = API/สิทธิ์/tenant **ไม่ใช่** ต้นเหตุ
+  2. **`handleDragStart` ไม่เคย `dataTransfer.setData()`** — ตามสเปก HTML5 DnD ถ้าไม่มี drag data เบราว์เซอร์ไม่ยิง event `drop` (Firefox ไม่เริ่ม drag, Chromium หลายกรณี drop หลุด — chromium issue 40383566) → `handleDrop` ไม่เคยรัน → sort ไม่เคยเขียน
+  3. **"สองการสั่งงาน" = tie-break 2 ระบบขัดกัน** — เมื่อ sort_order ทับซ้อน (0 ทุกลิงก์): popover โชว์ตามลำดับแถวจาก SQL (`order=sort_order.asc` tie มั่ว → โชว์ น้ำจิ้ม #1, Add-On #2 = ลำดับที่แอดมิน "ลากแล้วเห็น") ส่วน compose เขียน products.addons ตาม `localeCompare(group_id)` → Add-On มาก่อน = ลำดับที่ลูกค้าเห็น — **สองกติกาไม่ตรงกัน + popover โชว์ #1/#2 เสมอ = หลอกแอดมินว่าบันทึกสำเร็จ**; (แหล่งลำดับที่ 3 `addon_groups.sort_order` = Spicy 3/Add-On 4/น้ำจิ้ม 5 ยังไม่ถูก compose ใช้)
+- **แก้ (atomic):**
+  - `ProductAddonChips.tsx`: `handleDragStart` เพิ่ม `e.dataTransfer.setData('text/plain', groupId)` (จำเป็นต่อ drop ยิง) · `handleDrop` นับ `failed[]` + `showToast` เมื่อ linkGroup คืน null (ห้ามล้มเงียบ — เดิมกลืน null) · ลิสต์ลากเพิ่ม `onDragOver/onDrop` ระดับ container (ปล่อยพลาดแถวไม่ทำ default action) · **ลำดับที่โชว์แอดมิน = กติกาเดียวกับ compose** (`link.sort_order → group.sort_order → id`)
+  - `bmbAdminApi_addonLibrary.ts` `linkGroup` INSERT path: ไม่ระบุ sortOrder = **ต่อท้ายลำดับเดิมของเมนู (max+1)** — เดิมแปะ 0 ทุกลิงก์คือต้นเหตุ tie ทั้งเมนู
+  - `addonCompose.ts` `composeProductAddons`: tie-break รองด้วย `group.sort_order` ก่อน id (กติกาเดียวกับ popover กันข้อมูลเก่าเหลื่อม)
+- **DATA_REPAIR (one-time, ผ่าน compose ตัวจริง — compose คือผู้เขียน products.addons เพียงผู้เดียว):** เขียนลิงก์ 3 เมนู (น่อง/สะโพก/อกไก่ หั่นเต๋าทอดอินโด) = **น้ำจิ้มฟรีในเมนู sort 0 · Add-On sort 1** + recompose `products.addons` ทั้ง 3 → อ่านกลับยืนยัน: array order `[น้ำจิ้มฟรี, Add-On]`, sort_order `[0,1]`, `price_range [10,15]` คงเดิม · สคริปต์ชั่วคราว (vitest) ลบหลังใช้ — ไม่ตกค้างใน repo
+- **รวมงานช่วงเช้าของวันนี้ (ประเด็นเดียวกัน ตาม Owner รายงาน 5 ปัญหา) — commits:** `0fae109d` (upsell maxItems hardcode → `c.maxItems` + ลบคำ "เรียงตามกำไร" หน้าลูกค้า) · `62396cfe`/`93134a05`/`7e399fdf` (sort_order wiring + drag UI) · `959ee725` (โชว์ราคาต่อตัวเลือก +฿ ใน radio/checkbox) · `1e67f9d5` (ช่วงราคากลุ่ม `price_range_min/max` +฿10-15 + skipRecompose)
+- **เทส:** `r154AddonLibrary` +2 source-contract (setData + toast + container drop + groupSortById · apiSrc insertSort) · `r154AddonCompose` +1 (tie → group.sort_order)
+- **ไฟล์:** `src/components/admin/ProductAddonChips.tsx` · `src/lib/bmbAdminApi_addonLibrary.ts` · `src/lib/addonCompose.ts` · `src/__tests__/r154AddonLibrary.test.ts` · `src/__tests__/r154AddonCompose.test.ts`
+- **LIVE_TEST_PENDING (Owner):** ลากเรียงกลุ่มใน popover (ปล่อยบนชิปเป้าหมาย) → toast ไม่มี error → รีเฟรชหน้าลูกค้าเห็นลำดับใหม่ · ผูกกลุ่มใหม่ต้องอยู่ท้ายลำดับ (ไม่ tie 0)
 
 ## R179 — 2026-12-06 — ห้ามสินค้าหมวดเดียวกันขึ้นอยู่ติดกัน (เธียเตอร์ + เซกชันเมนูแนะนำ)
 - **สถานะ:** CODE_CLOSED + GATES PASS · **client-only (ไม่มี migration/EF)** · gates 4/4 (tsc 0 · lint OK · vitest 300/3,409 · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner visual)

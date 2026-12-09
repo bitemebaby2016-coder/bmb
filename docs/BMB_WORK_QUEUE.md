@@ -58,6 +58,9 @@
 
 ---
 
+## R180 — ลากเรียงกลุ่มแอดออนไม่เคยบันทึก (drop ไม่ยิง) + ช่วงราคากลุ่ม +10-15 — **CODE_CLOSED + GATES PASS · DATA_REPAIR_DONE · LIVE_TEST_PENDING**
+> Owner รายงาน "ลากเรียงแล้วฝั่งลูกค้าไม่เปลี่ยน + สงสัยสองการสั่งงาน" · พิสูจน์จาก DB: ทุกลิงก์ `sort_order=0` (ลากไม่เคยเขียน — `handleDragStart` ไม่มี `dataTransfer.setData` → เบราว์เซอร์ไม่ยิง drop) + tie-break popover (ลำดับแถว SQL) ≠ compose (localeCompare group_id) → popover โชว์ #1/#2 หลอกว่าบันทึกแล้ว · แก้ `ProductAddonChips` (setData + toast ล้มเหลว + container drop + ลำดับโชว์=กติกาเดียวกัน) · `linkGroup` INSERT auto max+1 · compose tie รองด้วย `group.sort_order` · **DATA_REPAIR:** ลิงก์ 3 เมนู (น่อง/สะโพก/อกไก่) = น้ำจิ้มฟรี 0 / Add-On 1 + recompose — อ่านกลับยืนยัน sort [0,1] + price_range [10,15] · รวมงานเช้าวันนี้: upsell maxItems · ราคาต่อตัวเลือก · ช่วงราคากลุ่ม (commits `0fae109d`→R180) · เทส +3 · gates: tsc 0 / lint OK / vitest 300/3,414 / build OK · **LIVE_TEST_PENDING:** Owner ลากเรียงกลุ่มใน popover → ไม่มี toast error → รีเฟรชหน้าลูกค้าเห็นลำดับใหม่ · ผูกกลุ่มใหม่ต้องต่อท้ายลำดับ (ไม่ tie 0) · หัวกลุ่มโชว์ `+฿10-15` จากราคาตัวเลือกจริง
+
 ## R179 — ห้ามสินค้าหมวดเดียวกันขึ้นอยู่ติดกัน (เธียเตอร์ + เซกชันเมนูแนะนำ) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > เมนูหมวดเดียวกันขึ้นเวที/ในช่องแนะนำติดกันเป็นคู่ · เพิ่ม pure helper `src/lib/categoryDiversity.ts` (`diversifyByCategory` round-robin greedy กระจายหมวด, best-effort) + ประยุกต์ `resolvePopularItems` (เมนูแนะนำ), `pickTheaterStage`, `FoodTheater.picks` (admin + daily) · เทส `r179CategoryDiversity.test.ts`(7) · gates: tsc 0 / lint OK / vitest 300/3,409 / build OK · **LIVE_TEST_PENDING:** Owner visual `/shop` เธียเตอร์ + เซกชันเมนูแนะนำ ไม่มีหมวดเดียวกันติดกัน
 

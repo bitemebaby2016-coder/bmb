@@ -17,6 +17,11 @@ interface Props {
   productName: string
 }
 
+function numSort(v: unknown): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : 0
+}
+
 export function ProductAddonChips({ productId, productName }: Props) {
   const role = useAuthStore((s) => s.role)
   const canManage = role === 'admin' || role === 'tenant_admin'
@@ -31,9 +36,19 @@ export function ProductAddonChips({ productId, productName }: Props) {
     return () => { alive = false }
   }, [])
 
+  // R180: ลำดับที่โชว์ต้องตรงกับที่ composeProductAddons เขียนให้ฝั่งลูกค้าเสมอ —
+  // เรียง link.sort_order → (tie) group.sort_order → (tie) id แบบเดียวกับ compose
+  // (เดิม tie ทั้งคู่ = 0 แล้วโชว์ตามลำดับแถว DB ที่มั่ว → แอดมินเห็น #1/#2 หลอก ต่างจากหน้าลูกค้า)
+  const groupSortById = new Map((lib?.groups ?? []).map((g) => [String(g.id), numSort(g.sort_order)]))
   const linkedLinks = (lib?.links ?? [])
     .filter((l) => String(l.product_id) === String(productId) && l.is_active !== false)
-    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .sort((a, b) => {
+      const d = (a.sort_order ?? 0) - (b.sort_order ?? 0)
+      if (d !== 0) return d
+      const gd = (groupSortById.get(String(a.addon_group_id)) ?? 0) - (groupSortById.get(String(b.addon_group_id)) ?? 0)
+      if (gd !== 0) return gd
+      return String(a.addon_group_id).localeCompare(String(b.addon_group_id))
+    })
   const linkedIds = new Set(linkedLinks.map((l) => String(l.addon_group_id)))
 
   async function reload() {
@@ -54,12 +69,21 @@ export function ProductAddonChips({ productId, productName }: Props) {
   async function handleDragStart(e: React.DragEvent, groupId: string) {
     if (!canManage) { e.preventDefault(); return }
     setDraggingId(groupId)
+    // R180: ต้อง setData — ตามสเปก HTML5 DnD ถ้าไม่มี drag data เบราว์เซอร์จะไม่ยิง event `drop`
+    // ให้ปลายทาง (Firefox ไม่เริ่ม drag เลย / Chromium หลายกรณี drop หลุด) → การลากดูทำงานแต่ไม่เคยบันทึก
+    e.dataTransfer.setData('text/plain', groupId)
     e.dataTransfer.effectAllowed = 'move'
   }
 
   async function handleDragOver(e: React.DragEvent) {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
+  }
+
+  /** R180: ปล่อยนอกชิป (ช่องว่าง/ขอบลิสต์) = ไม่เกิดการเรียง แต่ต้อง preventDefault ไม่ให้เบราว์เซอร์ทำ default action */
+  function handleContainerDrop(e: React.DragEvent) {
+    e.preventDefault()
+    setDraggingId(null)
   }
 
   async function handleDrop(e: React.DragEvent, targetGroupId: string) {
@@ -72,10 +96,17 @@ export function ProductAddonChips({ productId, productName }: Props) {
     const [moved] = newLinks.splice(fromIdx, 1)
     newLinks.splice(toIdx, 0, moved)
     setBusy(true)
+    // skipRecompose — อัปเดต sort_order ทุกลิงก์ก่อน แล้ว recompose ครั้งเดียวตอนจบ
+    // (recompose ระหว่างลูปอ่านค่าเก่าแล้วเขียนทับ products.addons → ฝั่งลูกค้าไม่เปลี่ยนลำดับ)
+    const failed: string[] = []
     for (let i = 0; i < newLinks.length; i++) {
-      // skipRecompose — อัปเดต sort_order ทุกลิงก์ก่อน แล้ว recompose ครั้งเดียวตอนจบ
-      // (recompose ระหว่างลูปอ่านค่าเก่าแล้วเขียนทับ products.addons → ฝั่งลูกค้าไม่เปลี่ยนลำดับ)
-      await linkGroup(productId, newLinks[i].addon_group_id, { sortOrder: i, skipRecompose: true })
+      const ok = await linkGroup(productId, newLinks[i].addon_group_id, { sortOrder: i, skipRecompose: true })
+      if (!ok) failed.push(newLinks[i].addon_group_id)
+    }
+    if (failed.length > 0) {
+      // R180: ห้ามล้มเหลวแบบเงียบ — เดิม update ล้มแล้ว drop handler กลืน null ไป
+      // (แอดมินเห็น #1/#2 จากลำดับ tie ของ DB แล้วเข้าใจว่าบันทึกสำเร็จ)
+      showToast(`บันทึกลำดับไม่สำเร็จ (${failed.length} กลุ่ม) — ตรวจสิทธิ์/เชื่อมต่อแล้วลองใหม่`, 'error')
     }
     await recomposeProductAddons(productId)
     setBusy(false)
@@ -111,7 +142,11 @@ export function ProductAddonChips({ productId, productName }: Props) {
           ) : (
             <>
               {linkedLinks.length > 0 && (
-                <div className="px-1 pt-1 pb-2 border-b border-brand-border">
+                <div
+                  className="px-1 pt-1 pb-2 border-b border-brand-border"
+                  onDragOver={handleDragOver}
+                  onDrop={handleContainerDrop}
+                >
                   <p className="text-xs font-medium text-brand-accent mb-1">ลากเพื่อเรียงลำดับ (แสดงหน้าลูกค้าตามนี้)</p>
                   {linkedLinks.map((link, idx) => {
                     const g = lib.groups.find((gg) => String(gg.id) === String(link.addon_group_id))

@@ -125,12 +125,26 @@ describe('R154 source contract — ชิป/คลัง/นำเข้า/อ
     expect(chipsSrc).toContain('data-testid="product-addon-chips"')
   })
 
+  it('R180: dragstart ต้อง setData (ไม่งั้นเบราว์เซอร์ไม่ยิง drop → ลากไม่เคยบันทึก) + drop ล้มเหลวต้อง toast', () => {
+    expect(chipsSrc).toContain("e.dataTransfer.setData('text/plain', groupId)")
+    expect(chipsSrc).toContain('บันทึกลำดับไม่สำเร็จ')
+    // container-level drop fallback กันปล่อยพลาดแถวแล้วเงียบ
+    expect(chipsSrc).toContain('onDrop={handleContainerDrop}')
+    // ลำดับที่โชว์ = กติกาเดียวกับ compose (link.sort_order → group.sort_order → id)
+    expect(chipsSrc).toContain('groupSortById')
+  })
+
   it('API: compose เป็นผู้เขียน products.addons ผ่าน recompose · import มี dedupe markers', () => {
     expect(apiSrc).toContain('composeProductAddons')
     expect(apiSrc).toContain('recomposeProductAddons')
     expect(apiSrc).toContain('groupsByName')
     expect(apiSrc).toContain('const linked = new Set')
     expect(composeSrc).toContain('export function composeProductAddons')
+  })
+
+  it('R180 API: ผูกกลุ่มใหม่ไม่ระบุ sortOrder = ต่อท้ายลำดับเดิม (max+1 · ห้ามแปะ 0 ซ้ำ)', () => {
+    expect(apiSrc).toContain('insertSort')
+    expect(apiSrc).toContain("if (opts?.sortOrder === undefined)")
   })
 
   it('UI ไม่มีคำว่า “ท็อปปิ้ง”/🧁 (R153 คงเดิม)', () => {

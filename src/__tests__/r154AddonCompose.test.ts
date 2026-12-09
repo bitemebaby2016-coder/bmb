@@ -106,6 +106,15 @@ describe('R154 composeProductAddons — mapping library → JSON', () => {
     expect(out.map((x) => x.name)).toEqual(['A', 'B'])
   })
 
+  it('R180 tie link.sort_order = เรียงต่อด้วย group.sort_order (กติกาเดียวกับ popover แอดมิน)', () => {
+    const out = composeProductAddons({
+      links: [link({ addon_group_id: 'gX', sort_order: 0 }), link({ addon_group_id: 'gY', sort_order: 0 })],
+      groups: [group({ id: 'gX', name: 'X', sort_order: 9 }), group({ id: 'gY', name: 'Y', sort_order: 2 })],
+      options: [],
+    })
+    expect(out.map((x) => x.name)).toEqual(['Y', 'X'])
+  })
+
   it('ข้ามลิงก์ที่หากลุ่มไม่พบ (ลิงก์ตาย)', () => {
     const out = composeProductAddons({ links: [link({ addon_group_id: 'ghost' })], groups: [group()], options: [opt()] })
     expect(out).toEqual([])

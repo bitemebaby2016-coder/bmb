@@ -31,7 +31,8 @@ function num(v: unknown, def = 0): number {
 
 /**
  * composeProductAddons — แปลงคลังของ tenant เป็น products.addons JSON สำหรับเมนูหนึ่งเมนู
- * - เรียงกลุ่มตาม link.sort_order แล้ว link.addon_group_id (เสถียร)
+ * - เรียงกลุ่มตาม link.sort_order → (tie) group.sort_order → (tie) link.addon_group_id
+ *   (R180: tie-break รองด้วย group.sort_order — กติกาเดียวกับ popover แอดมิน กัน "ลำดับที่แอดมินเห็น ≠ ลำดับลูกค้า")
  * - ข้ามลิงก์ที่หากลุ่มไม่พบ (กันลิงก์ตาย)
  * - option_prices ทำจาก option active เท่านั้น (ราคา > 0)
  */
@@ -52,9 +53,12 @@ export function composeProductAddons(input: ComposeInput): AddonJson[] {
     optionsByGroup.set(key, arr)
   }
 
+  const groupSortOf = (gid: string): number => num(groupById.get(gid)?.sort_order, 0)
   const ordered = [...links].sort((a, b) => {
     const d = num(a.sort_order) - num(b.sort_order)
     if (d !== 0) return d
+    const gd = groupSortOf(String(a.addon_group_id)) - groupSortOf(String(b.addon_group_id))
+    if (gd !== 0) return gd
     return String(a.addon_group_id).localeCompare(String(b.addon_group_id))
   })
 
