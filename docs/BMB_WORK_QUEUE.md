@@ -58,6 +58,9 @@
 
 ---
 
+## R181 — Structured error logging + Admin API helpers + Apply to 3 admin APIs — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING: NO (internal refactor)**
+> ใหม่ `src/lib/structuredError.ts` (`createStructuredError`, `handleAdminApiError`, `handleRpcError`, `logAndReturn`, `logAndThrow`) แทน `console.error` ด้วย `auditLog` + structured error object · ใหม่ `src/lib/adminApiHelpers.ts` (`singleQuery`, `maybeSingleQuery`, `rpcCall`, `paginatedQuery`, `storageUpload/Delete/GetSignedUrl`, `createAdminApiWrapper`) boilerplate ลดซ้ำ error handling ใน 20+ admin API · นำไปใช้ `bmbAdminApi_branches.ts`, `bmbAdminApi_ocr.ts`, `bmbAdminApi_inventory.ts` — ลบ `console.error` ~50 จุด · gates: tsc 0 / lint OK 742 ไฟล์ / vitest 300/3,414 / build OK (PWA v1.3.0) · **ไม่มี LIVE_TEST_PENDING** (refactor internal, ไม่มี UI/UX/DB change)
+
 ## R180 — ลากเรียงกลุ่มแอดออนไม่เคยบันทึก (drop ไม่ยิง) + ช่วงราคากลุ่ม +10-15 — **CODE_CLOSED + GATES PASS · DATA_REPAIR_DONE · LIVE_TEST_PENDING**
 > Owner รายงาน "ลากเรียงแล้วฝั่งลูกค้าไม่เปลี่ยน + สงสัยสองการสั่งงาน" · พิสูจน์จาก DB: ทุกลิงก์ `sort_order=0` (ลากไม่เคยเขียน — `handleDragStart` ไม่มี `dataTransfer.setData` → เบราว์เซอร์ไม่ยิง drop) + tie-break popover (ลำดับแถว SQL) ≠ compose (localeCompare group_id) → popover โชว์ #1/#2 หลอกว่าบันทึกแล้ว · แก้ `ProductAddonChips` (setData + toast ล้มเหลว + container drop + ลำดับโชว์=กติกาเดียวกัน) · `linkGroup` INSERT auto max+1 · compose tie รองด้วย `group.sort_order` · **DATA_REPAIR:** ลิงก์ 3 เมนู (น่อง/สะโพก/อกไก่) = น้ำจิ้มฟรี 0 / Add-On 1 + recompose — อ่านกลับยืนยัน sort [0,1] + price_range [10,15] · รวมงานเช้าวันนี้: upsell maxItems · ราคาต่อตัวเลือก · ช่วงราคากลุ่ม (commits `0fae109d`→R180) · เทส +3 · gates: tsc 0 / lint OK / vitest 300/3,414 / build OK · **LIVE_TEST_PENDING:** Owner ลากเรียงกลุ่มใน popover → ไม่มี toast error → รีเฟรชหน้าลูกค้าเห็นลำดับใหม่ · ผูกกลุ่มใหม่ต้องต่อท้ายลำดับ (ไม่ tie 0) · หัวกลุ่มโชว์ `+฿10-15` จากราคาตัวเลือกจริง
 

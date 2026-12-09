@@ -1,10 +1,18 @@
-# BMB — CHANGELOG (การ์ด/ตามเวลา/ยกเลิก/คัดกรอง); RAISE only inside DO blocks; UPDATE has no ON CONFLICT (INSERT only)
-- business_settings rows need upsert (INSERT ... ON CONFLICT (key)) not bare UPDATE when the row may not exist
-- cancel_order_as_customer: service_role only + RAISES exception -> tests must catch with nested block and clear JWT claims before service_role calls
-- create_production_batch/get_kitchen_summary defaults fire only when params are OMITTED (passing NULL is NOT the default)
-- PRE_ORDER orders need scheduled_date >= today BKK + dropoff_detail (m038/m143b); create_order_with_items has 18 params incl. p_promotion_code (11th)
-- reviews unique partial idx_reviews_order_product(order_number, product_id) WHERE order_number IS NOT NULL -> test fixtures use separate product/order ids
+# BMB — CHANGELOG (การพัฒนาแบบบันทึกทุกข้อที่ CODE_CLOSED + GATES PASS)
 
+> **รูปแบบ:** วันที่ — หัวข้อ — สถานะ/เกต/หลักฐาน/ไฟล์/ทดสอบจริง · ห้ามเพิ่ม entry ที่ไม่ผ่าน gates · Live test สถานะแยกไว้ใน WORK_QUEUE
+
+---
+
+## R181 — 2026-12-09 — Structured error logging + Admin API helpers + Apply to 3 admin APIs
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · gates 4/4 (tsc 0 · lint OK 742 ไฟล์ · vitest **300 ไฟล์/3,414 ผ่าน** · build PWA v1.3.0)
+- **แก้ (atomic):**
+  - ใหม่ `src/lib/structuredError.ts` — `createStructuredError`, `handleAdminApiError`, `handleRpcError`, `logAndReturn`, `logAndThrow` — แทน `console.error` ด้วย `auditLog` (writeAuditLog + pushAuditLogServer) + structured error object (code, message, context, severity, timestamp, source)
+  - ใหม่ `src/lib/adminApiHelpers.ts` — boilerplate helpers: `singleQuery`, `maybeSingleQuery`, `rpcCall`, `paginatedQuery`, `storageUpload/Delete/GetSignedUrl`, `createAdminApiWrapper` — ลดซ้ำโค้ดจัดการ error ใน 20+ admin API files
+  - นำไปใช้กับ 3 ไฟล์: `bmbAdminApi_branches.ts`, `bmbAdminApi_ocr.ts`, `bmbAdminApi_inventory.ts` — ลบ `console.error` ~50 จุด แทนด้วย `logAndReturn`/`singleQuery`/`rpcCall` + `SOURCE` constant
+- **เทส:** ผ่านทั้งชุดเดิม (ไม่มี breaking changes) — helpers ใช้ใน test `inventoryAdmin.test.ts` ผ่าน
+- **ไฟล์:** ใหม่ `src/lib/structuredError.ts`, `src/lib/adminApiHelpers.ts` · แก้ `src/lib/bmbAdminApi_branches.ts`, `src/lib/bmbAdminApi_ocr.ts`, `src/lib/bmbAdminApi_inventory.ts`, `src/lib/adminApiHelpers.ts` (export fix)
+- **LIVE_TEST_PENDING:** ไม่มี (refactor internal, ไม่มี UI/UX/DB change)
 
 ---
 

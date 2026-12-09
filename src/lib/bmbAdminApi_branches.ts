@@ -4,31 +4,42 @@
 // ============================================
 
 import { supabase } from './supabase'
+import { maybeSingleQuery, logAndReturn, AdminApiResult } from './adminApiHelpers'
 import type { BranchItem } from './adminTenantContext'
 
-export async function getBranchesForTenant(tenantId?: string): Promise<BranchItem[]> {
-  const query = supabase.from('branches').select('*')
-  
-  if (tenantId) {
-    query.eq('tenant_id', tenantId)
-  } else {
-    // Platform admin: see all active branches
-    query.eq('status', 'active')
-  }
+const SOURCE = 'bmbAdminApi_branches'
 
-  const { data, error } = await query.order('name')
-  if (error) { console.error('[getBranchesForTenant] Error:', error); return [] }
-  return (data || []) as BranchItem[]
+export async function getBranchesForTenant(tenantId?: string): Promise<BranchItem[]> {
+  try {
+    const query = supabase.from('branches').select('*')
+    
+    if (tenantId) {
+      query.eq('tenant_id', tenantId)
+    } else {
+      query.eq('status', 'active')
+    }
+
+    const { data, error } = await query.order('name')
+    if (error) {
+      return logAndReturn(error, 'getBranchesForTenant', SOURCE, []) as unknown as BranchItem[]
+    }
+    return (data || []) as BranchItem[]
+  } catch (error) {
+    return logAndReturn(error, 'getBranchesForTenant', SOURCE, []) as unknown as BranchItem[]
+  }
 }
 
 export async function getBranchById(branchId: string): Promise<BranchItem | null> {
-  const { data, error } = await supabase
-    .from('branches')
-    .select('*')
-    .eq('id', branchId)
-    .maybeSingle()
-  
-  if (error) { console.error('[getBranchById] Error:', error); return null }
-  return data as BranchItem | null
+  try {
+    const result = await maybeSingleQuery<BranchItem>(
+      supabase.from('branches').select('*').eq('id', branchId),
+      SOURCE,
+      'getBranchById'
+    )
+    return result.data
+  } catch (error) {
+    logAndReturn(error, 'getBranchById', SOURCE, null)
+    return null
+  }
 }
 
