@@ -65,6 +65,7 @@ import {
   bitePoseForState,
   buildBiteGreeting,
   chatStatusLabel,
+  deriveOrderMode,
   getGreetingIndex,
   parseOrderIntent,
   matchHelpTopic,
@@ -844,7 +845,13 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       const { getCachedProducts } = await import('@/lib/productCache')
       const catalog = await getCachedProducts()
       const cartProducts = items.map((i) => i.product).filter(Boolean) as Product[]
-      const upsellLine = buildUpsellContext(cartProducts, catalog, upsellCfg)
+      // R183: cross-date upsell guard — คำนวณ orderMode จากตะกร้า (first item with mode)
+      let orderMode: 'SAME_DAY' | 'PRE_ORDER' | null = null
+      for (const p of cartProducts) {
+        const m = deriveOrderMode(p)
+        if (m) { orderMode = m; break }
+      }
+      const upsellLine = buildUpsellContext(cartProducts, catalog, upsellCfg, 6, orderMode)
       if (upsellLine) parts.push(upsellLine)
     } catch { /* upsell เป็น layer เสริม — ล้มเหลวได้ ห้ามทำให้ทั้ง context พัง */ }
 

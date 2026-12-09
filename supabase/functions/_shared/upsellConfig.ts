@@ -28,11 +28,17 @@ export interface UpsellProductLike {
   is_featured?: boolean | null
   archived?: boolean | null
   addons?: UpsellAddonLike[] | null
+  // R183: cross-date upsell guard — fields for mode eligibility
+  available_same_day?: boolean | null
+  available_preorder?: boolean | null
+  is_preorder?: boolean | null
 }
 
 export const UPSELL_CONFIG_KEY = 'upsell_config'
 
 export type UpsellMode = 'auto' | 'manual'
+
+export type OrderMode = 'SAME_DAY' | 'PRE_ORDER' | null
 
 export interface UpsellConfig {
   /** false = ปิดอัพเซลทั้งระบบ (คงค่าเดิมไว้เปิดครั้งหลัง) */
@@ -106,21 +112,36 @@ function isSellable(p: UpsellProductLike): boolean {
   return p.is_available !== false && !(p as unknown as Record<string, unknown>).archived
 }
 
+/** R183: ตรวจสอบว่าสินค้าขายได้ในโหมดไหน (mirror talkToBite.deriveOrderMode) */
+function getProductOrderMode(p: UpsellProductLike): 'SAME_DAY' | 'PRE_ORDER' | null {
+  const pre = p.available_preorder ?? p.is_preorder
+  const same = p.available_same_day ?? !p.is_preorder
+  if (pre && !same) return 'PRE_ORDER'
+  if (same) return 'SAME_DAY'
+  return null
+}
+
 /**
  * จัดรายการสินค้าที่แนะนำให้ลูกค้าเห็น (ต่อสินค้าหลัก 1 ชิ้น)
  * - auto = ทั้งหมดที่ขายได้ (สินค้าใหม่โผล่เอง) · manual = productIds
  * - perProduct มาก่อนเสมอ · disabledIds ตัดทิ้ง · featured มาก่อน · เรียงตามลำดับที่เลือก
  * - อ้าง product.id จริง + ตัดสินค้าที่หาย/archive แล้วอัตโนมัติ (ไม่มีลิงก์ตาย)
  * - generic <T> คงชนิด caller (client: Product[] · server: row ของตัวเอง)
+ * - R183: orderMode — กรองให้แนะนำเฉพาะสินค้าโหมดเดียวกับตะกร้า (ป้องกันอัพเซลข้ามวันที่)
  */
 export function resolveUpsellProducts<T extends UpsellProductLike>(
   product: T,
   catalog: T[],
   cfg: UpsellConfig,
   maxOverride?: number,
+  orderMode?: OrderMode,
 ): T[] {
   if (!product || !cfg.enabled) return []
-  const all = (catalog || []).filter((p) => p && p.id !== product.id && isSellable(p))
+  let all = (catalog || []).filter((p) => p && p.id !== product.id && isSellable(p))
+  // R183: cross-date guard — กรองตามโหมดสั่งซื้อของตะกร้า
+  if (orderMode) {
+    all = all.filter((p) => getProductOrderMode(p) === orderMode)
+  }
   const byId = new Map(all.map((p) => [p.id, p]))
   const pair = upsellIdsForProduct(cfg, product.id)
   const ids = pair ?? (cfg.mode === 'manual' ? cfg.productIds : all.map((p) => p.id))

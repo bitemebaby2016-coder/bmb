@@ -19,6 +19,23 @@
 
 ---
 
+## R183 — 2026-12-09 — Cross-Date Upsell Guard + AI Warning (R183)
+- **ที่มา (Owner):** "ห้ามแนะนำอัพเซลข้ามวันที่สั่งไม่ได้ในรอบส่งเดียวกัน และถ้าไบท์ในทอล์คทูไบท์แนะนำให้ไบท์เตือนเรื่องวันด้วย" — ป้องกัน AI แนะนำเมนู pre-order ให้ลูกค้าที่กำลังสั่ง same-day (และตรงข้าม) + AI ต้องเตือนวันที่เมื่อมีเมนูข้ามโหมด
+- **แก้ (atomic 3 ไฟล์ — shared core + client AI):**
+  - **A (`supabase/functions/_shared/upsellConfig.ts`):** เพิ่ม `OrderMode` type + fields `available_same_day`/`available_preorder`/`is_preorder` ใน `UpsellProductLike` + `getProductOrderMode()` mirror `deriveOrderMode` + `resolveUpsellProducts` รับ `orderMode?` parameter → กรองผลลัพธ์ให้ตรงโหมดตะกร้า (SAME_DAY/PRE_ORDER)
+  - **B (`supabase/functions/_shared/aiUpsellContext.ts`):** `buildUpsellContext` รับ `orderMode?` → ส่งต่อ `resolveUpsellProducts` + **AI Warning**: รันทีสองครั้ง (กรอง/ไม่กรอง) เปรียบเทียบ → ถ้ามีเมนูถูกซ่อนเพราะข้ามโหมด → inject `⚠️ BITE_WARNING:` พร้อมชื่อเมนูที่ซ่อน + คำเตือนภาษาไทยให้ AI อ่านออกเสียง
+  - **C (`src/components/ai/TalkToBite.tsx`):** `composeRealContext` คำนวณ `orderMode` จากตะกร้า (first item with mode) → ส่งเข้า `buildUpsellContext`
+- **พฤติกรรม:**
+  - ลูกค้าสั่ง same-day → AI แนะนำเฉพาะเมนู same-day eligible
+  - ลูกค้าสั่ง pre-order → AI แนะนำเฉพาะเมนู pre-order eligible  
+  - มีเมนูข้ามโหมดใน config → AI ได้รับ warning string → พูดเตือน "เมนูนี้เป็นพรีออเดอร์/เซมเดย์ วันจัดส่งต่างกัน จะสั่งแยกไหมครับ?"
+- **Regression:** vitest **301 files/3,429 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0) · shared core ใช้ได้ทั้ง client + server EF (social-ai-worker/social-post-worker)
+- **ตรวจ:** tsc 0 · lint OK · vitest **301/3,429** · build OK (PWA v1.3.0) · client-only (ไม่มี migration/EF deploy)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: ทดสอบใน Talk to Bite — สั่ง same-day แล้วถาม AI "แนะนำเพิ่ม" → ต้องไม่มีเมนู pre-order + ถ้ามีใน config ต้องได้ยินเตือน)
+- **Evidence:** `docs/vitest_run_2026-12-09_r183_full.log` · `docs/tsc_run_2026-12-09_r183.log` · `docs/build_run_2026-12-09_r183.log`
+
+---
+
 ## R181 — 2026-12-09 — Structured error logging + Admin API helpers + Apply to 3 admin APIs
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · gates 4/4 (tsc 0 · lint OK 742 ไฟล์ · vitest **300 ไฟล์/3,414 ผ่าน** · build PWA v1.3.0)
 - **แก้ (atomic):**

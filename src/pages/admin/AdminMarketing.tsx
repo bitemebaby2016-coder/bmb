@@ -132,8 +132,19 @@ export function AdminMarketing() {
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
   // Creative Purpose (5 approved purposes mapped to GenKind)
   const [genPurpose, setGenPurpose] = useState<CreativePurpose>('promotion_campaign')
-  // R145: auto-extract วัตถุดิบ/ลักษณะอาหารจากรูปต้นแบบ (shared hook — แทน state/ฟังก์ชันซ้ำ)
-  //  enabled เฉพาะ studio/menu + refMode ≠ style + มีรูปอ้างอิง (ผ่าน shouldAutoExtract)
+  // Purpose-specific fields
+  const [promoDiscountPercent, setPromoDiscountPercent] = useState('')
+  const [promoCode, setPromoCode] = useState('')
+  const [promoStartDate, setPromoStartDate] = useState('')
+  const [promoEndDate, setPromoEndDate] = useState('')
+  const [festivalName, setFestivalName] = useState('')
+  const [festivalDate, setFestivalDate] = useState('')
+  const [festivalTheme, setFestivalTheme] = useState('')
+  const [floatingPlacement, setFloatingPlacement] = useState('home_banner')
+  const [floatingCTA, setFloatingCTA] = useState('')
+  const [floatingDestUrl, setFloatingDestUrl] = useState('')
+  // R145: auto-extract วัตถุดิบ/ลักษณะอาหาร (shared hook)
+  // เปิดใช้งาน studio/menu + refMode ≠ style + มีรูปอ้างอิง (shouldAutoExtract)
   const refImageUrl = images.length > 0 ? images[images.length - 1] : undefined
   const effectiveKind = PURPOSE_TO_KIND[genPurpose]
   const refIng = useReferenceIngredients({
