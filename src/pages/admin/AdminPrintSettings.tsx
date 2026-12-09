@@ -6,7 +6,7 @@ import { showToast } from '@/components/ui/ToastContainer'
 import { loadPrinterSettings, savePrinterSettings, PrinterSettings, DEFAULT_PRINTER_SETTINGS, createPrinterDef, upsertPrinter, removePrinter, assignPrinter, describePrinterTarget, PRINTER_MODEL_LABELS, PRINTER_MODEL_DEFAULT_WIDTH, type PrinterModel, printHtmlInHiddenFrame, buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 import { describeQzError, qzConnect, qzPrintHtml } from '@/lib/qzTray'
 import { niimbotSupported, niimbotPrintSticker, describeNiimbotError } from '@/lib/niimbotBt'
-import { renderStickerPng, renderCalibrationPng, clampFeedOffset, clampFaceHeight, stickerPageHeight, mmToStickerPx } from '@/lib/stickerPng'
+import { renderStickerPng, renderCalibrationPng, clampFeedOffset, clampFaceHeight, stickerPageHeight, stickerContentPageHeight, mmToStickerPx } from '@/lib/stickerPng'
 import { printStickerRoll } from '@/lib/stickerQueue'
 // R25: ไม่มี local flag — ทุกปุ่มทดสอบยิงผ่าน printHtmlInHiddenFrame (guard กลาง + afterprint cleanup ใน printService)
 // (เดิม: popup window.open + win.print() = popup ค้างหลัง Cancel + testPrintRole ไม่มี guard → ซ้อนได้)
@@ -174,7 +174,7 @@ export function AdminPrintSettings() {
         // หลายใบ = job เดียวผ่านคิวเดียวกับงานออเดอร์จริง (ตรวจ "ข้ามดวงสะสม" ได้ตรงจริง)
         await printStickerRoll(Array.from({ length: copies }, () => sampleSticker()), { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, density: settings.stickerDensity ?? 3 })
       } else {
-        await niimbotPrintSticker(png, { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, density: settings.stickerDensity ?? 3 })
+        await niimbotPrintSticker(png, { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, pageH: kind === 'sticker' ? stickerContentPageHeight(sampleSticker(), off, faceH) : undefined, density: settings.stickerDensity ?? 3 })
       }
       setBtState('done')
       showToast(kind === 'calibration'

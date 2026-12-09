@@ -88,7 +88,7 @@ it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดต
     expect(orderId!.y - shift!.y).toBe(30)
   })
 
-  it('R66: เนื้อหาเกิน 4 บรรทัด = ตัด … · ทุกพิกัดอยู่ในขอบ (ไม่ล้นใบ)', () => {
+  it('R66+R184: 7 รายการ = 4 แถวพอ · เกินนั้นใช้แถวเพิ่ม ไม่ตัด … · ทุกพิกัดอยู่ในขอบ (ไม่ล้นใบ)', () => {
     const many: PrintOrderData = {
       ...order,
       items: Array.from({ length: 7 }, (_, i) => ({ product_name: 'เมนู' + (i + 1), quantity: 1, unit_price: 10 })),
@@ -98,14 +98,15 @@ it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดต
     // 7 รายการ = 4 แถวพอ (ไหลต่อเนื่อง ~2 รายการ/แถว — ไม่ใช่ 1 รายการ 1 บรรทัด)
     expect(t.some((x) => x.startsWith('เมนู1'))).toBe(true)
     expect(t.some((x) => x.startsWith('เมนู7'))).toBe(true)
-    // เกิน 4 บรรทัด = ตัดด้วย … (รายการถัดไปไม่ถูกแสดง)
+    // R184 (Owner 2026-12-09): เกิน 4 บรรทัด = เพิ่มแถวแสดงทุกรายการ ไม่ตัด … (เดิมตัดทิ้ง)
     const over = stickerDrawList({
       ...order,
       items: Array.from({ length: 11 }, (_, i) => ({ product_name: 'เมนู' + (i + 1), quantity: 1, unit_price: 10 })),
     })
     const ot = texts(over)
-    expect(ot.some((x) => x.includes('…'))).toBe(true)
-    expect(ot.some((x) => x.startsWith('เมนู9'))).toBe(false)
+    expect(ot.some((x) => x.includes('…'))).toBe(false)
+    expect(ot.some((x) => x.startsWith('เมนู9'))).toBe(true)
+    expect(ot.some((x) => x.startsWith('เมนู11'))).toBe(true)
 
     for (const op of ops) {
       if (op.kind === 'text') {

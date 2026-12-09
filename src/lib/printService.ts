@@ -39,7 +39,7 @@ import {
 } from './stickerForm'
 // N-6/N-9 (Owner 2026-11-05): Bluetooth ตรง (Niimbot) — เส้นทางพิมพ์สติกเกอร์ที่ออกจริง
 import { niimbotSupported, niimbotPrintSticker } from './niimbotBt'
-import { renderStickerPng } from './stickerPng'
+import { renderStickerPng, stickerContentPageHeight } from './stickerPng'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
@@ -313,7 +313,7 @@ const STICKER_QR_URL = 'https://biteme-baby.com'
 /** วงกลมติ๊ก/ไม่ติ๊ก — ● = อันที่ตรงกับออเดอร์นี้ (แบบ Owner วาดทุกช่องเป็น ○ ไว้ก่อน) */
 const CIRCLE_ON = '●'
 const CIRCLE_OFF = '○'
-/** R66: ORDER LIST = ป้าย 1 แถว + เว้นว่างต่อ 3 บรรทัด (block คงที่ 4 แถวเสมอ — PNG ฝั่งเดียวกัน) */
+/** R66: ORDER LIST จองขั้นต่ำ 4 แถว (ป้าย 1 แถว + เว้นว่างต่อ 3 บรรทัด — PNG ฝั่งเดียวกัน) · R184: เกินใช้แถวเพิ่มตามเนื้อหา */
 const STICKER_OL_ROWS = 4
 
 export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number = Date.now()): Promise<string> {
@@ -334,11 +334,14 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const markSvc = (k: StickerServiceKey) => (f.service === k ? CIRCLE_ON : CIRCLE_OFF)
   const markPaid = (k: StickerPaidKey) => (f.paid === k ? CIRCLE_ON : CIRCLE_OFF)
   const markShift = (k: StickerShiftKey) => (f.shift === k ? CIRCLE_ON : CIRCLE_OFF)
-  // R66 (Owner): ORDER LIST = block คงที่ 4 แถว (ป้าย + เว้นว่าง 3) — เนื้อหาไหลต่อเนื่อง
+  // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว (ป้าย + เว้นว่าง 3) — เนื้อหาไหลต่อเนื่อง
   //   จาก packStickerLines (ไม่ใช่ 1 รายการ 1 บรรทัด) · แถวว่าง = olblank (ยืด/หดดูดพื้นที่ว่างเอง
   //   → ไม่แย่ง QR และไม่ให้ bottom เยอะเกินไป)
+  // R184 (Owner 2026-12-09): เนื้อหายาวกว่าที่จอง = เพิ่มแถวตามจริงทุกบรรทัด ห้ามตัดรายการ/แอดออน
+  //   (แถวว่าง olblank เหลือเฉพาะตอนเนื้อหาสั้นกว่าที่จองขั้นต่ำเท่านั้น)
+  const olRowCount = Math.max(STICKER_OL_ROWS, f.orderListLines.length)
   const olRows: string[] = []
-  for (let i = 0; i < STICKER_OL_ROWS; i++) {
+  for (let i = 0; i < olRowCount; i++) {
     const ln = f.orderListLines[i] ?? ''
     if (i === 0) {
       olRows.push(`<div class="f col"><b>ORDER LIST<i>:</i></b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
@@ -370,7 +373,8 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   body { margin: 0; font-family: 'Tahoma', 'Leelawadee UI', sans-serif; font-size: 7.5px; color: #000; line-height: 1.1; }
   /* R28: clamp ต่อสติกเกอร์ 1 ใบ — ของล้น = ตัดทิ้ง ไม่ดันไปหน้า 2 (Owner: ปริ้นออกมาเป็น 2 หน้า) */
   /* R66: padding-bottom 2.2mm + @page 0.6mm = เว้นว่างด้านล่าง ~5% ตามคำสั่ง Owner */
-  .sheet { width: 38.8mm; height: 58.8mm; padding-bottom: 2.2mm; overflow: hidden; display: flex; flex-direction: column; }
+  /* R184: เนื้อหายาว = ใบยืดตามเนื้อหา (min-height คงขนาดปกติ 58.8mm) — ห้ามตัดรายการ/แอดออนทิ้ง */
+  .sheet { width: 38.8mm; min-height: 58.8mm; height: auto; padding-bottom: 2.2mm; overflow: hidden; display: flex; flex-direction: column; }
   .brand { text-align: center; font-size: 11.5px; font-weight: 800; letter-spacing: .3px; margin: 0; flex: 0 0 auto; }
   .tag { text-align: center; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 6.6px; letter-spacing: 1px; margin: .3px 0 .5px; flex: 0 0 auto; }
   hr.rule { border: 0; border-top: 1.4px solid #000; margin: .7px 0; flex: 0 0 auto; }
@@ -493,6 +497,8 @@ async function printViaTransport(
       await niimbotPrintSticker(png, {
         offsetY: settings.stickerOffsetYPx ?? 0,
         faceH: settings.stickerFaceHPx ?? 709,
+        // R184: SetPageSize ต้องเท่ากับความสูง PNG จริง (เนื้อหายาวล้นหน้าดวงเดิม = หน้าขยายตามเนื้อหา)
+        pageH: stickerContentPageHeight(order, settings.stickerOffsetYPx ?? 0, settings.stickerFaceHPx ?? 709),
         density: settings.stickerDensity ?? 3,
       })
       return 'sent'

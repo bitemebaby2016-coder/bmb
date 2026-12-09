@@ -1,0 +1,119 @@
+// ============================================
+// Bite Me Baby — R184 tests (Owner 2026-12-09):
+//  1) ฝั่งลูกค้า: หัวข้อ cross-sell ไม่แสดง "(เรียงจากกำไรสูงสุดที่ร้านตั้งค่า)" อีก
+//  2) สติกเกอร์: "รายละเอียดตั้งเยอะมีบรรทัดทำไมไม่ใช้ทั้งหมด ตัดข้อความทิ้งทำไม
+//     ต้องมีทุกรายการรวมถึงแอดออน" — ORDER LIST ใช้ทุกบรรทัดตามเนื้อหา ห้ามตัด/จำกัดรายการ
+//     (เดิม: สูงสุด 4 บรรทัด · 8 รายการ · ตัด '…' · segment ยาวล้นขอบกระดาษ)
+// ============================================
+import { describe, it, expect } from 'vitest'
+import { stickerFormFields } from '@/lib/stickerForm'
+import { stickerDrawList, stickerContentPageHeight, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
+import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
+import crossSellSrc from '@/components/cart/AddonCrossSellStrip.tsx?raw'
+
+// ออเดอร์แบบรูปที่ Owner ส่ง: 1 เมนู + แอดออน 3 กลุ่ม (น้ำจิ้มฟรี/ท็อปปิ้งไข่ดอง/น้ำตาจันทร์)
+const photoOrder: PrintOrderData = {
+  order_number: 'BMB-20261209-593',
+  customer_name: 'พิชชา',
+  customer_phone: '0942649269',
+  items: [
+    {
+      product_name: 'ข้าวราด เนื้อผัดซอส',
+      quantity: 1,
+      unit_price: 79,
+      customizations: {
+        addOns: [
+          { addonId: 'a1', addonName: 'น้ำจิ้มฟรีในเมนู / เลือกได้', selections: ['น้ำจิ้มแจ่วรมควัน'] },
+          { addonId: 'a2', addonName: 'Add-On / ท็อปปิ้ง', selections: ['ไข่ดองซีอิ๊ว'] },
+          { addonId: 'a3', addonName: 'น้ำตาจันทร์ / ขนาดทดลอง', selections: ['พริกผัดเสฉวน (หมาล่า)'] },
+        ],
+      },
+    },
+  ],
+  total_amount: 107.1,
+  payment_method: 'promptpay_qr',
+  delivery_method: 'pickup',
+  order_mode: 'SAME_DAY',
+}
+
+const ADDON_WORDS = ['น้ำจิ้มแจ่วรมควัน', 'ไข่ดองซีอิ๊ว', 'พริกผัดเสฉวน']
+
+describe('R184-1 · ฝั่งลูกค้า: หัวข้อ cross-sell ไม่มีวงเล็บกำไรอีก', () => {
+  it('แสดง "ทานคู่กันอร่อยกว่า" อย่างเดียว — ไม่มี (เรียงจากกำไรสูงสุดที่ร้านตั้งค่า)', () => {
+    expect(crossSellSrc).toContain('✨ ทานคู่กันอร่อยกว่า')
+    expect(crossSellSrc).not.toContain('เรียงจากกำไรสูงสุดที่ร้านตั้งค่า')
+  })
+})
+
+describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุกแอดออน ไม่ตัดข้อความ', () => {
+  it('stickerFormFields: ทุกแอดออนอยู่ใน ORDER LIST · ไม่ตัด … · ใช้เกิน 4 บรรทัดตามเนื้อหา', () => {
+    const f = stickerFormFields(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
+    const joined = f.orderListLines.join('')
+    for (const w of ADDON_WORDS) expect(joined).toContain(w)
+    expect(joined).toContain('ข้าวราด เนื้อผัดซอส x1')
+    expect(joined).not.toContain('…')
+    expect(f.orderListLines.length).toBeGreaterThan(4)
+    for (const ln of f.orderListLines) expect(ln.length).toBeLessThanOrEqual(24)
+  })
+
+  it('PNG drawList: โชว์ทุกบรรทัดของ ORDER LIST (แถวขยายตามเนื้อหา) · QR ไม่ทับ · หน้าขยายเท่าที่ต้องใช้', () => {
+    const f = stickerFormFields(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
+    const ops = stickerDrawList(photoOrder, 0, STICKER_PX_H, new Date('2026-12-09T17:36:00+07:00'))
+    const lab = (s: string) => ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === s)
+    const listLab = lab('ORDER LIST')
+    const noticeLab = lab('NOTICE')
+    expect(listLab && noticeLab).toBeTruthy()
+    // แถว ORDER LIST ขยายตามจำนวนบรรทัดจริง (เดิมจองตายตัว 4 แถว = 120px)
+    expect(noticeLab!.y - listLab!.y).toBe(f.orderListLines.length * 30)
+    const colX = 16 + 170
+    const vals = ops.filter(
+      (o): o is Extract<StickerOp, { kind: 'text' }> =>
+        o.kind === 'text' && o.x === colX && o.y >= listLab!.y && o.y < noticeLab!.y,
+    )
+    expect(vals.length).toBe(f.orderListLines.length)
+    // QR อยู่ใต้ [PAID] และจบเหนือขอบล่างของหน้าจริงพอดี (หน้า >= หน้าดวงเดิม 709)
+    const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID]'))
+    const qr = ops.find((o): o is Extract<StickerOp, { kind: 'qr' }> => o.kind === 'qr')
+    const rect = ops.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
+    expect(paid && qr && rect).toBeTruthy()
+    expect(qr!.y).toBeGreaterThan(paid!.y)
+    expect(qr!.y + qr!.size).toBe(rect!.h - Math.round(STICKER_PX_H * STICKER_BOTTOM_PCT))
+    expect(rect!.h).toBeGreaterThanOrEqual(STICKER_PX_H)
+    // ความสูงหน้าที่เส้นทางพิมพ์ต้องใช้ (SetPageSize) = rect จริงเสมอ
+    expect(stickerContentPageHeight(photoOrder, 0, STICKER_PX_H, new Date('2026-12-09T17:36:00+07:00'))).toBe(rect!.h)
+  })
+
+  it('ออเดอร์สั้นปกติ: หน้าเท่าเดิม 709 เป๊ะ (layout เดิมไม่เปลี่ยน)', () => {
+    const short: PrintOrderData = {
+      order_number: 'BMB-1',
+      items: [{ product_name: 'ข้าวมันไก่', quantity: 1, unit_price: 50 }],
+      total_amount: 50,
+    }
+    expect(stickerContentPageHeight(short)).toBe(STICKER_PX_H)
+  })
+
+  it('ออเดอร์หลายรายการ: แสดงครบทุกรายการ ไม่มี … (เดิมจำกัด 8 รายการแรก)', () => {
+    const many: PrintOrderData = {
+      order_number: 'BMB-2',
+      items: Array.from({ length: 15 }, (_, i) => ({
+        product_name: `เมนูทดสอบที่ ${i + 1}`,
+        quantity: 1,
+        unit_price: 10,
+      })),
+      total_amount: 150,
+    }
+    const f = stickerFormFields(many)
+    const joined = f.orderListLines.join('')
+    expect(joined).toContain('เมนูทดสอบที่ 15')
+    expect(joined).not.toContain('…')
+    expect(stickerContentPageHeight(many)).toBeGreaterThan(STICKER_PX_H)
+  })
+
+  it('HTML (printService): ทุกแอดออนอยู่ในสติกเกอร์ ไม่มี …', async () => {
+    const html = await buildBmbStickerHtml(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
+    // คำอาจถูก wrap ข้ามบรรทัด (ป้าย ':' ของแถวต่ออยู่ระหว่างส่วนที่ถูกตัด) — รวมเฉพาะข้อความใน <span> ต่อกันตรง ๆ
+    const spanText = [...html.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]).join('')
+    for (const w of ADDON_WORDS) expect(spanText).toContain(w)
+    expect(spanText).not.toContain('…')
+  })
+})

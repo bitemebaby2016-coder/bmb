@@ -120,13 +120,14 @@ describe('สติกเกอร์ BMB 40×60 — แบบฟอร์มต
     })
     expect(many).toContain('เมนู1')
     expect(many).toContain('เมนู8')
-    // เกิน 4 แถว = ตัดด้วย … (รายการถัดไปไม่ถูกแสดง)
+    // R184 (Owner 2026-12-09): เกิน 4 แถว = เพิ่มแถวแสดงทุกรายการ ห้ามตัดด้วย … / ห้ามทิ้งรายการ
     const over = await buildBmbStickerHtml({
       ...baseOrder,
       items: Array.from({ length: 11 }, (_, i) => ({ product_name: `เมนู${i + 1}`, quantity: 1, unit_price: 0 })),
     })
-    expect(over).toContain('…')
-    expect(over).not.toContain('เมนู9')
+    expect(over).toContain('เมนู9')
+    expect(over).toContain('เมนู11')
+    expect(over).not.toContain('…')
   })
   it('ทั้งใบเสร็จและใบสั่งครัว = buildBmbStickerHtml ผ่าน printViaTransport (source contract)', () => {
     expect(printSrc).toMatch(/await buildBmbStickerHtml\(payload\)/)
@@ -176,6 +177,10 @@ describe('R30 — Niimbot Bluetooth path (driver ภาษาจีน reverse �
     expect(stickerSize(-40, 660).h_px).toBe(660)
     expect(stickerSize(0, 660).w_px).toBe(472)
     expect(stickerSize(0, 660).offset_y_px).toBe(0)
+    // R184: pageH (ความสูงจริงตามเนื้อหายาว) ชนะ faceH — SetPageSize ต้องเท่ากับ PNG ที่ render · ไม่ส่ง = เดิม
+    expect(stickerSize(0, 709, 900).h_px).toBe(900)
+    expect(stickerSize(0, 709, 900).w_px).toBe(472)
+    expect(stickerSize(0, 709, undefined).h_px).toBe(709)
   })
 
   it('describeNiimbotError แปลสถานะหลักเป็นคำไทย', () => {
@@ -194,8 +199,8 @@ describe('R30 — Niimbot Bluetooth path (driver ภาษาจีน reverse �
     expect(admin).toContain('bt-panel')
     expect(admin).toContain('handleBtTest')
     expect(admin).toContain('renderStickerPng(sampleSticker(), off, faceH)')
-    // R33: size ผูกกับ stickerPageHeight (png ↔ SetPageSize ตรงกันเสมอ)
-    expect(btSrc).toContain('stickerSize(opts?.offsetY ?? 0, opts?.faceH)')
+    // R33+R184: size ผูกกับ stickerPageHeight/pageH ตามเนื้อหา (png ↔ SetPageSize ตรงกันเสมอ)
+    expect(btSrc).toContain('stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH)')
     expect(btSrc).toContain('stickerPageHeight')
   })
 })

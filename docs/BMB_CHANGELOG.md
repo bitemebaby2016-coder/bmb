@@ -19,6 +19,22 @@
 
 ---
 
+## R184 — 2026-12-09 — UI ลูกค้า (เอา "(เรียงจากกำไรสูงสุดที่ร้านตั้งค่า)" ออก) + สติกเกอร์ ORDER LIST ไม่ตัดข้อความ ใช้ทุกบรรทัด ทุกรายการ+แอดออน (Owner directive)
+- **ที่มา (Owner):** ① ฝั่งลูกค้า "หน้าไม่ต้องแสดง ในวงเล็บ (เรียงจากกำไรสูงสุดที่ร้านตั้งค่า)" ② สติกเกอร์ "รายละเอียดตั้งเยอะมีบรรทัดทำไมไม่ใช้ทั้งหมด ตัดข้อความทิ้งทำไม ต้องมีทุกรายการรวมถึงแอดออนด้วยสิ" (รูปออเดอร์ BMB-20261209-593: 1 เมนู + แอดออน 3 กลุ่มพิมพ์ได้บรรทัดเดียวล้นขอบ ที่เหลือว่าง)
+- **แก้ (atomic 7 ไฟล์โค้ด + เทส):**
+  - **UI (`AddonCrossSellStrip.tsx`):** หัวข้อเหลือ "✨ ทานคู่กันอร่อยกว่า" อย่างเดียว (ลบวงเล็บกำไร — การเรียงตามกำไรคงเดิมภายใน ไม่โชว์ลูกค้า)
+  - **Form แหล่งเดียว (`stickerForm.ts`):** `packStickerLines` เขียนใหม่ — segment สั้นแพ็กแบบเดิมไม่ตัดกลางคำ · segment ยาว wrap แบบ grapheme (Intl.Segmenter · ไม่ตัดพยัญชนะออกจากสระ/วรรณยุกต์) เติมบรรทัดปัจจุบันก่อนแล้วต่อบรรทัดถัดไปครบทุกตัวอักษร · **เลิกจำกัด 4 บรรทัด/8 รายการ/ตัด '…'** (เดิม segment ยาวไม่ถูก wrap เลย → ล้นขอบกระดาษ) · `stickerFormFields` ใช้ทุก item
+  - **PNG (`stickerPng.ts`):** แถว ORDER LIST = `max(4, จำนวนบรรทัดจริง)` (ออเดอร์ปกติ layout เดิมเป๊ะ) · QR ย่อให้จบในหน้าดวงเดิมก่อน · **เหลือที่ <55px จริง = ยืดหน้าสติกเกอร์เท่าที่ต้องใช้** (`pageH` จาก rect พื้นหลัง) + export `stickerContentPageHeight()` ให้เส้นทางพิมพ์ใช้ความสูงเดียวกับ PNG
+  - **Transport (`niimbotBt.ts` + `printService.ts` + `stickerQueue.ts` + `AdminPrintSettings.tsx`):** เพิ่ม `pageH` ใน `stickerSize`/opts → SetPageSize = ความสูง PNG จริงเสมอ (png ↔ SetPageSize ห้ามเพี้ยน) · HTML mirror: แถวไดนามิกตามเนื้อหา + `.sheet` เป็น `min-height: 58.8mm` (ใบยืดตามเนื้อหายาว ไม่ตัด)
+- **ข้อจำกัดโปร่งใส:** เส้นทาง QZ/dialog ใช้ @page 40×60 ตายตัว — ออเดอร์ยาวมากเส้นทางนั้นอาจแบ่งหน้า (Bluetooth PNG = เส้นทางพิมพ์จริง ครบทุกบรรทัด) · NOTICE ยังคงกติกาเดิม 2 บรรทัด (R74)
+- **เทส:** ใหม่ `r184StickerFullDetails.test.ts` (6) + อัปเดตสัญญาเดิม 3 ไฟล์ (`stickerForm`/`stickerPng`/`bmbSticker`/`r74` mock) ให้ตรงกติกาใหม่โดยไม่ลด scope การเช็กอื่น
+- **Regression:** vitest **302 files/3,435 tests** ผ่าน · `tsc` 0 error · `lint` OK · `build` PASS (PWA v1.3.0)
+- **ตรวจ:** tsc 0 · lint OK · vitest **302/3,435** · build OK (PWA v1.3.0) · client-only (ไม่มี migration/EF)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **DEPLOYED** (client-only — CF Pages auto-deploy หลัง push) · LIVE_TEST_PENDING (Owner: ① หน้าตะกร้าหัวข้อไม่มีวงเล็บกำไร ② พิมพ์สติกเกอร์ออเดอร์ที่มีแอดออนยาว → ครบทุกแอดออนหลายบรรทัด ไม่ตัด)
+- **Evidence:** `docs/vitest_run_2026-12-09_r184_full.log` · `docs/tsc_run_2026-12-09_r184.log` · `docs/build_run_2026-12-09_r184.log`
+
+---
+
 ## R183 — 2026-12-09 — Cross-Date Upsell Guard + AI Warning (R183)
 - **ที่มา (Owner):** "ห้ามแนะนำอัพเซลข้ามวันที่สั่งไม่ได้ในรอบส่งเดียวกัน และถ้าไบท์ในทอล์คทูไบท์แนะนำให้ไบท์เตือนเรื่องวันด้วย" — ป้องกัน AI แนะนำเมนู pre-order ให้ลูกค้าที่กำลังสั่ง same-day (และตรงข้าม) + AI ต้องเตือนวันที่เมื่อมีเมนูข้ามโหมด
 - **แก้ (atomic 3 ไฟล์ — shared core + client AI):**

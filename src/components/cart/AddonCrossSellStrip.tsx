@@ -121,7 +121,7 @@ export function AddonCrossSellStrip() {
 
   return (
     <div className="mb-4 rounded-2xl border border-brand-border bg-white p-3" data-testid="addon-cross-sell">
-      <p className="text-xs font-bold text-brand-accent mb-2">✨ ทานคู่กันอร่อยกว่า (เรียงจากกำไรสูงสุดที่ร้านตั้งค่า)</p>
+      <p className="text-xs font-bold text-brand-accent mb-2">✨ ทานคู่กันอร่อยกว่า</p>
       <div className="flex flex-wrap gap-2">
         {list.map((x) => (
           <button

@@ -1,6 +1,9 @@
 // ============================================
 // Bite Me Baby — R56: แปลงออเดอร์ → ช่องแบบฟอร์มสติกเกอร์ 40×60
 // R66 (Owner 2026-11-04): ORDER LIST เว้นว่างในฟอร์ม 3 บรรทัด · เนื้อหาต่อเนื่องจนล้นแถว
+// R184 (Owner 2026-12-09): "รายละเอียดตั้งเยอะมีบรรทัดทำไมไม่ใช้ทั้งหมด ตัดข้อความทิ้งทำไม
+//   ต้องมีทุกรายการรวมถึงแอดออน" — เลิกจำกัด 4 บรรทัด/8 รายการ/ตัด '…' : wrap เต็มทุกตัวอักษร
+//   ใช้ทุกบรรทัดที่ต้องใช้ (PNG ขยายแถว+หน้าให้เท่าที่จำเป็น · HTML แถวตามเนื้อหา)
 // ============================================
 // แบบฟอร์มใหม่ตามที่ Owner วาดในแอป Nimbot (Templates-BmB · TT40*60-125transparent):
 //   BITE ME BABY · " More Than Dellicious " · เส้นคั่น
@@ -71,11 +74,11 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
 
 /**
  * R66 (Owner): "ORDER LIST เว้นว่างในฟอร์มเทมเพลตเพิ่มเป็น 3 บรรทัด"
- * ⇒ block คงที่ 4 แถว = ป้าย 1 (มีค่าบรรทัดแรก) + เว้นว่าง/ค่า ต่ออีก 3 แถว
+ * ⇒ อย่างน้อย block 4 แถว = ป้าย 1 (มีค่าบรรทัดแรก) + เว้นว่าง/ค่า ต่ออีก 3 แถว (จองที่ขั้นต่ำ)
+ * R184 (Owner 2026-12-09): เนื้อหาเกิน 4 แถว = ใช้แถวเพิ่มตามจริง ห้ามตัดข้อความ/รายการ
  * เนื้อหาไหลต่อเนื่อง (~24 อักขระ/แถว · " · " คั่น) — ไม่ใช่ 1 รายการ 1 บรรทัด
  */
 const ORDER_LIST_PER_LINE = 24
-const ORDER_LIST_MAX_LINES = 4
 /** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
 const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2
@@ -88,7 +91,7 @@ export interface StickerFormFields {
   /** หมวดบริการที่ต้องติ๊ก ● — null = ไม่มีข้อมูล (ไม่ติ๊กวงกลมไหน) */
   service: StickerServiceKey | null
   orderId: string
-  /** ค่าช่อง ORDER LIST — 1..4 บรรทัด (ว่าง = ['-']) · แถวแรกหลัง "ORDER LIST :" ที่เหลือหลัง ":" */
+  /** ค่าช่อง ORDER LIST — 1..N บรรทัดตามเนื้อหาจริง (R184: ไม่จำกัด/ไม่ตัด) · แถวแรกหลัง "ORDER LIST :" ที่เหลือหลัง ":" */
   orderListLines: string[]
   notice: string
   /** R74: ค่าช่อง NOTICE แบ่งเป็น 1..2 บรรทัด (ยาวเกินตัดด้วย '…') — HTML/PNG ใช้ชุดเดียวกัน */
@@ -117,30 +120,78 @@ function dateParts(at: Date | number): { date: string; time: string } {
   }
 }
 
-/** ต่อรายการเป็นบรรทัด ≤ perLine อักขระ · สูงสุด maxLines (R66 = 4) · เกิน = ตัดด้วย '…' */
+/** R184: แยกข้อความไทยเป็น grapheme cluster — ห้ามตัดพยัญชนะออกจากสระ/วรรณยุกต์ที่รวมอยู่ (Segmenter ไม่พร้อม = Array.from) */
+function graphemeClusters(text: string): string[] {
+  const SegCtor = (
+    Intl as unknown as {
+      Segmenter?: new (
+        locale?: string,
+        opts?: { granularity?: string },
+      ) => { segment(t: string): Iterable<{ segment: string }> }
+    }
+  ).Segmenter
+  if (typeof SegCtor === 'function') {
+    try {
+      const seg = new SegCtor('th', { granularity: 'grapheme' })
+      return Array.from(seg.segment(text), (s) => s.segment)
+    } catch {
+      // ตกไปใช้ Array.from ด้านล่าง — การพิมพ์ต้องเดินหน้าต่อเสมอ
+    }
+  }
+  return Array.from(text)
+}
+
+/**
+ * R184 (Owner 2026-12-09): pack ทุก segment เป็นบรรทัด ≤ perLine อักขระ — ใช้ทุกบรรทัดที่ต้องใช้
+ * ห้ามตัดข้อความทิ้ง/ห้ามจำกัดจำนวนบรรทัด (เดิม: สูงสุด 4 บรรทัด + ตัด '…' + segment ยาวเกิน
+ * ไม่ถูก wrap เลยจนล้นขอบกระดาษ)
+ * วิธี: รายการสั้นแพ็กแบบเดิม (ไม่ตัดกลางคำ) · เฉพาะ segment ยาวเกินบรรทัดเดียวเท่านั้นที่
+ * wrap แบบ grapheme ต่อเนื่อง (เติมบรรทัดปัจจุบันก่อนถ้ามีที่เหลือ · ครบทุกตัวอักษร)
+ */
 export function packStickerLines(
   segs: string[],
   perLine = ORDER_LIST_PER_LINE,
-  maxLines = ORDER_LIST_MAX_LINES,
 ): string[] {
+  const width = Math.max(1, perLine)
+  const parts = (segs || []).map((s) => String(s ?? '').trim()).filter(Boolean)
+  if (!parts.length) return ['-']
   const lines: string[] = []
   let cur = ''
-  let i = 0
-  for (; i < segs.length; i++) {
-    const cand = cur ? `${cur} · ${segs[i]}` : segs[i]
-    if (!cur || cand.length <= perLine) { cur = cand; continue }
-    lines.push(cur)
-    if (lines.length >= maxLines) break
-    cur = segs[i]
+  const pushCur = () => {
+    const done = cur.trimEnd()
+    if (done) lines.push(done)
+    cur = ''
   }
-  if (lines.length < maxLines) {
-    if (cur) lines.push(cur)
-    if (i < segs.length && lines.length) lines[lines.length - 1] += ' …'
-  } else if (i < segs.length) {
-    lines[lines.length - 1] += ' …'
+  for (const seg of parts) {
+    if (seg.length <= width) {
+      const cand = cur ? `${cur} · ${seg}` : seg
+      if (cand.length <= width) { cur = cand; continue }
+      pushCur()
+      cur = seg
+      continue
+    }
+    // segment ยาวเกินบรรทัดเดียว: wrap แบบ grapheme (ไม่ตัดพยัญชนะออกจากสระ/วรรณยุกต์)
+    let rest = graphemeClusters(seg)
+    if (cur) {
+      const room = width - (cur.length + 3) // +3 = " · "
+      if (room > 0) {
+        let take = ''
+        while (rest.length > 0 && take.length + rest[0].length <= room) { take += rest[0]; rest = rest.slice(1) }
+        if (take) { cur = `${cur} · ${take}`; pushCur() }
+        else pushCur()
+      } else {
+        pushCur()
+      }
+    }
+    while (rest.length > 0) {
+      let chunk = ''
+      while (rest.length > 0 && chunk.length + rest[0].length <= width) { chunk += rest[0]; rest = rest.slice(1) }
+      if (!chunk) { chunk = rest[0]; rest = rest.slice(1) } // กันลูปไม่จบเมื่อ cluster เดียวยาวกว่า width
+      if (rest.length === 0) { cur = chunk } else { lines.push(chunk) }
+    }
   }
-  if (!lines.length) lines.push('-')
-  return lines
+  pushCur()
+  return lines.length ? lines : ['-']
 }
 
 /**
@@ -229,8 +280,8 @@ export function collectOrderNotices(o: PrintOrderData): string {
 
 /**
  * R151: สรุปแอดออน/ตัวเลือกที่เลือกในแต่ละรายการ (จาก snapshot order_items.customizations.addOns)
- * อยู่ในรูป `[ชื่อกลุ่ม ตัวเลือก/ตัวเลือก (โน้ต)]` — ตัวอักษรยาวถูกตัดตามกติกา 4 บรรทัด
- * (packStickerLines) เดิม · ไม่มี addOns = '' (ไม่กระทบบรรทัดเดิม)
+ * อยู่ในรูป `[ชื่อกลุ่ม ตัวเลือก/ตัวเลือก (โน้ต)]` — R184: ข้อความยาวถูก wrap ต่อเนื่องโดย
+ * (packStickerLines) ไม่ตัดทิ้ง · ไม่มี addOns = '' (ไม่กระทบบรรทัดเดิม)
  */
 export function addonSummaryForPrint(customizations?: Record<string, any> | null): string {
   const raw = customizations && typeof customizations === 'object'
@@ -258,11 +309,10 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
   const { date, time } = dateParts(at)
   const mode = (o.order_mode || '').trim().toUpperCase()
   // R151: ORDER LIST = ชื่อ + จำนวน + แอดออน/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
-  //   เนื้อหาต่อยาวจน 4 บรรทัด (24 ตัว/บรรทัด) แล้วตัดด้วย '…' ตามกติกาเดิม
-  const segs = o.items.slice(0, 8).map(
+  // R184 (Owner 2026-12-09): ทุกรายการ + ทุกแอดออน ห้ามตัด — เดิมจำกัด 8 รายการแรก + ตัด '…'
+  const segs = (o.items ?? []).map(
     (it) => `${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`,
   )
-  if (o.items.length > 8) segs.push('…')
   const name = (o.customer_name || '').trim()
   const phone = (o.customer_phone || '').trim()
   const total = Number(o.total_amount ?? 0)

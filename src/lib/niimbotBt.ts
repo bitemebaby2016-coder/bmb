@@ -64,9 +64,12 @@ export const STICKER_40x60_300DPI: NiimbotSize = { w_px: 472, h_px: 709, offset_
 /**
  * R33: size สำหรับงานที่มีชดเชยฟีด — h_px ต้องเท่ากับความสูง PNG ที่ render ไป (stickerPageHeight)
  * ไม่งั้น imageToPacked ยืดรูปไป fit size = ภาพบี้/เพี้ยน · offset ในรูปทำไปแล้วที่ render → lib offsetY = 0
+ * R184: pageH = ความสูง PNG จริงตามเนื้อหา (stickerContentPageHeight) — เนื้อหายาวล้นหน้าดวงเดิม
+ *   ต้องส่งค่านี้ ไม่งั้น SetPageSize ≠ PNG = รูปบี้/ตัด · ไม่ส่ง = พฤติกรรมเดิม (หน้า = faceH)
  */
-export function stickerSize(offsetY = 0, faceH?: number): NiimbotSize {
-  return { w_px: STICKER_40x60_300DPI.w_px, h_px: stickerPageHeight(offsetY, faceH), offset_y_px: 0 }
+export function stickerSize(offsetY = 0, faceH?: number, pageH?: number): NiimbotSize {
+  const h = pageH && Number.isFinite(pageH) && pageH > 0 ? Math.round(pageH) : stickerPageHeight(offsetY, faceH)
+  return { w_px: STICKER_40x60_300DPI.w_px, h_px: h, offset_y_px: 0 }
 }
 
 let lib: NiimbotLib | null = null
@@ -100,6 +103,8 @@ export interface NiimbotPrintOpts {
   offsetY?: number
   /** R34: ความสูงหน้าดวงจริง (px) — ผูก png ↔ SetPageSize เหมือน offset (default 709) */
   faceH?: number
+  /** R184: ความสูง PNG จริงเมื่อเนื้อหายาวล้นหน้าดวง (stickerContentPageHeight) — ต้องเท่ากับ PNG ที่ render · ไม่ส่ง = ใช้ faceH */
+  pageH?: number
   /** R51: ความเข้มหัวฉีด 1-5 (default 3 = ค่าเดิม) — "ดังแต่ไม่ออก" = ลอง 4-5 */
   density?: number
 }
@@ -112,7 +117,7 @@ export async function niimbotPrintSticker(pngDataUrl: string, opts?: NiimbotPrin
   const N = await loadNiimbot()
   await N.printImage(pngDataUrl, {
     model: B1_PRO_MODEL,
-    size: stickerSize(opts?.offsetY ?? 0, opts?.faceH),
+    size: stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH),
     density: opts?.density ?? 3,
     onProgress: opts?.onProgress,
   })
@@ -122,7 +127,7 @@ export async function niimbotPrintSticker(pngDataUrl: string, opts?: NiimbotPrin
 export async function niimbotPrintStickers(pngDataUrls: string[], opts?: NiimbotPrintOpts): Promise<void> {
   if (pngDataUrls.length === 0) return
   const N = await loadNiimbot()
-  const size = stickerSize(opts?.offsetY ?? 0, opts?.faceH)
+  const size = stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH)
   const density = opts?.density ?? 3
   if (pngDataUrls.length === 1) {
     await N.printImage(pngDataUrls[0], { model: B1_PRO_MODEL, size, density, onProgress: opts?.onProgress })
