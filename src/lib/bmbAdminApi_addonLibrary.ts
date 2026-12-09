@@ -223,6 +223,8 @@ export async function deleteOption(id: string): Promise<boolean> {
 export interface LinkInput {
   maxSelection?: number
   sortOrder?: number
+  /** true = ไม่ recompose ตอนนี้ (ไปเรียก recomposeProductAddons เองหลังอัปเดตครบ — กันอ่านค่าเก่าทับ) */
+  skipRecompose?: boolean
 }
 
 export async function linkGroup(productId: string, groupId: string, opts?: LinkInput): Promise<ProductAddonLink | null> {
@@ -239,7 +241,7 @@ export async function linkGroup(productId: string, groupId: string, opts?: LinkI
     if (opts?.sortOrder !== undefined) set.sort_order = n(opts.sortOrder)
     const { data, error } = await supabase.from('product_addon_groups').update(set).eq('product_id', productId).eq('addon_group_id', groupId).eq('tenant_id', tenant).select().single()
     if (error) { console.error('[linkGroup] update error:', error); return null }
-    await recomposeProductAddons(productId)
+    if (!opts?.skipRecompose) await recomposeProductAddons(productId)
     return data as ProductAddonLink
   }
   const row = {

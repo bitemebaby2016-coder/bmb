@@ -98,6 +98,9 @@ export interface ProductAddon {
   margin_weight?: number;
   /** ลำดับการแสดงของกลุ่มแอดออนในเมนูนี้ (มาจาก product_addon_groups.sort_order) */
   sort_order?: number;
+  /** ช่วงราคาที่แอดมินตั้งให้โชว์ที่หัวกลุ่ม (คำนวณอัตโนมัติจาก option_prices หรือตั้งเองได้) */
+  price_range_min?: number;
+  price_range_max?: number;
 }
 
 // ============================================

@@ -69,9 +69,17 @@ export function composeProductAddons(input: ComposeInput): AddonJson[] {
       .sort((a, b) => num(a.sort_order) - num(b.sort_order))
     const optionNames = groupOpts.map((o) => String(o.name))
     const optionPrices: Record<string, number> = {}
+    // ช่วงราคาที่โชว์หัวกลุ่ม — คำนวณจากราคาตัวเลือกจริงเท่านั้น
+    // (ไม่มี option_prices = ไม่เขียน range → ลูกค้าเห็นราคา effective ของกลุ่ม รองรับโปรให้ถูก)
+    let priceMin: number | undefined
+    let priceMax: number | undefined
     for (const o of groupOpts) {
       const p = num(o.price)
-      if (p > 0) optionPrices[String(o.name)] = p
+      if (p > 0) {
+        optionPrices[String(o.name)] = p
+        if (priceMin === undefined || p < priceMin) priceMin = p
+        if (priceMax === undefined || p > priceMax) priceMax = p
+      }
     }
 
     const maxOverride = num(link.max_selection, -1)
@@ -99,6 +107,8 @@ export function composeProductAddons(input: ComposeInput): AddonJson[] {
       ...(maxLen > 0 ? { max_len: maxLen } : {}),
       ...(crossSell === false ? { cross_sell: false } : {}),
       ...(active === false ? { is_active: false } : {}),
+      ...(priceMin !== undefined && priceMin > 0 ? { price_range_min: priceMin } : {}),
+      ...(priceMax !== undefined && priceMax > 0 ? { price_range_max: priceMax } : {}),
     }
     out.push(json)
   }

@@ -30,6 +30,9 @@ export interface AddonDraft {
   cross_sell: boolean
   /** R151: เพดานความยาว note (0 = ไม่จำกัด) */
   max_len: number
+  /** ช่วงราคาที่โชว์ที่หัวกลุ่ม (คำนวณจาก option_prices หรือตั้งเอง) */
+  price_range_min?: number
+  price_range_max?: number
 }
 
 export function emptyAddonGroup(): AddonDraft {
@@ -47,6 +50,8 @@ export function emptyAddonGroup(): AddonDraft {
     is_active: true,
     cross_sell: true,
     max_len: 0,
+    price_range_min: undefined,
+    price_range_max: undefined,
   }
 }
 
@@ -86,12 +91,14 @@ export function toAddonDrafts(value: unknown): AddonDraft[] {
       is_active: a?.is_active !== false,
       cross_sell: a?.cross_sell !== false,
       max_len: Math.max(0, num(a?.max_len)),
+      price_range_min: a?.price_range_min ? num(a?.price_range_min) : undefined,
+      price_range_max: a?.price_range_max ? num(a?.price_range_max) : undefined,
     }
   })
 }
 
 /** Filter empty rows and map back to the products.addons JSON shape. */
-export function addonDraftsToJson(drafts: AddonDraft[]): Array<Omit<AddonDraft, 'promo_price' | 'cost' | 'margin_weight' | 'option_prices' | 'is_active' | 'cross_sell' | 'max_len'> & { promo_price?: number; cost?: number; margin_weight?: number; option_prices?: Record<string, number>; is_active?: boolean; cross_sell?: boolean; max_len?: number }> {
+export function addonDraftsToJson(drafts: AddonDraft[]): Array<Omit<AddonDraft, 'promo_price' | 'cost' | 'margin_weight' | 'option_prices' | 'is_active' | 'cross_sell' | 'max_len' | 'price_range_min' | 'price_range_max'> & { promo_price?: number; cost?: number; margin_weight?: number; option_prices?: Record<string, number>; is_active?: boolean; cross_sell?: boolean; max_len?: number; price_range_min?: number; price_range_max?: number }> {
   return drafts
     .filter((d) => d.name.trim() !== '')
     .map((d) => {
@@ -118,6 +125,8 @@ export function addonDraftsToJson(drafts: AddonDraft[]): Array<Omit<AddonDraft, 
         ...(d.is_active === false ? { is_active: false } : {}),
         ...(d.cross_sell === false ? { cross_sell: false } : {}),
         ...(Number(d.max_len) > 0 ? { max_len: Number(d.max_len) } : {}),
+        ...(d.price_range_min !== undefined && d.price_range_min > 0 ? { price_range_min: Number(d.price_range_min) } : {}),
+        ...(d.price_range_max !== undefined && d.price_range_max > 0 ? { price_range_max: Number(d.price_range_max) } : {}),
       }
     })
 }
@@ -289,6 +298,30 @@ export function AddonsEditor({ value, onChange }: Props) {
                   onChange={(e) => setGroup(gi, { margin_weight: parseFloat(e.target.value) || 0 })}
                   className="input py-1.5 text-sm"
                   placeholder="0"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-brand-accent mb-1">ราคาขั้นต่ำในกลุ่ม (฿ · โชว์หน้าร้าน)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={group.price_range_min || ''}
+                  data-testid="addon-group-price-min"
+                  onChange={(e) => setGroup(gi, { price_range_min: parseFloat(e.target.value) || 0 })}
+                  className="input py-1.5 text-sm"
+                  placeholder="10"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-brand-accent mb-1">ราคาสูงสุดในกลุ่ม (฿ · โชว์หน้าร้าน)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={group.price_range_max || ''}
+                  data-testid="addon-group-price-max"
+                  onChange={(e) => setGroup(gi, { price_range_max: parseFloat(e.target.value) || 0 })}
+                  className="input py-1.5 text-sm"
+                  placeholder="15"
                 />
               </div>
               <div>

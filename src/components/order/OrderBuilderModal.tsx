@@ -83,6 +83,17 @@ export function OrderBuilderModal() {
     return typeof p === 'number' && p > 0 ? p : effectiveAddonPrice(addon as unknown as Record<string, unknown>)
   }
 
+  function formatAddonPriceRange(addon: ProductAddon): string {
+    const rec = addon as unknown as Record<string, unknown>
+    const min = rec.price_range_min as number | undefined
+    const max = rec.price_range_max as number | undefined
+    if (min !== undefined && max !== undefined && min > 0 && max > 0) {
+      return min === max ? `+฿${min}` : `+฿${min}-${max}`
+    }
+    // fallback to group effective price
+    return `+฿${effectiveAddonPrice(rec)}`
+  }
+
   function selectedCount(addonId: string): number {
     return (addOns[addonId]?.selected ?? []).length
   }
@@ -197,8 +208,9 @@ export function OrderBuilderModal() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">{addon.name}</span>
                     <span className="text-xs text-brand-muted">
-                      +฿{effectiveAddonPrice(addon as unknown as Record<string, unknown>)}
-                      {Number((addon as unknown as Record<string, unknown>).promo_price) > 0 && (
+                      {formatAddonPriceRange(addon)}
+                      {Number((addon as unknown as Record<string, unknown>).promo_price) > 0 &&
+                        Object.keys(((addon as unknown as Record<string, unknown>).option_prices ?? {}) as Record<string, number>).length === 0 && (
                         <s className="ml-1 opacity-60">฿{Number(addon.price) || 0}</s>
                       )}
                     </span>

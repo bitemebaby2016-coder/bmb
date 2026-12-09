@@ -110,4 +110,25 @@ describe('R154 composeProductAddons — mapping library → JSON', () => {
     const out = composeProductAddons({ links: [link({ addon_group_id: 'ghost' })], groups: [group()], options: [opt()] })
     expect(out).toEqual([])
   })
+
+  it('price_range = min/max จากราคาตัวเลือก (โชว์หัวกลุ่มฝั่งลูกค้า +10-15)', () => {
+    const out = composeProductAddons({
+      links: [link()],
+      groups: [group()],
+      options: [
+        opt({ name: 'ไข่', price: 10 }),
+        opt({ id: 'o2', name: 'ชีส', price: 15 }),
+        opt({ id: 'o3', name: 'หมู', price: 12 }),
+      ],
+    })
+    expect(out[0].price_range_min).toBe(10)
+    expect(out[0].price_range_max).toBe(15)
+  })
+
+  it('ไม่มี option_prices = ไม่เขียน price_range (ลูกค้าเห็นราคา effective ของกลุ่ม รองรับโปร)', () => {
+    const out = composeProductAddons({ links: [link()], groups: [group()], options: [opt({ price: 0 })] })
+    const j = out[0] as Record<string, unknown>
+    expect(j).not.toHaveProperty('price_range_min')
+    expect(j).not.toHaveProperty('price_range_max')
+  })
 })

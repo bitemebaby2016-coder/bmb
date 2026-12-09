@@ -8,7 +8,7 @@
 // ============================================
 
 import { useEffect, useState, useRef } from 'react'
-import { listAddonLibrary, linkGroup, unlinkGroup, type AddonLibrary } from '@/lib/bmbAdminApi_addonLibrary'
+import { listAddonLibrary, linkGroup, unlinkGroup, recomposeProductAddons, type AddonLibrary } from '@/lib/bmbAdminApi_addonLibrary'
 import { useAuthStore } from '@/store/authStore'
 import { showToast } from '@/components/ui/ToastContainer'
 
@@ -73,8 +73,11 @@ export function ProductAddonChips({ productId, productName }: Props) {
     newLinks.splice(toIdx, 0, moved)
     setBusy(true)
     for (let i = 0; i < newLinks.length; i++) {
-      await linkGroup(productId, newLinks[i].addon_group_id, { sortOrder: i })
+      // skipRecompose — อัปเดต sort_order ทุกลิงก์ก่อน แล้ว recompose ครั้งเดียวตอนจบ
+      // (recompose ระหว่างลูปอ่านค่าเก่าแล้วเขียนทับ products.addons → ฝั่งลูกค้าไม่เปลี่ยนลำดับ)
+      await linkGroup(productId, newLinks[i].addon_group_id, { sortOrder: i, skipRecompose: true })
     }
+    await recomposeProductAddons(productId)
     setBusy(false)
     setDraggingId(null)
     await reload()
