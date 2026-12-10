@@ -29,6 +29,8 @@
 import { supabase } from './supabase'
 import {
   stickerFormFields,
+  packStickerLines,
+  ORDER_LIST_PER_LINE_COMPACT,
   STICKER_SERVICE_LABELS,
   STICKER_PAID_OPTIONS,
   STICKER_SHIFT_LABELS,
@@ -39,7 +41,7 @@ import {
 } from './stickerForm'
 // N-6/N-9 (Owner 2026-11-05): Bluetooth ตรง (Niimbot) — เส้นทางพิมพ์สติกเกอร์ที่ออกจริง
 import { niimbotSupported, niimbotPrintStickers } from './niimbotBt'
-import { renderStickerPngPages, stickerPageOlCapacities } from './stickerPng'
+import { renderStickerPngPages, stickerPageOlCapacities, stickerPageOlCapacitiesCompact } from './stickerPng'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
@@ -340,18 +342,21 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   // R184: เนื้อหายาวกว่าที่จอง = เพิ่มแถวตามจริงทุกบรรทัด ห้ามตัดรายการ/แอดออน
   // R186 (Owner 2026-12-10): ห้ามล้นดวง — เกินศักยภาพดวงเดียว = แยกใบถัดไปเป็นระบบ
   //   (ศักยภาพจาก stickerPageOlCapacities แหล่งเดียวกับ PNG) · ส่วนท้าย+QR อยู่ใบสุดท้ายเท่านั้น
+  // R187: ขั้นบันไดเดียวกับ PNG — ปกติ → บีบลงใบเดียว (32 ตัว/แถว) → แบ่งใบไร้รอยต่อ (ใบต่อไม่มีโลโก้)
   const caps = stickerPageOlCapacities(f.noticeLines.length, 0, 709)
-  const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean): string => {
+  const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean, compact: boolean): string => {
     const count = padToFour ? Math.max(STICKER_OL_ROWS, lines.length) : lines.length
+    const cls = compact ? ' compact' : ''
     const rows: string[] = []
     for (let i = 0; i < count; i++) {
       const ln = i < lines.length ? lines[i] : ''
-      if (i === 0) {
-        rows.push(`<div class="f col"><b>${continuation ? 'ORDER LIST +' : 'ORDER LIST'}<i>:</i></b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
+      // R187: ใบต่อ — ป้าย "ORDER LIST ต่อ" อยู่หัวใบแล้ว แถวแรกใช้ ':' แบบแถวต่อ (อ่านไหลต่อเนื่อง)
+      if (i === 0 && !continuation) {
+        rows.push(`<div class="f col${cls}"><b>ORDER LIST<i>:</i></b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
       } else if (ln) {
-        rows.push(`<div class="f col cont"><b>:</b><span>${escapeHtml(ln)}</span></div>`)
+        rows.push(`<div class="f col cont${cls}"><b>:</b><span>${escapeHtml(ln)}</span></div>`)
       } else {
-        rows.push(`<div class="f col cont olblank"><b>&nbsp;</b><span>&nbsp;</span></div>`)
+        rows.push(`<div class="f col cont olblank${cls}"><b>&nbsp;</b><span>&nbsp;</span></div>`)
       }
     }
     return rows.join('')
@@ -373,33 +378,41 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
     : `<div class="ph">${STICKER_QR_URL.replace('https://', '')}</div>`
   const brandHtml = `<p class="brand">BITE ME BABY</p><p class="tag">" More Than Dellicious "</p><hr class="rule">`
   const fullHeader = `${brandHtml}<div class="dtrow"><span><b>Date :</b> ${escapeHtml(f.date)}</span><span><b>TIME :</b> ${escapeHtml(f.time)}</span></div><div class="opts mode"><span>${markMode(f.modePreOrder)} Pre-Order</span><span>${markMode(f.modeSameDay)} Same Day</span></div><div class="opts svc"><span>${markSvc('dine_in')} ${STICKER_SERVICE_LABELS.dine_in}</span><span>${markSvc('takeaway')} ${STICKER_SERVICE_LABELS.takeaway}</span><span>${markSvc('pickup')} ${STICKER_SERVICE_LABELS.pickup}</span></div><div class="opts shift"><span>${markShift('morning')} ${STICKER_SHIFT_LABELS.morning}</span><span>${markShift('midday')} ${STICKER_SHIFT_LABELS.midday}</span><span>${markShift('evening')} ${STICKER_SHIFT_LABELS.evening}</span></div><div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>`
-  const contHeader = `${brandHtml}<div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>`
+  // R187: ใบต่อไร้โลโก้ — บรรทัดเดียวบอกการต่อ (เลขท้ายออเดอร์) ไม่มี BITE ME BABY/สโลแกน/ORDER ID เต็มแถว
+  const contHeader = `<div class="f"><b>ORDER LIST ต่อ · ${escapeHtml(f.orderId.slice(-3))}</b></div>`
   const bottomHtml = `${notice}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div><div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>`
   const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
   const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
   const allLines = f.orderListLines
   let bodyHtml: string
   if (allLines.length <= caps.single) {
-    bodyHtml = sheetHtml(fullHeader + olRowsHtml(allLines, false, true) + bottomHtml)
+    bodyHtml = sheetHtml(fullHeader + olRowsHtml(allLines, false, true, false) + bottomHtml)
   } else {
-    // R186: แบ่งใบแบบเดียวกับ PNG — ดวงต้น/กลางจบด้วยเครื่องหมายต่อ · ใบสุดท้ายมีส่วนท้าย+QR
-    // (เว้นอย่างน้อย 1 บรรทัดให้ใบสุดท้ายเสมอ ห้ามใบแรกกลืนหมด)
-    const sheets: string[] = []
-    let idx = 0
-    while (idx < allLines.length) {
-      const remaining = allLines.length - idx
-      const isFirst = sheets.length === 0
-      const lastCap = isFirst ? caps.single : caps.continuation
-      if (remaining <= lastCap || remaining <= 1) {
-        sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(allLines.slice(idx), !isFirst, false) + bottomHtml))
-        break
+    // R187: ขั้นบีบลงใบเดียวก่อน (32 ตัว/แถว — ตรงกับ PNG ทุกประการ) ยังไม่พอค่อยแบ่งใบไร้รอยต่อ
+    const compactLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT)
+    const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, 0, 709)
+    if (compactLines.length <= capsC.single) {
+      bodyHtml = sheetHtml(fullHeader + olRowsHtml(compactLines, false, false, true) + bottomHtml)
+    } else {
+      // R186/R187: แบ่งใบแบบเดียวกับ PNG — ใบต้น/กลางจบด้วยเครื่องหมายต่อ · ใบสุดท้ายมีส่วนท้าย+QR
+      // (เว้นอย่างน้อย 1 บรรทัดให้ใบสุดท้ายเสมอ ห้ามใบแรกกลืนหมด)
+      const sheets: string[] = []
+      let idx = 0
+      while (idx < compactLines.length) {
+        const remaining = compactLines.length - idx
+        const isFirst = sheets.length === 0
+        const lastCap = isFirst ? capsC.single : capsC.continuation
+        if (remaining <= lastCap || remaining <= 1) {
+          sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(compactLines.slice(idx), !isFirst, false, true) + bottomHtml))
+          break
+        }
+        const capHere = isFirst ? capsC.first : capsC.middle
+        const take = Math.max(1, Math.min(remaining - 1, capHere))
+        sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(compactLines.slice(idx, idx + take), !isFirst, false, true) + markerHtml))
+        idx += take
       }
-      const capHere = isFirst ? caps.first : caps.middle
-      const take = Math.max(1, Math.min(remaining - 1, capHere))
-      sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(allLines.slice(idx, idx + take), !isFirst, false) + markerHtml))
-      idx += take
+      bodyHtml = sheets.join('<div style="page-break-after: always"></div>')
     }
-    bodyHtml = sheets.join('<div style="page-break-after: always"></div>')
   }
 
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สติกเกอร์ ${escapeHtml(o.order_number)}</title><style>
@@ -431,6 +444,8 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   .f.nat b { flex: 0 0 auto; margin-right: 2px; }
   /* R66: แถวว่างของ ORDER LIST = จองพื้นที่ 3 บรรทัด · ยืด/หดเองตามพื้นที่ว่าง (ไม่แย่ง QR ไม่ล้น) */
   .f.olblank { flex: 1 1 auto; min-height: 3px; margin: 0; }
+  /* R187: โหมดบีบลงใบเดียว (คู่กับ PNG ฟอนต์ 17px) — แถว ORDER LIST เล็กลง/ชิดขึ้นเฉพาะเมื่อจำเป็น */
+  .f.compact { font-size: 6.8px; margin: .2px 0; }
   .sec { font-size: 8px; font-weight: 700; margin: .4px 0; flex: 0 0 auto; }
   /* R59: แถว [PAID] ใหญ่สุดที่พอดี = 7px (วัด: @7 = 140.75/145px ✓ · @7.8 ล้น) */
   .paid { display: flex; margin: .4px 0; font-size: 7px; white-space: nowrap; flex: 0 0 auto; }
@@ -652,6 +667,22 @@ export function stickerStatusBadge(status: PrintJobStatus | undefined): { cls: s
 export function isStickerOutstanding(orderStatus: string, stickerStatus: PrintJobStatus | undefined): boolean {
   if (orderStatus === 'pending' || orderStatus === 'cancelled' || orderStatus === 'failed') return false
   return stickerStatusBadge(stickerStatus).outstanding
+}
+
+/**
+ * R187 (Owner 2026-12-10): แยกชั้นสถานะสติกเกอร์สำหรับตัวนับ/ตัวกรอง — เดิมนับรวมทุกอย่างที่ยังไม่ printed
+ * จน "🏷 ยังไม่มีงาน" (ออเดอร์เก่า/ยังไม่เคยเข้าคิว) บวมปนกับงานที่พังจริง:
+ * - 'stuck': งานมีอยู่แต่ไม่ printed (requested/sent/acknowledged/failed) = ต้องพิมพ์/พิมพ์ซ้ำตอนนี้
+ * - 'nojob': ออเดอร์รับแล้วแต่ยังไม่มีงานพิมพ์เลย (พิมพ์ครั้งแรกได้จากปุ่ม)
+ * - 'printed': จบงาน · 'na': ออเดอร์ยังไม่ถึงขั้นต้องพิมพ์ (pending/cancelled/failed)
+ * pure — AdminOrders ใช้แยกตัวนับ ❌/🏷 + ตัวกรองแสดงทั้งสองชั้น (กันหลง) แต่ตัวเลขแดงนับเฉพาะ stuck
+ */
+export type StickerQueueState = 'stuck' | 'nojob' | 'printed' | 'na'
+export function stickerQueueState(orderStatus: string, stickerStatus: PrintJobStatus | undefined): StickerQueueState {
+  if (orderStatus === 'pending' || orderStatus === 'cancelled' || orderStatus === 'failed') return 'na'
+  if (stickerStatus === 'printed') return 'printed'
+  if (stickerStatus === undefined) return 'nojob'
+  return 'stuck'
 }
 
 /**

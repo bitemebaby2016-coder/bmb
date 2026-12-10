@@ -31,7 +31,7 @@ import {
 } from '@/lib/printService'
 // N-9 (Owner 2026-11-05): สติกเกอร์ Bluetooth อัตโนมัติหลังขาย POS (เส้นทางเดียวกับหน้าออเดอร์)
 import { stickerRollForOrder, printStickerRoll, describeStickerRollError } from '@/lib/stickerQueue'
-import { niimbotSupported } from '@/lib/niimbotBt'
+import { niimbotSupported, niimbotWarmConnection } from '@/lib/niimbotBt'
 import { SubmitKeyRing } from '@/lib/orderSubmitKey'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
@@ -217,6 +217,9 @@ export function AdminPos() {
     // POS = counter pickup (127); duplicate protection = 124 submit key ring
     const fp = JSON.stringify({ items: input.items, round: input.delivery_round_id, name: input.customer_name, phone: input.customer_phone, pay: input.payment_method, svc: serviceType, seat: seat.trim() })
     const submitKey = submitKeys.current.keyFor(fp)
+    // R187: วอร์มการเชื่อมต่อเครื่องพิมพ์ตั้งแต่จังหวะกดขาย — หน้าต่างเลือก B1 Pro เด้งตอน gesture สด
+    // (เดิมเชื่อมเอาทีหลังผ่าน await หลายชั้น = gesture หมดอายุ พิมพ์อัตโนมัติพังทุกครั้งแบบหน้า Orders)
+    void niimbotWarmConnection()
     const result = await createPosOrder({ ...input, client_submit_key: submitKey } as PosOrderInput)
     if (!result) {
       submitKeys.current.release(fp)

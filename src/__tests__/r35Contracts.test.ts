@@ -27,10 +27,10 @@ describe('R56+R66 · สติกเกอร์ — ค่าหลัง ":" �
     // จุดแปลงเดียว = สองทางพิมพ์ (HTML + PNG) อ่านชุดค่าเดียวกันเสมอ
     expect(stickerSrc).toContain('const f = stickerFormFields(o, at)')
     expect(stickerSrc).toContain('const colX = M + 170')
-    // R186: ป้าย ORDER LIST / ORDER LIST + (ดวงต่อ) — ternary ใน builder (ข้อความป้ายเดิมคงอยู่)
-    expect(stickerSrc).toContain("'ORDER LIST +'")
-    expect(stickerSrc).toContain("text: opts.continuationHeader ? 'ORDER LIST +' : 'ORDER LIST', size: 20, weight: 700")
-    expect(stickerSrc).toContain('x: colX, y, text: ln, size: 19')
+    // R187: ป้าย ORDER LIST (ดวงแรก/เดียว) + หัวดวงต่อไร้โลโก้ "ORDER LIST ต่อ · {เลขท้าย}"
+    expect(stickerSrc).toContain("text: 'ORDER LIST', size: 20, weight: 700")
+    expect(stickerSrc).toContain('ORDER LIST ต่อ ·')
+    expect(stickerSrc).toContain('text: ln, size: olFont')
     // R74+R186: NOTICE ไดนามิก 1-2 บรรทัดผ่าน loop noticeLines[i] — ค่าเดียวกับ HTML
     expect(stickerSrc).toContain('f.noticeLines[i] ?? \'-\', size: 19')
     expect(stickerSrc).toContain('const noticeRowCount = Math.max(1, f.noticeLines.length)')

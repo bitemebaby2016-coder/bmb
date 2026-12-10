@@ -55,9 +55,9 @@ function pageTexts(page: StickerOp[]): string[] {
 }
 
 describe('R186 — ศักยภาพดวง (geometry จริง · แหล่งเดียว PNG/HTML)', () => {
-  it('capacities ที่ 709px: single(notice1)=6 · single(notice2)=5 · first=14 · continuation=10/9 · middle=18', () => {
-    expect(stickerPageOlCapacities(1, 0, STICKER_PX_H)).toEqual({ single: 6, first: 14, continuation: 10, middle: 18 })
-    expect(stickerPageOlCapacities(2, 0, STICKER_PX_H)).toEqual({ single: 5, first: 14, continuation: 9, middle: 18 })
+  it('capacities ที่ 709px: single(notice1)=6 · single(notice2)=5 · first=14 · continuation=12/11 · middle=20 (R187: หัวดวงต่อไร้โลโก้)', () => {
+    expect(stickerPageOlCapacities(1, 0, STICKER_PX_H)).toEqual({ single: 6, first: 14, continuation: 12, middle: 20 })
+    expect(stickerPageOlCapacities(2, 0, STICKER_PX_H)).toEqual({ single: 5, first: 14, continuation: 11, middle: 20 })
   })
 
   it('บรรทัด ORDER LIST ยาวสุด = 28 อักขระ (เต็มคอลัมน์ · เดิม 24 ทิ้งพื้นที่ขวา)', () => {
@@ -110,7 +110,9 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(true)
     expect(pageTexts(pages[0])).not.toContain('[ DELIVERY / CUSTOMER ]')
-    expect(pageTexts(pages[1])).toContain('ORDER LIST +')
+    // R187: ดวงต่อไร้โลโก้ — บรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" ไม่มี BITE ME BABY ซ้ำ
+    expect(pageTexts(pages[1])).toContain('ORDER LIST ต่อ · 999')
+    expect(pageTexts(pages[1])).not.toContain('BITE ME BABY')
     expect(pages[1].some((o) => o.kind === 'qr')).toBe(true)
     expect(pageTexts(pages[1])).toContain('[ DELIVERY / CUSTOMER ]')
   })
@@ -133,7 +135,7 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       total_amount: 300,
     }
     const pages = stickerDrawPages(many)
-    expect(pages.length).toBeGreaterThanOrEqual(3)
+    expect(pages.length).toBeGreaterThanOrEqual(2) // R187: โหมดบีบจุได้มากขึ้น (เดิม ≥3 ที่ tier ปกติ)
     const joined = pages.flatMap(pageTexts).join('')
     expect(joined).toContain('เมนูทดสอบที่ 30')
     expect(joined).not.toContain('…')
@@ -178,7 +180,7 @@ describe('R186 — HTML หลายใบต่อกัน (เส้นทา
     expect((html.match(/class="sheet"/g) || []).length).toBe(2)
     expect(html).toContain('page-break-after: always')
     expect(html).toContain('(มีต่อดวงหน้า)')
-    expect(html).toContain('ORDER LIST +')
+    expect(html).toContain('ORDER LIST ต่อ · 999')
     const spanText = [...html.matchAll(/<span>([^<]*)<\/span>/g)]
       .map((m) => m[1])
       .join('')

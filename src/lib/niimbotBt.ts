@@ -36,6 +36,8 @@ export interface NiimbotPrinterInfo {
 
 interface NiimbotLib {
   isSupported(): boolean
+  /** R187: เชื่อมต่อล่วงหน้า (เด้งหน้าต่างเลือกเครื่องตอน gesture) — พิมพ์ครั้งถัดไปใช้ซ้ำเงียบ ๆ */
+  connect(model?: NiimbotModel): Promise<void>
   identify(model?: NiimbotModel): Promise<NiimbotPrinterInfo>
   printImage(
     url: string,
@@ -95,6 +97,32 @@ export function niimbotSupported(): boolean {
 export async function niimbotIdentify(): Promise<NiimbotPrinterInfo> {
   const N = await loadNiimbot()
   return await N.identify(B1_PRO_MODEL)
+}
+
+/**
+ * R187 (Owner 2026-12-10): วอร์มการเชื่อมต่อเครื่องพิมพ์ "ในจังหวะคลิก" ของแอดมิน
+ * ที่มา: อัตโนมัติหลังรับออเดอร์พังทุกครั้ง (audit 859: sent→failed ใน 1 วินาที) เพราะหน้าต่าง
+ * เลือกอุปกรณ์ของ Chrome เปิดได้เฉพาะช่วง user gesture สด ๆ — เส้นทางอัตโนมัติผ่าน await มา
+ * หลายชั้นก่อนถึงขั้นเชื่อม gesture หมดอายุแล้ว ส่วนไลบรารีจำ device ที่เชื่อมไว้และใช้ซ้ำเงียบ ๆ
+ * (connect ซ้ำขณะเชื่อมอยู่ = คืนทันที ไม่เด้งหน้าต่าง) ⇒ เรียกตอนคลิกเลย งานพิมพ์ภายหลังใช้ต่อได้
+ * ไม่ await ที่จุดเรียก (fire-and-forget) · พัง/ยกเลิก = คืน false และล้างแคชให้กดครั้งหน้าเริ่มใหม่
+ * (งานพิมพ์จริงจะลองเชื่อมเองอีกครั้งและฟ้องผู้ใช้ตรง ๆ ตามเดิม)
+ */
+let warmPromise: Promise<boolean> | null = null
+export function niimbotWarmConnection(): Promise<boolean> {
+  if (!warmPromise) {
+    warmPromise = (async () => {
+      try {
+        const N = await loadNiimbot()
+        await N.connect(B1_PRO_MODEL)
+        return true
+      } catch {
+        warmPromise = null
+        return false
+      }
+    })()
+  }
+  return warmPromise
 }
 
 export interface NiimbotPrintOpts {

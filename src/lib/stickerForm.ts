@@ -81,6 +81,8 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
  * เนื้อหาไหลต่อเนื่อง (" · " คั่น) — ไม่ใช่ 1 รายการ 1 บรรทัด
  */
 export const ORDER_LIST_PER_LINE = 28
+/** R187: โหมดบีบลงดวงเดียว — กว้างขึ้น 32 อักขระ/แถว (คู่กับฟอนต์ 17px/ช่องไฟ 26px ฝั่ง stickerPng) */
+export const ORDER_LIST_PER_LINE_COMPACT = 32
 /** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
 const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2
@@ -95,6 +97,8 @@ export interface StickerFormFields {
   orderId: string
   /** ค่าช่อง ORDER LIST — 1..N บรรทัดตามเนื้อหาจริง (R184: ไม่จำกัด/ไม่ตัด) · แถวแรกหลัง "ORDER LIST :" ที่เหลือหลัง ":" */
   orderListLines: string[]
+  /** R187: segments ดิบ (strip emoji แล้ว) ก่อน pack — ตัววาดเลือกแพ็กใหม่ที่ความกว้างโหมดบีบ (32) ได้เอง */
+  orderListSegs: string[]
   notice: string
   /** R74: ค่าช่อง NOTICE แบ่งเป็น 1..2 บรรทัด (ยาวเกินตัดด้วย '…') — HTML/PNG ใช้ชุดเดียวกัน */
   noticeLines: string[]
@@ -156,8 +160,10 @@ function graphemeClusters(text: string): string[] {
  * R184 (Owner 2026-12-09): pack ทุก segment เป็นบรรทัด ≤ perLine อักขระ — ใช้ทุกบรรทัดที่ต้องใช้
  * ห้ามตัดข้อความทิ้ง/ห้ามจำกัดจำนวนบรรทัด (เดิม: สูงสุด 4 บรรทัด + ตัด '…' + segment ยาวเกิน
  * ไม่ถูก wrap เลยจนล้นขอบกระดาษ)
- * วิธี: รายการสั้นแพ็กแบบเดิม (ไม่ตัดกลางคำ) · เฉพาะ segment ยาวเกินบรรทัดเดียวเท่านั้นที่
- * wrap แบบ grapheme ต่อเนื่อง (เติมบรรทัดปัจจุบันก่อนถ้ามีที่เหลือ · ครบทุกตัวอักษร)
+ * R187 (Owner 2026-12-10): "ใช้พื้นที่ให้เต็มบรรทัดที่สุด" — เปลี่ยนเป็น stream เต็มบรรทัด:
+ * ต่อข้อความทั้งหมดเป็นสายเดียวแล้วตัดทุก perLine อักขระ · เลือกจุดตัดที่ตัวคั่น " · "/"ช่องว่าง"
+ * ใกล้ขอบแถวสุด (ภายใน 8 อักขระสุดท้าย) ก่อน ไม่งั้นตัดตรงตามความกว้าง (grapheme ไม่ฉีกพยัญชนะ)
+ * ครบทุกตัวอักษร (เฉพาะตัวคั่นช่องว่างที่ตกขอบบรรทัดถูกข้าม) — เลิกบรรทัดสั้นกุดเพราะรายการถัดไปยัดไม่พอ
  */
 export function packStickerLines(
   segs: string[],
@@ -166,42 +172,37 @@ export function packStickerLines(
   const width = Math.max(1, perLine)
   const parts = (segs || []).map((s) => String(s ?? '').trim()).filter(Boolean)
   if (!parts.length) return ['-']
+  const clusters = graphemeClusters(parts.join(' · '))
   const lines: string[] = []
-  let cur = ''
-  const pushCur = () => {
-    const done = cur.trimEnd()
-    if (done) lines.push(done)
-    cur = ''
-  }
-  for (const seg of parts) {
-    if (seg.length <= width) {
-      const cand = cur ? `${cur} · ${seg}` : seg
-      if (cand.length <= width) { cur = cand; continue }
-      pushCur()
-      cur = seg
-      continue
-    }
-    // segment ยาวเกินบรรทัดเดียว: wrap แบบ grapheme (ไม่ตัดพยัญชนะออกจากสระ/วรรณยุกต์)
-    let rest = graphemeClusters(seg)
-    if (cur) {
-      const room = width - (cur.length + 3) // +3 = " · "
-      if (room > 0) {
-        let take = ''
-        while (rest.length > 0 && take.length + rest[0].length <= room) { take += rest[0]; rest = rest.slice(1) }
-        if (take) { cur = `${cur} · ${take}`; pushCur() }
-        else pushCur()
-      } else {
-        pushCur()
+  let start = 0
+  while (start < clusters.length) {
+    // ข้ามตัวคั่นขึ้นต้นบรรทัดใหม่ (ช่องว่าง/· ที่เหลือจากรอยต่อ) — ไม่ใช่เนื้อหา
+    while (start < clusters.length && (clusters[start] === ' ' || clusters[start] === '·')) start++
+    if (start >= clusters.length) break
+    // หาปลายบรรทัดที่ยาวสุด ≤ width (นับหน่วยโค้ดต่อ grapheme cluster)
+    let end = start
+    let len = 0
+    while (end < clusters.length && len + clusters[end].length <= width) { len += clusters[end].length; end++ }
+    if (end === start) end = start + 1 // cluster เดียวยาวกว่า width (กันลูปไม่จบ)
+    if (end < clusters.length) {
+      // เลือกจุดตัดที่ตัวคั่นใกล้ขอบแถวสุด: ตัวคั่นสุดท้ายที่ทำให้ส่วนหัวในช่วง [width-8, width]
+      let acc = 0
+      let br = -1
+      for (let k = start; k < end; k++) {
+        if ((clusters[k] === ' ' || clusters[k] === '·') && acc >= width - 8 && acc > 0) br = k
+        acc += clusters[k].length
+      }
+      if (br > start) {
+        const done = clusters.slice(start, br).join('').trimEnd()
+        if (done) lines.push(done)
+        start = br
+        continue
       }
     }
-    while (rest.length > 0) {
-      let chunk = ''
-      while (rest.length > 0 && chunk.length + rest[0].length <= width) { chunk += rest[0]; rest = rest.slice(1) }
-      if (!chunk) { chunk = rest[0]; rest = rest.slice(1) } // กันลูปไม่จบเมื่อ cluster เดียวยาวกว่า width
-      if (rest.length === 0) { cur = chunk } else { lines.push(chunk) }
-    }
+    const done = clusters.slice(start, end).join('').trimEnd()
+    if (done) lines.push(done)
+    start = end
   }
-  pushCur()
   return lines.length ? lines : ['-']
 }
 
@@ -340,6 +341,7 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
     service: detectStickerService(o),
     orderId: o.order_number || '-',
     orderListLines: packStickerLines(segs),
+    orderListSegs: segs,
     notice,
     // R74: NOTICE แบ่ง 2 บรรทัด (ยาวเกินตัด) — ใช้ชุดเดียวกันทั้ง HTML/PNG
     noticeLines: splitNoticeLines(notice),

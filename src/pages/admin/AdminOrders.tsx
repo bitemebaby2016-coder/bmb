@@ -13,12 +13,12 @@ import {
 import {
   loadPrinterSettings, runAutoPrint, printOrderTicket, describePrinterTarget, buildPrintOrderData,
   resolveStickerShift, beginStickerPrintJob, finishStickerPrintJob, fetchStickerJobStatuses,
-  stickerStatusBadge, isStickerOutstanding,
+  stickerStatusBadge, isStickerOutstanding, stickerQueueState,
   type PrintJobType, type PrintJobStatus,
 } from '@/lib/printService'
 // R31: คิวสติกเกอร์ Bluetooth อัตโนมัติ (1 ดวง/ชิ้น ต่อคิว) + แปล error ไทย
 import { stickerRollForOrder, printStickerRoll, describeStickerRollError } from '@/lib/stickerQueue'
-import { niimbotSupported } from '@/lib/niimbotBt'
+import { niimbotSupported, niimbotWarmConnection } from '@/lib/niimbotBt'
 import type { DeliveryAssignmentLiteRow } from '@/lib/bmbAdminApi_orders'
 import { getProductsAdmin } from '@/lib/bmbAdminApi_products'
 import { summarizeOrderProfit, formatBaht, formatPct, type CostInput } from '@/lib/marginCalc'
@@ -260,6 +260,10 @@ export function AdminOrders() {
       setSlipGate(orderNumber)
       return
     }
+    // R187: วอร์มการเชื่อมต่อเครื่องพิมพ์ "ตอนนี้" ขณะ gesture ยังสด — หน้าต่างเลือก B1 Pro
+    // เด้งในจังหวะคลิกนี้ครั้งเดียว งานพิมพ์อัตโนมัติภายหลังใช้การเชื่อมต่อเดิมเงียบ ๆ
+    // (เดิม: เชื่อมตอนพิมพ์หลัง await หลายชั้น gesture หมดอายุ → พังทุกครั้ง)
+    void niimbotWarmConnection()
     await acceptOrderCore(orderNumber)
   }
 
@@ -286,6 +290,8 @@ export function AdminOrders() {
   // R21 (Owner ask #3): กด "ยืนยันสลิป & รับออเดอร์" ในประตู — ยืนยันเงินด้วย
   // canonical RPC ตัวเดิม (confirm_offline_payment) ก่อน แล้วค่อยรับออเดอร์
   async function handleSlipGateConfirm(orderNumber: string) {
+    // R187: วอร์มเครื่องพิมพ์ในจังหวะคลิกนี้เลย (ก่อน await ยืนยันเงิน) — เหตุผลเดียวกับ handleAcceptOrder
+    void niimbotWarmConnection()
     setSlipGate(null)
     await handleConfirmPayment(orderNumber)
     await acceptOrderCore(orderNumber)
@@ -521,9 +527,16 @@ export function AdminOrders() {
   // W4-A: server already filtered the current page — no client re-filter.
   // R185: ตัวกรอง "ค้างพิมพ์สติกเกอร์" เป็น client filter บนหน้าปัจจุบันเท่านั้น
   // (สถานะสติกเกอร์โหลดแบบ batch ต่อหน้า — ป้ายบอกขอบเขต "(หน้านี้)" ชัด ไม่โม้ว่าครบทั้งระบบ)
-  const stickerPendingCount = orders.filter((o) => isStickerOutstanding(o.status, stickerStatusByOrder[o.order_number])).length
+  // R187: แยกชั้นตัวนับ — 'stuck' (งานมีอยู่ไม่ printed = พัง/ค้าง ต้องแก้ตอนนี้) vs 'nojob'
+  // (รับแล้วแต่ยังไม่มีงานพิมพ์) — เดิมนับรวมจน 🏷 บวมปนงานพังจริง · กรองยังแสดงทั้งคู่ (กันหลง)
+  const stickerStuckCount = orders.filter((o) => stickerQueueState(o.status, stickerStatusByOrder[o.order_number]) === 'stuck').length
+  const stickerNojobCount = orders.filter((o) => stickerQueueState(o.status, stickerStatusByOrder[o.order_number]) === 'nojob').length
+  const stickerPendingCount = stickerStuckCount + stickerNojobCount
   const filteredOrders = stickerOnlyPending
-    ? orders.filter((o) => isStickerOutstanding(o.status, stickerStatusByOrder[o.order_number]))
+    ? orders.filter((o) => {
+        const qs = stickerQueueState(o.status, stickerStatusByOrder[o.order_number])
+        return qs === 'stuck' || qs === 'nojob'
+      })
     : orders
 
   // STEP 3B-2B: PRE_ORDER queue grouping (display only — canonical spine columns)
@@ -606,19 +619,19 @@ export function AdminOrders() {
           className={`px-4 py-2 rounded-full font-medium whitespace-nowrap transition-all text-sm ${
             stickerOnlyPending
               ? 'bg-amber-600 text-white'
-              : stickerPendingCount > 0
+              : stickerStuckCount > 0
                 ? 'bg-amber-100 text-amber-900 border border-amber-500'
                 : 'bg-brand-surface text-brand-accent hover:bg-brand-bg'
           }`}
         >
-          🏷 ค้างพิมพ์สติกเกอร์ (<span data-testid="sticker-pending-count">{stickerPendingCount}</span>)
+          🏷 ค้างพิมพ์สติกเกอร์ (❌ <span data-testid="sticker-pending-count">{stickerStuckCount}</span> · ไม่มีงาน <span data-testid="sticker-nojob-count">{stickerNojobCount}</span>)
         </button>
       </div>
 
-      {/* R185: แถบเตือนค้างพิมพ์ — เห็นทันทีที่เข้าหน้า ไม่ต้องกวาดตาทุกการ์ด */}
+      {/* R185/R187: แถบเตือนค้างพิมพ์ — แยกชั้นชัด (งานค้าง/พัง vs ยังไม่มีงาน) + บอกขอบเขตสโคปวันที่ */}
       {stickerPendingCount > 0 && !stickerOnlyPending && (
         <div className="card mb-3 border border-amber-400 bg-amber-50 text-sm text-amber-900" data-testid="sticker-pending-banner">
-          ⚠️ มีออเดอร์ค้างพิมพ์สติกเกอร์ <b>{stickerPendingCount} ออเดอร์</b> ในหน้านี้ — กดปุ่ม “🏷 ค้างพิมพ์สติกเกอร์” ด้านบนเพื่อกรองดูเฉพาะที่ค้าง หรือกด “🖨 พิมพ์สติกเกอร์” ที่การ์ดออเดอร์ได้เลย
+          ⚠️ ในหน้านี้มีออเดอร์ค้างพิมพ์สติกเกอร์: <b>❌ เกินคิว/พิมพ์ไม่สำเร็จ {stickerStuckCount} ออเดอร์</b> · 🏷 ยังไม่มีงานพิมพ์ {stickerNojobCount} ออเดอร์ (นับในสโคปวันที่เลือกด้านบน — ย้อนหลังดูที่แท็บเดือน) — กดปุ่ม “🏷 ค้างพิมพ์สติกเกอร์” เพื่อกรองดู หรือกด “🖨 พิมพ์สติกเกอร์” ที่การ์ดออเดอร์ได้เลย
         </div>
       )}
 

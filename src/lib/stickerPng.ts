@@ -9,6 +9,8 @@
 import type { PrintOrderData } from './printService'
 import {
   stickerFormFields,
+  packStickerLines,
+  ORDER_LIST_PER_LINE_COMPACT,
   STICKER_SERVICE_LABELS,
   STICKER_SERVICE_KEYS,
   STICKER_PAID_OPTIONS,
@@ -86,15 +88,16 @@ export type StickerOp =
 /**
  * R186: วาด 1 ดวงจากฟอร์มที่ pack มาแล้ว — ประเภทดวงกำหนดหัว/ท้าย:
  * - full header (ดวงแรก/ดวงเดียว): Date·Mode·Service·Shift + ORDER ID
- * - continuation header (ดวงต่อ): ORDER ID แถวเดียว + ป้าย "ORDER LIST +"
+ * - continuation header (ดวงต่อ): **ไม่มีโลโก้** — บรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" แล้ว ORDER LIST ต่อทันที
  * - withBottom (ดวงสุดท้าย/ดวงเดียว): NOTICE(ไดนามิก 1-2 แถว)→ลูกค้า→ยอด→จ่าย→QR
  * - ไม่ withBottom (ดวงต้น/กลาง): เครื่องหมาย "(มีต่อดวงหน้า)" แทนส่วนท้าย+QR
+ * - compact (R187): เฉพาะ ORDER LIST ใช้ฟอนต์ 17 / ช่องไฟ 26 / กว้าง 32 — ลงดวงเดียวก่อนแบ่งดวงเสมอ
  * หน้าคงที่ = face เสมอ (R186: เลิกยืดหน้าแบบ R184 — กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา)
  */
 function buildStickerPageOps(
   f: StickerFormFields,
   olLines: string[],
-  opts: { continuationHeader: boolean; withBottom: boolean; padToFour: boolean },
+  opts: { continuationHeader: boolean; withBottom: boolean; padToFour: boolean; compact: boolean },
   off: number,
   face: number,
 ): StickerOp[] {
@@ -107,22 +110,26 @@ function buildStickerPageOps(
   // คอลัมน์ค่า = 15.5mm (ตรงกับ .f.col ฝั่ง HTML) — ป้ายชิดซ้าย · ':' ชิดขวาของคอลัมน์
   const colX = M + 170
   const colonX = colX - 9
+  // R187: โหมดบีบลงดวงเดียว — เฉพาะบล็อก ORDER LIST ใช้ช่องไฟ 26 / ตัว 17 (แถวอื่นคงเดิม ROW=30)
+  const olRowH = opts.compact ? 26 : ROW
+  const olFont = opts.compact ? 17 : 19
 
-  // R66 (Owner): ไม่ใส่สโตรค 3 คำ — BITE ME BABY · [ DELIVERY / CUSTOMER ] · SCAN FOR MORE = fill อย่างเดียว
-  ops.push({ kind: 'text', x: cx, y: M + 30, text: 'BITE ME BABY', size: 34, weight: 800, align: 'center', noStroke: true })
-  ops.push({ kind: 'text', x: cx, y: M + 60, text: '" More Than Dellicious "', size: 16, align: 'center', family: 'Georgia', italic: true })
-  ops.push({ kind: 'line', x1: M, y1: M + 68, x2: W - M, y2: M + 68, w: 2 })
-
-  // R73 (Owner 2026-11-05): ทุกบรรทัดก่อน QR ห่างกันคงที่ ROW=30 ทุกแถว (brand → [PAID]
-  //   เข้าตารางเดียวกัน · เดิม tag/Date เริ่มนอกจังหวะ = ช่องไฟไม่เท่ากัน)
-  let y = M + 90 // Date (แถวที่ 3 ของตาราง — brand M+30 · tag M+60 · Date M+90)
+  let y: number
   if (opts.continuationHeader) {
-    // R186 ดวงต่อ: หัวสั้น — ORDER ID แถวเดียว (Date/Mode/Service/Shift อยู่ดวงแรกครบ) · ORDER LIST เริ่มแถวถัดไปทันที
-    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 20, weight: 700 })
-    ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
-    ops.push({ kind: 'text', x: colX, y, text: f.orderId, size: 20 })
-    y += ROW
+    // R187 (Owner 2026-12-10): ดวงต่อไร้โลโก้ — ไม่มี BITE ME BABY/สโลแกน/ORDER ID เต็มแถว
+    // เหลือบรรทัดเดียวบอกว่าต่อจากดวงไหน แล้ว ORDER LIST ต่อทันที (อ่านต่อเนื่องเหมือนใบเดียว)
+    y = M + 26
+    ops.push({ kind: 'text', x: M, y, text: `ORDER LIST ต่อ · ${f.orderId.slice(-3)}`, size: 17, weight: 700 })
+    y += olRowH
   } else {
+    // R66 (Owner): ไม่ใส่สโตรค 3 คำ — BITE ME BABY · [ DELIVERY / CUSTOMER ] · SCAN FOR MORE = fill อย่างเดียว
+    ops.push({ kind: 'text', x: cx, y: M + 30, text: 'BITE ME BABY', size: 34, weight: 800, align: 'center', noStroke: true })
+    ops.push({ kind: 'text', x: cx, y: M + 60, text: '" More Than Dellicious "', size: 16, align: 'center', family: 'Georgia', italic: true })
+    ops.push({ kind: 'line', x1: M, y1: M + 68, x2: W - M, y2: M + 68, w: 2 })
+
+    // R73 (Owner 2026-11-05): ทุกบรรทัดก่อน QR ห่างกันคงที่ ROW=30 ทุกแถว (brand → [PAID]
+    //   เข้าตารางเดียวกัน · เดิม tag/Date เริ่มนอกจังหวะ = ช่องไฟไม่เท่ากัน)
+    y = M + 90 // Date (แถวที่ 3 ของตาราง — brand M+30 · tag M+60 · Date M+90)
     // Date : …            TIME : …
     ops.push({ kind: 'text', x: M, y, text: 'Date :', size: 20, weight: 700 })
     ops.push({ kind: 'text', x: M + 84, y, text: f.date, size: 20 })
@@ -152,14 +159,15 @@ function buildStickerPageOps(
   const olRowCount = opts.padToFour ? Math.max(ORDER_LIST_ROWS, olLines.length) : olLines.length
   for (let i = 0; i < olRowCount; i++) {
     const ln = olLines[i] ?? ''
-    if (i === 0) {
-      ops.push({ kind: 'text', x: M, y, text: opts.continuationHeader ? 'ORDER LIST +' : 'ORDER LIST', size: 20, weight: 700 })
+    // R187: ดวงต่อ — ป้ายบอกการต่ออยู่บรรทัดหัวด้านบนแล้ว แถวแรกใช้ ':' แบบแถวต่อ (อ่านไหลต่อเนื่อง)
+    if (i === 0 && !opts.continuationHeader) {
+      ops.push({ kind: 'text', x: M, y, text: 'ORDER LIST', size: 20, weight: 700 })
       ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
     } else if (ln) {
       ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
     }
-    if (ln) ops.push({ kind: 'text', x: colX, y, text: ln, size: 19 })
-    y += ROW
+    if (ln) ops.push({ kind: 'text', x: colX, y, text: ln, size: olFont })
+    y += olRowH
   }
   if (!opts.withBottom) {
     // R186 ดวงต้น/กลาง: ส่วนท้าย (NOTICE/ลูกค้า/ยอด/QR) อยู่ดวงสุดท้ายเท่านั้น — ดวงนี้จบด้วยเครื่องหมายต่อ
@@ -252,13 +260,17 @@ function buildStickerPageOps(
   return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
 }
 
+/** R187: โหมดบีบ — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
+export const STICKER_OL_ROW_COMPACT = 26
+
 /**
  * R186 (Owner 2026-12-10): ศักยภาพบรรทัด ORDER LIST ของแต่ละแบบดวง — คำนวณจาก geometry จริง
  * (ROW=30 · ดวงเดียวต้องเหลือที่ให้ส่วนท้าย+QR ขั้นต่ำสแกนได้ + ขอบล่าง 5% · ดวงต้น/กลางมีแค่เครื่องหมายต่อ)
  * - single: ลงดวงเดียวครบ (มีส่วนท้าย+QR)
  * - first: ดวงแรกแบบแบ่งดวง (หัวเต็ม + ORDER LIST + เครื่องหมายต่อ)
- * - continuation: ดวงต่อแบบสุดท้าย (หัวสั้น + ORDER LIST + ส่วนท้าย+QR)
- * - middle: ดวงต่อแบบกลาง (หัวสั้น + ORDER LIST + เครื่องหมายต่อ)
+ * - continuation: ดวงต่อแบบสุดท้าย (หัวไร้โลโก้ + ORDER LIST + ส่วนท้าย+QR)
+ * - middle: ดวงต่อแบบกลาง (หัวไร้โลโก้ + ORDER LIST + เครื่องหมายต่อ)
+ * R187: contOlY ย้ายตามหัวไร้โลโก้ใหม่ (บรรทัด "ORDER LIST ต่อ · …" ที่ M+26 แล้ว ORDER LIST ทันที)
  * pure — HTML (printService) ใช้ชุดเดียวกัน ห้ามคำนวณซ้ำแยกทาง
  */
 export function stickerPageOlCapacities(
@@ -273,7 +285,7 @@ export function stickerPageOlCapacities(
   // baseline ของ [PAID] สูงสุดที่ QR ขั้นต่ำ+ช่องว่าง+ขอบล่างยังลงหน้าดวงได้พอดี
   const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
   const firstOlY = M + 90 + ROW * 5 // Date·Mode·Service·Shift·ORDER ID = 5 แถวก่อน ORDER LIST
-  const contOlY = M + 90 + ROW // ดวงต่อ: ORDER ID แถวเดียว → ORDER LIST แถวถัดไป
+  const contOlY = M + 26 + ROW // R187 ดวงต่อ: บรรทัดหัวไร้โลโก้ (M+26) → ORDER LIST แถวถัดไป
   const noticeSpan = ROW * Math.max(1, noticeRows)
   const bottomSpan = ROW * 4 // NOTICE จบ → sec(0) Attn(+30) Add(+60) TOTAL(+90) [PAID](+120)
   const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / ROW))
@@ -285,10 +297,37 @@ export function stickerPageOlCapacities(
 }
 
 /**
- * R186 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N — ลงดวงเดียวได้ = 1 ดวง layout เดิม
- * เกินศักยภาพ = แบ่งดวงถัดไปเป็นระบบ (ดวงต้น/กลางจบด้วย "(มีต่อดวงหน้า)" · ดวงต่อหัวสั้น
- * "ORDER LIST +" · ส่วนท้าย+QR อยู่ดวงสุดท้ายเท่านั้น) — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
- * (R184 ที่ยืดหน้า = กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา — ยกเลิกแนวทางนั้น)
+ * R187: ศักยภาพโหมดบีบ (ORDER LIST ช่องไฟ 26px · ส่วนอื่นคง ROW=30) — ใช้เมื่อเกินศักยภาพปกติ
+ * เป้าหมาย: ลงดวงเดียวให้ได้ก่อนแบ่งดวง (859 ลงดวงเดียวแม้ NOTICE 2 แถว) · pure
+ */
+export function stickerPageOlCapacitiesCompact(
+  noticeRows: number,
+  offsetY = 0,
+  faceH = STICKER_PX_H,
+): { single: number; first: number; continuation: number; middle: number } {
+  const off = clampFeedOffset(offsetY)
+  const face = clampFaceHeight(faceH)
+  const reserve = Math.round(face * STICKER_BOTTOM_PCT)
+  const QR_MIN = 55
+  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
+  const firstOlY = M + 90 + ROW * 5
+  const contOlY = M + 26 + STICKER_OL_ROW_COMPACT
+  const noticeSpan = ROW * Math.max(1, noticeRows)
+  const bottomSpan = ROW * 4
+  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_COMPACT))
+  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_COMPACT))
+  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / STICKER_OL_ROW_COMPACT))
+  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / STICKER_OL_ROW_COMPACT))
+  return { single, first, continuation, middle }
+}
+
+/**
+ * R186/R187 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N เป็นขั้นบันได ไม่ล้นดวง ไม่ตัดข้อความ
+ * 1) ปกติ (28 ตัว/แถว · ช่องไฟ 30): ลงดวงเดียวได้ = layout เดิมเป๊ะ
+ * 2) บีบ (32 ตัว/แถว · ORDER LIST ช่องไฟ 26/ตัว 17): ยังลงดวงเดียวได้ = 1 ดวง (859 อยู่ขั้นนี้)
+ * 3) แบ่งดวงไร้รอยต่อ: ดวงต้น/กลางเต็มศักยภาพโหมดบีบ + "(มีต่อดวงหน้า)" ·
+ *    ดวงต่อ**ไม่มีโลโก้** มีบรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" แล้วเนื้อหาต่อทันที ·
+ *    ส่วนท้าย+QR อยู่ดวงสุดท้ายเท่านั้น — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
  * pure (drawList เป็น pure) · แต่ละดวงสูง = face เสมอ (batch พิมพ์ทีเดียวได้)
  */
 export function stickerDrawPages(
@@ -300,10 +339,14 @@ export function stickerDrawPages(
   const off = clampFeedOffset(offsetY)
   const face = clampFaceHeight(faceH)
   const f = stickerFormFields(o, at)
-  const caps = stickerPageOlCapacities(f.noticeLines.length, off, face)
-  const lines = f.orderListLines
+  const capsN = stickerPageOlCapacities(f.noticeLines.length, off, face)
+  if (f.orderListLines.length <= capsN.single) {
+    return [buildStickerPageOps(f, f.orderListLines, { continuationHeader: false, withBottom: true, padToFour: true, compact: false }, off, face)]
+  }
+  const lines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT)
+  const caps = stickerPageOlCapacitiesCompact(f.noticeLines.length, off, face)
   if (lines.length <= caps.single) {
-    return [buildStickerPageOps(f, lines, { continuationHeader: false, withBottom: true, padToFour: true }, off, face)]
+    return [buildStickerPageOps(f, lines, { continuationHeader: false, withBottom: true, padToFour: false, compact: true }, off, face)]
   }
   const pages: StickerOp[][] = []
   let idx = 0
@@ -313,13 +356,13 @@ export function stickerDrawPages(
     const lastCap = isFirst ? caps.single : caps.continuation
     if (remaining <= lastCap || remaining <= 1) {
       // ดวงสุดท้ายของชุด: ส่วนท้าย+QR อยู่ที่นี่เท่านั้น (remaining<=1 = เคสขอบศักยภาพติดลบจาก offset ใหญ่)
-      pages.push(buildStickerPageOps(f, lines.slice(idx), { continuationHeader: !isFirst, withBottom: true, padToFour: false }, off, face))
+      pages.push(buildStickerPageOps(f, lines.slice(idx), { continuationHeader: !isFirst, withBottom: true, padToFour: false, compact: true }, off, face))
       break
     }
     // ดวงต้น/กลาง: เต็มศักยภาพของดวงนั้น แต่เว้นอย่างน้อย 1 บรรทัดให้ดวงสุดท้ายเสมอ (ห้ามกลืนหมด)
     const capHere = isFirst ? caps.first : caps.middle
     const take = Math.max(1, Math.min(remaining - 1, capHere))
-    pages.push(buildStickerPageOps(f, lines.slice(idx, idx + take), { continuationHeader: !isFirst, withBottom: false, padToFour: false }, off, face))
+    pages.push(buildStickerPageOps(f, lines.slice(idx, idx + take), { continuationHeader: !isFirst, withBottom: false, padToFour: false, compact: true }, off, face))
     idx += take
   }
   return pages

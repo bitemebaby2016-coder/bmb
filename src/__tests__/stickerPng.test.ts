@@ -54,8 +54,10 @@ describe('stickerDrawList — layout บนผืน 472×709 (40×60 @300dpi)',
     // แบบใหม่ (ตามภาพ Owner) = ไม่มี 3 บรรทัดไทยใต้ QR เหมือนแบบเก่า
     expect(t).not.toContain('รายละเอียดการซื้อ')
     expect(t).toContain('Thank You for love !')
-    expect(t).toContain('ข้าวมันไก่ x1')
-    expect(t).toContain('น้ำชา x2 (ไม่หวาน)')
+    // R187: stream เต็มบรรทัด — ข้อความรายการต่อกันในบรรทัดเดียวได้ ไม่ใช่ op ต่อรายการ
+    expect(t.some((x) => x.includes('ข้าวมันไก่ x1'))).toBe(true)
+    expect(t.join('')).toContain('น้ำชา x2')
+    expect(t.join('')).toContain('(ไม่หวาน)')
     expect(t).toContain('BMB-20261030-0042')
   })
 it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดตามวัด — วงกลมใหญ่ขึ้นตาม) · paid = 20 · ระยะบรรทัดไม่ทับกัน', () => {
@@ -94,10 +96,11 @@ it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดต
       items: Array.from({ length: 7 }, (_, i) => ({ product_name: 'เมนู' + (i + 1), quantity: 1, unit_price: 10 })),
     }
     const ops = stickerDrawList(many)
-    const t = texts(ops)
-    // 7 รายการ = 4 แถวพอ (ไหลต่อเนื่อง ~2 รายการ/แถว — ไม่ใช่ 1 รายการ 1 บรรทัด)
-    expect(t.some((x) => x.startsWith('เมนู1'))).toBe(true)
-    expect(t.some((x) => x.startsWith('เมนู7'))).toBe(true)
+    // 7 รายการ = แพ็ก stream เต็มบรรทัด (R187) — เช็กจากค่าคอลัมน์ x=186 ต่อกันครบทุกเมนู
+    const joinedVals = (list: StickerOp[]) =>
+      list.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170).map((o) => o.text).join('')
+    expect(joinedVals(ops)).toContain('เมนู1')
+    expect(joinedVals(ops)).toContain('เมนู7')
     // R184 (Owner 2026-12-09): เกิน 4 บรรทัด = เพิ่มแถวแสดงทุกรายการ ไม่ตัด … (เดิมตัดทิ้ง)
     const over = stickerDrawList({
       ...order,
@@ -105,8 +108,8 @@ it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดต
     })
     const ot = texts(over)
     expect(ot.some((x) => x.includes('…'))).toBe(false)
-    expect(ot.some((x) => x.startsWith('เมนู9'))).toBe(true)
-    expect(ot.some((x) => x.startsWith('เมนู11'))).toBe(true)
+    expect(joinedVals(over)).toContain('เมนู9')
+    expect(joinedVals(over)).toContain('เมนู11')
 
     for (const op of ops) {
       if (op.kind === 'text') {
