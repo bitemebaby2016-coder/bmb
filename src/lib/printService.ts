@@ -399,6 +399,8 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const bottomFor = (noticeHtml: string, withQr: boolean) => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${withQr ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : `<div class="scan" style="text-align:center">Thank You for love ♥</div>`}`
   const bottomHtml = bottomFor(notice, true)
   const bottomHtmlSqueeze = bottomFor(noticeSqueeze, false)
+  // R191: ชั้น notice1 ที่ยังไม่บีบสุด — NOTICE แถวเดียวแต่ QR ยังอยู่ (ฟอนต์ใหญ่กว่าแลกกับ NOTICE สั้นลง)
+  const bottomHtmlN1 = bottomFor(noticeSqueeze, true)
   const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
   const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
   // R188: HTML แพ็กเองตามสเกลฟอนต์ของตัวเอง (20/24/27 คลัสเตอร์) — f.orderListLines (30 คลัสเตอร์) กว้างเกินคอลัมน์ HTML
@@ -413,11 +415,17 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
     const capsM = stickerPageOlCapacitiesMid18(f.noticeLines.length, 0, 709)
     if (midLines.length <= capsM.single) {
       bodyHtml = sheetHtml(fullHeader + olRowsHtml(midLines, false, false, ' mid18') + bottomHtml)
+    } else if (midLines.length <= stickerPageOlCapacitiesMid18(1, 0, 709).single) {
+      // R191: ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 18px เดิม (QR ยังอยู่) — ใหญ่กว่าการตกไป 17px
+      bodyHtml = sheetHtml(fullHeader + olRowsHtml(midLines, false, false, ' mid18') + bottomHtmlN1)
     } else {
     const compactLines = packStickerLines(f.orderListSegs, HTML_OL_W_COMPACT_CONT, HTML_OL_W_COMPACT)
     const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, 0, 709)
     if (compactLines.length <= capsC.single) {
       bodyHtml = sheetHtml(fullHeader + olRowsHtml(compactLines, false, false, ' compact') + bottomHtml)
+    } else if (compactLines.length <= stickerPageOlCapacitiesCompact(1, 0, 709).single) {
+      // R191: ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 17px เดิม ก่อนร่วงไปบีบสุด 15px
+      bodyHtml = sheetHtml(fullHeader + olRowsHtml(compactLines, false, false, ' compact') + bottomHtmlN1)
     } else {
       const squeezeLines = packStickerLines(f.orderListSegs, HTML_OL_W_SQUEEZE_CONT, HTML_OL_W_SQUEEZE)
       const capsS = stickerPageOlCapacitiesSqueeze(0, 709)

@@ -177,6 +177,9 @@
 ## R186 — สติกเกอร์เต็มบรรทัด (28) + ห้ามล้นดวง fit-or-split + ตัด emoji + NOTICE แถวเดียว — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner: รูปจริงบรรทัดสั้นกุด+ล้นดวงแถบเทา+R184 ยืดหน้าผิดกับกระดาษตัดดวง · "ใช้เต็มบรรทัดที่สุด ห้ามล้นดวง" อนุมัติแบ่ง 2 ดวง/ตัด emoji/NOTICE ยุบเมื่อสั้น · **Form:** perLine 24→28 (export) + `stripEmojiForPrint` ทุกช่องพิมพ์ · **PNG:** ยกเลิก page-growth · `stickerPageOlCapacities` (single 6/5 · first 14 · cont 10/9 · middle 18) + `stickerDrawPages` (ดวงเดียวจบ=layout เดิม · เกิน=ต้น/กลางมี "(มีต่อดวงหน้า)" → สุดท้าย ORDER LIST + ส่วนท้าย/QR) + NOTICE ไดนามิก · **Transport:** BT batch ทุกดวง (printService/stickerQueue) + HTML หลายใบ · printed นับเมื่อครบชุด (R185 เดิม) · gates: tsc 0 / lint OK / vitest **304/3,457** / build OK · **LIVE_TEST_PENDING:** Owner พิมพ์ออเดอร์ยาวแบบรูป → เต็มบรรทัด ไม่ล้นดวง ไม่มีกล่องดำ emoji
 
+## R191 — สติกเกอร์ยุบ NOTICE แลกฟอนต์ใหญ่ (ขั้น notice1) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+> Owner พิมพ์ 312 ซ้ำฟอนต์ไม่เปลี่ยน · วัดจริง 238 คลัสเตอร์: ชั้นปกติ 6 บรรทัดผ่านเฉพาะ NOTICE 1 แถว (โน้ตแชททำ NOTICE 2 แถว → ร่วง 17px) + แท็บค้างอาจถือ bundle เก่า · เพิ่มขั้น `mid18n1`/`compactn1` (NOTICE ยุบ 1 แถวแลกฟอนต์เดิม) ในตาราง `STICKER_TIER_INFO` ทั้ง PNG+HTML · 312+โน้ตยาวลงดวงเดียว **18px+QR** · gates: tsc 0 / lint OK / vitest **309/3,487** / build OK · **LIVE_TEST_PENDING:** Owner **hard-refresh (Ctrl+Shift+R)** แล้วพิมพ์ 312 ซ้ำ — ฟอนต์ต้องใหญ่ขึ้นชัด ลงดวงเดียว
+
 ## R190 — สติกเกอร์ชั้นกลาง 18px (ฟอนต์รายการใหญ่สุดที่ลงดวงเดียว) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner รูปจริง 312: เลย์เอาต์ดีขึ้นมากแต่ฟอนต์ ORDER LIST อ่านไม่ออกเล็กมาก · สาเหตุบันไดหยาบ 19→17→15 ร่วงสุดทันที · เพิ่ม tier `mid18` (18px/ช่องไฟ 28/33+48 คลัสเตอร์ · QR ยังอยู่ · HTML 7.2px) คั่นก่อนชั้นบีบทั้ง PNG+HTML · gates: tsc 0 / lint OK / vitest **307/3,485** / build OK · **LIVE_TEST_PENDING:** Owner พิมพ์ออเดอร์ยาวแบบ 312 เช็กขนาดตัวรายการ (ใหญ่สุดที่ลงดวงเดียว)
 

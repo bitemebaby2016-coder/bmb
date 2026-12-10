@@ -60,16 +60,17 @@ const order312: PrintOrderData = {
   order_mode: 'PRE_ORDER',
 }
 
-// ออเดอร์ยาวระดับบีบสุด (20 รายการ + NOTICE ยาว 2 แถว) — ต้องตัด QR ถึงจะลงดวงเดียว (PNG)
+// ออเดอร์ยาวระดับบีบสุด (25 รายการ + NOTICE ยาว 2 แถว) — ต้องตัด QR ถึงจะลงดวงเดียว (PNG)
+// R191: เพิ่มจาก 20 เป็น 25 รายการ — 20 รายการลงชั้น compactn1 (17px) ได้แล้ว ไม่ถึงบีบสุด
 const squeezeOrder: PrintOrderData = {
   order_number: 'PO-20261210-312',
   special_instructions: 'ขอแยกน้ำจิ้มใส่ถุงเล็ก ๆ แยกต่างหากนะครับ ขอบคุณครับ',
-  items: Array.from({ length: 20 }, (_, i) => ({
+  items: Array.from({ length: 25 }, (_, i) => ({
     product_name: `เมนูทดสอบที่ ${i + 1}`,
     quantity: 1,
     unit_price: 10,
   })),
-  total_amount: 200,
+  total_amount: 250,
 }
 
 function pageTexts(page: StickerOp[]): string[] {

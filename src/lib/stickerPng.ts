@@ -103,8 +103,20 @@ export type StickerOp =
  * หน้าคงที่ = face เสมอ (R186: เลิกยืดหน้าแบบ R184 — กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา)
  */
 /** R188: ชั้นความบีบของบล็อก ORDER LIST (ปกติ → บีบ → บีบสุด) — เลือกขั้นต่ำที่ลงดวงเดียวได้ */
-/** R190: ชั้นกลาง 18px — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
-export type StickerTier = 'normal' | 'mid18' | 'compact' | 'squeeze'
+/**
+ * R190/R191: ชั้นความบีบของบล็อก ORDER LIST — เลือกขั้นแรก (ฟอนต์ใหญ่สุด) ที่ลงดวงเดียวได้
+ * notice1 = ยุบ NOTICE เหลือ 1 แถวเพื่อแลกฟอนต์ใหญ่กว่า (Owner: ฟอนต์ใหญ่สุด + NOTICE ลดได้เมื่อจำเป็น)
+ * qr=false เฉพาะ squeeze — ชั้นอื่นยังเก็บ QR ไว้
+ */
+export const STICKER_TIER_INFO = {
+  normal: { font: 19, row: 30, qr: true, notice1: false },
+  mid18: { font: 18, row: 28, qr: true, notice1: false },
+  mid18n1: { font: 18, row: 28, qr: true, notice1: true },
+  compact: { font: 17, row: 26, qr: true, notice1: false },
+  compactn1: { font: 17, row: 26, qr: true, notice1: true },
+  squeeze: { font: 15, row: 22, qr: false, notice1: true },
+} as const
+export type StickerTier = keyof typeof STICKER_TIER_INFO
 
 function buildStickerPageOps(
   f: StickerFormFields,
@@ -125,13 +137,10 @@ function buildStickerPageOps(
   // R189 (Owner 2026-12-10): ค่าแถวต่อของ ORDER LIST เริ่มติด ':' ที่ขอบซ้าย (กว้าง ~404px แทน 270px)
   // — แถวแรกของดวงแรกยังอยู่หลังป้าย "ORDER LIST :" ที่ colX ตามเดิม (ป้ายต้องการที่)
   const contColX = M + 36
-  // R187/R188/R190: โหมดบีบเฉพาะบล็อก ORDER LIST (แถวอื่นคง ROW=30) — squeeze บีบสุด + NOTICE เหลือ 1 แถว
-  const olRowH =
-    opts.tier === 'squeeze' ? STICKER_OL_ROW_SQUEEZE
-    : opts.tier === 'compact' ? STICKER_OL_ROW_COMPACT
-    : opts.tier === 'mid18' ? STICKER_OL_ROW_MID18
-    : ROW
-  const olFont = opts.tier === 'squeeze' ? 15 : opts.tier === 'compact' ? 17 : opts.tier === 'mid18' ? 18 : 19
+  // R187-R191: เมตริกบล็อก ORDER LIST ตามชั้นที่เลือก (แถวอื่นคง ROW=30) — ตารางกลาง STICKER_TIER_INFO
+  const tierInfo = STICKER_TIER_INFO[opts.tier]
+  const olRowH = tierInfo.row
+  const olFont = tierInfo.font
 
   let y: number
   if (opts.continuationHeader) {
@@ -202,8 +211,8 @@ function buildStickerPageOps(
     return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
   }
   // NOTICE : … — R74: สูงสุด 2 บรรทัด (ยาวเกินตัด) · R186: สั้น/ว่าง = แถวเดียว ไม่จองแถวที่ 2 ทิ้ง
-  // R188: ชั้นบีบสุดเท่านั้นที่ยุบ NOTICE เหลือ 1 แถว (ตัด …) เพื่อให้ลงดวงเดียว — ชั้นอื่นคงเดิม
-  const noticeToDraw = opts.tier === 'squeeze' ? splitNoticeLines(f.notice, NOTICE_PER_LINE, 1) : f.noticeLines
+  // R188/R191: ชั้น notice1 (บีบสุด + ขั้นกลาง/บีบแบบยุบ NOTICE) ยุบเหลือ 1 แถวเพื่อแลกฟอนต์ใหญ่กว่า
+  const noticeToDraw = tierInfo.notice1 ? splitNoticeLines(f.notice, NOTICE_PER_LINE, 1) : f.noticeLines
   const noticeRowCount = Math.max(1, noticeToDraw.length)
   for (let i = 0; i < noticeRowCount; i++) {
     if (i === 0) {
@@ -249,7 +258,7 @@ function buildStickerPageOps(
   }
 
   const contentBottom = y + 16 + off // y = แถว [PAID] (baseline) + ใต้ baseline เล็กน้อย (+ offset ที่เลื่อนไปแล้ว)
-  if (opts.tier === 'squeeze') {
+  if (!tierInfo.qr) {
     // R189 (Owner 2026-12-10): ยาวถึงขั้นบีบสุดเท่านั้นที่ตัดบล็อก QR ทั้งก้อน (QR + SCAN FOR MORE)
     // เหลือบรรทัดขอบคุณขนาดเท่า SCAN FOR MORE เดิม (24px) — ♥ คือหัวใจที่ฟอนต์เครื่องพิมพ์วาดได้จริง
     // (emoji 💕 จะกลายเป็นกล่องดำบนกระดาษ) · ชั้นปกติ/บีบยังเก็บ QR ไว้ตามเดิม
@@ -405,11 +414,12 @@ export function stickerPageOlCapacitiesSqueeze(
 }
 
 /**
- * R186/R187/R188/R189 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N เป็นขั้นบันได ไม่ล้นดวง ไม่ตัดข้อความ
+ * R186/R187/R188/R189/R191 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N เป็นขั้นบันได ไม่ล้นดวง ไม่ตัดข้อความ
  * 1) ปกติ (แถวแรก 30/แถวต่อ 44 คลัสเตอร์ · ช่องไฟ 30 · มี QR): ลงดวงเดียวได้ = layout เดิมเป๊ะ
- * 2) บีบ (36/52 คลัสเตอร์ · ORDER LIST ช่องไฟ 26/ตัว 17 · มี QR): ยังลงดวงเดียวได้ = 1 ดวง
- * 3) บีบสุด (40/60 คลัสเตอร์ · ช่องไฟ 22/ตัว 15 · NOTICE 1 แถว · **ตัด QR** เหลือ Thank You ♥): ลงดวงเดียวขั้นสุดท้าย
- * 4) แบ่งดวงไร้รอยต่อ (ขั้นบีบสุด): ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" ·
+ * 2) กลาง 18px (33/48 · ช่องไฟ 28 · มี QR) → ยังไม่พอ ยุบ NOTICE เหลือ 1 แถวที่ 18px เท่าเดิม (R191)
+ * 3) บีบ 17px (36/52 · ช่องไฟ 26 · มี QR) → ยุบ NOTICE เหลือ 1 แถวเช่นกัน (R191)
+ * 4) บีบสุด (40/60 คลัสเตอร์ · ช่องไฟ 22/ตัว 15 · NOTICE 1 แถว · **ตัด QR** เหลือ Thank You ♥): ลงดวงเดียวขั้นสุดท้าย
+ * 5) แบ่งดวงไร้รอยต่อ (ขั้นบีบสุด): ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" ·
  *    ดวงต่อ**ไม่มีโลโก้** มีบรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" แล้วเนื้อหาต่อทันที ·
  *    ส่วนท้าย+Thank You อยู่ดวงสุดท้ายเท่านั้น — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
  * pure (drawList เป็น pure) · แต่ละดวงสูง = face เสมอ (batch พิมพ์ทีเดียวได้)
@@ -433,10 +443,20 @@ export function stickerDrawPages(
   if (midLines.length <= capsM.single) {
     return [buildStickerPageOps(f, midLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'mid18' }, off, face)]
   }
+  // R191: ยังไม่พอ → ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 18px เดิม (แลก NOTICE กับขนาดตัวตามที่ Owner สั่ง)
+  const capsM1 = stickerPageOlCapacitiesMid18(1, off, face)
+  if (midLines.length <= capsM1.single) {
+    return [buildStickerPageOps(f, midLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'mid18n1' }, off, face)]
+  }
   const compactLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT_CONT, ORDER_LIST_PER_LINE_COMPACT)
   const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, off, face)
   if (compactLines.length <= capsC.single) {
     return [buildStickerPageOps(f, compactLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'compact' }, off, face)]
+  }
+  // R191: ยังไม่พอ → ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 17px เดิม ก่อนร่วงไปบีบสุด 15px
+  const capsC1 = stickerPageOlCapacitiesCompact(1, off, face)
+  if (compactLines.length <= capsC1.single) {
+    return [buildStickerPageOps(f, compactLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'compactn1' }, off, face)]
   }
   const lines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_SQUEEZE_CONT, ORDER_LIST_PER_LINE_SQUEEZE)
   const caps = stickerPageOlCapacitiesSqueeze(off, face)
