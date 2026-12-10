@@ -32,8 +32,8 @@ describe('R56+R66 · สติกเกอร์ — ค่าหลัง ":" �
     expect(stickerSrc).toContain('ORDER LIST ต่อ ·')
     expect(stickerSrc).toContain('text: ln, size: olFont')
     // R74+R186: NOTICE ไดนามิก 1-2 บรรทัดผ่าน loop noticeLines[i] — ค่าเดียวกับ HTML
-    expect(stickerSrc).toContain('f.noticeLines[i] ?? \'-\', size: 19')
-    expect(stickerSrc).toContain('const noticeRowCount = Math.max(1, f.noticeLines.length)')
+    expect(stickerSrc).toContain('noticeToDraw[i] ?? \'-\', size: 19')
+    expect(stickerSrc).toContain('const noticeRowCount = Math.max(1, noticeToDraw.length)')
     // บล็อกต่อของ ORDER LIST = ':' ชิดซ้าย (x = M) ตามแบบ Owner
     expect(stickerSrc).toContain("x: M, y, text: ':', size: 20, weight: 700")
     // N-6c (R66 contract ใหม่ 2026-11-05 — เดิม "QR ผูกขอบล่างล้วน min 70" = ต้นเหตุทับ [PAID]):

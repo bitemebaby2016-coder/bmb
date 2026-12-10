@@ -78,13 +78,18 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
  * R184 (Owner 2026-12-09): เนื้อหาเกิน 4 แถว = ใช้แถวเพิ่มตามจริง ห้ามตัดข้อความ/รายการ
  * R186 (Owner 2026-12-10): "ใช้พื้นที่ให้เต็มบรรทัดที่สุด" — 24→28 อักขระ/แถว (เท่ากับ NOTICE
  *   ในคอลัมน์+ฟอนต์เดียวกัน) · เนื้อหาเกินศักยภาพ 1 ดวง = แบ่งดวงถัดไป (stickerPng จัดการ)
+ * R188 (Owner 2026-12-10): นับความกว้างตาม "ตัวอักษรที่เห็นจริง" (grapheme cluster) ไม่ใช่ code unit
+ *   — สระบน/ล่าง/วรรณยุกต์ไทยกินพื้นที่ ~0 แต่เดิมนับเต็ม 1 ทำให้บรรทัดจบที่ ~⅔ คอลัมน์เสมอ
+ *   ปกติ 30 คลัสเตอร์ (ฟอนต์ 19px) · บีบ 36 (17px) · บีบสุด 40 (15px + NOTICE แถวเดียว)
  * เนื้อหาไหลต่อเนื่อง (" · " คั่น) — ไม่ใช่ 1 รายการ 1 บรรทัด
  */
-export const ORDER_LIST_PER_LINE = 28
+export const ORDER_LIST_PER_LINE = 30
 /** R187: โหมดบีบลงดวงเดียว — กว้างขึ้น 32 อักขระ/แถว (คู่กับฟอนต์ 17px/ช่องไฟ 26px ฝั่ง stickerPng) */
-export const ORDER_LIST_PER_LINE_COMPACT = 32
+export const ORDER_LIST_PER_LINE_COMPACT = 36
+/** R188: ขั้นบีบสุดก่อนแบ่งดวง — 40 คลัสเตอร์/แถว (ฟอนต์ 15px/ช่องไฟ 22px + NOTICE เหลือ 1 แถว) */
+export const ORDER_LIST_PER_LINE_SQUEEZE = 40
 /** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
-const NOTICE_PER_LINE = 28
+export const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2
 
 export interface StickerFormFields {
@@ -164,6 +169,7 @@ function graphemeClusters(text: string): string[] {
  * ต่อข้อความทั้งหมดเป็นสายเดียวแล้วตัดทุก perLine อักขระ · เลือกจุดตัดที่ตัวคั่น " · "/"ช่องว่าง"
  * ใกล้ขอบแถวสุด (ภายใน 8 อักขระสุดท้าย) ก่อน ไม่งั้นตัดตรงตามความกว้าง (grapheme ไม่ฉีกพยัญชนะ)
  * ครบทุกตัวอักษร (เฉพาะตัวคั่นช่องว่างที่ตกขอบบรรทัดถูกข้าม) — เลิกบรรทัดสั้นกุดเพราะรายการถัดไปยัดไม่พอ
+ * R188: วัดความกว้างเป็นจำนวน grapheme cluster (ตัวอักษรที่เห็นจริง) — ไทยสระ/วรรณยุกต์ไม่กินที่
  */
 export function packStickerLines(
   segs: string[],
@@ -179,18 +185,16 @@ export function packStickerLines(
     // ข้ามตัวคั่นขึ้นต้นบรรทัดใหม่ (ช่องว่าง/· ที่เหลือจากรอยต่อ) — ไม่ใช่เนื้อหา
     while (start < clusters.length && (clusters[start] === ' ' || clusters[start] === '·')) start++
     if (start >= clusters.length) break
-    // หาปลายบรรทัดที่ยาวสุด ≤ width (นับหน่วยโค้ดต่อ grapheme cluster)
+    // หาปลายบรรทัดที่ยาวสุด ≤ width คลัสเตอร์ (R188: นับ grapheme ไม่ใช่ code unit —
+    // สระบน/ล่าง/วรรณยุกต์ของไทยรวมอยู่ในคลัสเตอร์เดียวกับพยัญชนะและกินที่ ~0)
     let end = start
-    let len = 0
-    while (end < clusters.length && len + clusters[end].length <= width) { len += clusters[end].length; end++ }
-    if (end === start) end = start + 1 // cluster เดียวยาวกว่า width (กันลูปไม่จบ)
+    while (end < clusters.length && end - start < width) end++
+    if (end === start) end = start + 1 // กันลูปไม่จบเมื่อ width < 1 (width ถูก clamp ≥1 แล้ว)
     if (end < clusters.length) {
-      // เลือกจุดตัดที่ตัวคั่นใกล้ขอบแถวสุด: ตัวคั่นสุดท้ายที่ทำให้ส่วนหัวในช่วง [width-8, width]
-      let acc = 0
+      // เลือกจุดตัดที่ตัวคั่นใกล้ขอบแถวสุด: ตัวคั่นสุดท้ายที่ทำให้ส่วนหัวอยู่ในช่วง [width-8, width] คลัสเตอร์
       let br = -1
-      for (let k = start; k < end; k++) {
-        if ((clusters[k] === ' ' || clusters[k] === '·') && acc >= width - 8 && acc > 0) br = k
-        acc += clusters[k].length
+      for (let k = end - 1; k > start; k--) {
+        if ((clusters[k] === ' ' || clusters[k] === '·') && k - start >= width - 8 && k - start > 0) { br = k; break }
       }
       if (br > start) {
         const done = clusters.slice(start, br).join('').trimEnd()

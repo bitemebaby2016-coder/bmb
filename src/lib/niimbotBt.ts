@@ -107,22 +107,33 @@ export async function niimbotIdentify(): Promise<NiimbotPrinterInfo> {
  * (connect ซ้ำขณะเชื่อมอยู่ = คืนทันที ไม่เด้งหน้าต่าง) ⇒ เรียกตอนคลิกเลย งานพิมพ์ภายหลังใช้ต่อได้
  * ไม่ await ที่จุดเรียก (fire-and-forget) · พัง/ยกเลิก = คืน false และล้างแคชให้กดครั้งหน้าเริ่มใหม่
  * (งานพิมพ์จริงจะลองเชื่อมเองอีกครั้งและฟ้องผู้ใช้ตรง ๆ ตามเดิม)
+ *
+ * R188: รวมศูนย์เป็น promise เดียว (เดิม warm กับงานพิมพ์ต่างคนต่างเรียก connect ของไลบรารี —
+ * ไลบรารีไม่มีตัวล็อกกันเชื่อมซ้อน งานอัตโนมัติที่มาถึงก่อน warm เสร็จจะเปิดหน้าต่างซ้อนแล้วพังทันที
+ * ตรงกับอาการ sent→failed ใน 1 วินาทีของ 312) — ทุกเส้นทางรอ connectPromise ก้อนเดียวกัน
+ * (หน้าต่างเลือกเครื่องโผล่ครั้งเดียวจาก warm ตอนคลิก งานพิมพ์รอผลนั้นแล้วใช้ต่อเงียบ ๆ)
  */
-let warmPromise: Promise<boolean> | null = null
-export function niimbotWarmConnection(): Promise<boolean> {
-  if (!warmPromise) {
-    warmPromise = (async () => {
-      try {
-        const N = await loadNiimbot()
-        await N.connect(B1_PRO_MODEL)
-        return true
-      } catch {
-        warmPromise = null
-        return false
-      }
-    })()
+let connectPromise: Promise<void> | null = null
+function ensureConnected(N: NiimbotLib): Promise<void> {
+  if (!connectPromise) {
+    connectPromise = N.connect(B1_PRO_MODEL).catch((e) => {
+      connectPromise = null
+      throw e
+    })
   }
-  return warmPromise
+  return connectPromise
+}
+
+export function niimbotWarmConnection(): Promise<boolean> {
+  return (async () => {
+    try {
+      const N = await loadNiimbot()
+      await ensureConnected(N)
+      return true
+    } catch {
+      return false
+    }
+  })()
 }
 
 export interface NiimbotPrintOpts {
@@ -143,6 +154,8 @@ export interface NiimbotPrintOpts {
  */
 export async function niimbotPrintSticker(pngDataUrl: string, opts?: NiimbotPrintOpts): Promise<void> {
   const N = await loadNiimbot()
+  // R188: รอการเชื่อมต่อก้อนเดียวกันกับที่ warm เริ่มไว้ตอนคลิก (ห้ามเปิดหน้าต่างซ้อน)
+  await ensureConnected(N)
   await N.printImage(pngDataUrl, {
     model: B1_PRO_MODEL,
     size: stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH),
@@ -155,6 +168,8 @@ export async function niimbotPrintSticker(pngDataUrl: string, opts?: NiimbotPrin
 export async function niimbotPrintStickers(pngDataUrls: string[], opts?: NiimbotPrintOpts): Promise<void> {
   if (pngDataUrls.length === 0) return
   const N = await loadNiimbot()
+  // R188: รอการเชื่อมต่อก้อนเดียวกันกับที่ warm เริ่มไว้ตอนคลิก (ห้ามเปิดหน้าต่างซ้อน)
+  await ensureConnected(N)
   const size = stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH)
   const density = opts?.density ?? 3
   if (pngDataUrls.length === 1) {

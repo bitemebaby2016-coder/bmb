@@ -1,0 +1,154 @@
+// ============================================
+// Bite Me Baby — R188 tests (Owner 2026-12-10, อนุมัติ 4 ข้อ):
+// "มันยังกระโดดข้ามดวง และทำไมต้องเอาอักษรไว้ตรงกลาง ต้องใช้ให้เต็มบรรทัด
+//  หน้าถึงหลังยาวมาจนบรรทัดสุดท้ายก่อน Notice ถ้าไม่พอจริงๆก็ลด NOTICE จาก 2 เหลือ 1
+//  ไม่ใช่บรรทัดละออเดอร์มันไม่มีทางพอหรอก เผลอๆดวงเดียวอาจจะพอด้วยซ้ำ"
+// 1) วัดความกว้างเป็น grapheme cluster (30/36/40) — บรรทัดเต็มขอบจริง ไม่ใช่ code unit
+// 2) ชั้นบีบสุด (NOTICE 1 แถว) ก่อนยอมแบ่งดวง — 312 ลงดวงเดียว
+// 3) รวมศูนย์การเชื่อมต่อ Bluetooth เป็น promise เดียว (warm+พิมพ์รออันเดียวกัน ไม่มีหน้าต่างซ้อน)
+// 4) ดวงว่างกลางใบ (งานแยกรายดวงของเฟิร์มแวร์) หมดไปเมื่อลงดวงเดียว — แบ่งดวงเป็นทางสุดท้ายเท่านั้น
+// ============================================
+import { describe, it, expect } from 'vitest'
+import {
+  stickerFormFields, ORDER_LIST_PER_LINE, ORDER_LIST_PER_LINE_COMPACT, ORDER_LIST_PER_LINE_SQUEEZE,
+} from '@/lib/stickerForm'
+import {
+  stickerDrawPages, stickerPageOlCapacitiesSqueeze, STICKER_PX_H, type StickerOp,
+} from '@/lib/stickerPng'
+import type { PrintOrderData } from '@/lib/printService'
+import niimbotSrc from '@/lib/niimbotBt.ts?raw'
+
+// eslint-disable-next-line no-misleading-character-class -- เจตนาตรวจจับ emoji+ตัวประกอบคงค้าง
+const EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FB}\uFE0F\u20E3]/u
+
+// ออเดอร์จริงจากรูป/DB: PO-20261210-312 (4 เมนู + แอดออน — ชื่อมี emoji ตามระบบจริง)
+const order312: PrintOrderData = {
+  order_number: 'PO-20261210-312',
+  customer_name: 'Siam Portal Customer',
+  items: [
+    {
+      product_name: '🐔 ข้าวลาบอกไก่+ไข่ต้ม',
+      quantity: 1,
+      unit_price: 69,
+      customizations: {
+        addOns: [
+          { addonId: 'ag-1796529013850-24213', addonName: '🥚 Add-On / ท็อปปิ้ง', selections: ['ไข่ต้มยางมะตูม'] },
+          { addonId: 'ag-1796785534973-68741', addonName: '🌶️ น้ำตาจันทร์ / ขนาดทดลอง', selections: ['พริกตำบาหลี'] },
+        ],
+      },
+    },
+    {
+      product_name: '🥩💪อกไก่หั่นเต๋าทอดอินโด (100 กรัม / 5-6 ชิ้น) + ฟรี! น้ำจิ้ม 1 ออนซ์ (เลือกได้) 🥩🔥',
+      quantity: 1,
+      unit_price: 99,
+    },
+    {
+      product_name: '🐟 ปลานิลนึ่งสมุนไพรผักรวม',
+      quantity: 1,
+      unit_price: 89,
+    },
+    {
+      product_name: '🐷 ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน',
+      quantity: 1,
+      unit_price: 79,
+      special_request: 'ขอเยอะๆ',
+      customizations: {
+        addOns: [
+          { addonId: 'ag-1796529013850-24213', addonName: '🥚 Add-On / ท็อปปิ้ง', selections: ['ไข่ดองซีอิ๊ว'] },
+        ],
+      },
+    },
+  ],
+  total_amount: 328.4,
+  payment_method: 'promptpay_qr',
+  delivery_method: 'pickup',
+  order_mode: 'PRE_ORDER',
+}
+
+function pageTexts(page: StickerOp[]): string[] {
+  return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
+}
+function valueTexts(page: StickerOp[]): string[] {
+  return page
+    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170)
+    .map((o) => o.text)
+}
+
+describe('R188-1 · วัดตาม grapheme cluster (เต็มบรรทัดหน้าถึงหลัง)', () => {
+  it('ค่าคงที่ 30/36/40 คลัสเตอร์ต่อแถวตามชั้น', () => {
+    expect(ORDER_LIST_PER_LINE).toBe(30)
+    expect(ORDER_LIST_PER_LINE_COMPACT).toBe(36)
+    expect(ORDER_LIST_PER_LINE_SQUEEZE).toBe(40)
+  })
+
+  it('312: ข้อความครบทุกเมนู/แอดออน ตัดช่องว่างเทียบ (รอยตัดบรรทัดอาจกินช่องว่าง)', () => {
+    const f = stickerFormFields(order312)
+    const joined = f.orderListLines.join('').replace(/ /g, '')
+    for (const w of [
+      'ข้าวลาบอกไก่+ไข่ต้มx1', 'ไข่ต้มยางมะตูม', 'พริกตำบาหลี',
+      'อกไก่หั่นเต๋าทอดอินโด', 'ปลานิลนึ่งสมุนไพรผักรวม',
+      'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน', 'ไข่ดองซีอิ๊ว',
+    ]) {
+      expect(joined).toContain(w.replace(/ /g, ''))
+    }
+    expect(joined).not.toMatch(EMOJI_RE)
+  })
+})
+
+describe('R188-2 · 312 ลงดวงเดียว (ไม่แบ่งดวง ไม่ล้น)', () => {
+  it('stickerDrawPages = 1 ดวง · มี QR · ไม่มีเครื่องหมายต่อ · ทุก op ในขอบ', () => {
+    const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T10:30:00+07:00'))
+    expect(pages.length).toBe(1)
+    const rect = pages[0].find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
+    expect(rect?.h).toBe(STICKER_PX_H)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
+    for (const op of pages[0]) {
+      if (op.kind === 'text') expect(op.y).toBeLessThanOrEqual(STICKER_PX_H)
+      if (op.kind === 'qr') expect(op.y + op.size).toBeLessThanOrEqual(STICKER_PX_H)
+    }
+  })
+})
+
+describe('R188-2b · ชั้นบีบสุด: NOTICE เหลือ 1 แถวเมื่อยังล้น', () => {
+  it('capacities บีบสุด (709px): single=8 · first=19 · continuation=17 · middle=28', () => {
+    expect(stickerPageOlCapacitiesSqueeze(0, STICKER_PX_H)).toEqual({
+      single: 8, first: 19, continuation: 17, middle: 28,
+    })
+  })
+
+  it('ออเดอร์ที่ชั้นบีบพอดี: ลงดวงเดียว + NOTICE แสดง 1 แถว (มี …)', () => {
+    const longNotice = 'ขอแยกน้ำจิ้มใส่ถุงเล็ก ๆ แยกต่างหากนะครับ ขอบคุณครับ'
+    const squeezed: PrintOrderData = {
+      order_number: 'PO-20261210-312',
+      special_instructions: longNotice,
+      items: Array.from({ length: 15 }, (_, i) => ({
+        product_name: `เมนูทดสอบที่ ${i + 1}`,
+        quantity: 1,
+        unit_price: 10,
+      })),
+      total_amount: 150,
+    }
+    const pages = stickerDrawPages(squeezed)
+    expect(pages.length).toBe(1)
+    const page = pages[0]
+    const noticeLab = page.find((x): x is Extract<StickerOp, { kind: 'text' }> => x.kind === 'text' && x.text === 'NOTICE')
+    const secLab = page.find((x): x is Extract<StickerOp, { kind: 'text' }> => x.kind === 'text' && x.text === '[ DELIVERY / CUSTOMER ]')
+    expect(noticeLab && secLab).toBeTruthy()
+    const noticeVals = page.filter(
+      (x): x is Extract<StickerOp, { kind: 'text' }> =>
+        x.kind === 'text' && x.x === 16 + 170 && x.y >= noticeLab!.y && x.y < secLab!.y,
+    )
+    expect(noticeVals.length).toBe(1)
+    expect(noticeVals[0].text).toContain('…')
+  })
+})
+
+describe('R188-3 · เชื่อมต่อ Bluetooth ก้อนเดียว (กันหน้าต่างซ้อน)', () => {
+  it('niimbotBt: ensureConnected คืน promise เดียวกันทุกเส้นทาง (warm + printSticker + printStickers)', () => {
+    expect(niimbotSrc).toContain('connectPromise')
+    expect(niimbotSrc).toContain('function ensureConnected')
+    const calls = niimbotSrc.match(/await ensureConnected\(N\)/g) || []
+    expect(calls.length).toBeGreaterThanOrEqual(2)
+  })
+})

@@ -54,16 +54,33 @@ function pageTexts(page: StickerOp[]): string[] {
   return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
 }
 
+function valueTexts(page: StickerOp[]): string[] {
+  return page
+    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170)
+    .map((o) => o.text)
+}
+
+/** R188: นับ grapheme cluster (ตัวอักษรที่เห็นจริง) สำหรับเช็กความกว้างบรรทัด */
+const graphemeLen = (() => {
+  const SegCtor = (
+    Intl as unknown as {
+      Segmenter?: new (l?: string, o?: { granularity?: string }) => { segment(t: string): Iterable<{ segment: string }> }
+    }
+  ).Segmenter
+  return (s: string) =>
+    SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
+})()
+
 describe('R186 — ศักยภาพดวง (geometry จริง · แหล่งเดียว PNG/HTML)', () => {
   it('capacities ที่ 709px: single(notice1)=6 · single(notice2)=5 · first=14 · continuation=12/11 · middle=20 (R187: หัวดวงต่อไร้โลโก้)', () => {
     expect(stickerPageOlCapacities(1, 0, STICKER_PX_H)).toEqual({ single: 6, first: 14, continuation: 12, middle: 20 })
     expect(stickerPageOlCapacities(2, 0, STICKER_PX_H)).toEqual({ single: 5, first: 14, continuation: 11, middle: 20 })
   })
 
-  it('บรรทัด ORDER LIST ยาวสุด = 28 อักขระ (เต็มคอลัมน์ · เดิม 24 ทิ้งพื้นที่ขวา)', () => {
-    expect(ORDER_LIST_PER_LINE).toBe(28)
+  it('บรรทัด ORDER LIST ยาวสุด = 30 คลัสเตอร์ (เต็มคอลัมน์ตามตัวอักษรจริง · R188)', () => {
+    expect(ORDER_LIST_PER_LINE).toBe(30)
     const f = stickerFormFields(hugeOrder)
-    for (const ln of f.orderListLines) expect(ln.length).toBeLessThanOrEqual(28)
+    for (const ln of f.orderListLines) expect(graphemeLen(ln)).toBeLessThanOrEqual(30)
   })
 })
 
@@ -84,11 +101,11 @@ describe('R186 — ตัด emoji ตอนพิมพ์ (เครื่อ�
 })
 
 describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัดข้อความ', () => {
-  it('ออเดอร์ยาวแบบรูป: แบ่ง 2 ดวงพอดี · ทุกดวงสูง 709 · ทุกแอดออนครบ · QR อยู่ดวงสุดท้าย', () => {
+  it('ออเดอร์ยาวแบบรูป: R188 ลงดวงเดียว (เกินชั้นปกติแต่พอชั้นบีบ) · ทุกดวงสูง 709 · ทุกแอดออนครบ · QR อยู่ดวงเดียว', () => {
     const f = stickerFormFields(hugeOrder)
-    expect(f.orderListLines.length).toBeGreaterThan(6) // เกินศักยภาพดวงเดียว (single=6)
+    expect(f.orderListLines.length).toBeGreaterThan(6) // เกินศักยภาพดวงเดียวชั้นปกติ (single=6)
     const pages = stickerDrawPages(hugeOrder, 0, STICKER_PX_H, new Date('2026-12-10T08:08:00+07:00'))
-    expect(pages.length).toBe(2)
+    expect(pages.length).toBe(1) // R188: โหมดบีบลงดวงเดียวได้ (เดิมแบ่ง 2 ดวงที่ @28 อักขระ)
     for (const page of pages) {
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H) // ไม่ยืดหน้า (ยกเลิก R184)
@@ -106,15 +123,11 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       .join('')
     for (const w of ALL_ADDON_WORDS) expect(joined).toContain(w)
     expect(joined).not.toContain('…')
-    // ดวงแรก: ไม่มี QR/ส่วนท้าย · มีเครื่องหมายต่อ · ดวงสอง: ป้าย ORDER LIST + และ QR
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(true)
-    expect(pageTexts(pages[0])).not.toContain('[ DELIVERY / CUSTOMER ]')
-    // R187: ดวงต่อไร้โลโก้ — บรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" ไม่มี BITE ME BABY ซ้ำ
-    expect(pageTexts(pages[1])).toContain('ORDER LIST ต่อ · 999')
-    expect(pageTexts(pages[1])).not.toContain('BITE ME BABY')
-    expect(pages[1].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pageTexts(pages[1])).toContain('[ DELIVERY / CUSTOMER ]')
+    // R188: ดวงเดียวจบ — โลโก้+ส่วนท้าย+QR อยู่ใบเดียวกัน ไม่มีเครื่องหมายต่อ
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
+    expect(pageTexts(pages[0])).toContain('BITE ME BABY')
+    expect(pageTexts(pages[0])).toContain('[ DELIVERY / CUSTOMER ]')
   })
 
   it('ออเดอร์สั้น: ดวงเดียวจบ layout เดิม (มี QR + ส่วนท้ายครบ)', () => {
@@ -136,8 +149,9 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
     }
     const pages = stickerDrawPages(many)
     expect(pages.length).toBeGreaterThanOrEqual(2) // R187: โหมดบีบจุได้มากขึ้น (เดิม ≥3 ที่ tier ปกติ)
-    const joined = pages.flatMap(pageTexts).join('')
-    expect(joined).toContain('เมนูทดสอบที่ 30')
+    // ต่อเฉพาะค่าคอลัมน์ (ไม่มีป้าย ':' คั่น) + ตัดช่องว่างเทียบ — คำอาจขาดตรงรอยตัดบรรทัด
+    const joined = pages.flatMap(valueTexts).join('').replace(/ /g, '')
+    expect(joined).toContain('เมนูทดสอบที่30')
     expect(joined).not.toContain('…')
     for (const page of pages) {
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')

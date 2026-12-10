@@ -119,9 +119,9 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
     const many = packStickerLines(Array.from({ length: 8 }, (_, i) => `เมนู${i + 1} x1`))
     expect(many.join(' ')).toContain('เมนู8') // 8 รายการ = 4 แถวพอ (ไม่ถูกตัด)
     expect(many[0].startsWith('เมนู1')).toBe(true)
-    // เกิน 4 แถว = เพิ่มแถวตามเนื้อหา ไม่ตัดด้วย … (R184: Owner "ต้องมีทุกรายการ")
+    // เกินบรรทัดเดียว = เพิ่มแถวตามเนื้อหา ไม่ตัดด้วย … (R184) · R188: 11 รายการ @30 คลัสเตอร์ = 4 แถวพอดี
     const over = packStickerLines(Array.from({ length: 11 }, (_, i) => `เมนู${i + 1} x1`))
-    expect(over.length).toBeGreaterThan(4)
+    expect(over.length).toBe(4)
     expect(over.join(' ')).toContain('เมนู9')
     expect(over.join(' ')).toContain('เมนู11')
     expect(over.join(' ')).not.toContain('…')
@@ -129,7 +129,14 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
     const longSeg = 'ข้าวราด เนื้อผัดซอส x1 [น้ำจิ้มฟรีในเมนู/เลือกได้ น้ำจิ้มแจ่วรมควัน · Add-On ไข่ดองซีอิ๊ว · น้ำตาจันทร์ พริกผัดเสฉวน (หมาล่า)]'
     const wrapped = packStickerLines([longSeg])
     expect(wrapped.length).toBeGreaterThan(1)
-    for (const ln of wrapped) expect(ln.length).toBeLessThanOrEqual(28) // R186: เต็มบรรทัด 28 (เดิม 24)
+    // R188: วัดเป็น grapheme cluster (ตัวอักษรที่เห็นจริง) — ไม่ใช่ code unit
+    const SegCtor = (
+      Intl as unknown as {
+        Segmenter?: new (l?: string, o?: { granularity?: string }) => { segment(t: string): Iterable<{ segment: string }> }
+      }
+    ).Segmenter
+    const gc = (s: string) => (SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length)
+    for (const ln of wrapped) expect(gc(ln)).toBeLessThanOrEqual(30)
     const rejoined = wrapped.join('')
     expect(rejoined).toContain('น้ำจิ้มแจ่วรมควัน')
     expect(rejoined).toContain('ไข่ดองซีอิ๊ว')

@@ -32,8 +32,8 @@ function textOps(ops: StickerOp[]) {
 }
 
 describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเท่ากัน (baseline Δ30 คงที่ทุกแถว)', () => {
-  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (17 baseline · ใต้ brand = 16 บรรทัด)', () => {
-    // 8 รายการสั้น = ORDER LIST เต็ม 4 แถว → ทุกแถวมี op ให้นับ (แถวว่างไม่มี text op)
+  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (16 baseline · ใต้ brand = 15 บรรทัด)', () => {
+    // 8 รายการสั้น = ORDER LIST stream 3 แถว (+ pad ว่าง 1 แถวถึง block 4 — แถวว่างไม่มี text op)
     const full: PrintOrderData = {
       ...order,
       items: Array.from({ length: 8 }, (_, i) => ({ product_name: `เมนู${i + 1}`, quantity: 1, unit_price: 10 })),
@@ -44,11 +44,15 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
         .filter((t) => t.text !== 'SCAN FOR MORE' && t.text !== 'Thank You for love !')
         .map((t) => t.y),
     )].sort((a, b) => a - b)
-    // R74: แถวสถานะรอบ (+1) จาก 16 → 17 · R186: NOTICE ของ fixture สั้น = แถวเดียว (เดิมจอง 2 แถวเสมอ +1)
-    expect(ys.length).toBe(17) // brand + 16 บรรทัดก่อน QR
+    // R74: แถวสถานะรอบ (+1) · R186: NOTICE fixture สั้น = แถวเดียว · R188: stream @30 คลัสเตอร์ 8 รายการ = 3 แถว (pad ว่าง 1)
+    expect(ys.length).toBe(16) // brand + 15 บรรทัดตารางก่อน QR
+    let padGaps = 0
     for (let i = 1; i < ys.length; i++) {
-      expect(ys[i] - ys[i - 1], `บรรทัดที่ ${i} (${ys[i - 1]} → ${ys[i]})`).toBe(30)
+      const d = ys[i] - ys[i - 1]
+      if (d === 60) padGaps++ // แถวว่าง pad หลัง ORDER LIST (R66 จองขั้นต่ำ 4 แถว) — ห้ามเกิน 1 ช่อง
+      else expect(d, `บรรทัดที่ ${i} (${ys[i - 1]} → ${ys[i]})`).toBe(30)
     }
+    expect(padGaps).toBe(1)
   })
 
   it('offset ทุกค่า = จังหวะบรรทัดเท่ากันเสมอ (เลื่อนทั้งตาราง ไม่เปลี่ยนช่องไฟ)', () => {
@@ -63,7 +67,13 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
           .filter((t) => t.text !== 'SCAN FOR MORE' && t.text !== 'Thank You for love !')
           .map((t) => t.y),
       )].sort((a, b) => a - b)
-      for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1], `off=${off}`).toBe(30)
+      let padGaps = 0
+      for (let i = 1; i < ys.length; i++) {
+        const d = ys[i] - ys[i - 1]
+        if (d === 60) padGaps++ // R188: แถวว่าง pad หลัง ORDER LIST (จังหวะอื่นคง 30 เท่าเดิมทุก offset)
+        else expect(d, `off=${off}`).toBe(30)
+      }
+      expect(padGaps, `off=${off}`).toBe(1)
     }
   })
 })

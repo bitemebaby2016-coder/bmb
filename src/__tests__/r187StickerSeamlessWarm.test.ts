@@ -58,10 +58,18 @@ function valueTexts(page: StickerOp[]): string[] {
 describe('R187-3 · stream เต็มบรรทัด (เลิกสั้นกุดตามรายการ)', () => {
   it('บรรทัดเต็มเกือบชนขอบทั้งสาย (ยกเว้นบรรทัดสุดท้าย) · ครบทุกคำ · ไม่เกินความกว้าง', () => {
     const f = stickerFormFields(order859)
-    for (const ln of f.orderListLines) expect(ln.length).toBeLessThanOrEqual(28)
-    const body = packStickerLines(f.orderListSegs, 32)
+    // R188: วัดเป็น grapheme cluster (ตัวอักษรที่เห็นจริง) — ปกติ ≤30 · บีบ ≤36
+    const SegCtor = (
+      Intl as unknown as {
+        Segmenter?: new (l?: string, o?: { granularity?: string }) => { segment(t: string): Iterable<{ segment: string }> }
+      }
+    ).Segmenter
+    const gc = (s: string) =>
+      SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
+    for (const ln of f.orderListLines) expect(gc(ln)).toBeLessThanOrEqual(30)
+    const body = packStickerLines(f.orderListSegs, 36)
     for (let i = 0; i < body.length - 1; i++) {
-      expect(body[i].length, `บรรทัด ${i + 1} ต้องเกือบเต็ม (ได้ ${body[i].length})`).toBeGreaterThanOrEqual(24)
+      expect(gc(body[i]), `บรรทัด ${i + 1} ต้องเกือบเต็ม`).toBeGreaterThanOrEqual(28)
     }
     const joined = body.join('')
     for (const w of ['ข้าวหอมมะลิสุก 150 ml', 'พริกเกลือจันท์', 'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน']) {
@@ -101,8 +109,9 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
 describe('R187-2 · แบ่งดวงไร้รอยต่อ (ยาวเกินโหมดบีบ)', () => {
   const many: PrintOrderData = {
     order_number: 'PO-20261210-859',
-    items: Array.from({ length: 15 }, (_, i) => ({ product_name: `เมนูทดสอบที่ ${i + 1}`, quantity: 1, unit_price: 10 })),
-    total_amount: 150,
+    // R188: เพิ่มเป็น 25 รายการ — 15 รายการลงดวงเดียวด้วยโหมดบีบ/บีบสุดแล้ว (คลัสเตอร์กว้างขึ้น)
+    items: Array.from({ length: 25 }, (_, i) => ({ product_name: `เมนูทดสอบที่ ${i + 1}`, quantity: 1, unit_price: 10 })),
+    total_amount: 250,
   }
 
   it('ดวง 2 ไม่มีโลโก้/ไม่มี ORDER ID เต็มแถว — มีบรรทัดเดียว "ORDER LIST ต่อ · 859"', () => {
@@ -119,7 +128,7 @@ describe('R187-2 · แบ่งดวงไร้รอยต่อ (ยาว�
   it('เนื้อหาต่อกันครบทุกเมนู · ไม่มี … · ทุกดวงสูง 709 · QR ดวงสุดท้ายเท่านั้น', () => {
     const pages = stickerDrawPages(many)
     const joined = pages.flatMap(valueTexts).join('')
-    expect(joined).toContain('เมนูทดสอบที่ 15')
+    expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่25')
     expect(joined).not.toContain('…')
     for (const page of pages) {
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
