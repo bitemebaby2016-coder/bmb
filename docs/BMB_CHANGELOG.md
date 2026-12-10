@@ -4,6 +4,19 @@
 
 ---
 
+## R188-Marketing — 2026-12-09 — Reference honesty: สั่งใช้รูปอ้างอิงทุกประเภท + ฟ้องเมื่อโมเดลไม่ใช้รูป
+- **สถานะ:** CODE_CLOSED · EF image-gen DEPLOYED · client + EF (ไม่มี migration) · LIVE_TEST_PENDING (Owner)
+- **อาการ (Owner):** ภาพ promo รอบ R187 สวยแต่ไม่ใช่รูปเมนูที่มีอยู่จริง แม้แต่เจนจากชื่อเมนูเองก็ไม่ตรง
+- **วินิจฉัย (จากโค้ด):** (1) assembleUserPrompt ใส่คำสั่งใช้ภาพอ้างอิงเฉพาะ kind studio/menu — promo/festival/web ที่แนบรูปแคตตาล็อกไป โมเดลไม่ได้รับคำสั่งให้ใช้รูปนั้น (2) EF วน pass with-ref (chat) → text-only (images API) แบบเงียบ ไม่มีวิธีรู้ว่าใช้รูปหรือไม่
+- **แก้:** ทุก kind เพิ่มบรรทัดใช้รูปต้นแบบหลักเมื่อมี referenceImageUrl · EF ติดตาม pass ที่สำเร็จและคืน used_reference · service เพิ่ม referenceIgnored + toast เตือนทั้ง 2 หน้าเมื่อส่งรูปไปแต่โมเดลไม่ใช้
+- **เทส:** r182UnifiedImageGeneration +2 (19 ผ่าน) — promo/festival + รูปอ้างอิงต้องมีคำสั่งใช้รูป, EF มี used_reference
+- **ไฟล์:** src/lib/unifiedImageGeneration.ts, supabase/functions/image-gen/index.ts, src/pages/admin/AdminMarketing.tsx, src/components/admin/ContentTab.tsx, src/__tests__/r182UnifiedImageGeneration.test.ts
+- **หมายเหตุ:** โมเดลที่รับภาพทาง chat อาจยังคืนภาพโดยไม่ใช้รูปอ้างอิงในบางกรณี (ขึ้นกับผู้ให้บริการ) — ระบบจะฟ้องเตือนชัดเจนแทนการแอบแต่งใหม่ · งานสติกเกอร์ขนานใน working tree ไม่ได้แตะต้อง
+- **LIVE_TEST_PENDING (Owner):** เลือกเมนูแคตตาล็อก → เจน promo/อาหาร: ต้องได้ภาพที่ใช้รูปจริงนั้น หรือคำเตือนว่าโมเดลไม่ใช้รูป
+
+---
+
+
 ## R187 — 2026-12-09 — Prompt theme + catalog reference + preview placement (Market­ing)
 - **สถานะ:** CODE_CLOSED · EF image-gen DEPLOYED ซ้ำ · client-only (ไม่มี migration) · gates ขอบเขตการตลาดผ่าน (tsc 0 · lint OK 747 ไฟล์ · build OK · เทสการตลาด 17+กลุ่มที่กระทบผ่านหมด) · LIVE_TEST_PENDING (Owner)
 - **อาการ (Owner จากภาพ R184):** ภาพสวยแต่แข็ง/ไม่มีธีมแบรนด์ ไม่ใช้เมนู/ฟุตจริงของร้าน · บล็อกพรีวิวอยู่ไกลจากปุ่ม (หลังกล่องสถานะ) ตัวเล็กเห็นยาก · preview ① ยังต่างจากที่เซิร์ฟเวอร์ตอบจริงเล็กน้อย

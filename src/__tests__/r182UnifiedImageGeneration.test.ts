@@ -166,4 +166,23 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
     const cutout = assembleUserPrompt(req({ foodMode: 'cutout' }))
     expect(cutout).not.toContain('ธีมแบรนด์')
   })
+
+  it('R188: promo/festival/เว็บ + รูปอ้างอิง → prompt สั่งใช้รูปต้นแบบชัด ๆ (เดิมหายเฉพาะฝั่งอาหาร)', () => {
+    const promo = assembleUserPrompt(req({
+      purpose: 'promotion_campaign',
+      promoCondition: 'ส่งฟรี',
+      referenceImageUrl: 'https://cdn.example.com/menu-real.png',
+    }))
+    expect(promo).toContain('ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก')
+    const fest = assembleUserPrompt(req({ purpose: 'festival_event', referenceImageUrl: 'https://x/r.png' }))
+    expect(fest).toContain('ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก')
+    const noRef = assembleUserPrompt(req({ purpose: 'promotion_campaign', promoCondition: 'ส่งฟรี' }))
+    expect(noRef).not.toContain('รูปอาหารต้นแบบหลัก')
+  })
+
+  it('R188: EF คืน used_reference และ service แปลงเป็น referenceIgnored', () => {
+    expect(efSrc).toContain('usedPass')
+    expect(efSrc).toContain('used_reference: usedPass')
+    expect(systemRulesForKind('promo')).toBe(SYSTEM_LOGO_RULE)
+  })
 })

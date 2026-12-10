@@ -195,6 +195,8 @@ export interface GenerationResult {
   error?: string
   attempts?: string[]
   watermarked?: boolean
+  /** R188: ส่งรูปอ้างอิงไปแต่โมเดลไม่ได้ใช้ (fallback text-only) — UI ต้องเตือน ห้ามเงียบ */
+  referenceIgnored?: boolean
   cropped?: boolean
   overlaid?: boolean
 }
@@ -321,6 +323,12 @@ export function assembleUserPrompt(request: GenerationRequest): string {
         ? `ใช้ภาพอ้างอิงเป็นแหล่งวัตถุดิบอาหารเท่านั้น คงวัตถุดิบเดิม เปลี่ยนภาชนะตามที่ระบุ ไม่คงพื้นหลังจากภาพอ้างอิง`
         : `ใช้ภาพอ้างอิงเป็นต้นแบบสไตล์/มุมกล้องเท่านั้น สร้างสินค้าใหม่ 1 ชิ้นตามหัวข้อ`)
     }
+  }
+
+  // R188: ทุกประเภท — ถ้ามีรูปอ้างอิงแนบ ต้องสั่งใช้ชัด ๆ (เดิมมีเฉพาะฝั่งอาหาร
+  // ทำให้ promo/festival/เว็บ ที่แนบรูปเมนูโมเดลไม่รู้ว่าจะใช้รูปนั้น → แต่งอาหารใหม่เอง)
+  if (request.referenceImageUrl && kind !== 'studio' && kind !== 'menu') {
+    lines.push('ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ')
   }
 
   if (request.customNote?.trim()) lines.push(`รายละเอียดเพิ่มเติม: ${request.customNote.trim()}`)
@@ -644,6 +652,7 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
       promptComponents: { ...promptComponents, systemRules: serverSystem ?? promptComponents.systemRules, customInstructions: serverPrompt ?? userPrompt },
       attempts: data.attempts,
       watermarked: wmUrl !== baseUrl,
+      referenceIgnored: !!request.referenceImageUrl && data.used_reference === false,
       cropped,
       overlaid,
     }

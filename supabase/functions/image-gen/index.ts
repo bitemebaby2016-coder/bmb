@@ -288,6 +288,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   //   parse รวมทุกรูปทรง response ที่พบ (data[].b64_json/url · message.images[] · content parts · source base64)
   let dataUrl = ''
   let usedModel = ''
+  let usedPass = '' // R188: pass ที่สำเร็จจริง (with-ref = โมเดลรับรูปอ้างอิงไปใช้)
   const attempts: string[] = []
   const passes: Array<'with-ref' | 'text-only'> = refUrl ? ['with-ref', 'text-only'] : ['text-only']
   const pickImage = (j: unknown): string => {
@@ -349,7 +350,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
               ;({ r: ir, j: ij } = await callImages({ model, prompt: `${systemRules} · ${userPrompt}`, n: 1 }))
             }
             const iu = ir.ok ? pickImage(ij) : ''
-            if (iu) { dataUrl = iu; usedModel = `${model} [images-api]`; break outer }
+            if (iu) { dataUrl = iu; usedModel = `${model} [images-api]`; usedPass = pass; break outer }
             const imsg = ((ij as { error?: { message?: string } } | null)?.error?.message) || ''
             attempts.push(`${model}:images${ir.status}${imsg ? ' ' + String(imsg).slice(0, 70) : ''}`)
           } catch { attempts.push(`${model}:images_exception`) }
@@ -372,7 +373,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
         })
         const j = await res.json().catch(() => null)
         const u = res.ok ? pickImage(j) : ''
-        if (u) { dataUrl = u; usedModel = model; break outer }
+        if (u) { dataUrl = u; usedModel = model; usedPass = pass; break outer }
         const msgErr = ((j as { error?: { message?: string } } | null)?.error?.message) || ''
         attempts.push(`${model}:chat${res.status}${msgErr ? ' ' + String(msgErr).slice(0, 70) : ''}${res.ok ? ' no_image' : ''}`)
       }
@@ -427,7 +428,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     if (!up.ok) return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: `HTTP ${up.status}` }, 502)
 
     const publicUrl = `${SB_URL}/storage/v1/object/public/bmb-images/${objectPath}`
-    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
+    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, used_reference: usedPass === 'with-ref' && !!refUrl, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
   } catch (e) {
     return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: String(e instanceof Error ? e.message : e).slice(0, 200) }, 502)
   }
