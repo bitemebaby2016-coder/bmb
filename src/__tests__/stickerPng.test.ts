@@ -3,7 +3,7 @@
 // · R66 (2026-11-04): noStroke 3 คำ · block ORDER LIST 4 แถว · QR เว้นขอบล่าง 5% · ช่องไฟ ROW คงที่
 // ============================================
 import { describe, it, expect } from 'vitest'
-import { stickerDrawList, calibrationDrawList, clampFeedOffset, clampFaceHeight, stickerPageHeight, STICKER_PX_W, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
+import { stickerDrawList, stickerDrawPages, calibrationDrawList, clampFeedOffset, clampFaceHeight, stickerPageHeight, STICKER_PX_W, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
 import type { PrintOrderData } from '@/lib/printService'
 import stickerSrc from '@/lib/stickerPng.ts?raw'
 
@@ -399,7 +399,18 @@ describe('N-6c (Owner 2026-11-05) — QR ห้ามทับเนื้อห
           items: Array.from({ length: n }, (_, i) => ({ product_name: `เมนูทดสอบ ${i + 1}`, quantity: 2, unit_price: 10 })),
           special_instructions: 'หมายเหตุยาวเพื่อทดสอบการทับซ้อน '.repeat(4),
         }
-        const ops = stickerDrawList(big, off, STICKER_PX_H)
+        // R186: เนื้อหายาวแบ่งหลายดวง — QR อยู่ดวงสุดท้ายเท่านั้น (ห้ามทับเนื้อหาของดวงนั้น)
+        // และทุกดวงสูง = หน้าดวงเป๊ะ ไม่มี op ใดเกินขอบล่าง (ห้ามล้นดวง)
+        const pages = stickerDrawPages(big, off, STICKER_PX_H)
+        for (const [pi, page] of pages.entries()) {
+          const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
+          expect(rect?.h, `n=${n} off=${off} ดวงที่ ${pi + 1} สูงเกินดวง`).toBe(STICKER_PX_H)
+          for (const op of page) {
+            if (op.kind === 'text') expect(op.y, `n=${n} off=${off} ดวงที่ ${pi + 1} text ล้นดวง`).toBeLessThanOrEqual(STICKER_PX_H)
+            if (op.kind === 'qr') expect(op.y + op.size).toBeLessThanOrEqual(STICKER_PX_H)
+          }
+        }
+        const ops = pages[pages.length - 1]
         const qr = ops.find((o): o is Extract<StickerOp, { kind: 'qr' }> => o.kind === 'qr')
         expect(qr, `n=${n} off=${off} ต้องมี QR`).toBeTruthy()
         expect(qr!.y, `n=${n} off=${off} qrY ทับเนื้อหา`).toBeGreaterThanOrEqual(contentBottomOf(ops) - 1)

@@ -129,7 +129,7 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
     const longSeg = 'ข้าวราด เนื้อผัดซอส x1 [น้ำจิ้มฟรีในเมนู/เลือกได้ น้ำจิ้มแจ่วรมควัน · Add-On ไข่ดองซีอิ๊ว · น้ำตาจันทร์ พริกผัดเสฉวน (หมาล่า)]'
     const wrapped = packStickerLines([longSeg])
     expect(wrapped.length).toBeGreaterThan(1)
-    for (const ln of wrapped) expect(ln.length).toBeLessThanOrEqual(24)
+    for (const ln of wrapped) expect(ln.length).toBeLessThanOrEqual(28) // R186: เต็มบรรทัด 28 (เดิม 24)
     const rejoined = wrapped.join('')
     expect(rejoined).toContain('น้ำจิ้มแจ่วรมควัน')
     expect(rejoined).toContain('ไข่ดองซีอิ๊ว')

@@ -7,10 +7,10 @@
 // ============================================
 import type { PrintOrderData } from './printService'
 import { fetchCustomerChatNotes } from './printService'
-import { renderStickerPng, stickerContentPageHeight } from './stickerPng'
+import { renderStickerPngPages } from './stickerPng'
 import { niimbotPrintStickers, describeNiimbotError, niimbotSupported } from './niimbotBt'
 
-/** แยก 1 ดวง ต่อ 1 ออเดอร์ (consolidated) — stickerForm.ts รองรับ ORDER LIST ต่อเนื่องทุกบรรทัดตามเนื้อหา (R184: ไม่ตัด) · quantity > 1 โชว์ "xN"
+/** แยก 1 ดวง ต่อ 1 ออเดอร์ (consolidated) — stickerForm.ts รองรับ ORDER LIST ต่อเนื่องทุกบรรทัดตามเนื้อหา (R184: ไม่ตัด) · R186: เนื้อหายาวเกินดวง = หลายดวงต่อเนื่องใน roll เดียวกัน (renderStickerPngPages) · quantity > 1 โชว์ "xN"
  *  คืน array ความยาว 1 เพื่อ backward compatibility กับ printStickerRoll(roll[])
  */
 export function stickerRollForOrder(data: PrintOrderData): PrintOrderData[] {
@@ -54,12 +54,10 @@ async function doPrintStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpt
   const faceH = opts?.faceH
   const pngs: string[] = []
   for (const piece of roll) {
-    pngs.push(await renderStickerPng(piece, off, faceH))
+    // R186: ทุกดวงของออเดอร์นี้ (เนื้อหายาว = หลายดวง) — ทุกดวงสูง face เท่ากัน ส่ง batch เดียวได้ตรง ๆ
+    pngs.push(...await renderStickerPngPages(piece, off, faceH))
   }
-  // R184: SetPageSize ต้องเท่ากับ PNG จริง — roll ใบเดียว (ทุกออเดอร์ปัจจุบัน = 1 ใบ) ส่ง pageH ตามเนื้อหา
-  // หลายใบคนละความสูง = lib ใช้ size เดียวทั้ง batch ไม่ได้ → ตก default faceH ตามเดิม (ไม่บิดพฤติกรรมเดิม)
-  const pageH = roll.length === 1 ? stickerContentPageHeight(roll[0], off, faceH) : undefined
-  await niimbotPrintStickers(pngs, { onProgress: opts?.onProgress, offsetY: off, faceH, pageH, density: opts?.density })
+  await niimbotPrintStickers(pngs, { onProgress: opts?.onProgress, offsetY: off, faceH, density: opts?.density })
 }
 
 /** แปล error คิวเป็นคำไทย (reuse ตัวเดิมจาก niimbotBt) */

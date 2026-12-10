@@ -2,6 +2,8 @@
 // R66 (Owner 2026-11-04): ช่องไฟระหว่างบรรทัดเท่ากัน (ROW คงที่) · ORDER LIST = block 4 แถวคงที่
 //   (ป้าย + เว้นว่าง 3) · ไม่ใส่สโตรค 3 คำ: BITE ME BABY · [ DELIVERY / CUSTOMER ] · SCAN FOR MORE
 //   · เว้นว่างด้านล่าง ~5% ของหน้า (QR จบเหนือขอบล่าง 5% — "เหลือที่ว่างด้านล่าง 15%→5%")
+// R186 (Owner 2026-12-10): ห้ามล้นดวง — เนื้อหายาวแบ่งดวงถัดไปเป็นระบบ (stickerDrawPages)
+//   หน้าไม่ยืด (ยกเลิก R184 page-growth) · NOTICE ยุบแถวเดียวเมื่อสั้น
 // ทาง Web Bluetooth รับ "รูป" (fetch → rasterize ในไลบรารี) → วาดเทมเพลตเป็นภาพแทน HTML
 // layout = pure stickerDrawList (test ได้โดยไม่ต้องมี canvas) + executor (jsdom ไม่มี ctx → throw)
 import type { PrintOrderData } from './printService'
@@ -12,6 +14,7 @@ import {
   STICKER_PAID_OPTIONS,
   STICKER_SHIFT_LABELS,
   STICKER_SHIFT_KEYS,
+  type StickerFormFields,
 } from './stickerForm'
 
 /** วงกลมติ๊ก/ไม่ติ๊ก — ● = อันที่ตรงกับออเดอร์นี้ (แบบ Owner วาดทุกช่องเป็น ○ ไว้ก่อน) */
@@ -80,17 +83,26 @@ export type StickerOp =
 /** layout ล้วน = สะท้อน buildBmbStickerHtml (ป้ายซ้ายฝังตาย · ค่าจากแบบฟอร์ม) · คุมขอบ 472×pageH
  *  R33: offsetY ≠ 0 = เลื่อนทุก op แนวตั้ง (บวก=ลง) · พื้นหลังขาว = เต็มหน้าเสมอ
  *  R66: ช่องไฟ ROW คงที่ทุกแถว · ORDER LIST block 4 แถวคงที่ · QR จบเหนือขอบล่าง 5% */
-export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H, at: Date | number = Date.now()): StickerOp[] {
-  const off = clampFeedOffset(offsetY)
-  const face = clampFaceHeight(faceH)
-  // R41: หน้าเริ่มต้น = หน้าดวง (faceH = ความสูงหน้า/ระยะฟีดต่อใบ) — offset ไม่ต่อบนหน้า/ไม่ยืดหน้าอีก
-  // R184: เนื้อหายาวล้นหน้าเดิม = ยืด pageH เฉพาะตอน QR ล้น (ท้ายฟังก์ชัน) — PNG ↔ SetPageSize ผูกผ่าน stickerContentPageHeight
-  let pageH = face
+/**
+ * R186: วาด 1 ดวงจากฟอร์มที่ pack มาแล้ว — ประเภทดวงกำหนดหัว/ท้าย:
+ * - full header (ดวงแรก/ดวงเดียว): Date·Mode·Service·Shift + ORDER ID
+ * - continuation header (ดวงต่อ): ORDER ID แถวเดียว + ป้าย "ORDER LIST +"
+ * - withBottom (ดวงสุดท้าย/ดวงเดียว): NOTICE(ไดนามิก 1-2 แถว)→ลูกค้า→ยอด→จ่าย→QR
+ * - ไม่ withBottom (ดวงต้น/กลาง): เครื่องหมาย "(มีต่อดวงหน้า)" แทนส่วนท้าย+QR
+ * หน้าคงที่ = face เสมอ (R186: เลิกยืดหน้าแบบ R184 — กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา)
+ */
+function buildStickerPageOps(
+  f: StickerFormFields,
+  olLines: string[],
+  opts: { continuationHeader: boolean; withBottom: boolean; padToFour: boolean },
+  off: number,
+  face: number,
+): StickerOp[] {
+  const pageH = face
   const ops: StickerOp[] = []
   const cx = STICKER_PX_W / 2
   const W = STICKER_PX_W
   // R56: ทุกช่องมาจาก stickerFormFields (จุดเดียวกับ HTML) — ป้ายซ้ายคงตาย ค่าจริงหลัง ":"
-  const f = stickerFormFields(o, at)
   const mark = (on: boolean) => (on ? CIRCLE_ON : CIRCLE_OFF)
   // คอลัมน์ค่า = 15.5mm (ตรงกับ .f.col ฝั่ง HTML) — ป้ายชิดซ้าย · ':' ชิดขวาของคอลัมน์
   const colX = M + 170
@@ -104,35 +116,44 @@ export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_
   // R73 (Owner 2026-11-05): ทุกบรรทัดก่อน QR ห่างกันคงที่ ROW=30 ทุกแถว (brand → [PAID]
   //   เข้าตารางเดียวกัน · เดิม tag/Date เริ่มนอกจังหวะ = ช่องไฟไม่เท่ากัน)
   let y = M + 90 // Date (แถวที่ 3 ของตาราง — brand M+30 · tag M+60 · Date M+90)
-  // Date : …            TIME : …
-  ops.push({ kind: 'text', x: M, y, text: 'Date :', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: M + 84, y, text: f.date, size: 20 })
-  ops.push({ kind: 'text', x: M + 244, y, text: 'TIME :', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: M + 322, y, text: f.time, size: 20 })
-  y += ROW
-  // ○ Pre-Order  ○ Same Day — R59: ใหญ่สุดเท่าที่จะใหญ่ได้ (26 = max ที่ svc row ยังพอดี 440px)
-  ops.push({ kind: 'text', x: cx, y, text: `${mark(f.modePreOrder)} Pre-Order   ${mark(f.modeSameDay)} Same Day`, size: 26, align: 'center' })
-  y += ROW
-  // ○ ทานที่ร้าน  ○ สั่งกลับบ้าน  ○ รับที่ร้าน — R59 = 26 เท่าหัวข้อ
-  const svcTxt = STICKER_SERVICE_KEYS.map((k) => `${mark(f.service === k)} ${STICKER_SERVICE_LABELS[k]}`).join('   ')
-  ops.push({ kind: 'text', x: cx, y, text: svcTxt, size: 26, align: 'center' })
-  y += ROW
-  // R74 (Owner): สถานะรอบจัดส่ง — ติ๊ก ● ตรงรอบจริง (ไม่มีรอบ = ไม่ติ๊ก) · 26 เท่าหัวข้อ
-  const shiftTxt = STICKER_SHIFT_KEYS.map((k) => `${mark(f.shift === k)} ${STICKER_SHIFT_LABELS[k]}`).join('   ')
-  ops.push({ kind: 'text', x: cx, y, text: shiftTxt, size: 26, align: 'center' })
-  y += ROW
-  // ORDER ID : …
-  ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: colX, y, text: f.orderId, size: 20 })
-  y += ROW
-  // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว — เนื้อหาไหลต่อเนื่อง (packStickerLines)
-  // R184 (Owner 2026-12-09): เนื้อหายาวกว่าที่จอง = ใช้แถวเพิ่มตามจริงทุกบรรทัด (ห้ามตัดรายการ/แอดออน) · แถวว่าง = ไม่ push อะไร (จองที่ด้วย y += ROW เสมอ)
-  const olRowCount = Math.max(ORDER_LIST_ROWS, f.orderListLines.length)
+  if (opts.continuationHeader) {
+    // R186 ดวงต่อ: หัวสั้น — ORDER ID แถวเดียว (Date/Mode/Service/Shift อยู่ดวงแรกครบ) · ORDER LIST เริ่มแถวถัดไปทันที
+    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 20, weight: 700 })
+    ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
+    ops.push({ kind: 'text', x: colX, y, text: f.orderId, size: 20 })
+    y += ROW
+  } else {
+    // Date : …            TIME : …
+    ops.push({ kind: 'text', x: M, y, text: 'Date :', size: 20, weight: 700 })
+    ops.push({ kind: 'text', x: M + 84, y, text: f.date, size: 20 })
+    ops.push({ kind: 'text', x: M + 244, y, text: 'TIME :', size: 20, weight: 700 })
+    ops.push({ kind: 'text', x: M + 322, y, text: f.time, size: 20 })
+    y += ROW
+    // ○ Pre-Order  ○ Same Day — R59: ใหญ่สุดเท่าที่จะใหญ่ได้ (26 = max ที่ svc row ยังพอดี 440px)
+    ops.push({ kind: 'text', x: cx, y, text: `${mark(f.modePreOrder)} Pre-Order   ${mark(f.modeSameDay)} Same Day`, size: 26, align: 'center' })
+    y += ROW
+    // ○ ทานที่ร้าน  ○ สั่งกลับบ้าน  ○ รับที่ร้าน — R59 = 26 เท่าหัวข้อ
+    const svcTxt = STICKER_SERVICE_KEYS.map((k) => `${mark(f.service === k)} ${STICKER_SERVICE_LABELS[k]}`).join('   ')
+    ops.push({ kind: 'text', x: cx, y, text: svcTxt, size: 26, align: 'center' })
+    y += ROW
+    // R74 (Owner): สถานะรอบจัดส่ง — ติ๊ก ● ตรงรอบจริง (ไม่มีรอบ = ไม่ติ๊ก) · 26 เท่าหัวข้อ
+    const shiftTxt = STICKER_SHIFT_KEYS.map((k) => `${mark(f.shift === k)} ${STICKER_SHIFT_LABELS[k]}`).join('   ')
+    ops.push({ kind: 'text', x: cx, y, text: shiftTxt, size: 26, align: 'center' })
+    y += ROW
+    // ORDER ID : …
+    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 20, weight: 700 })
+    ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
+    ops.push({ kind: 'text', x: colX, y, text: f.orderId, size: 20 })
+    y += ROW
+  }
+  // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว (เฉพาะดวงเดียว — ให้ตำแหน่ง QR นิ่งเหมือนเดิม)
+  // R184: เนื้อหายาวกว่าที่จอง = ใช้แถวเพิ่มตามจริงทุกบรรทัด (ห้ามตัดรายการ/แอดออน)
+  // R186: ดวงต้น/กลาง (แบ่งดวง) = แถวตามจำนวนจริงของช่วงนั้น ไม่จองแถวว่าง
+  const olRowCount = opts.padToFour ? Math.max(ORDER_LIST_ROWS, olLines.length) : olLines.length
   for (let i = 0; i < olRowCount; i++) {
-    const ln = f.orderListLines[i] ?? ''
+    const ln = olLines[i] ?? ''
     if (i === 0) {
-      ops.push({ kind: 'text', x: M, y, text: 'ORDER LIST', size: 20, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: opts.continuationHeader ? 'ORDER LIST +' : 'ORDER LIST', size: 20, weight: 700 })
       ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
     } else if (ln) {
       ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
@@ -140,14 +161,29 @@ export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_
     if (ln) ops.push({ kind: 'text', x: colX, y, text: ln, size: 19 })
     y += ROW
   }
-  // NOTICE : … — R74: พิมพ์ 2 บรรทัด (ยาวเกินตัด) · แถวแรกมีป้าย NOTICE ที่เหลือ ":"
-  ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: colX, y, text: f.noticeLines[0] ?? '-', size: 19 })
-  y += ROW
-  ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
-  if (f.noticeLines[1]) ops.push({ kind: 'text', x: colX, y, text: f.noticeLines[1], size: 19 })
-  y += ROW
+  if (!opts.withBottom) {
+    // R186 ดวงต้น/กลาง: ส่วนท้าย (NOTICE/ลูกค้า/ยอด/QR) อยู่ดวงสุดท้ายเท่านั้น — ดวงนี้จบด้วยเครื่องหมายต่อ
+    ops.push({ kind: 'text', x: cx, y, text: '(มีต่อดวงหน้า)', size: 18, align: 'center' })
+    if (off !== 0) {
+      for (const op of ops) {
+        if (op.kind === 'line') { op.y1 += off; op.y2 += off }
+        else { op.y += off }
+      }
+    }
+    return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
+  }
+  // NOTICE : … — R74: สูงสุด 2 บรรทัด (ยาวเกินตัด) · R186: สั้น/ว่าง = แถวเดียว ไม่จองแถวที่ 2 ทิ้ง
+  const noticeRowCount = Math.max(1, f.noticeLines.length)
+  for (let i = 0; i < noticeRowCount; i++) {
+    if (i === 0) {
+      ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: 20, weight: 700 })
+      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
+    } else {
+      ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
+    }
+    ops.push({ kind: 'text', x: colX, y, text: f.noticeLines[i] ?? '-', size: 19 })
+    y += ROW
+  }
   // เส้นคั่น 2 — R73: กลางช่องว่างก่อน [ DELIVERY / CUSTOMER ] (size 21)
   //   (เดิม y−15 = ตกลงกลางตัวอักษรแถวถัดไป = ทับคำว่า delivery)
   ops.push({ kind: 'line', x1: M, y1: y - 21 - 2, x2: W - M, y2: y - 21 - 2, w: 2 })
@@ -198,15 +234,13 @@ export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_
       qrSize = fit
       qrY = face - bottomReserve - qrSize
     } else {
-      // R184: พื้นที่ไม่พอแบบ reserve — ย่อ QR ให้จบในหน้าดวงเดิมก่อน (กินที่ว่างล่าง) · ไม่พอจริง (<55) ค่อยยืดหน้า (ด้านล่าง)
+      // R186: พื้นที่ไม่พอแบบ reserve — ย่อ QR ให้จบในหน้าดวงเดิมก่อน (กินที่ว่างล่าง)
+      // (เนื้อหายาวไม่ทำให้ QR ล้นแล้ว — stickerDrawPages แบ่งดวงตั้งแต่ต้นทาง เป็นกรณีขอบ offset สุดโต่งเท่านั้น)
       qrY = contentBottom + 6
       const roomInFace = face - qrY
       qrSize = roomInFace >= QR_MIN_SCANNABLE ? roomInFace : QR_MIN_SCANNABLE
     }
   }
-  // R184 (Owner 2026-12-09): "ต้องมีทุกรายการรวมถึงแอดออน" — QR ล้นหน้าดวงเดิม = ยืดหน้าสติกเกอร์เท่าที่ต้องใช้
-  // (เดิม QR/เนื้อหาล้นขอบล่างแล้วโดนตัด) · PNG ↔ SetPageSize ต้องใช้ pageH เดียวกัน (stickerContentPageHeight)
-  if (qrY + qrSize > pageH) pageH = qrY + qrSize + bottomReserve
   ops.push({ kind: 'qr', x: M, y: qrY, size: qrSize })
   const tx = M + qrSize + 12
   const mid = tx + (W - tx - M) / 2
@@ -214,14 +248,92 @@ export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_
   ops.push({ kind: 'text', x: mid, y: qrY + Math.round(qrSize * 0.42), text: 'SCAN FOR MORE', size: 24, weight: 800, align: 'center', noStroke: true })
   ops.push({ kind: 'text', x: mid, y: qrY + Math.round(qrSize * 0.8), text: 'Thank You for love !', size: 20, align: 'center', family: 'Georgia', italic: true })
 
-  // พื้นหลัง = ปิดท้าย (วาดใต้ทุกอย่างตามลำดับ array → ต้องอยู่หน้าสุด) เต็มหน้า (R184: pageH = face หรือยืดตามเนื้อหายาว)
+  // พื้นหลัง = ปิดท้าย (วาดใต้ทุกอย่างตามลำดับ array → ต้องอยู่หน้าสุด) เต็มหน้า (R186: pageH = face เสมอ ไม่ยืดหน้า)
   return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
 }
 
 /**
- * R184 (Owner 2026-12-09): ความสูงหน้า PNG จริงของออเดอร์นี้ — อ่านจาก rect พื้นหลังของ stickerDrawList
- * (face ปกติ · ยืดเฉพาะเมื่อเนื้อหายาวล้น) · เส้นทางพิมพ์ต้องส่งค่านี้เข้า stickerSize/SetPageSize ให้เท่ากับ PNG เสมอ
- * (png ↔ SetPageSize ห้ามเพี้ยน — ไม่งั้นไลบรารี่ยืดรูปบี้) · pure (drawList เป็น pure)
+ * R186 (Owner 2026-12-10): ศักยภาพบรรทัด ORDER LIST ของแต่ละแบบดวง — คำนวณจาก geometry จริง
+ * (ROW=30 · ดวงเดียวต้องเหลือที่ให้ส่วนท้าย+QR ขั้นต่ำสแกนได้ + ขอบล่าง 5% · ดวงต้น/กลางมีแค่เครื่องหมายต่อ)
+ * - single: ลงดวงเดียวครบ (มีส่วนท้าย+QR)
+ * - first: ดวงแรกแบบแบ่งดวง (หัวเต็ม + ORDER LIST + เครื่องหมายต่อ)
+ * - continuation: ดวงต่อแบบสุดท้าย (หัวสั้น + ORDER LIST + ส่วนท้าย+QR)
+ * - middle: ดวงต่อแบบกลาง (หัวสั้น + ORDER LIST + เครื่องหมายต่อ)
+ * pure — HTML (printService) ใช้ชุดเดียวกัน ห้ามคำนวณซ้ำแยกทาง
+ */
+export function stickerPageOlCapacities(
+  noticeRows: number,
+  offsetY = 0,
+  faceH = STICKER_PX_H,
+): { single: number; first: number; continuation: number; middle: number } {
+  const off = clampFeedOffset(offsetY)
+  const face = clampFaceHeight(faceH)
+  const reserve = Math.round(face * STICKER_BOTTOM_PCT)
+  const QR_MIN = 55
+  // baseline ของ [PAID] สูงสุดที่ QR ขั้นต่ำ+ช่องว่าง+ขอบล่างยังลงหน้าดวงได้พอดี
+  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
+  const firstOlY = M + 90 + ROW * 5 // Date·Mode·Service·Shift·ORDER ID = 5 แถวก่อน ORDER LIST
+  const contOlY = M + 90 + ROW // ดวงต่อ: ORDER ID แถวเดียว → ORDER LIST แถวถัดไป
+  const noticeSpan = ROW * Math.max(1, noticeRows)
+  const bottomSpan = ROW * 4 // NOTICE จบ → sec(0) Attn(+30) Add(+60) TOTAL(+90) [PAID](+120)
+  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / ROW))
+  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / ROW))
+  // ดวงไม่มีส่วนท้าย: แถวสุดท้าย + แถวเครื่องหมาย "(มีต่อดวงหน้า)" ต้องจบเหนือขอบล่าง (เผื่อใต้ baseline 24px)
+  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / ROW))
+  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / ROW))
+  return { single, first, continuation, middle }
+}
+
+/**
+ * R186 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N — ลงดวงเดียวได้ = 1 ดวง layout เดิม
+ * เกินศักยภาพ = แบ่งดวงถัดไปเป็นระบบ (ดวงต้น/กลางจบด้วย "(มีต่อดวงหน้า)" · ดวงต่อหัวสั้น
+ * "ORDER LIST +" · ส่วนท้าย+QR อยู่ดวงสุดท้ายเท่านั้น) — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
+ * (R184 ที่ยืดหน้า = กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา — ยกเลิกแนวทางนั้น)
+ * pure (drawList เป็น pure) · แต่ละดวงสูง = face เสมอ (batch พิมพ์ทีเดียวได้)
+ */
+export function stickerDrawPages(
+  o: PrintOrderData,
+  offsetY = 0,
+  faceH = STICKER_PX_H,
+  at: Date | number = Date.now(),
+): StickerOp[][] {
+  const off = clampFeedOffset(offsetY)
+  const face = clampFaceHeight(faceH)
+  const f = stickerFormFields(o, at)
+  const caps = stickerPageOlCapacities(f.noticeLines.length, off, face)
+  const lines = f.orderListLines
+  if (lines.length <= caps.single) {
+    return [buildStickerPageOps(f, lines, { continuationHeader: false, withBottom: true, padToFour: true }, off, face)]
+  }
+  const pages: StickerOp[][] = []
+  let idx = 0
+  while (idx < lines.length) {
+    const remaining = lines.length - idx
+    const isFirst = pages.length === 0
+    const lastCap = isFirst ? caps.single : caps.continuation
+    if (remaining <= lastCap || remaining <= 1) {
+      // ดวงสุดท้ายของชุด: ส่วนท้าย+QR อยู่ที่นี่เท่านั้น (remaining<=1 = เคสขอบศักยภาพติดลบจาก offset ใหญ่)
+      pages.push(buildStickerPageOps(f, lines.slice(idx), { continuationHeader: !isFirst, withBottom: true, padToFour: false }, off, face))
+      break
+    }
+    // ดวงต้น/กลาง: เต็มศักยภาพของดวงนั้น แต่เว้นอย่างน้อย 1 บรรทัดให้ดวงสุดท้ายเสมอ (ห้ามกลืนหมด)
+    const capHere = isFirst ? caps.first : caps.middle
+    const take = Math.max(1, Math.min(remaining - 1, capHere))
+    pages.push(buildStickerPageOps(f, lines.slice(idx, idx + take), { continuationHeader: !isFirst, withBottom: false, padToFour: false }, off, face))
+    idx += take
+  }
+  return pages
+}
+
+/** layout ล้วน = ดวงแรกของ stickerDrawPages (ออเดอร์ทั่วไป = ดวงเดียวครบทั้งใบ — พฤติกรรมเดิมทุกประการ) */
+export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H, at: Date | number = Date.now()): StickerOp[] {
+  return stickerDrawPages(o, offsetY, faceH, at)[0]
+}
+
+/**
+ * ความสูงหน้า PNG ของออเดอร์นี้ — R186: ทุกดวงสูง = face เสมอ (ไม่ยืดหน้าอีก · เนื้อหายาวแบ่งดวง)
+ * ฟังก์ชันคงไว้เพื่อ caller เดิม (AdminPrintSettings/printService) — คืน stickerPageHeight เสมอ
+ * (png ↔ SetPageSize ผูกกันเหมือนเดิม) · pure
  */
 export function stickerContentPageHeight(
   o: PrintOrderData,
@@ -329,14 +441,23 @@ async function rasterizeOps(ops: StickerOp[], pageH: number): Promise<string> {
   return canvas.toDataURL('image/png')
 }
 
-/** render สติกเกอร์เป็น dataURL PNG — R33: offsetY สะท้อน preview = รูปจริงที่จะยิงเข้าเครื่อง (รวมความสูงหน้า) */
+/** render สติกเกอร์เป็น dataURL PNG — R33: offsetY สะท้อน preview = รูปจริงที่จะยิงเข้าเครื่อง (รวมความสูงหน้า)
+ *  R186: คืนเฉพาะดวงแรก (compat เดิม — ใบวัด/ตัวอย่างสั้น = ดวงเดียวอยู่แล้ว) · งานจริงใช้ renderStickerPngPages */
 export async function renderStickerPng(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H): Promise<string> {
   const off = clampFeedOffset(offsetY)
-  const ops = stickerDrawList(o, off, faceH)
-  // R184: ความสูง canvas = pageH จริงตามเนื้อหา (rect พื้นหลัง) — เนื้อหายาวล้นหน้าดวงเดิมจะไม่โดนตัดขอบล่าง
-  const rect = ops.find((op): op is Extract<StickerOp, { kind: 'rect' }> => op.kind === 'rect')
-  const pageH = rect ? rect.h : stickerPageHeight(off, faceH)
-  return await rasterizeOps(ops, pageH)
+  const face = clampFaceHeight(faceH)
+  const pages = stickerDrawPages(o, off, face)
+  return await rasterizeOps(pages[0], face)
+}
+
+/** R186: render ทุกดวงของออเดอร์นี้เป็น PNG (สูง = face ทุกใบ — ส่งเข้า niimbotPrintStickers เป็น batch ได้ตรง ๆ) */
+export async function renderStickerPngPages(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H): Promise<string[]> {
+  const off = clampFeedOffset(offsetY)
+  const face = clampFaceHeight(faceH)
+  const pages = stickerDrawPages(o, off, face)
+  const out: string[] = []
+  for (const page of pages) out.push(await rasterizeOps(page, face))
+  return out
 }
 
 /** R33: render ใบวัดฟีด (offset คงที่ 0 = raw) — dataURL PNG 472×709 */

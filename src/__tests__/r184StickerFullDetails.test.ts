@@ -7,7 +7,7 @@
 // ============================================
 import { describe, it, expect } from 'vitest'
 import { stickerFormFields } from '@/lib/stickerForm'
-import { stickerDrawList, stickerContentPageHeight, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
+import { stickerDrawList, stickerDrawPages, stickerContentPageHeight, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
 import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 import crossSellSrc from '@/components/cart/AddonCrossSellStrip.tsx?raw'
 
@@ -53,7 +53,7 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     expect(joined).toContain('ข้าวราด เนื้อผัดซอส x1')
     expect(joined).not.toContain('…')
     expect(f.orderListLines.length).toBeGreaterThan(4)
-    for (const ln of f.orderListLines) expect(ln.length).toBeLessThanOrEqual(24)
+    for (const ln of f.orderListLines) expect(ln.length).toBeLessThanOrEqual(28) // R186: เต็มบรรทัด 28
   })
 
   it('PNG drawList: โชว์ทุกบรรทัดของ ORDER LIST (แถวขยายตามเนื้อหา) · QR ไม่ทับ · หน้าขยายเท่าที่ต้องใช้', () => {
@@ -106,7 +106,19 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const joined = f.orderListLines.join('')
     expect(joined).toContain('เมนูทดสอบที่ 15')
     expect(joined).not.toContain('…')
-    expect(stickerContentPageHeight(many)).toBeGreaterThan(STICKER_PX_H)
+    // R186 (Owner 2026-12-10): ห้ามล้นดวง/ห้ามยืดหน้า — เกินศักยภาพ 1 ดวง = แบ่งดวงที่ 2 เป็นระบบ
+    // (ทุกดวงสูง 709 เท่ากัน · งานพิมพ์ครบชุด = หลายดวง สถานะ printed นับเมื่อครบทั้งชุด)
+    expect(stickerContentPageHeight(many)).toBe(STICKER_PX_H)
+    const pages = stickerDrawPages(many)
+    expect(pages.length).toBeGreaterThanOrEqual(2)
+    for (const page of pages) {
+      const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
+      expect(rect?.h).toBe(STICKER_PX_H)
+    }
+    // QR อยู่ดวงสุดท้ายเท่านั้น · ดวงแรกมีเครื่องหมายต่อ
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(true)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
   })
 
   it('HTML (printService): ทุกแอดออนอยู่ในสติกเกอร์ ไม่มี …', async () => {

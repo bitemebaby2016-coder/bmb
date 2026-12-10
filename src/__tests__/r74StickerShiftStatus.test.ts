@@ -21,7 +21,9 @@ vi.mock('@/lib/niimbotBt', () => ({
 }))
 vi.mock('@/lib/stickerPng', () => ({
   renderStickerPng: vi.fn(async (o: { order_number: string }) => 'png:' + o.order_number),
-  // R184: stickerQueue อ่านความสูงหน้าจริงก่อนพิมพ์ (mock คืนหน้าดวงมาตรฐาน)
+  // R186: stickerQueue render ทุกดวงผ่าน renderStickerPngPages (mock คืนดวงเดียว)
+  renderStickerPngPages: vi.fn(async (o: { order_number: string }) => ['png:' + o.order_number]),
+  // R185: stickerQueue อ่านความสูงหน้าจริงก่อนพิมพ์ (mock คืนหน้าดวงมาตรฐาน)
   stickerContentPageHeight: () => 709,
 }))
 vi.mock('@/lib/printService', () => ({

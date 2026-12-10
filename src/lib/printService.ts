@@ -38,8 +38,8 @@ import {
   type StickerShiftKey,
 } from './stickerForm'
 // N-6/N-9 (Owner 2026-11-05): Bluetooth ตรง (Niimbot) — เส้นทางพิมพ์สติกเกอร์ที่ออกจริง
-import { niimbotSupported, niimbotPrintSticker } from './niimbotBt'
-import { renderStickerPng, stickerContentPageHeight } from './stickerPng'
+import { niimbotSupported, niimbotPrintStickers } from './niimbotBt'
+import { renderStickerPngPages, stickerPageOlCapacities } from './stickerPng'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
@@ -334,27 +334,32 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const markSvc = (k: StickerServiceKey) => (f.service === k ? CIRCLE_ON : CIRCLE_OFF)
   const markPaid = (k: StickerPaidKey) => (f.paid === k ? CIRCLE_ON : CIRCLE_OFF)
   const markShift = (k: StickerShiftKey) => (f.shift === k ? CIRCLE_ON : CIRCLE_OFF)
-  // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว (ป้าย + เว้นว่าง 3) — เนื้อหาไหลต่อเนื่อง
+  // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว (ดวงเดียว) — เนื้อหาไหลต่อเนื่อง
   //   จาก packStickerLines (ไม่ใช่ 1 รายการ 1 บรรทัด) · แถวว่าง = olblank (ยืด/หดดูดพื้นที่ว่างเอง
   //   → ไม่แย่ง QR และไม่ให้ bottom เยอะเกินไป)
-  // R184 (Owner 2026-12-09): เนื้อหายาวกว่าที่จอง = เพิ่มแถวตามจริงทุกบรรทัด ห้ามตัดรายการ/แอดออน
-  //   (แถวว่าง olblank เหลือเฉพาะตอนเนื้อหาสั้นกว่าที่จองขั้นต่ำเท่านั้น)
-  const olRowCount = Math.max(STICKER_OL_ROWS, f.orderListLines.length)
-  const olRows: string[] = []
-  for (let i = 0; i < olRowCount; i++) {
-    const ln = f.orderListLines[i] ?? ''
-    if (i === 0) {
-      olRows.push(`<div class="f col"><b>ORDER LIST<i>:</i></b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
-    } else if (ln) {
-      olRows.push(`<div class="f col cont"><b>:</b><span>${escapeHtml(ln)}</span></div>`)
-    } else {
-      olRows.push(`<div class="f col cont olblank"><b>&nbsp;</b><span>&nbsp;</span></div>`)
+  // R184: เนื้อหายาวกว่าที่จอง = เพิ่มแถวตามจริงทุกบรรทัด ห้ามตัดรายการ/แอดออน
+  // R186 (Owner 2026-12-10): ห้ามล้นดวง — เกินศักยภาพดวงเดียว = แยกใบถัดไปเป็นระบบ
+  //   (ศักยภาพจาก stickerPageOlCapacities แหล่งเดียวกับ PNG) · ส่วนท้าย+QR อยู่ใบสุดท้ายเท่านั้น
+  const caps = stickerPageOlCapacities(f.noticeLines.length, 0, 709)
+  const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean): string => {
+    const count = padToFour ? Math.max(STICKER_OL_ROWS, lines.length) : lines.length
+    const rows: string[] = []
+    for (let i = 0; i < count; i++) {
+      const ln = i < lines.length ? lines[i] : ''
+      if (i === 0) {
+        rows.push(`<div class="f col"><b>${continuation ? 'ORDER LIST +' : 'ORDER LIST'}<i>:</i></b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
+      } else if (ln) {
+        rows.push(`<div class="f col cont"><b>:</b><span>${escapeHtml(ln)}</span></div>`)
+      } else {
+        rows.push(`<div class="f col cont olblank"><b>&nbsp;</b><span>&nbsp;</span></div>`)
+      }
     }
+    return rows.join('')
   }
-  const orderList = olRows.join('')
-  // R74 (Owner): NOTICE พิมพ์ 2 บรรทัด (ยาวเกินตัด) — แถวแรกมีป้าย NOTICE ที่เหลือ ":"
+  // R74 (Owner): NOTICE สูงสุด 2 บรรทัด (ยาวเกินตัด) · R186: สั้น/ว่าง = แถวเดียว ไม่จองแถวที่ 2 ทิ้ง
+  const noticeRowCount = Math.max(1, f.noticeLines.length)
   const noticeRows: string[] = []
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < noticeRowCount; i++) {
     const ln = f.noticeLines[i] ?? ''
     if (i === 0) {
       noticeRows.push(`<div class="f col"><b>NOTICE<i>:</i></b><span>${escapeHtml(ln) || '&nbsp;'}</span></div>`)
@@ -366,6 +371,36 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const qrBlock = qrImg
     ? `<img src="${qrImg}" alt="QR">`
     : `<div class="ph">${STICKER_QR_URL.replace('https://', '')}</div>`
+  const brandHtml = `<p class="brand">BITE ME BABY</p><p class="tag">" More Than Dellicious "</p><hr class="rule">`
+  const fullHeader = `${brandHtml}<div class="dtrow"><span><b>Date :</b> ${escapeHtml(f.date)}</span><span><b>TIME :</b> ${escapeHtml(f.time)}</span></div><div class="opts mode"><span>${markMode(f.modePreOrder)} Pre-Order</span><span>${markMode(f.modeSameDay)} Same Day</span></div><div class="opts svc"><span>${markSvc('dine_in')} ${STICKER_SERVICE_LABELS.dine_in}</span><span>${markSvc('takeaway')} ${STICKER_SERVICE_LABELS.takeaway}</span><span>${markSvc('pickup')} ${STICKER_SERVICE_LABELS.pickup}</span></div><div class="opts shift"><span>${markShift('morning')} ${STICKER_SHIFT_LABELS.morning}</span><span>${markShift('midday')} ${STICKER_SHIFT_LABELS.midday}</span><span>${markShift('evening')} ${STICKER_SHIFT_LABELS.evening}</span></div><div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>`
+  const contHeader = `${brandHtml}<div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>`
+  const bottomHtml = `${notice}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div><div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>`
+  const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
+  const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
+  const allLines = f.orderListLines
+  let bodyHtml: string
+  if (allLines.length <= caps.single) {
+    bodyHtml = sheetHtml(fullHeader + olRowsHtml(allLines, false, true) + bottomHtml)
+  } else {
+    // R186: แบ่งใบแบบเดียวกับ PNG — ดวงต้น/กลางจบด้วยเครื่องหมายต่อ · ใบสุดท้ายมีส่วนท้าย+QR
+    // (เว้นอย่างน้อย 1 บรรทัดให้ใบสุดท้ายเสมอ ห้ามใบแรกกลืนหมด)
+    const sheets: string[] = []
+    let idx = 0
+    while (idx < allLines.length) {
+      const remaining = allLines.length - idx
+      const isFirst = sheets.length === 0
+      const lastCap = isFirst ? caps.single : caps.continuation
+      if (remaining <= lastCap || remaining <= 1) {
+        sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(allLines.slice(idx), !isFirst, false) + bottomHtml))
+        break
+      }
+      const capHere = isFirst ? caps.first : caps.middle
+      const take = Math.max(1, Math.min(remaining - 1, capHere))
+      sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(allLines.slice(idx, idx + take), !isFirst, false) + markerHtml))
+      idx += take
+    }
+    bodyHtml = sheets.join('<div style="page-break-after: always"></div>')
+  }
 
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สติกเกอร์ ${escapeHtml(o.order_number)}</title><style>
   @page { size: ${BMB_STICKER_W_MM}mm ${BMB_STICKER_H_MM}mm; margin: 0.6mm; }
@@ -415,32 +450,7 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
      = ยกเว้น .brand / .sec / .scan — ที่เหลือ (ค่าทุกช่องที่เอไอพิม + หัวข้ออื่น) stroke เหมือนเดิม ชั้นเดียว */
   .sheet *:not(.brand):not(.sec):not(.scan) { -webkit-text-stroke: 0.35px #000; paint-order: stroke fill; }
   </style></head><body>
-  <div class="sheet">
-  <p class="brand">BITE ME BABY</p>
-  <p class="tag">" More Than Dellicious "</p>
-  <hr class="rule">
-  <div class="dtrow"><span><b>Date :</b> ${escapeHtml(f.date)}</span><span><b>TIME :</b> ${escapeHtml(f.time)}</span></div>
-  <div class="opts mode"><span>${markMode(f.modePreOrder)} Pre-Order</span><span>${markMode(f.modeSameDay)} Same Day</span></div>
-  <div class="opts svc"><span>${markSvc('dine_in')} ${STICKER_SERVICE_LABELS.dine_in}</span><span>${markSvc('takeaway')} ${STICKER_SERVICE_LABELS.takeaway}</span><span>${markSvc('pickup')} ${STICKER_SERVICE_LABELS.pickup}</span></div>
-  <div class="opts shift"><span>${markShift('morning')} ${STICKER_SHIFT_LABELS.morning}</span><span>${markShift('midday')} ${STICKER_SHIFT_LABELS.midday}</span><span>${markShift('evening')} ${STICKER_SHIFT_LABELS.evening}</span></div>
-  <div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>
-  ${orderList}
-  ${notice}
-  <hr class="rule">
-  <div class="sec">[ DELIVERY / CUSTOMER ]</div>
-  <div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div>
-  <div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div>
-  <hr class="rule">
-  <div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div>
-  <div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>
-  <div class="qrwrap">
-    ${qrBlock}
-    <div class="qrtext">
-      <div class="scan">SCAN FOR MORE</div>
-      <div class="ty">Thank You for love !</div>
-    </div>
-  </div>
-  </div>
+  ${bodyHtml}
   </body></html>`
 }
 // ---------- print execution (browser fallback) ----------
@@ -493,12 +503,11 @@ async function printViaTransport(
   // ออเดอร์ + เบราว์เซอร์รองรับ · ยังไม่จับคู่/ล้ม = ตกไป QZ/dialog ตามเดิม (ไม่ทำให้ทางเดิมหาย)
   if (settings.bluetoothDirect !== false && order && niimbotSupported()) {
     try {
-      const png = await renderStickerPng(order, settings.stickerOffsetYPx ?? 0, settings.stickerFaceHPx ?? 709)
-      await niimbotPrintSticker(png, {
+      // R186: พิมพ์ทุกดวงของออเดอร์นี้เป็น batch เดียว (เนื้อหายาว = หลายดวง · ทุกดวงสูง face เท่ากัน)
+      const pngs = await renderStickerPngPages(order, settings.stickerOffsetYPx ?? 0, settings.stickerFaceHPx ?? 709)
+      await niimbotPrintStickers(pngs, {
         offsetY: settings.stickerOffsetYPx ?? 0,
         faceH: settings.stickerFaceHPx ?? 709,
-        // R184: SetPageSize ต้องเท่ากับความสูง PNG จริง (เนื้อหายาวล้นหน้าดวงเดิม = หน้าขยายตามเนื้อหา)
-        pageH: stickerContentPageHeight(order, settings.stickerOffsetYPx ?? 0, settings.stickerFaceHPx ?? 709),
         density: settings.stickerDensity ?? 3,
       })
       return 'sent'

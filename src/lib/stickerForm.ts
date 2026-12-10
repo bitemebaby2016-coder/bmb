@@ -76,9 +76,11 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
  * R66 (Owner): "ORDER LIST เว้นว่างในฟอร์มเทมเพลตเพิ่มเป็น 3 บรรทัด"
  * ⇒ อย่างน้อย block 4 แถว = ป้าย 1 (มีค่าบรรทัดแรก) + เว้นว่าง/ค่า ต่ออีก 3 แถว (จองที่ขั้นต่ำ)
  * R184 (Owner 2026-12-09): เนื้อหาเกิน 4 แถว = ใช้แถวเพิ่มตามจริง ห้ามตัดข้อความ/รายการ
- * เนื้อหาไหลต่อเนื่อง (~24 อักขระ/แถว · " · " คั่น) — ไม่ใช่ 1 รายการ 1 บรรทัด
+ * R186 (Owner 2026-12-10): "ใช้พื้นที่ให้เต็มบรรทัดที่สุด" — 24→28 อักขระ/แถว (เท่ากับ NOTICE
+ *   ในคอลัมน์+ฟอนต์เดียวกัน) · เนื้อหาเกินศักยภาพ 1 ดวง = แบ่งดวงถัดไป (stickerPng จัดการ)
+ * เนื้อหาไหลต่อเนื่อง (" · " คั่น) — ไม่ใช่ 1 รายการ 1 บรรทัด
  */
-const ORDER_LIST_PER_LINE = 24
+export const ORDER_LIST_PER_LINE = 28
 /** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
 const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2
@@ -118,6 +120,15 @@ function dateParts(at: Date | number): { date: string; time: string } {
     date: d.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok' }),
     time: d.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }),
   }
+}
+
+/** R186 (Owner 2026-12-10): เครื่องพิมพ์วาด emoji ไม่ได้ (Tahoma ไม่มี glyph → กล่องดำบนใบ)
+ *  ตัด emoji/สัญลักษณ์ภาพออกจากข้อความทุกช่องตอนพิมพ์ (ชื่อเมนู/แอดออน/NOTICE/ลูกค้า/ที่อยู่)
+ *  ตัวหนังสือล้วนยังอ่านรู้เรื่อง — ตัด keycap/variation selector/ZWJ/ธง/โทนผิวที่เหลือค้างด้วย */
+// eslint-disable-next-line no-misleading-character-class -- ตั้งใจจับ emoji+ตัวประกอบ (keycap/ZWJ/โทนผิว) ให้หลุดครบ
+const PRINT_EMOJI_RE = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D\u20E3]/gu
+export function stripEmojiForPrint(text: string): string {
+  return String(text ?? '').replace(PRINT_EMOJI_RE, '').replace(/ {2,}/g, ' ').trim()
 }
 
 /** R184: แยกข้อความไทยเป็น grapheme cluster — ห้ามตัดพยัญชนะออกจากสระ/วรรณยุกต์ที่รวมอยู่ (Segmenter ไม่พร้อม = Array.from) */
@@ -266,7 +277,8 @@ export function detectStickerShift(o: PrintOrderData): StickerShiftKey | null {
 export function collectOrderNotices(o: PrintOrderData): string {
   const parts: string[] = []
   const push = (v: unknown) => {
-    const t = typeof v === 'string' ? v.trim() : ''
+    // R186: ตัด emoji ก่อนพิมพ์ (เครื่องพิมพ์วาดไม่ได้) — dedupe บนข้อความที่ตัดแล้ว
+    const t = typeof v === 'string' ? stripEmojiForPrint(v) : ''
     if (t && !parts.includes(t)) parts.push(t)
   }
   push(o.special_instructions)
@@ -310,8 +322,9 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
   const mode = (o.order_mode || '').trim().toUpperCase()
   // R151: ORDER LIST = ชื่อ + จำนวน + แอดออน/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
   // R184 (Owner 2026-12-09): ทุกรายการ + ทุกแอดออน ห้ามตัด — เดิมจำกัด 8 รายการแรก + ตัด '…'
+  // R186: ตัด emoji ทั้ง segment ก่อน pack (ชื่อเมนูในระบบมี emoji → กล่องดำบนกระดาษ)
   const segs = (o.items ?? []).map(
-    (it) => `${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`,
+    (it) => stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`),
   )
   const name = (o.customer_name || '').trim()
   const phone = (o.customer_phone || '').trim()
@@ -330,8 +343,8 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
     notice,
     // R74: NOTICE แบ่ง 2 บรรทัด (ยาวเกินตัด) — ใช้ชุดเดียวกันทั้ง HTML/PNG
     noticeLines: splitNoticeLines(notice),
-    attn: name || phone ? `${name || '-'}${phone ? ` (${phone})` : ''}` : '-',
-    add: (o.delivery_address || '').trim() || '-',
+    attn: stripEmojiForPrint(name || phone ? `${name || '-'}${phone ? ` (${phone})` : ''}` : '-'),
+    add: stripEmojiForPrint((o.delivery_address || '').trim() || '-'),
     totalNet: Number.isFinite(total)
       ? total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : '0.00',

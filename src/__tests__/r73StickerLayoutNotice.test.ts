@@ -32,7 +32,7 @@ function textOps(ops: StickerOp[]) {
 }
 
 describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเท่ากัน (baseline Δ30 คงที่ทุกแถว)', () => {
-  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (18 baseline · ใต้ brand = 17 บรรทัด)', () => {
+  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (17 baseline · ใต้ brand = 16 บรรทัด)', () => {
     // 8 รายการสั้น = ORDER LIST เต็ม 4 แถว → ทุกแถวมี op ให้นับ (แถวว่างไม่มี text op)
     const full: PrintOrderData = {
       ...order,
@@ -44,8 +44,8 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
         .filter((t) => t.text !== 'SCAN FOR MORE' && t.text !== 'Thank You for love !')
         .map((t) => t.y),
     )].sort((a, b) => a - b)
-    // R74: เพิ่มบรรทัดสถานะรอบ (+1) และ NOTICE 2 บรรทัด (+1) จาก 16 → 18
-    expect(ys.length).toBe(18) // brand + 17 บรรทัดก่อน QR
+    // R74: แถวสถานะรอบ (+1) จาก 16 → 17 · R186: NOTICE ของ fixture สั้น = แถวเดียว (เดิมจอง 2 แถวเสมอ +1)
+    expect(ys.length).toBe(17) // brand + 16 บรรทัดก่อน QR
     for (let i = 1; i < ys.length; i++) {
       expect(ys[i] - ys[i - 1], `บรรทัดที่ ${i} (${ys[i - 1]} → ${ys[i]})`).toBe(30)
     }
