@@ -138,7 +138,9 @@ export function AdminNav({ children }: { children?: ReactNode }) {
   )
 
   return (
-    <div className="flex min-h-0" data-testid="admin-shell">
+    {/* flex-col บนมือถือ: trigger bar (w-full) ต้องอยู่เหนือเนื้อหา ไม่ใช่ข้างเดียวกับเนื้อหาในแถว
+        เดิมแถวเดียวทำให้เนื้อหา flex-1 basis 0% ถูกบีบกว้าง 0px → แอดมินหายทั้งจอบนจอ <1024px */}
+    <div className="flex flex-col lg:flex-row min-h-0" data-testid="admin-shell">
       {/* Desktop sidebar — the ONE primary nav in admin area */}
       <aside
         className={`hidden lg:flex flex-col sticky top-0 self-start h-screen bg-brand-surface border-r border-brand-border z-30 no-print transition-[width] duration-200 ${
@@ -223,7 +225,7 @@ export function AdminNav({ children }: { children?: ReactNode }) {
       )}
 
       {/* Page content */}
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 lg:flex-1">{children}</div>
     </div>
   )
 }
