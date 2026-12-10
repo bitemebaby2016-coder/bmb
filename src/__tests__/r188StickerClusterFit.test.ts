@@ -69,8 +69,9 @@ function pageTexts(page: StickerOp[]): string[] {
   return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
 }
 function valueTexts(page: StickerOp[]): string[] {
+  // R189: ค่าแถวต่ออยู่ x=52 (M+36) นอกเหนือคอลัมน์หลัก 186
   return page
-    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170)
+    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36))
     .map((o) => o.text)
 }
 
@@ -111,9 +112,9 @@ describe('R188-2 · 312 ลงดวงเดียว (ไม่แบ่งด
 })
 
 describe('R188-2b · ชั้นบีบสุด: NOTICE เหลือ 1 แถวเมื่อยังล้น', () => {
-  it('capacities บีบสุด (709px): single=8 · first=19 · continuation=17 · middle=28', () => {
+  it('capacities บีบสุด (709px): single=10 · first=19 · continuation=19 · middle=28 (R189: ไม่มี QR จองแค่ Thank You)', () => {
     expect(stickerPageOlCapacitiesSqueeze(0, STICKER_PX_H)).toEqual({
-      single: 8, first: 19, continuation: 17, middle: 28,
+      single: 10, first: 19, continuation: 19, middle: 28,
     })
   })
 
@@ -122,12 +123,12 @@ describe('R188-2b · ชั้นบีบสุด: NOTICE เหลือ 1 �
     const squeezed: PrintOrderData = {
       order_number: 'PO-20261210-312',
       special_instructions: longNotice,
-      items: Array.from({ length: 15 }, (_, i) => ({
+      items: Array.from({ length: 25 }, (_, i) => ({
         product_name: `เมนูทดสอบที่ ${i + 1}`,
         quantity: 1,
         unit_price: 10,
       })),
-      total_amount: 150,
+      total_amount: 250,
     }
     const pages = stickerDrawPages(squeezed)
     expect(pages.length).toBe(1)

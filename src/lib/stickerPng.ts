@@ -14,6 +14,8 @@ import {
   NOTICE_PER_LINE,
   ORDER_LIST_PER_LINE_COMPACT,
   ORDER_LIST_PER_LINE_SQUEEZE,
+  ORDER_LIST_PER_LINE_COMPACT_CONT,
+  ORDER_LIST_PER_LINE_SQUEEZE_CONT,
   STICKER_SERVICE_LABELS,
   STICKER_SERVICE_KEYS,
   STICKER_PAID_OPTIONS,
@@ -117,6 +119,9 @@ function buildStickerPageOps(
   // คอลัมน์ค่า = 15.5mm (ตรงกับ .f.col ฝั่ง HTML) — ป้ายชิดซ้าย · ':' ชิดขวาของคอลัมน์
   const colX = M + 170
   const colonX = colX - 9
+  // R189 (Owner 2026-12-10): ค่าแถวต่อของ ORDER LIST เริ่มติด ':' ที่ขอบซ้าย (กว้าง ~404px แทน 270px)
+  // — แถวแรกของดวงแรกยังอยู่หลังป้าย "ORDER LIST :" ที่ colX ตามเดิม (ป้ายต้องการที่)
+  const contColX = M + 36
   // R187/R188: โหมดบีบเฉพาะบล็อก ORDER LIST (แถวอื่นคง ROW=30) — squeeze บีบสุด + NOTICE เหลือ 1 แถว
   const olRowH = opts.tier === 'squeeze' ? STICKER_OL_ROW_SQUEEZE : opts.tier === 'compact' ? STICKER_OL_ROW_COMPACT : ROW
   const olFont = opts.tier === 'squeeze' ? 15 : opts.tier === 'compact' ? 17 : 19
@@ -173,7 +178,9 @@ function buildStickerPageOps(
     } else if (ln) {
       ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
     }
-    if (ln) ops.push({ kind: 'text', x: colX, y, text: ln, size: olFont })
+    // R189: แถวต่อพิมพ์ติด ':' (contColX) — แถวแรกหลังป้ายใช้ colX เดิม
+    const valX = i === 0 && !opts.continuationHeader ? colX : contColX
+    if (ln) ops.push({ kind: 'text', x: valX, y, text: ln, size: olFont })
     y += olRowH
   }
   if (!opts.withBottom) {
@@ -234,13 +241,19 @@ function buildStickerPageOps(
     }
   }
 
+  const contentBottom = y + 16 + off // y = แถว [PAID] (baseline) + ใต้ baseline เล็กน้อย (+ offset ที่เลื่อนไปแล้ว)
+  if (opts.tier === 'squeeze') {
+    // R189 (Owner 2026-12-10): ยาวถึงขั้นบีบสุดเท่านั้นที่ตัดบล็อก QR ทั้งก้อน (QR + SCAN FOR MORE)
+    // เหลือบรรทัดขอบคุณขนาดเท่า SCAN FOR MORE เดิม (24px) — ♥ คือหัวใจที่ฟอนต์เครื่องพิมพ์วาดได้จริง
+    // (emoji 💕 จะกลายเป็นกล่องดำบนกระดาษ) · ชั้นปกติ/บีบยังเก็บ QR ไว้ตามเดิม
+    ops.push({ kind: 'text', x: cx, y: contentBottom + 22, text: 'Thank You for love ♥', size: 24, weight: 800, align: 'center', noStroke: true })
+  } else {
   // บล็อก QR + ข้อความ (bottom) — R66: จบที่ขอบล่าง ~5% ของหน้า (bottomReserve)
   // N-6c (Owner 2026-11-05 "ปริ้นทับซ้อนกัน ตรง PAID / QR CODE SCAN FOR MORE"):
   // เดิม min 70 บังคับขนาด QR จน top ไต่ขึ้น "ทับ" แถว [PAID]/เนื้อหาเมื่อ offset ดันเนื้อหาลง
   // → ตรรกะใหม่ (เรียงตามลำดับความสำคัญ): ① ห้ามทับเนื้อหาเด็ดขาด ② ผูกขอบล่างตาม R66
   //    เมื่อพื้นที่พอ ③ พื้นที่ไม่พอ = ย่อ QR ก่อน (ต่ำสุด 55 = ยังสแกนได้) ④ ยังไม่พออีก =
   //    ลงใต้เนื้อหา (ยอมติด/เลยขอบล่าง แทนทับตัวอักษร)
-  const contentBottom = y + 16 + off // y = แถว [PAID] (baseline) + ใต้ baseline เล็กน้อย (+ offset ที่เลื่อนไปแล้ว)
   const bottomReserve = Math.round(face * STICKER_BOTTOM_PCT)
   const QR_MIN_SCANNABLE = 55
   let qrSize = Math.min(150, Math.max(70, Math.round(face - bottomReserve - contentBottom - 8)))
@@ -264,6 +277,7 @@ function buildStickerPageOps(
   // R66: SCAN FOR MORE = ไม่ใส่สโตรค (Owner ระบุ)
   ops.push({ kind: 'text', x: mid, y: qrY + Math.round(qrSize * 0.42), text: 'SCAN FOR MORE', size: 24, weight: 800, align: 'center', noStroke: true })
   ops.push({ kind: 'text', x: mid, y: qrY + Math.round(qrSize * 0.8), text: 'Thank You for love !', size: 20, align: 'center', family: 'Georgia', italic: true })
+  }
 
   // พื้นหลัง = ปิดท้าย (วาดใต้ทุกอย่างตามลำดับ array → ต้องอยู่หน้าสุด) เต็มหน้า (R186: pageH = face เสมอ ไม่ยืดหน้า)
   return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
@@ -333,7 +347,8 @@ export function stickerPageOlCapacitiesCompact(
 }
 
 /**
- * R188: ศักยภาพขั้นบีบสุด (ORDER LIST ช่องไฟ 22px + NOTICE ยุบเหลือ 1 แถวเสมอ)
+ * R188/R189: ศักยภาพขั้นบีบสุด (ORDER LIST ช่องไฟ 22px + NOTICE ยุบเหลือ 1 แถว +
+ * ตัด QR เหลือบรรทัด Thank You อย่างเดียว ล่าง [PAID] 44px + ขอบล่างกันตก 28px)
  * — ใช้เมื่อขั้นบีบยังลงดวงเดียวไม่ได้ ก่อนยอมแบ่งดวง · pure
  */
 export function stickerPageOlCapacitiesSqueeze(
@@ -342,9 +357,8 @@ export function stickerPageOlCapacitiesSqueeze(
 ): { single: number; first: number; continuation: number; middle: number } {
   const off = clampFeedOffset(offsetY)
   const face = clampFaceHeight(faceH)
-  const reserve = Math.round(face * STICKER_BOTTOM_PCT)
-  const QR_MIN = 55
-  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
+  // R189: ไม่มี QR แล้ว — จองแค่บรรทัด Thank You (baseline +38 + descent) กับขอบล่างปลอดภัย 28px
+  const maxPaidY = face - 72 - off
   const firstOlY = M + 90 + ROW * 5
   const contOlY = M + 26 + STICKER_OL_ROW_SQUEEZE
   const noticeSpan = ROW * 1 // R188: บีบสุด = NOTICE แถวเดียวเสมอ
@@ -357,13 +371,13 @@ export function stickerPageOlCapacitiesSqueeze(
 }
 
 /**
- * R186/R187/R188 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N เป็นขั้นบันได ไม่ล้นดวง ไม่ตัดข้อความ
- * 1) ปกติ (30 คลัสเตอร์/แถว · ช่องไฟ 30): ลงดวงเดียวได้ = layout เดิมเป๊ะ
- * 2) บีบ (36 คลัสเตอร์/แถว · ORDER LIST ช่องไฟ 26/ตัว 17): ยังลงดวงเดียวได้ = 1 ดวง
- * 3) บีบสุด (40 คลัสเตอร์/แถว · ช่องไฟ 22/ตัว 15 · NOTICE เหลือ 1 แถว): ลงดวงเดียวขั้นสุดท้าย
+ * R186/R187/R188/R189 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N เป็นขั้นบันได ไม่ล้นดวง ไม่ตัดข้อความ
+ * 1) ปกติ (แถวแรก 30/แถวต่อ 44 คลัสเตอร์ · ช่องไฟ 30 · มี QR): ลงดวงเดียวได้ = layout เดิมเป๊ะ
+ * 2) บีบ (36/52 คลัสเตอร์ · ORDER LIST ช่องไฟ 26/ตัว 17 · มี QR): ยังลงดวงเดียวได้ = 1 ดวง
+ * 3) บีบสุด (40/60 คลัสเตอร์ · ช่องไฟ 22/ตัว 15 · NOTICE 1 แถว · **ตัด QR** เหลือ Thank You ♥): ลงดวงเดียวขั้นสุดท้าย
  * 4) แบ่งดวงไร้รอยต่อ (ขั้นบีบสุด): ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" ·
  *    ดวงต่อ**ไม่มีโลโก้** มีบรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" แล้วเนื้อหาต่อทันที ·
- *    ส่วนท้าย+QR อยู่ดวงสุดท้ายเท่านั้น — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
+ *    ส่วนท้าย+Thank You อยู่ดวงสุดท้ายเท่านั้น — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
  * pure (drawList เป็น pure) · แต่ละดวงสูง = face เสมอ (batch พิมพ์ทีเดียวได้)
  */
 export function stickerDrawPages(
@@ -379,12 +393,12 @@ export function stickerDrawPages(
   if (f.orderListLines.length <= capsN.single) {
     return [buildStickerPageOps(f, f.orderListLines, { continuationHeader: false, withBottom: true, padToFour: true, tier: 'normal' }, off, face)]
   }
-  const compactLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT)
+  const compactLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT_CONT, ORDER_LIST_PER_LINE_COMPACT)
   const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, off, face)
   if (compactLines.length <= capsC.single) {
     return [buildStickerPageOps(f, compactLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'compact' }, off, face)]
   }
-  const lines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_SQUEEZE)
+  const lines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_SQUEEZE_CONT, ORDER_LIST_PER_LINE_SQUEEZE)
   const caps = stickerPageOlCapacitiesSqueeze(off, face)
   if (lines.length <= caps.single) {
     return [buildStickerPageOps(f, lines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'squeeze' }, off, face)]

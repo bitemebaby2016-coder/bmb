@@ -55,8 +55,9 @@ function pageTexts(page: StickerOp[]): string[] {
 }
 
 function valueTexts(page: StickerOp[]): string[] {
+  // R189: ค่าแถวต่ออยู่ x=52 (M+36) นอกเหนือคอลัมน์หลัก 186
   return page
-    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170)
+    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36))
     .map((o) => o.text)
 }
 
@@ -80,7 +81,7 @@ describe('R186 — ศักยภาพดวง (geometry จริง · แ�
   it('บรรทัด ORDER LIST ยาวสุด = 30 คลัสเตอร์ (เต็มคอลัมน์ตามตัวอักษรจริง · R188)', () => {
     expect(ORDER_LIST_PER_LINE).toBe(30)
     const f = stickerFormFields(hugeOrder)
-    for (const ln of f.orderListLines) expect(graphemeLen(ln)).toBeLessThanOrEqual(30)
+    for (const [idx, ln] of f.orderListLines.entries()) expect(graphemeLen(ln)).toBeLessThanOrEqual(idx === 0 ? 30 : 44)
   })
 })
 
@@ -103,7 +104,7 @@ describe('R186 — ตัด emoji ตอนพิมพ์ (เครื่อ�
 describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัดข้อความ', () => {
   it('ออเดอร์ยาวแบบรูป: R188 ลงดวงเดียว (เกินชั้นปกติแต่พอชั้นบีบ) · ทุกดวงสูง 709 · ทุกแอดออนครบ · QR อยู่ดวงเดียว', () => {
     const f = stickerFormFields(hugeOrder)
-    expect(f.orderListLines.length).toBeGreaterThan(6) // เกินศักยภาพดวงเดียวชั้นปกติ (single=6)
+    expect(f.orderListLines.length).toBe(6) // R189: พอดีศักยภาพดวงเดียวชั้นปกติ (แถวต่อกว้าง 44 คลัสเตอร์)
     const pages = stickerDrawPages(hugeOrder, 0, STICKER_PX_H, new Date('2026-12-10T08:08:00+07:00'))
     expect(pages.length).toBe(1) // R188: โหมดบีบลงดวงเดียวได้ (เดิมแบ่ง 2 ดวงที่ @28 อักขระ)
     for (const page of pages) {
@@ -114,10 +115,10 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
         if (op.kind === 'qr') expect(op.y + op.size).toBeLessThanOrEqual(STICKER_PX_H)
       }
     }
-    // ต่อเฉพาะค่า ORDER LIST (x=186) ทุกดวงตรง ๆ — คำที่ wrap ข้ามบรรทัด/ดวงจะกลับมาติดกันพอดี
+    // ต่อเฉพาะค่า ORDER LIST (x=186 แถวแรก + x=52 แถวต่อ — R189) ทุกดวงตรง ๆ — คำที่ wrap ข้ามบรรทัด/ดวงจะกลับมาติดกันพอดี
     // (ค่า ORDER ID ของดวงต่ออยู่คอลัมน์เดียวกัน — ตัดออกก่อนเทียบคำที่ขาดข้ามดวง)
     const joined = pages
-      .flatMap((p) => p.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170).map((o) => o.text))
+      .flatMap((p) => p.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36)).map((o) => o.text))
       .join('')
       .split(hugeOrder.order_number)
       .join('')
@@ -148,7 +149,8 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       total_amount: 300,
     }
     const pages = stickerDrawPages(many)
-    expect(pages.length).toBeGreaterThanOrEqual(2) // R187: โหมดบีบจุได้มากขึ้น (เดิม ≥3 ที่ tier ปกติ)
+    // R189: 30 รายการลงดวงเดียวชั้นบีบสุด (แถวต่อกว้าง 44/52/60 คลัสเตอร์) — ไม่แบ่งดวงอีก
+    expect(pages.length).toBe(1)
     // ต่อเฉพาะค่าคอลัมน์ (ไม่มีป้าย ':' คั่น) + ตัดช่องว่างเทียบ — คำอาจขาดตรงรอยตัดบรรทัด
     const joined = pages.flatMap(valueTexts).join('').replace(/ /g, '')
     expect(joined).toContain('เมนูทดสอบที่30')
@@ -157,8 +159,9 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pages.slice(0, -1).every((p) => !p.some((o) => o.kind === 'qr'))).toBe(true)
+    // ชั้นบีบสุด: ตัด QR ทั้งก้อน เหลือ Thank You ♥ ขนาด SCAN FOR MORE เดิม
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pageTexts(pages[0]).some((t) => t.includes('Thank You for love'))).toBe(true)
   })
 })
 
@@ -189,12 +192,10 @@ describe('R186 — NOTICE ไดนามิก: สั้นแถวเดี�
 })
 
 describe('R186 — HTML หลายใบต่อกัน (เส้นทางสำรองตรงกับ PNG)', () => {
-  it('ออเดอร์ยาว: 2 ใบ · มีเครื่องหมายต่อ + ORDER LIST + · ทุกแอดออนครบ ไม่มี …', async () => {
+  it('ออเดอร์ยาว: R189 ลงใบเดียว (แถวต่อกว้างขึ้น) · ทุกแอดออนครบ ไม่มี …', async () => {
     const html = await buildBmbStickerHtml(hugeOrder, new Date('2026-12-10T08:08:00+07:00'))
-    expect((html.match(/class="sheet"/g) || []).length).toBe(2)
-    expect(html).toContain('page-break-after: always')
-    expect(html).toContain('(มีต่อดวงหน้า)')
-    expect(html).toContain('ORDER LIST ต่อ · 999')
+    expect((html.match(/class="sheet"/g) || []).length).toBe(1)
+    expect(html).not.toContain('(มีต่อดวงหน้า)')
     const spanText = [...html.matchAll(/<span>([^<]*)<\/span>/g)]
       .map((m) => m[1])
       .join('')

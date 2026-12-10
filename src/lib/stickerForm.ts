@@ -88,6 +88,14 @@ export const ORDER_LIST_PER_LINE = 30
 export const ORDER_LIST_PER_LINE_COMPACT = 36
 /** R188: ขั้นบีบสุดก่อนแบ่งดวง — 40 คลัสเตอร์/แถว (ฟอนต์ 15px/ช่องไฟ 22px + NOTICE เหลือ 1 แถว) */
 export const ORDER_LIST_PER_LINE_SQUEEZE = 40
+/**
+ * R189 (Owner 2026-12-10): แถวต่อของ ORDER LIST เริ่มค่าติด ':' (x≈52px ไม่ใช่คอลัมน์ 186px)
+ * ⇒ แถวต่อกว้างกว่าแถวแรกมาก (404px vs 270px): ปกติ 44 · บีบ 52 · บีบสุด 60 คลัสเตอร์/แถว
+ * (แถวแรกยังอยู่หลังป้าย "ORDER LIST :" ที่ x=186 จึงแคบกว่า — pack รับความกว้างแยกแถวแรก)
+ */
+export const ORDER_LIST_PER_LINE_CONT = 44
+export const ORDER_LIST_PER_LINE_COMPACT_CONT = 52
+export const ORDER_LIST_PER_LINE_SQUEEZE_CONT = 60
 /** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
 export const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2
@@ -173,14 +181,17 @@ function graphemeClusters(text: string): string[] {
  */
 export function packStickerLines(
   segs: string[],
-  perLine = ORDER_LIST_PER_LINE,
+  perLine = ORDER_LIST_PER_LINE_CONT,
+  firstPerLine = ORDER_LIST_PER_LINE,
 ): string[] {
-  const width = Math.max(1, perLine)
+  const contWidth = Math.max(1, perLine)
   const parts = (segs || []).map((s) => String(s ?? '').trim()).filter(Boolean)
   if (!parts.length) return ['-']
   const clusters = graphemeClusters(parts.join(' · '))
   const lines: string[] = []
   let start = 0
+  // R189: แถวแรกแคบกว่าแถวต่อ (แถวแรกอยู่หลังป้าย ORDER LIST : ส่วนแถวต่อติด ':' ที่ขอบซ้าย)
+  let width = Math.max(1, firstPerLine)
   while (start < clusters.length) {
     // ข้ามตัวคั่นขึ้นต้นบรรทัดใหม่ (ช่องว่าง/· ที่เหลือจากรอยต่อ) — ไม่ใช่เนื้อหา
     while (start < clusters.length && (clusters[start] === ' ' || clusters[start] === '·')) start++
@@ -200,12 +211,14 @@ export function packStickerLines(
         const done = clusters.slice(start, br).join('').trimEnd()
         if (done) lines.push(done)
         start = br
+        width = contWidth // R189: บรรทัดถัดไปเป็นแถวต่อ — ใช้ความกว้างเต็ม
         continue
       }
     }
     const done = clusters.slice(start, end).join('').trimEnd()
     if (done) lines.push(done)
     start = end
+    width = contWidth
   }
   return lines.length ? lines : ['-']
 }

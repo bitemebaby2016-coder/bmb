@@ -349,6 +349,10 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const HTML_OL_W_NORMAL = 20
   const HTML_OL_W_COMPACT = 24
   const HTML_OL_W_SQUEEZE = 27
+  // R189: HTML แถวต่อกว้างกว่าแถวแรกเช่นกัน (flex ':' ชิดซ้าย ค่าเริ่มหลังป้ายแคบ ๆ)
+  const HTML_OL_W_NORMAL_CONT = 27
+  const HTML_OL_W_COMPACT_CONT = 32
+  const HTML_OL_W_SQUEEZE_CONT = 36
   const caps = stickerPageOlCapacities(f.noticeLines.length, 0, 709)
   const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean, tierCls: string): string => {
     const count = padToFour ? Math.max(STICKER_OL_ROWS, lines.length) : lines.length
@@ -388,25 +392,26 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const fullHeader = `${brandHtml}<div class="dtrow"><span><b>Date :</b> ${escapeHtml(f.date)}</span><span><b>TIME :</b> ${escapeHtml(f.time)}</span></div><div class="opts mode"><span>${markMode(f.modePreOrder)} Pre-Order</span><span>${markMode(f.modeSameDay)} Same Day</span></div><div class="opts svc"><span>${markSvc('dine_in')} ${STICKER_SERVICE_LABELS.dine_in}</span><span>${markSvc('takeaway')} ${STICKER_SERVICE_LABELS.takeaway}</span><span>${markSvc('pickup')} ${STICKER_SERVICE_LABELS.pickup}</span></div><div class="opts shift"><span>${markShift('morning')} ${STICKER_SHIFT_LABELS.morning}</span><span>${markShift('midday')} ${STICKER_SHIFT_LABELS.midday}</span><span>${markShift('evening')} ${STICKER_SHIFT_LABELS.evening}</span></div><div class="f col"><b>ORDER ID<i>:</i></b><span>${escapeHtml(f.orderId)}</span></div>`
   // R187: ใบต่อไร้โลโก้ — บรรทัดเดียวบอกการต่อ (เลขท้ายออเดอร์) ไม่มี BITE ME BABY/สโลแกน/ORDER ID เต็มแถว
   const contHeader = `<div class="f"><b>ORDER LIST ต่อ · ${escapeHtml(f.orderId.slice(-3))}</b></div>`
-  const bottomFor = (noticeHtml: string) => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div><div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>`
-  const bottomHtml = bottomFor(notice)
-  const bottomHtmlSqueeze = bottomFor(noticeSqueeze)
+  // R189: squeeze (บีบสุด) ตัดบล็อก QR ทั้งก้อน — เหลือบรรทัด Thank You ขนาดเท่า SCAN FOR MORE (.scan)
+  const bottomFor = (noticeHtml: string, withQr: boolean) => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${withQr ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : `<div class="scan" style="text-align:center">Thank You for love ♥</div>`}`
+  const bottomHtml = bottomFor(notice, true)
+  const bottomHtmlSqueeze = bottomFor(noticeSqueeze, false)
   const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
   const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
   // R188: HTML แพ็กเองตามสเกลฟอนต์ของตัวเอง (20/24/27 คลัสเตอร์) — f.orderListLines (30 คลัสเตอร์) กว้างเกินคอลัมน์ HTML
-  const normalLines = packStickerLines(f.orderListSegs, HTML_OL_W_NORMAL)
+  const normalLines = packStickerLines(f.orderListSegs, HTML_OL_W_NORMAL_CONT, HTML_OL_W_NORMAL)
   let bodyHtml: string
   if (normalLines.length <= caps.single) {
     bodyHtml = sheetHtml(fullHeader + olRowsHtml(normalLines, false, true, '') + bottomHtml)
   } else {
     // R187/R188: ขั้นบีบลงใบเดียวก่อน (HTML 24 คลัสเตอร์/แถว) ยังไม่พอค่อยบีบสุด (27 + NOTICE แถวเดียว)
     // แล้วจึงแบ่งใบไร้รอยต่อ — ศักยภาพชุดเดียวกับ PNG (stickerPageOlCapacities*)
-    const compactLines = packStickerLines(f.orderListSegs, HTML_OL_W_COMPACT)
+    const compactLines = packStickerLines(f.orderListSegs, HTML_OL_W_COMPACT_CONT, HTML_OL_W_COMPACT)
     const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, 0, 709)
     if (compactLines.length <= capsC.single) {
       bodyHtml = sheetHtml(fullHeader + olRowsHtml(compactLines, false, false, ' compact') + bottomHtml)
     } else {
-      const squeezeLines = packStickerLines(f.orderListSegs, HTML_OL_W_SQUEEZE)
+      const squeezeLines = packStickerLines(f.orderListSegs, HTML_OL_W_SQUEEZE_CONT, HTML_OL_W_SQUEEZE)
       const capsS = stickerPageOlCapacitiesSqueeze(0, 709)
       if (squeezeLines.length <= capsS.single) {
         bodyHtml = sheetHtml(fullHeader + olRowsHtml(squeezeLines, false, false, ' squeeze') + bottomHtmlSqueeze)

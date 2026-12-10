@@ -96,9 +96,9 @@ it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดต
       items: Array.from({ length: 7 }, (_, i) => ({ product_name: 'เมนู' + (i + 1), quantity: 1, unit_price: 10 })),
     }
     const ops = stickerDrawList(many)
-    // 7 รายการ = แพ็ก stream เต็มบรรทัด (R187) — เช็กจากค่าคอลัมน์ x=186 ต่อกันครบทุกเมนู
+    // 7 รายการ = แพ็ก stream เต็มบรรทัด (R187) — เช็กจากค่าทุกคอลัมน์ (186 แถวแรก + 52 แถวต่อ R189) ต่อกันครบทุกเมนู
     const joinedVals = (list: StickerOp[]) =>
-      list.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170).map((o) => o.text).join('')
+      list.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36)).map((o) => o.text).join('')
     expect(joinedVals(ops)).toContain('เมนู1')
     expect(joinedVals(ops)).toContain('เมนู7')
     // R184 (Owner 2026-12-09): เกิน 4 บรรทัด = เพิ่มแถวแสดงทุกรายการ ไม่ตัด … (เดิมตัดทิ้ง)

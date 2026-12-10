@@ -52,7 +52,7 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     for (const w of ADDON_WORDS) expect(joined).toContain(w)
     expect(joined).toContain('ข้าวราด เนื้อผัดซอส x1')
     expect(joined).not.toContain('…')
-    expect(f.orderListLines.length).toBeGreaterThanOrEqual(4) // R188: @30 คลัสเตอร์ = 4 แถวพอดี
+    expect(f.orderListLines.length).toBeGreaterThanOrEqual(3) // R189: @แถวแรก30/ต่อ44 คลัสเตอร์ = 3 แถว
     // R188: วัดความกว้างเป็น grapheme cluster (ตัวอักษรที่เห็นจริง) ไม่ใช่ code unit
     const SegCtor = (
       Intl as unknown as {
@@ -61,7 +61,7 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     ).Segmenter
     const gc = (s: string) =>
       SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
-    for (const ln of f.orderListLines) expect(gc(ln)).toBeLessThanOrEqual(30)
+    for (const [idx, ln] of f.orderListLines.entries()) expect(gc(ln)).toBeLessThanOrEqual(idx === 0 ? 30 : 44)
   })
 
   it('PNG drawList: โชว์ทุกบรรทัดของ ORDER LIST (แถวขยายตามเนื้อหา) · QR ไม่ทับ · หน้าขยายเท่าที่ต้องใช้', () => {
@@ -71,12 +71,13 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const listLab = lab('ORDER LIST')
     const noticeLab = lab('NOTICE')
     expect(listLab && noticeLab).toBeTruthy()
-    // แถว ORDER LIST ขยายตามจำนวนบรรทัดจริง (เดิมจองตายตัว 4 แถว = 120px)
-    expect(noticeLab!.y - listLab!.y).toBe(f.orderListLines.length * 30)
+    // แถว ORDER LIST ขยายตามจำนวนบรรทัดจริง (จองขั้นต่ำ 4 แถว — R66 pad)
+    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, f.orderListLines.length) * 30)
     const colX = 16 + 170
     const vals = ops.filter(
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
-        o.kind === 'text' && o.x === colX && o.y >= listLab!.y && o.y < noticeLab!.y,
+        // R189: ค่าแถวต่ออยู่ที่ x=52 (M+36) — นับทั้งสองคอลัมน์
+        o.kind === 'text' && (o.x === colX || o.x === 16 + 36) && o.y >= listLab!.y && o.y < noticeLab!.y,
     )
     expect(vals.length).toBe(f.orderListLines.length)
     // QR อยู่ใต้ [PAID] และจบเหนือขอบล่างของหน้าจริงพอดี (หน้า >= หน้าดวงเดิม 709)

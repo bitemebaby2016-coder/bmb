@@ -1,0 +1,148 @@
+// ============================================
+// Bite Me Baby — R189 tests (Owner 2026-12-10, อนุมัติ 4 ข้อ + เพิ่มเติม):
+// "ยังพิมกระโดดข้ามดวง ... ต้องใช้ให้เต็มบรรทัดหน้าถึงหลังยาวมาจนบรรทัดสุดท้ายก่อน Notice
+//  ถ้าไม่พอจริงๆก็ลด NOTICE จาก 2 ให้เหลือ 1 ... ดวงเดียวอาจจะพอด้วยซ้ำ"
+// + "ถ้ายาวมากถึงใช้ตัดบล็อก QR ออกทั้งหมดนะ ... ใส่บรรทัด thank you for love 💕
+//    (font ขนาดเท่า scan for more) ได้ไหม"
+// 1) แถวต่อของ ORDER LIST เริ่มค่าติด ':' (x=52px) — กว้าง 404px แทน 270px
+// 2) ตัด QR เฉพาะชั้นบีบสุด (ยาวมาก): เหลือ "Thank You for love ♥" ขนาด SCAN FOR MORE (24px)
+//    (♥ วาดได้จริงบนเครื่องพิมพ์ ส่วน emoji 💕 จะเป็นกล่องดำ)
+// 3) ชั้นปกติ/บีบยังเก็บ QR ไว้ — 312 ลงดวงเดียวที่ชั้นปกติพร้อม QR
+// ============================================
+import { describe, it, expect } from 'vitest'
+import { stickerDrawPages, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
+import { stickerFormFields } from '@/lib/stickerForm'
+import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
+import niimbotSrc from '@/lib/niimbotBt.ts?raw'
+
+// ออเดอร์จริง 312 (จาก DB — ชื่อมี emoji ตามระบบจริง)
+const order312: PrintOrderData = {
+  order_number: 'PO-20261210-312',
+  customer_name: 'Siam Portal Customer',
+  customer_phone: '0858101984',
+  items: [
+    {
+      product_name: '🐔 ข้าวลาบอกไก่+ไข่ต้ม',
+      quantity: 1,
+      unit_price: 69,
+      customizations: {
+        addOns: [
+          { addonId: 'ag-1796529013850-24213', addonName: '🥚 Add-On / ท็อปปิ้ง', selections: ['ไข่ต้มยางมะตูม'] },
+          { addonId: 'ag-1796785534973-68741', addonName: '🌶️ น้ำตาจันทร์ / ขนาดทดลอง', selections: ['พริกตำบาหลี'] },
+        ],
+      },
+    },
+    {
+      product_name: '🥩💪อกไก่หั่นเต๋าทอดอินโด (100 กรัม / 5-6 ชิ้น) + ฟรี! น้ำจิ้ม 1 ออนซ์ (เลือกได้) 🥩🔥',
+      quantity: 1,
+      unit_price: 99,
+    },
+    {
+      product_name: '🐟 ปลานิลนึ่งสมุนไพรผักรวม',
+      quantity: 1,
+      unit_price: 89,
+    },
+    {
+      product_name: '🐷 ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน',
+      quantity: 1,
+      unit_price: 79,
+      special_request: 'ขอเยอะๆ',
+      customizations: {
+        addOns: [
+          { addonId: 'ag-1796529013850-24213', addonName: '🥚 Add-On / ท็อปปิ้ง', selections: ['ไข่ดองซีอิ๊ว'] },
+        ],
+      },
+    },
+  ],
+  total_amount: 328.4,
+  payment_method: 'promptpay_qr',
+  delivery_method: 'pickup',
+  order_mode: 'PRE_ORDER',
+}
+
+// ออเดอร์ยาวระดับบีบสุด (20 รายการ + NOTICE ยาว 2 แถว) — ต้องตัด QR ถึงจะลงดวงเดียว (PNG)
+const squeezeOrder: PrintOrderData = {
+  order_number: 'PO-20261210-312',
+  special_instructions: 'ขอแยกน้ำจิ้มใส่ถุงเล็ก ๆ แยกต่างหากนะครับ ขอบคุณครับ',
+  items: Array.from({ length: 20 }, (_, i) => ({
+    product_name: `เมนูทดสอบที่ ${i + 1}`,
+    quantity: 1,
+    unit_price: 10,
+  })),
+  total_amount: 200,
+}
+
+function pageTexts(page: StickerOp[]): string[] {
+  return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
+}
+
+describe('R189-1 · แถวต่อติด ":" (ใช้ความกว้างเต็มใบ)', () => {
+  it('312: ค่าแถวต่อเริ่ม x=52 (M+36) — แถวแรกยังอยู่หลังป้ายที่ x=186', () => {
+    const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
+    expect(pages.length).toBe(1)
+    const vals = pages[0].filter(
+      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.size === 19,
+    )
+    const olVals = vals.filter((o) => o.x === 16 + 170 || o.x === 16 + 36)
+    expect(olVals.some((o) => o.x === 16 + 36)).toBe(true) // แถวต่อติด ':'
+    expect(olVals.some((o) => o.x === 16 + 170)).toBe(true) // แถวแรกหลังป้าย
+  })
+
+  it('312: ลงดวงเดียวชั้นปกติพร้อม QR (ไม่ต้องบีบ)', () => {
+    const pages = stickerDrawPages(order312)
+    expect(pages.length).toBe(1)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[0])).toContain('SCAN FOR MORE')
+    const f = stickerFormFields(order312)
+    expect(f.orderListLines.length).toBeLessThanOrEqual(6)
+  })
+})
+
+describe('R189-2 · ยาวมากเท่านั้นที่ตัด QR (บีบสุดเหลือ Thank You ♥)', () => {
+  it('PNG squeeze: ไม่มี QR/ไม่มี SCAN FOR MORE · มี Thank You for love ♥ ขนาด 24 · ลงดวงเดียว', () => {
+    const pages = stickerDrawPages(squeezeOrder)
+    expect(pages.length).toBe(1)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    const texts = pageTexts(pages[0])
+    expect(texts).not.toContain('SCAN FOR MORE')
+    const thank = pages[0].find(
+      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === 'Thank You for love ♥',
+    )
+    expect(thank).toBeTruthy()
+    expect(thank!.size).toBe(24) // เท่า SCAN FOR MORE เดิม
+  })
+
+  it('HTML squeeze: ไม่มีรูป QR/SCAN · มี Thank You for love ♥ · ใบเดียว', async () => {
+    // HTML สเกลแคบกว่า PNG — ใช้ 18 รายการให้ตกชั้นบีบสุดพอดีใบเดียว
+    const htmlSqueeze: PrintOrderData = {
+      ...squeezeOrder,
+      items: Array.from({ length: 18 }, (_, i) => ({
+        product_name: `เมนูทดสอบที่ ${i + 1}`,
+        quantity: 1,
+        unit_price: 10,
+      })),
+      total_amount: 180,
+    }
+    const html = await buildBmbStickerHtml(htmlSqueeze, new Date('2026-12-10T13:30:00+07:00'))
+    expect((html.match(/class="sheet"/g) || []).length).toBe(1)
+    expect(html).toContain('Thank You for love ♥')
+    // เช็กเฉพาะตัวเนื้อหา div (CSS comment ใน <style> มีคำนี้อยู่แล้วเสมอ)
+    expect(html).not.toContain('>SCAN FOR MORE<')
+    expect(html).not.toContain('class="qrwrap"')
+  })
+
+  it('HTML ปกติ (312): ยังมี QR + SCAN FOR MORE เหมือนเดิม', async () => {
+    const html = await buildBmbStickerHtml(order312, new Date('2026-12-10T13:30:00+07:00'))
+    expect(html).toContain('SCAN FOR MORE')
+    expect(html).toContain('qrwrap')
+  })
+})
+
+describe('R189-3 · เชื่อมต่อ Bluetooth ก้อนเดียว (dedupe)', () => {
+  it('niimbotBt: ensureConnected เป็น promise เดียว — warm/พิมพ์ทั้งสองทาง await มัน', () => {
+    expect(niimbotSrc).toContain('let connectPromise')
+    expect(niimbotSrc).toContain('function ensureConnected')
+    const awaits = niimbotSrc.match(/await ensureConnected\(N\)/g) || []
+    expect(awaits.length).toBeGreaterThanOrEqual(3)
+  })
+})

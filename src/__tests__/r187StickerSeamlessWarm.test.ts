@@ -50,8 +50,9 @@ function pageTexts(page: StickerOp[]): string[] {
   return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
 }
 function valueTexts(page: StickerOp[]): string[] {
+  // R189: ค่าแถวต่ออยู่ x=52 (M+36) นอกเหนือคอลัมน์หลัก 186
   return page
-    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === 16 + 170)
+    .filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36))
     .map((o) => o.text)
 }
 
@@ -66,10 +67,11 @@ describe('R187-3 · stream เต็มบรรทัด (เลิกสั้
     ).Segmenter
     const gc = (s: string) =>
       SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
-    for (const ln of f.orderListLines) expect(gc(ln)).toBeLessThanOrEqual(30)
+    for (const [idx, ln] of f.orderListLines.entries()) expect(gc(ln)).toBeLessThanOrEqual(idx === 0 ? 30 : 44)
     const body = packStickerLines(f.orderListSegs, 36)
     for (let i = 0; i < body.length - 1; i++) {
-      expect(gc(body[i]), `บรรทัด ${i + 1} ต้องเกือบเต็ม`).toBeGreaterThanOrEqual(28)
+      // R189: แถวแรกกว้าง 30 (ตัดที่ตัวคั่นใกล้ขอบได้ถึง 22) · แถวต่อ 36 (ตัดได้ถึง 28)
+      expect(gc(body[i]), `บรรทัด ${i + 1} ต้องเกือบเต็ม`).toBeGreaterThanOrEqual(i === 0 ? 22 : 28)
     }
     const joined = body.join('')
     for (const w of ['ข้าวหอมมะลิสุก 150 ml', 'พริกเกลือจันท์', 'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน']) {
@@ -87,12 +89,12 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(rect?.h).toBe(STICKER_PX_H)
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
-    const joined = valueTexts(pages[0]).join('')
-    expect(joined).toContain('ข้าวหอมมะลิสุก 150 ml')
+    const joined = valueTexts(pages[0]).join('').replace(/ /g, '')
+    expect(joined).toContain('ข้าวหอมมะลิสุก150ml')
     // ช่องว่างก่อนวงเล็บอาจถูกข้ามที่รอยตัดบรรทัด (stream) — เช็กสองท่อนแยกกัน
     expect(joined).toContain('พริกเกลือจันท์')
     expect(joined).toContain('(ต้นตำรับ)')
-    expect(joined).toContain('ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน x1')
+    expect(joined).toContain('ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวนx1')
   })
 
   it('NOTICE ยาว 2 แถวก็ยังลงดวงเดียว (โหมดบีบ single=6)', () => {
@@ -109,9 +111,9 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
 describe('R187-2 · แบ่งดวงไร้รอยต่อ (ยาวเกินโหมดบีบ)', () => {
   const many: PrintOrderData = {
     order_number: 'PO-20261210-859',
-    // R188: เพิ่มเป็น 25 รายการ — 15 รายการลงดวงเดียวด้วยโหมดบีบ/บีบสุดแล้ว (คลัสเตอร์กว้างขึ้น)
-    items: Array.from({ length: 25 }, (_, i) => ({ product_name: `เมนูทดสอบที่ ${i + 1}`, quantity: 1, unit_price: 10 })),
-    total_amount: 250,
+    // R189: เพิ่มเป็น 40 รายการ — 25 รายการลงดวงเดียวด้วยบีบสุดแล้ว (แถวต่อกว้าง 44/52/60 คลัสเตอร์)
+    items: Array.from({ length: 40 }, (_, i) => ({ product_name: `เมนูทดสอบที่ ${i + 1}`, quantity: 1, unit_price: 10 })),
+    total_amount: 400,
   }
 
   it('ดวง 2 ไม่มีโลโก้/ไม่มี ORDER ID เต็มแถว — มีบรรทัดเดียว "ORDER LIST ต่อ · 859"', () => {
@@ -125,17 +127,18 @@ describe('R187-2 · แบ่งดวงไร้รอยต่อ (ยาว�
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(true)
   })
 
-  it('เนื้อหาต่อกันครบทุกเมนู · ไม่มี … · ทุกดวงสูง 709 · QR ดวงสุดท้ายเท่านั้น', () => {
+  it('เนื้อหาต่อกันครบทุกเมนู · ไม่มี … · ทุกดวงสูง 709 · บีบสุดตัด QR เหลือ Thank You ♥ ดวงสุดท้าย', () => {
     const pages = stickerDrawPages(many)
     const joined = pages.flatMap(valueTexts).join('')
-    expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่25')
+    expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่40')
     expect(joined).not.toContain('…')
     for (const page of pages) {
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pages.slice(0, -1).every((p) => !p.some((o) => o.kind === 'qr'))).toBe(true)
+    // R189: แบ่งดวงใช้ชั้นบีบสุด — ทุกดวงไม่มี QR · ดวงสุดท้ายจบด้วย Thank You ♥ แทนบล็อก QR
+    expect(pages.every((p) => !p.some((o) => o.kind === 'qr'))).toBe(true)
+    expect(pageTexts(pages[pages.length - 1]).some((t) => t.includes('Thank You for love'))).toBe(true)
   })
 })
 
