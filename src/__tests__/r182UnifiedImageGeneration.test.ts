@@ -14,10 +14,14 @@ import {
   resolveAspect,
   resolveKind,
   systemRulesForKind,
+  SYSTEM_LOGO_RULE,
+  SYSTEM_FOOD_SINGLE_STYLE,
+  SYSTEM_FOOD_SINGLE_INGREDIENTS,
   PURPOSE_TO_KIND,
   type CreativePurpose,
   type GenerationRequest,
 } from '@/lib/unifiedImageGeneration'
+import efSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import { AI_ALBUM_KINDS } from '@/lib/aiImageStudio'
 
 function req(over: Partial<GenerationRequest> = {}): GenerationRequest {
@@ -142,5 +146,24 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
   it('purpose ใหม่ครบใน registry เดิม', () => {
     const purposes: CreativePurpose[] = ['food_photo', 'promotion_campaign', 'festival_event', 'web_floating_creative']
     for (const p of purposes) expect(PURPOSE_TO_KIND[p]).toBeTruthy()
+  })
+
+  it('R187: mirror ตรง EF ทุกตัวอักษร (พรีวิว=ของจริง)', () => {
+    expect(efSrc).toContain(SYSTEM_LOGO_RULE)
+    expect(efSrc).toContain(SYSTEM_FOOD_SINGLE_STYLE)
+    expect(efSrc).toContain(SYSTEM_FOOD_SINGLE_INGREDIENTS)
+    expect(systemRulesForKind('promo')).toBe(SYSTEM_LOGO_RULE)
+    expect(systemRulesForKind('studio', 'ingredients')).toContain(SYSTEM_FOOD_SINGLE_INGREDIENTS)
+    expect(systemRulesForKind('studio', 'style')).toContain(SYSTEM_FOOD_SINGLE_STYLE)
+  })
+
+  it('R187: ธีมแบรนด์เป็นค่าเริ่มต้นเมื่อไม่เลือกพื้นหลัง — เลือกฉากเองชนะ', () => {
+    const def = assembleUserPrompt(req({ purpose: 'promotion_campaign', promoCondition: 'ส่งฟรี' }))
+    expect(def).toContain('ธีมแบรนด์: ร้านอาหารไทย จันทบุรี โทนส้มอุ่น (#FF5E1E)')
+    const custom = assembleUserPrompt(req({ purpose: 'promotion_campaign', sceneBackground: 'restaurant' }))
+    expect(custom).not.toContain('ธีมแบรนด์')
+    expect(custom).toContain('บรรยากาศในร้านอาหาร')
+    const cutout = assembleUserPrompt(req({ foodMode: 'cutout' }))
+    expect(cutout).not.toContain('ธีมแบรนด์')
   })
 })

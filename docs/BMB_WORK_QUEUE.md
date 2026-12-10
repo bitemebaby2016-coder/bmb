@@ -186,6 +186,11 @@
 ## R183 — Cross-Date Upsell Guard + AI Warning (Talk to Bite) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner: "ห้ามแนะนำอัพเซลข้ามวันที่สั่งไม่ได้ในรอบส่งเดียวกัน และถ้าไบท์ในทอล์คทูไบท์แนะนำให้ไบท์เตือนเรื่องวันด้วย" · **A (`_shared/upsellConfig.ts`):** `OrderMode` type + eligibility fields + `getProductOrderMode()` + `resolveUpsellProducts(orderMode?)` กรองโหมดตรงตะกร้า · **B (`_shared/aiUpsellContext.ts`):** `buildUpsellContext(orderMode?)` + **AI Warning** รันทีสองครั้งเปรียบเทียบ → inject `⚠️ BITE_WARNING:` พร้อมชื่อเมนูซ่อน + คำเตือนไทยให้ AI อ่าน · **C (`TalkToBite.tsx`):** `composeRealContext` คำนวณ `orderMode` จากตะกร้า (first item) ส่งเข้า context · gates: tsc 0 / lint OK / vitest **301/3,429** / build OK (PWA v1.3.0) · shared core ครอบ client + server EF · **LIVE_TEST_PENDING:** Owner ทดสอบ Talk to Bite — สั่ง same-day แล้วถาม AI "แนะนำเพิ่ม" → ต้องไม่มีเมนู pre-order + ถ้ามีใน config ต้องได้ยินเตือน
 
+## R187-Marketing — ธีมแบรนด์ + catalog reference + ย้ายพรีวิว (Marketing) — **CODE_CLOSED · EF DEPLOYED · LIVE_TEST_PENDING**
+- **Owner test:** ① สร้างภาพ → เลือกเมนูจากแคตตาล็อก → เจน: ภาพต้องใช้รูปเมนูจริงใบนั้นเป็นต้นแบบ ② ไม่เลือกพื้นหลัง: ภาพต้องมีโทนแบรนด์ส้มอุ่น ③ พรีวิวพรอมป์อยู่ใต้ปุ่มพรีวิว เหนือปุ่มสร้างภาพ อ่านง่าย เปิดแสดงทันทีหลังกด ④ promo แบบเดียวกับรอบก่อน (ส่งฟรี ไม่มี %) ยังเจนผ่าน
+- **Evidence:** docs/BMB_CHANGELOG.md R187-Marketing · เทส r182UnifiedImageGeneration (17) · EF image-gen DEPLOYED · หมายเหตุ: ชุดเต็ม fail 2 ตัวเป็นงานสติกเกอร์ขนาน ไม่เกี่ยวกับงานนี้
+
+
 ## R185 — แก้ console warning เหลือง (meta deprecated + manifest icon) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 - **Owner test:** เปิด bite:​me-baby.com กด F12 → Console: warning เหลือง 2 กลุ่ม (apple-mobile-web-app-capable deprecated / Manifest src ignored) ต้องหายไป (error แดง driver_login 400 อาจยังอยู่ — คนละระบบ)
 - **Evidence:** docs/BMB_CHANGELOG.md R185 · เทส runtimeBrandIcons.test.ts (4) · gates 4/4 (vitest 303 ไฟล์/3,447) · client-only

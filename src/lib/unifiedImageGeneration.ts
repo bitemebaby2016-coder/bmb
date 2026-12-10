@@ -106,12 +106,17 @@ export function resolveAspect(req: GenerationRequest): AspectRatio {
 // ============================================
 
 export const SYSTEM_LOGO_RULE =
-  'ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบโลโก้จริงเองภายหลัง)'
-export const SYSTEM_FOOD_SINGLE_RULE =
-  'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน'
+  'ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบโลโก้จริงเองภายหลัง) · ' +
+  'ห้ามตีความว่า Bite Me Baby เป็นร้านขนมหวาน — ให้ดูจากชื่อเมนูแล้วสรุปประเภทสินค้าจริง'
+export const SYSTEM_FOOD_SINGLE_STYLE =
+  'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม'
+export const SYSTEM_FOOD_SINGLE_INGREDIENTS =
+  'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นแหล่งวัตถุดิบอาหารเท่านั้น ไม่ต้องคงสินค้าเดิม'
 
-export function systemRulesForKind(kind: GenKind): string {
-  return kind === 'studio' ? `${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_SINGLE_RULE}` : SYSTEM_LOGO_RULE
+export function systemRulesForKind(kind: GenKind, effectiveRefMode?: ReferenceMode): string {
+  if (kind !== 'studio') return SYSTEM_LOGO_RULE
+  const single = effectiveRefMode === 'ingredients' ? SYSTEM_FOOD_SINGLE_INGREDIENTS : SYSTEM_FOOD_SINGLE_STYLE
+  return `${SYSTEM_LOGO_RULE} · ${single}`
 }
 
 // ============================================
@@ -258,6 +263,11 @@ export function assembleUserPrompt(request: GenerationRequest): string {
   const kind = resolveKind(request.purpose, request.foodMode)
   const lines: string[] = [subjectLine(request, kind)]
 
+  // R187: ธีมแบรนด์เป็นค่าเริ่มต้นเมื่อผู้ใช้ไม่เลือกพื้นหลังเอง (เลือกฉากเอง = ชนะ)
+  if (kind !== 'studio' && (!request.sceneBackground || request.sceneBackground === 'auto')) {
+    lines.push('ธีมแบรนด์: ร้านอาหารไทย จันทบุรี โทนส้มอุ่น (#FF5E1E)')
+  }
+
   // ฉาก (เฉพาะที่เลือก ไม่ใช่ auto/ว่าง)
   const sceneParts: string[] = []
   if (request.sceneBackground && request.sceneBackground !== 'auto' && BACKGROUND_LABELS[request.sceneBackground]) {
@@ -364,7 +374,10 @@ export function assemblePrompt(request: GenerationRequest): PromptComponents {
   }
 
   return {
-    systemRules: systemRulesForKind(kind),
+    systemRules: systemRulesForKind(kind, (() => {
+      const raw = request.referenceMode || 'auto'
+      return raw === 'auto' ? (request.packageName ? 'ingredients' : 'style') : raw
+    })()),
     coreRules:
       'Bite Me Baby · โลโก้จริงประกบโดยระบบ (ห้าม AI วาดโลโก้เอง) · ห้ามแต่งราคา/ส่วนลด/เงื่อนไข/เมนูที่ไม่มีจริง · ' +
       'ข้อมูลอาหารต้องตรงข้อมูลจริง/รูปอ้างอิง',

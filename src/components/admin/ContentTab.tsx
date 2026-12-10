@@ -80,6 +80,7 @@ export function ContentTab({ load }: ContentTabProps) {
   const [wmPosition, setWmPosition] = useState<WatermarkPosition>('bottom-right')
   const [promptEditorOpen, setPromptEditorOpen] = useState(false)
   const [promptDraft, setPromptDraft] = useState('')
+  const [catalogRefUrl, setCatalogRefUrl] = useState('')
   // Purpose-specific fields
   const [promoHeadline, setPromoHeadline] = useState('')
   const [promoCondition, setPromoCondition] = useState('')
@@ -341,7 +342,7 @@ export function ContentTab({ load }: ContentTabProps) {
       subject: genSubject.trim() || postTitle.trim(),
       customNote: genNote.trim(),
       customExtra: genExtra.trim(),
-      referenceImageUrl: postImages.length > 0 ? postImages[postImages.length - 1] : undefined,
+      referenceImageUrl: catalogRefUrl || (postImages.length > 0 ? postImages[postImages.length - 1] : undefined),
       referenceMode: genRefMode,
       packageName: genPackage.trim() || undefined,
       size: genSize.trim() || undefined,
@@ -1146,6 +1147,17 @@ export function ContentTab({ load }: ContentTabProps) {
             </label>
           </div>
         )}
+        {/* R187: รูปเมนูจริงจากแคตตาล็อกเป็นภาพอ้างอิง (ธีม/อาหารจริงของแบรนด์) */}
+        {catalogProducts.some((p2) => p2.image_url) && (
+          <label className="text-sm block mt-3" data-testid="mk-catalog-ref">
+            เมนูจากแคตตาล็อก (ใช้รูปจริงเป็นภาพอ้างอิง)
+            <select className="input w-full mt-1" value={catalogRefUrl} onChange={(e) => { const u = e.target.value; setCatalogRefUrl(u); const prod = catalogProducts.find((x) => x.image_url === u); if (prod) setGenSubject(prod.name) }} data-testid="mk-catalog-ref-input">
+              <option value="">— ไม่ใช้รูปแคตตาล็อก —</option>
+              {catalogProducts.filter((p2) => p2.image_url).map((p2) => <option key={p2.id} value={p2.image_url}>{p2.name}</option>)}
+            </select>
+            {catalogRefUrl && <img src={catalogRefUrl} alt="รูปเมนูจากแคตตาล็อก" className="mt-1 h-16 rounded object-cover" />}
+          </label>
+        )}
         {/* R184: โหมดภาพอาหาร + ฉาก/สัดส่วน/ข้อความ/แก้พรอมป์เอง (ว่าง = ไม่สั่งส่วนนั้น) */}
         {genPurpose === 'food_photo' && (
           <label className="text-sm block mt-3" data-testid="mk-food-mode">
@@ -1250,25 +1262,8 @@ export function ContentTab({ load }: ContentTabProps) {
           </button>
           <input ref={browseRef} type="file" accept="image/*" className="hidden" data-testid="mk-browse-input" onChange={(e) => void handleBrowseImage(e)} />
         </div>
-        <p className="text-xs text-brand-muted mb-4">รูปเมนู = ภาพจริงจากแคตตาลอก (จิ้มเมนูใน Planner) หรือ <b>ไฟล์จากเครื่อง (browse)</b> — แนบไว้แล้วใช้เป็น<b>ต้นแบบไดคัท</b>ตอนเจนภาพเมนูได้ · <b>เจนได้แม้ไม่มีภาพตัวอย่าง</b> (ระบบใช้รายละเอียดหัวข้อ/เนื้อหาโพสต์เป็นโจทย์) · ภาพที่เจน<b>ไม่ถูกแนบ/เลือกใช้อัตโนมัติ</b> — กด "ใช้" เองจากอัลบั้ม · ทุกภาพถูก<b>ประกบลายน้ำแบรนด์</b> (โลโก้จริง + มาสคอต) อัตโนมัติ</p>
-
-        {/* Gen Status + Preview */}
-        {genStatus.phase !== 'idle' && (
-          <div className={`mt-3 rounded-xl border p-3 text-sm ${genStatus.phase === 'fail' ? 'border-red-400 bg-red-50 text-red-700' : genStatus.phase === 'ok' ? 'border-green-400 bg-green-50 text-green-700' : 'border-brand-border bg-brand-surface'}`} data-testid="mk-gen-status" role="status">
-            {genStatus.phase === 'running' && <span>⏳ <b>{genStatus.step ? 'กำลังประมวลผลภาพ…' : 'กำลังสร้างภาพ…'}</b>{genStatus.step ? ` — ${genStatus.step}` : ' (วนโมเดลตามลำดับ — อาจใช้ 10–40 วินาที)'} · โจทย์: {genSubject.trim() || postTitle.trim() || '—'} · ภาพอ้างอิง: {postImages.length ? 'มี (ภาพล่าสุดในชุด)' : 'ไม่มี'}</span>}
-            {genStatus.phase === 'ok' && <span>✅ <b>สร้างสำเร็จ</b>{genStatus.model ? ` · โมเดล ${genStatus.model}` : ''} — บันทึกอัลบั้มตามหมวด + ไม่แนบเข้าชุดอัตโนมัติ{genStatus.qa && genStatus.qa.w ? ` · ขนาด ${genStatus.qa.w}×${genStatus.qa.h}px` : ''}{genStatus.bgRemoved ? ' · ลบพื้นหลัง+จัดกรอบ 1024 เรียบร้อย' : (genStatus.fallback === 'manual' ? ' · ยังไม่ลบพื้นหลัง (BEN2 ไม่พร้อม) — ตัดเองได้จากอัลบั้ม' : '')}</span>}
-            {genStatus.phase === 'ok' && genStatus.qa && !genStatus.qa.ok && <span className="block mt-1 text-amber-700" data-testid="mk-gen-qa-warn">⚠️ {genStatus.qa.warn} — <b>ระบบไม่เลือกใช้แทนให้อัตโนมัติ</b> ตรวจภาพก่อน แล้วกด "ใช้" เองถ้าผ่าน</span>}
-            {genStatus.phase === 'ok' && (
-              <label className="block mt-2 text-xs text-brand-muted" data-testid="mk-gen-confirm">
-                <input type="checkbox" className="mr-1" data-testid="mk-gen-confirm-input" />
-                ตรวจแล้ว: ภาพนี้ตรงกับเมนู/แพกเกจที่ระบุ (ไม่บังคับ — ใช้ปุ่ม "ใช้" ในอัลบั้มเพื่อเลือกเอง)
-              </label>
-            )}
-            {genStatus.phase === 'fail' && <span>❌ <b>สร้างไม่สำเร็จ:</b> {genStatus.detail}</span>}
-          </div>
-        )}
         {promptPreview && (
-          <details className="mb-4 text-xs" data-testid="mk-prompt-preview-details">
+          <details open className="mb-4 text-sm" data-testid="mk-prompt-preview-details">
             <summary className="cursor-pointer text-brand-accent">👁️ พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน — ตรงกับที่ส่งจริง)</summary>
             <div className="mt-1 space-y-1 bg-brand-bg rounded p-2 text-brand-muted">
               <p className="font-semibold">① System rules (ฝั่งเซิร์ฟเวอร์ ส่งจริง)</p>
@@ -1289,6 +1284,23 @@ export function ContentTab({ load }: ContentTabProps) {
               <pre className="whitespace-pre-wrap break-words">{promptPreview.fullPrompt}</pre>
             </div>
           </details>
+        )}
+        <p className="text-xs text-brand-muted mb-4">รูปเมนู = ภาพจริงจากแคตตาลอก (จิ้มเมนูใน Planner) หรือ <b>ไฟล์จากเครื่อง (browse)</b> — แนบไว้แล้วใช้เป็น<b>ต้นแบบไดคัท</b>ตอนเจนภาพเมนูได้ · <b>เจนได้แม้ไม่มีภาพตัวอย่าง</b> (ระบบใช้รายละเอียดหัวข้อ/เนื้อหาโพสต์เป็นโจทย์) · ภาพที่เจน<b>ไม่ถูกแนบ/เลือกใช้อัตโนมัติ</b> — กด "ใช้" เองจากอัลบั้ม · ทุกภาพถูก<b>ประกบลายน้ำแบรนด์</b> (โลโก้จริง + มาสคอต) อัตโนมัติ</p>
+
+        {/* Gen Status + Preview */}
+        {genStatus.phase !== 'idle' && (
+          <div className={`mt-3 rounded-xl border p-3 text-sm ${genStatus.phase === 'fail' ? 'border-red-400 bg-red-50 text-red-700' : genStatus.phase === 'ok' ? 'border-green-400 bg-green-50 text-green-700' : 'border-brand-border bg-brand-surface'}`} data-testid="mk-gen-status" role="status">
+            {genStatus.phase === 'running' && <span>⏳ <b>{genStatus.step ? 'กำลังประมวลผลภาพ…' : 'กำลังสร้างภาพ…'}</b>{genStatus.step ? ` — ${genStatus.step}` : ' (วนโมเดลตามลำดับ — อาจใช้ 10–40 วินาที)'} · โจทย์: {genSubject.trim() || postTitle.trim() || '—'} · ภาพอ้างอิง: {postImages.length ? 'มี (ภาพล่าสุดในชุด)' : 'ไม่มี'}</span>}
+            {genStatus.phase === 'ok' && <span>✅ <b>สร้างสำเร็จ</b>{genStatus.model ? ` · โมเดล ${genStatus.model}` : ''} — บันทึกอัลบั้มตามหมวด + ไม่แนบเข้าชุดอัตโนมัติ{genStatus.qa && genStatus.qa.w ? ` · ขนาด ${genStatus.qa.w}×${genStatus.qa.h}px` : ''}{genStatus.bgRemoved ? ' · ลบพื้นหลัง+จัดกรอบ 1024 เรียบร้อย' : (genStatus.fallback === 'manual' ? ' · ยังไม่ลบพื้นหลัง (BEN2 ไม่พร้อม) — ตัดเองได้จากอัลบั้ม' : '')}</span>}
+            {genStatus.phase === 'ok' && genStatus.qa && !genStatus.qa.ok && <span className="block mt-1 text-amber-700" data-testid="mk-gen-qa-warn">⚠️ {genStatus.qa.warn} — <b>ระบบไม่เลือกใช้แทนให้อัตโนมัติ</b> ตรวจภาพก่อน แล้วกด "ใช้" เองถ้าผ่าน</span>}
+            {genStatus.phase === 'ok' && (
+              <label className="block mt-2 text-xs text-brand-muted" data-testid="mk-gen-confirm">
+                <input type="checkbox" className="mr-1" data-testid="mk-gen-confirm-input" />
+                ตรวจแล้ว: ภาพนี้ตรงกับเมนู/แพกเกจที่ระบุ (ไม่บังคับ — ใช้ปุ่ม "ใช้" ในอัลบั้มเพื่อเลือกเอง)
+              </label>
+            )}
+            {genStatus.phase === 'fail' && <span>❌ <b>สร้างไม่สำเร็จ:</b> {genStatus.detail}</span>}
+          </div>
         )}
         {genStatus.phase === 'ok' && genStatus.url && (
           <div className="mt-3 flex items-start gap-3" data-testid="mk-gen-result">

@@ -4,6 +4,21 @@
 
 ---
 
+## R187 — 2026-12-09 — Prompt theme + catalog reference + preview placement (Market­ing)
+- **สถานะ:** CODE_CLOSED · EF image-gen DEPLOYED ซ้ำ · client-only (ไม่มี migration) · gates ขอบเขตการตลาดผ่าน (tsc 0 · lint OK 747 ไฟล์ · build OK · เทสการตลาด 17+กลุ่มที่กระทบผ่านหมด) · LIVE_TEST_PENDING (Owner)
+- **อาการ (Owner จากภาพ R184):** ภาพสวยแต่แข็ง/ไม่มีธีมแบรนด์ ไม่ใช้เมนู/ฟุตจริงของร้าน · บล็อกพรีวิวอยู่ไกลจากปุ่ม (หลังกล่องสถานะ) ตัวเล็กเห็นยาก · preview ① ยังต่างจากที่เซิร์ฟเวอร์ตอบจริงเล็กน้อย
+- **แก้:**
+  - unifiedImageGeneration: บรรทัดธีมแบรนด์ (ร้านอาหารไทย จันทบุรี โทนส้มอุ่น #FF5E1E) เมื่อไม่เลือกพื้นหลังเอง (ยกเว้นโหมด cutout ที่เป็นพื้นขาวโดยนิยาม) · system rules mirror ตรง EF ทุกตัวอักษร (LOGO_RULE เต็ม + กฎหนึ่งสินค้า 2 แบบ)
+  - EF image-gen: แก้การต่อ system rules ไม่ให้มีจุดซ้ำ + รวม LOGO_RULE เป็นสตริงเดียวเท่า mirror — DEPLOYED
+  - AdminMarketing + ContentTab: catalog picker (เลือกรูปเมนูจริงเป็นภาพอ้างอิง + เติมชื่อเมนูอัตโนมัติ) · ย้ายบล็อกพรีวิวไปใต้ปุ่มพรีวิว เหนือปุ่มสร้างภาพ + ตัวใหญ่ขึ้นและเปิดแสดงทันที
+- **เทส:** r182UnifiedImageGeneration +2 (mirror เทียบซอร์ส EF จริง, ธีมแบรนด์ชนะ/แพ้ตามฉากที่เลือก) รวม 17 ผ่าน
+- **ไฟล์:** src/lib/unifiedImageGeneration.ts, supabase/functions/image-gen/index.ts, src/pages/admin/AdminMarketing.tsx, src/components/admin/ContentTab.tsx, src/__tests__/r182UnifiedImageGeneration.test.ts
+- **โปร่งใส:** ชุดทดสอบเต็มมี fail 2 ตัวในงานสติกเกอร์ขนานที่ยังไม่ commit (working tree เดียวกัน) — ไม่เกี่ยวกับ commit นี้ และไม่ได้แตะไฟล์ของงานนั้นเลย · เลข R187 ชนกับชื่อไฟล์เทสสติกเกอร์ของอีกเซสชัน (คนละโดเมน)
+- **LIVE_TEST_PENDING (Owner):** เลือกเมนูจากแคตตาล็อกแล้วเจน (รูปอาหารต้องเป็นของจริง) · ไม่เลือกพื้นหลังต้องเห็นโทนแบรนด์ · พรีวิวอยู่ใต้ปุ่มและอ่านง่าย
+
+---
+
+
 ## R185 — 2026-12-09 — แก้ console warning เหลือง (meta deprecated + manifest icon src)
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only · gates 4/4 (tsc 0 · lint OK 746 ไฟล์ · vitest 303 ไฟล์/3,447 ผ่าน · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner เปิด console ตรวจ)
 - **อาการ (Owner ส่งภาพ console):** เหลือง 2 กลุ่ม — (1) apple-mobile-web-app-capable deprecated (2) Manifest property src ignored URL is invalid x3

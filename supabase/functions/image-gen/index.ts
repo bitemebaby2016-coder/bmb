@@ -122,8 +122,7 @@ const STYLE_MODIFIERS: Record<string, string> = {
 
 // IMG: กฎเหล็กสำหรับทุกการเจน (ห้ามเจนโลโก้เอง + ห้ามตีความเป็นร้านขนมหวาน — ดูจากชื่อเมนู)
 const LOGO_RULE =
-  'ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบโลโก้จริงเองภายหลัง) · ' +
-  'ห้ามตีความว่า Bite Me Baby เป็นร้านขนมหวาน — ให้ดูจากชื่อเมนูแล้วสรุปประเภทสินค้าจริง'
+  'ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบโลโก้จริงเองภายหลัง) · ห้ามตีความว่า Bite Me Baby เป็นร้านขนมหวาน — ให้ดูจากชื่อเมนูแล้วสรุปประเภทสินค้าจริง'
 
 // IMG: กฎเหล็กเฉพาะภาพเมนูอาหาร (Studio/Menu) — Geometry Lock / Zero Hallucination / พื้นขาว / สแตนด์ 45°
 const STUDIO_SYSTEM_RULES =
@@ -275,7 +274,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   const customPrompt = String(body.custom_prompt || '').trim()
   const userPrompt = customPrompt ? customPrompt.slice(0, 4000) : KIND_PRESETS[kind](ctx) + ' — ' + STYLE_MODIFIERS[style]
   const systemRules = customPrompt
-    ? LOGO_RULE + (isStudio ? ' · ' + singleProductRule : '')
+    ? LOGO_RULE + (isStudio ? singleProductRule : '')
     : (isFood ? STUDIO_SYSTEM_RULES + singleProductRule : LOGO_RULE)
   // R184: สัดส่วนภาพจาก client (fallback เดิม 1024x1024 เมื่อ provider ไม่รับ)
   const ASPECT_SIZES: Record<string, string> = { '1:1': '1024x1024', '4:5': '1024x1280', '4:3': '1344x1024', '9:16': '768x1344' }

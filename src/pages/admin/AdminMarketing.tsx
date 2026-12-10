@@ -156,6 +156,7 @@ export function AdminMarketing() {
   const [wmPosition, setWmPosition] = useState<WatermarkPosition>('bottom-right')
   const [promptEditorOpen, setPromptEditorOpen] = useState(false)
   const [promptDraft, setPromptDraft] = useState('')
+  const [catalogRefUrl, setCatalogRefUrl] = useState('')
   // Purpose-specific fields
   const [promoHeadline, setPromoHeadline] = useState('')
   const [promoCondition, setPromoCondition] = useState('')
@@ -586,7 +587,7 @@ export function AdminMarketing() {
       subject: genSubject.trim() || title.trim(),
       customNote: genNote.trim(),
       customExtra: genExtra.trim(),
-      referenceImageUrl: images.length > 0 ? images[images.length - 1] : undefined,
+      referenceImageUrl: catalogRefUrl || (images.length > 0 ? images[images.length - 1] : undefined),
       referenceMode: genRefMode,
       packageName: genPackage.trim() || undefined,
       size: genSize.trim() || undefined,
@@ -1051,6 +1052,17 @@ export function AdminMarketing() {
                 </>
               )
             })()}
+            {/* R187: รูปเมนูจริงจากแคตตาล็อกเป็นภาพอ้างอิง (ธีม/อาหารจริงของแบรนด์) */}
+            {catalog.some((p2) => p2.image_url) && (
+              <label className="text-sm block mt-3" data-testid="mk-catalog-ref">
+                เมนูจากแคตตาล็อก (ใช้รูปจริงเป็นภาพอ้างอิง)
+                <select className="input w-full mt-1" value={catalogRefUrl} onChange={(e) => { const u = e.target.value; setCatalogRefUrl(u); const prod = catalog.find((x) => x.image_url === u); if (prod) setGenSubject(prod.name) }} data-testid="mk-catalog-ref-input">
+                  <option value="">— ไม่ใช้รูปแคตตาล็อก —</option>
+                  {catalog.filter((p2) => p2.image_url).map((p2) => <option key={p2.id} value={p2.image_url}>{p2.name}</option>)}
+                </select>
+                {catalogRefUrl && <img src={catalogRefUrl} alt="รูปเมนูจากแคตตาล็อก" className="mt-1 h-16 rounded object-cover" />}
+              </label>
+            )}
             {/* R184: โหมดภาพอาหาร + ฉาก/สัดส่วน/ข้อความ/แก้พรอมป์เอง (ว่าง = ไม่สั่งส่วนนั้น) */}
             {genPurpose === 'food_photo' && (
               <label className="text-sm block mt-3" data-testid="mk-food-mode">
@@ -1149,7 +1161,30 @@ export function AdminMarketing() {
                 👁️ พรีวิวพรอมป์ที่จะส่ง
               </button>
             </div>
-            {(() => {
+
+            {promptPreview && (
+              <details open className="mt-3 text-sm" data-testid="mk-prompt-preview-details">
+                <summary className="cursor-pointer text-brand-accent">👁️ พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน — ตรงกับที่ส่งจริง)</summary>
+                <div className="mt-1 space-y-1 bg-brand-bg rounded p-2 text-brand-muted">
+                  <p className="font-semibold">① System rules (ฝั่งเซิร์ฟเวอร์ ส่งจริง)</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.systemRules}</pre>
+                  <p className="font-semibold">② Category template</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.categoryTemplate}</pre>
+                  <p className="font-semibold">③ Business context</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.businessContext}</pre>
+                  <p className="font-semibold">④ Reference interpretation</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.referenceInterpretation}</pre>
+                  <p className="font-semibold">⑤ Custom instructions</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.customInstructions}</pre>
+                  <p className="font-semibold">⑥ Negative instructions</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.negativeInstructions}</pre>
+                  <p className="font-semibold">⑦ Output constraints</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.outputConstraints}</pre>
+                  <p className="font-semibold mt-1">สรุป user prompt ที่โมเดลได้รับ (system rules แยกฝั่ง server)</p>
+                  <pre className="whitespace-pre-wrap break-words">{promptPreview.fullPrompt}</pre>
+                </div>
+              </details>
+            )}            {(() => {
               const effectiveKind = resolveKind(genPurpose, foodMode)
               return (
                 <>
@@ -1313,29 +1348,6 @@ export function AdminMarketing() {
                 )}
                 {genStatus.phase === 'fail' && (<span>❌ <b>สร้างไม่สำเร็จ:</b> {genStatus.detail}</span>)}
               </div>
-            )}
-            {promptPreview && (
-              <details className="mt-3 text-xs" data-testid="mk-prompt-preview-details">
-                <summary className="cursor-pointer text-brand-accent">👁️ พรีวิวพรอมป์ (องค์ประกอบ 7 ส่วน — ตรงกับที่ส่งจริง)</summary>
-                <div className="mt-1 space-y-1 bg-brand-bg rounded p-2 text-brand-muted">
-                  <p className="font-semibold">① System rules (ฝั่งเซิร์ฟเวอร์ ส่งจริง)</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.systemRules}</pre>
-                  <p className="font-semibold">② Category template</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.categoryTemplate}</pre>
-                  <p className="font-semibold">③ Business context</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.businessContext}</pre>
-                  <p className="font-semibold">④ Reference interpretation</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.referenceInterpretation}</pre>
-                  <p className="font-semibold">⑤ Custom instructions</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.customInstructions}</pre>
-                  <p className="font-semibold">⑥ Negative instructions</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.negativeInstructions}</pre>
-                  <p className="font-semibold">⑦ Output constraints</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.components.outputConstraints}</pre>
-                  <p className="font-semibold mt-1">สรุป user prompt ที่โมเดลได้รับ (system rules แยกฝั่ง server)</p>
-                  <pre className="whitespace-pre-wrap break-words">{promptPreview.fullPrompt}</pre>
-                </div>
-              </details>
             )}
             {genStatus.phase === 'ok' && genStatus.url && (
               <div className="mt-3 flex items-start gap-3" data-testid="mk-gen-result">
