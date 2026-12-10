@@ -81,6 +81,8 @@ export function ContentTab({ load }: ContentTabProps) {
   const [promptEditorOpen, setPromptEditorOpen] = useState(false)
   const [promptDraft, setPromptDraft] = useState('')
   const [catalogRefUrl, setCatalogRefUrl] = useState('')
+  const [catalogDesc, setCatalogDesc] = useState('')
+  const [promoCTA, setPromoCTA] = useState('')
   // Purpose-specific fields
   const [promoHeadline, setPromoHeadline] = useState('')
   const [promoCondition, setPromoCondition] = useState('')
@@ -362,6 +364,8 @@ export function ContentTab({ load }: ContentTabProps) {
       promoHeadline: promoHeadline.trim(),
       promoCondition: promoCondition.trim(),
       promoCode: promoCode.trim(),
+      promoCTA: promoCTA.trim() || undefined,
+      menuDescription: catalogDesc || undefined,
       promoStartDate,
       promoEndDate,
       festivalName: festivalName.trim() || undefined,
@@ -971,6 +975,10 @@ export function ContentTab({ load }: ContentTabProps) {
                     />
                   </label>
                   <label className="text-sm block">
+                    ข้อความปุ่ม CTA (ถ้ามี)
+                    <input className="input w-full mt-1" value={promoCTA} onChange={(e) => setPromoCTA(e.target.value)} placeholder="เช่น สั่งเลย" data-testid="mk-promo-cta" />
+                  </label>
+                  <label className="text-sm block">
                     เริ่มต้น (วันที่)
                     <input
                       className="input w-full mt-1"
@@ -1150,8 +1158,8 @@ export function ContentTab({ load }: ContentTabProps) {
         {/* R187: รูปเมนูจริงจากแคตตาล็อกเป็นภาพอ้างอิง (ธีม/อาหารจริงของแบรนด์) */}
         {catalogProducts.some((p2) => p2.image_url) && (
           <label className="text-sm block mt-3" data-testid="mk-catalog-ref">
-            เมนูจากแคตตาล็อก (ใช้รูปจริงเป็นภาพอ้างอิง)
-            <select className="input w-full mt-1" value={catalogRefUrl} onChange={(e) => { const u = e.target.value; setCatalogRefUrl(u); const prod = catalogProducts.find((x) => x.image_url === u); if (prod) setGenSubject(prod.name) }} data-testid="mk-catalog-ref-input">
+            เมนูจากแคตตาล็อก (รูปจริงเป็นภาพอ้างอิง — ใช้ได้ทุกประเภทภาพ)
+            <select className="input w-full mt-1" value={catalogRefUrl} onChange={(e) => { const u = e.target.value; setCatalogRefUrl(u); const prod = catalogProducts.find((x) => x.image_url === u); if (prod) { setGenSubject(prod.name); setCatalogDesc(prod.description || '') } else setCatalogDesc('') }} data-testid="mk-catalog-ref-input">
               <option value="">— ไม่ใช้รูปแคตตาล็อก —</option>
               {catalogProducts.filter((p2) => p2.image_url).map((p2) => <option key={p2.id} value={p2.image_url}>{p2.name}</option>)}
             </select>

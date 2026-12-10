@@ -201,6 +201,11 @@
 ## R183 — Cross-Date Upsell Guard + AI Warning (Talk to Bite) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner: "ห้ามแนะนำอัพเซลข้ามวันที่สั่งไม่ได้ในรอบส่งเดียวกัน และถ้าไบท์ในทอล์คทูไบท์แนะนำให้ไบท์เตือนเรื่องวันด้วย" · **A (`_shared/upsellConfig.ts`):** `OrderMode` type + eligibility fields + `getProductOrderMode()` + `resolveUpsellProducts(orderMode?)` กรองโหมดตรงตะกร้า · **B (`_shared/aiUpsellContext.ts`):** `buildUpsellContext(orderMode?)` + **AI Warning** รันทีสองครั้งเปรียบเทียบ → inject `⚠️ BITE_WARNING:` พร้อมชื่อเมนูซ่อน + คำเตือนไทยให้ AI อ่าน · **C (`TalkToBite.tsx`):** `composeRealContext` คำนวณ `orderMode` จากตะกร้า (first item) ส่งเข้า context · gates: tsc 0 / lint OK / vitest **301/3,429** / build OK (PWA v1.3.0) · shared core ครอบ client + server EF · **LIVE_TEST_PENDING:** Owner ทดสอบ Talk to Bite — สั่ง same-day แล้วถาม AI "แนะนำเพิ่ม" → ต้องไม่มีเมนู pre-order + ถ้ามีใน config ต้องได้ยินเตือน
 
+## R192-Marketing — Catalog menu detail + promo CTA — **CODE_CLOSED · LIVE_TEST_PENDING**
+- **Owner test:** สร้างภาพโปรโมชั่น → เลือกเมนูจากแคตตาล็อก + กรอก CTA (เช่น สั่งเลย) → เจน: ภาพต้องสื่อถึงเมนูที่เลือก (รูปอ้างอิง + รายละเอียดเมนูใน prompt) และมีข้อความ CTA ตามที่กรอก · เทศกาล/เว็บ เลือกเมนูเดียวกันต้องได้รายละเอียดเมนูในพรีวิวเช่นกัน
+- **Evidence:** docs/BMB_CHANGELOG.md R192-Marketing · เทส r182UnifiedImageGeneration (21)
+
+
 ## R188-Marketing — Reference honesty (สั่งใช้รูปอ้างอิงทุกประเภท + ฟ้องเมื่อโมเดลไม่ใช้รูป) — **CODE_CLOSED · EF DEPLOYED · LIVE_TEST_PENDING**
 - **Owner test:** สร้างภาพ → เลือกเมนูจากแคตตาล็อก (รูปจริงแนบ) → เจนโปรโมชั่น/อาหาร: ภาพต้องใช้อาหารจากรูปจริงใบนั้น · ถ้าโมเดลไม่ใช้รูป ต้องขึ้นคำเตือน "โมเดลไม่ได้ใช้รูปอ้างอิงที่แนบ" ทันทีหลังเจน (ห้ามเงียบ)
 - **Evidence:** docs/BMB_CHANGELOG.md R188-Marketing · เทส r182UnifiedImageGeneration (19) · EF image-gen DEPLOYED

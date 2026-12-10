@@ -185,4 +185,24 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
     expect(efSrc).toContain('used_reference: usedPass')
     expect(systemRulesForKind('promo')).toBe(SYSTEM_LOGO_RULE)
   })
+
+  it('R192: รายละเอียดเมนูจากแคตตาล็อกเข้า prompt ทุกประเภท (เฉพาะเมื่อมีค่า)', () => {
+    const promo = assembleUserPrompt(req({
+      purpose: 'promotion_campaign',
+      promoCondition: 'ส่งฟรี',
+      menuDescription: 'ข้าวผัดกุ้ง ใส่ไข่ ไก่ย่างหั่นชิ้น',
+    }))
+    expect(promo).toContain('รายละเอียดเมนู: ข้าวผัดกุ้ง ใส่ไข่ ไก่ย่างหั่นชิ้น')
+    const fest = assembleUserPrompt(req({ purpose: 'festival_event', menuDescription: 'บิงซูมะม่วง' }))
+    expect(fest).toContain('รายละเอียดเมนู: บิงซูมะม่วง')
+    const none = assembleUserPrompt(req({ purpose: 'promotion_campaign', promoCondition: 'ส่งฟรี' }))
+    expect(none).not.toContain('รายละเอียดเมนู:')
+  })
+
+  it('R192: promoCTA เข้า prompt เฉพาะเมื่อกรอก', () => {
+    const withCta = assembleUserPrompt(req({ purpose: 'promotion_campaign', promoCondition: 'ส่งฟรี', promoCTA: 'สั่งเลย' }))
+    expect(withCta).toContain('ข้อความปุ่ม CTA: "สั่งเลย"')
+    const noCta = assembleUserPrompt(req({ purpose: 'promotion_campaign', promoCondition: 'ส่งฟรี' }))
+    expect(noCta).not.toContain('ข้อความปุ่ม CTA')
+  })
 })

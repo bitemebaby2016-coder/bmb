@@ -169,6 +169,9 @@ export interface GenerationRequest {
   promoCode?: string
   promoStartDate?: string
   promoEndDate?: string
+  promoCTA?: string
+  /** R192: คำอธิบายเมนูจริงจากแคตตาล็อก (เฉพาะเมื่อเลือกเมนู) — ใช้ได้ทุกประเภท */
+  menuDescription?: string
   // festival
   festivalName?: string
   festivalDate?: string
@@ -287,11 +290,15 @@ export function assembleUserPrompt(request: GenerationRequest): string {
 
   lines.push(`สไตล์: ${STYLE_LABELS[request.style || 'realistic'] || STYLE_LABELS.realistic}`)
 
+  // R192: รายละเอียดเมนูจริงเมื่อเลือกจากแคตตาล็อก (ทุกประเภท — promo/เทศกาล/เว็บใช้เมนูร้านได้)
+  if (request.menuDescription?.trim()) lines.push(`รายละเอียดเมนู: ${request.menuDescription.trim()}`)
+
   // รายละเอียดตามวัตถุประสงค์ (เฉพาะที่กรอก)
   if (request.purpose === 'promotion_campaign') {
     if (request.promoHeadline?.trim()) lines.push(`ข้อความหัวข้อหลักบนภาพ: "${request.promoHeadline.trim()}"`)
     if (request.promoCondition?.trim()) lines.push(`เงื่อนไขโปรโมชั่น: ${request.promoCondition.trim()}`)
     if (request.promoCode?.trim()) lines.push(`โค้ดโปรโมชั่น: ${request.promoCode.trim()}`)
+    if (request.promoCTA?.trim()) lines.push(`ข้อความปุ่ม CTA: "${request.promoCTA.trim()}"`)
     const period = formatThaiPeriod(request.promoStartDate, request.promoEndDate)
     if (period) lines.push(`ระยะเวลาโปรโมชั่น: ${period}`)
   }

@@ -4,6 +4,18 @@
 
 ---
 
+## R192-Marketing — 2026-12-09 — Catalog menu detail in prompt (ทุกประเภท) + promo CTA
+- **สถานะ:** CODE_CLOSED · client-only (EF ไม่เปลี่ยนแปลง) · LIVE_TEST_PENDING (Owner)
+- **ที่มา:** Owner อนุมัติเก็บงานค้าง R184 (เติม subject จากแคตตาล็อก + ช่อง CTA promo) และถามว่าประเภท 3/4/5 เรียกใช้เมนูร้านได้ไหม — คำตอบ: ได้ ผ่าน catalog picker + บรรทัดรายละเอียดเมนู/รูปอ้างอิงเดิม
+- **แก้:** GenerationRequest เพิ่ม menuDescription/promoCTA · assembleUserPrompt เติม "รายละเอียดเมนู: ..." เฉพาะเมื่อเลือกแคตตาล็อกและสินค้ามีคำอธิบาย (ทุก kind) + บรรทัด CTA ในบล็อก promo · UI ทั้ง 2 หน้าตั้งค่าอัตโนมัติเมื่อเลือกเมนู + ช่อง CTA ในฟอร์ม promo
+- **เทส:** r182UnifiedImageGeneration +2 (21 ผ่าน)
+- **ไฟล์:** src/lib/unifiedImageGeneration.ts, src/pages/admin/AdminMarketing.tsx, src/components/admin/ContentTab.tsx, src/__tests__/r182UnifiedImageGeneration.test.ts
+- **กันชนงานขนาน:** เลข R192-Marketing (งานสติกเกอร์อีกเซสชันใช้ R189-R191) · stage เอกสารเฉพาะ hunk ของงานนี้ งานสติกเกอร์ที่ยังไม่ commit ในไฟล์เดียวกันไม่ถูกดึงเข้า commit
+- **LIVE_TEST_PENDING (Owner):** โปรโมชั่น + เลือกเมนูแคตตาล็อก → อาหารในภาพต้องตรงเมนูนั้น · CTA ที่กรอกโผล่ใน prompt/ภาพ
+
+---
+
+
 ## R188-Marketing — 2026-12-09 — Reference honesty: สั่งใช้รูปอ้างอิงทุกประเภท + ฟ้องเมื่อโมเดลไม่ใช้รูป
 - **สถานะ:** CODE_CLOSED · EF image-gen DEPLOYED · client + EF (ไม่มี migration) · LIVE_TEST_PENDING (Owner)
 - **อาการ (Owner):** ภาพ promo รอบ R187 สวยแต่ไม่ใช่รูปเมนูที่มีอยู่จริง แม้แต่เจนจากชื่อเมนูเองก็ไม่ตรง
