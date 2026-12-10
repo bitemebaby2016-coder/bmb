@@ -183,6 +183,11 @@
 ## R183 — Cross-Date Upsell Guard + AI Warning (Talk to Bite) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > Owner: "ห้ามแนะนำอัพเซลข้ามวันที่สั่งไม่ได้ในรอบส่งเดียวกัน และถ้าไบท์ในทอล์คทูไบท์แนะนำให้ไบท์เตือนเรื่องวันด้วย" · **A (`_shared/upsellConfig.ts`):** `OrderMode` type + eligibility fields + `getProductOrderMode()` + `resolveUpsellProducts(orderMode?)` กรองโหมดตรงตะกร้า · **B (`_shared/aiUpsellContext.ts`):** `buildUpsellContext(orderMode?)` + **AI Warning** รันทีสองครั้งเปรียบเทียบ → inject `⚠️ BITE_WARNING:` พร้อมชื่อเมนูซ่อน + คำเตือนไทยให้ AI อ่าน · **C (`TalkToBite.tsx`):** `composeRealContext` คำนวณ `orderMode` จากตะกร้า (first item) ส่งเข้า context · gates: tsc 0 / lint OK / vitest **301/3,429** / build OK (PWA v1.3.0) · shared core ครอบ client + server EF · **LIVE_TEST_PENDING:** Owner ทดสอบ Talk to Bite — สั่ง same-day แล้วถาม AI "แนะนำเพิ่ม" → ต้องไม่มีเมนู pre-order + ถ้ามีใน config ต้องได้ยินเตือน
 
+## R185 — แก้ console warning เหลือง (meta deprecated + manifest icon) — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+- **Owner test:** เปิด bite:​me-baby.com กด F12 → Console: warning เหลือง 2 กลุ่ม (apple-mobile-web-app-capable deprecated / Manifest src ignored) ต้องหายไป (error แดง driver_login 400 อาจยังอยู่ — คนละระบบ)
+- **Evidence:** docs/BMB_CHANGELOG.md R185 · เทส runtimeBrandIcons.test.ts (4) · gates 4/4 (vitest 303 ไฟล์/3,447) · client-only
+
+
 ## R184 — Prompt rework (พรีวิว=ของจริง + prompt สั้นตามที่กรอก + ยุบ food purpose + แก้พรอมป์เอง + overlay) — **CODE_CLOSED + GATES PASS · EF DEPLOYED · LIVE_TEST_PENDING**
 - **Owner test:** ① เจนครบ 4 purposes (ภาพอาหาร 2 โหมด/โปรโมชั่น/เทศกาล/เว็บ) — ส่วนที่ไม่กรอก (พื้นหลัง/มุม/แสง) ต้องไม่ถูกบังคับ ② พรีวิวพรอมป์ต้องตรงกับ "ดูพรอมป์ที่ส่งไปให้โมเดล" หลังเจน (system rules + user prompt) ③ เปิด "แก้พรอมป์เอง" แก้ถ้อยคำแล้วเจน → ภาพเปลี่ยนตามฉบับแก้ ④ โปรโมชั่นกรอกเงื่อนไขส่งฟรี (ไม่มี %) → เจนผ่าน ไม่มี "ส่วนลด 0%" และไม่แต่งเงื่อนไขเพิ่ม ⑤ เปิด overlay → ข้อความแถบล่างเป๊ะตามที่กรอก (วันที่เป็นข้อความไทย) ⑥ เปลี่ยนสัดส่วน 4:5 + มุมลายน้ำ → ภาพและลายน้ำย้ายจริง
 - **ยืนยัน:** menu=สแควร์ 1:1, promo/festival/floating=4:5 เป็นค่าเริ่มต้น (Facebook) · EF image-gen รุ่นใหม่ DEPLOYED แล้ว (custom_prompt/aspect/system_rules)

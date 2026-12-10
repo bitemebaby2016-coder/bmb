@@ -7,9 +7,30 @@
 // (องค์กรและแบรนด์) ไอคอนทั้งหมดอัปเดตตาม ไม่ต้อง rebuild
 // ============================================
 
+/** R185: blob manifest ต้องใช้ absolute URL (เทียบกับ blob: ไม่ได้ → Chrome เตือน src ignored) */
+function toAbsoluteUrl(url: string): string {
+  try {
+    const base = typeof globalThis !== 'undefined' && globalThis.location?.origin ? globalThis.location.origin : 'https://localhost'
+    return new URL(url, base).href
+  } catch { return url }
+}
+
+/** R185: type ของไอคอนต้องตรงไฟล์จริง (เดิม hardcode image/png ทั้งที่โลโก้เป็น webp → Chrome ทิ้ง src) */
+function iconTypeFor(url: string): string | undefined {
+  const path = url.split('?')[0].toLowerCase()
+  if (path.endsWith('.webp')) return 'image/webp'
+  if (path.endsWith('.png')) return 'image/png'
+  if (path.endsWith('.jpg') || path.endsWith('.jpeg')) return 'image/jpeg'
+  if (path.endsWith('.svg')) return 'image/svg+xml'
+  return undefined
+}
+
 /** Manifest สำหรับ runtime — โครงเดิมเหมือน vite.config (ชื่อ/สี) แต่ไอคอนใช้โลโก้แอดมิน */
 export function buildRuntimeManifest(logoUrl: string) {
   const icon = logoUrl && logoUrl.trim() !== '' ? logoUrl.trim() : '/Head Logo.webp'
+  const absIcon = toAbsoluteUrl(icon)
+  const iconType = iconTypeFor(absIcon)
+  const typePart = iconType ? { type: iconType } : {}
   return {
     name: 'Bite Me Baby - สั่งอาหารจัดส่งจันทบุรี',
     short_name: 'BMB',
@@ -19,9 +40,9 @@ export function buildRuntimeManifest(logoUrl: string) {
     display: 'standalone',
     orientation: 'portrait',
     icons: [
-      { src: icon, sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: icon, sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: icon, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: absIcon, sizes: '192x192', ...typePart, purpose: 'any' },
+      { src: absIcon, sizes: '512x512', ...typePart, purpose: 'any' },
+      { src: absIcon, sizes: '512x512', ...typePart, purpose: 'maskable' },
     ],
   }
 }

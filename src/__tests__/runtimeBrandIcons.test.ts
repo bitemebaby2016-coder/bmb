@@ -14,7 +14,18 @@ describe('buildRuntimeManifest — PWA manifest follows admin logo', () => {
 
   it('falls back to the real bundled logo when blank (never the orange B placeholder)', () => {
     const m = buildRuntimeManifest('   ')
-    for (const icon of m.icons) expect(icon.src).toBe('/Head Logo.webp')
+    // R185: src ใน blob manifest ต้องเป็น absolute URL (เทียบกับ blob: ไม่ได้)
+    for (const icon of m.icons) expect(icon.src.endsWith('/Head%20Logo.webp') || icon.src.endsWith('/Head Logo.webp')).toBe(true)
+    expect(new URL(m.icons[0].src).protocol).toMatch(/^https?:$/)
+    // R185: type ต้องตรงไฟล์จริง (webp ไม่ใช่ png ที่ hardcode เดิม)
+    for (const icon of m.icons) expect(icon.type).toBe('image/webp')
+  })
+
+  it('R185: png logo keeps image/png type, unknown extension omits type', () => {
+    const png = buildRuntimeManifest('https://cdn.example.com/logo.png')
+    for (const icon of png.icons) expect(icon.type).toBe('image/png')
+    const unk = buildRuntimeManifest('https://cdn.example.com/logo')
+    for (const icon of unk.icons) expect('type' in icon).toBe(false)
   })
 
   it('keeps the canonical app identity (name/short_name/theme)', () => {

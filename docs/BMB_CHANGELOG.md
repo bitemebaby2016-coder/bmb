@@ -4,6 +4,18 @@
 
 ---
 
+## R185 — 2026-12-09 — แก้ console warning เหลือง (meta deprecated + manifest icon src)
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only · gates 4/4 (tsc 0 · lint OK 746 ไฟล์ · vitest 303 ไฟล์/3,447 ผ่าน · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner เปิด console ตรวจ)
+- **อาการ (Owner ส่งภาพ console):** เหลือง 2 กลุ่ม — (1) apple-mobile-web-app-capable deprecated (2) Manifest property src ignored URL is invalid x3
+- **ต้นเหตุ:** (1) index.html มีเฉพาะ meta ชื่อเก่า ซึ่ง Chrome รุ่นใหม่เตือน (2) runtimeBrandIcons ประกาศไอคอนเป็น image/png ตายตัวทั้งที่โลโก้จริงเป็น webp และ src เป็น path สัมพัทธ์ซึ่งเทียบกับ blob: manifest URL ไม่ได้
+- **แก้:** index.html เพิ่ม meta mobile-web-app-capable (คงตัวเก่าให้ iOS) · buildRuntimeManifest แปลงไอคอนเป็น absolute URL + กำหนด type ตามนามสกุลจริง (นามสกุลไม่รู้จัก = ไม่ใส่ type)
+- **เทส:** runtimeBrandIcons.test.ts +1 (type webp/png/ไม่รู้จัก + absolute) รวม 4 ผ่าน
+- **ไฟล์:** index.html, src/lib/runtimeBrandIcons.ts, src/__tests__/runtimeBrandIcons.test.ts
+- **หมายเหตุ:** error แดง driver_login 400 ในภาพเดียวกันเป็น RPC ล็อกอินไรเดอร์ คนละระบบ ไม่ได้แตะในงานนี้
+
+---
+
+
 ## R184 — 2026-12-09 — Prompt rework: พรีวิว=ของจริง, prompt สั้นตามที่กรอก, ยุบ food purpose, aspect Facebook, แก้พรอมป์เอง, overlay ข้อความ
 - **สถานะ:** CODE_CLOSED + GATES PASS · client + EF (ไม่มี migration) · EF `image-gen` **DEPLOYED** · gates 4/4 (tsc 0 · lint OK 746 ไฟล์ · vitest **303 ไฟล์/3,446 ผ่าน** · build PWA v1.3.0) · LIVE_TEST_PENDING (Owner)
 - **อาการ (Owner จากภาพจริง):** ภาพโดนล็อกเยอะ (Geometry Lock/พื้นขาว/45°) · แก้ prompt ไม่ได้ · ภาพสแควร์ทุกประเภท · promo โดน "ส่วนลด 0%" / โมเดลแต่งเงื่อนไข · มาสคอต/ตัวละครโดนวาดเองซ้อนลายน้ำ · แถบลายน้ำทับข้อความ
