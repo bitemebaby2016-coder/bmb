@@ -61,7 +61,7 @@ function HubShell({ title, tabs, storageKey }: { title: string; tabs: HubTab[]; 
   // R52 rule 12.3: คลิกแท็บ → scroll ไปกล่องเนื้อหา
   const contentRef = useRef<HTMLDivElement>(null)
   return (
-    <div data-testid={`admin-hub-${storageKey}`}>
+    <div data-testid={`admin-hub-${storageKey}`} className="px-4 lg:px-0">
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <h1 className="text-xl font-bold text-brand-accent mr-2">{title}</h1>
         {tabs.map((t) => (
