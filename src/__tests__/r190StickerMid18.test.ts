@@ -62,21 +62,20 @@ const borderline: PrintOrderData = {
 function olValueOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
   return page.filter(
     (o): o is Extract<StickerOp, { kind: 'text' }> =>
-      o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.size <= 19 && o.text !== 'NOTICE' && !o.text.startsWith('ORDER'),
+      o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.size <= 20 && o.text !== 'NOTICE' && !o.text.startsWith('ORDER'),
   )
 }
 
 describe('R190 — ชั้นกลาง 18px (ใหญ่สุดที่ลงดวงเดียวได้)', () => {
-  it('metadata ชั้นกลาง 18px (R193 แทน capacities เดิม): rowPx=28 · ยังมี QR', () => {
-    expect(STICKER_PLAN_CANDIDATES[1]).toEqual({ scale: 18 / 19, fontPx: 18, rowPx: 28, qr: true })
+  it('metadata สเกลเดียว (R194 แทนบันไดเดิม): 20px/ช่องไฟ 30 · มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
   })
 
-  it('ออเดอร์ขอบเส้น: ลงดวงเดียวด้วยตัว 18px (ไม่ใช่บีบ 17/15) · QR ยังอยู่', () => {
+  it('ออเดอร์ขอบเส้น: 20px เท่า ORDER ID แบ่ง 2 ดวง · QR ดวงท้าย (R194 ไม่ลดขนาด)', () => {
     const pages = stickerDrawPages(borderline, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
-    expect(pages.length).toBe(1)
-    const sizes = new Set(olValueOps(pages[0]).map((o) => o.size))
-    expect(sizes.has(18)).toBe(true)
-    expect(sizes.has(15)).toBe(false)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pages.length).toBe(2)
+    const sizes = new Set(pages.flatMap((p) => olValueOps(p)).map((o) => o.size))
+    expect(sizes.has(20)).toBe(true)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
   })
 })

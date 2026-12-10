@@ -78,43 +78,47 @@ function pageTexts(page: StickerOp[]): string[] {
 }
 
 describe('R189-1 · แถวต่อติด ":" (ใช้ความกว้างเต็มใบ)', () => {
-  it('312: ค่าแถวต่อเริ่ม x=52 (M+36) — แถวแรกยังอยู่หลังป้ายที่ x=186', () => {
+  it('312: ค่าแถวต่อเริ่ม x=52 (M+36) — แถวแรกยังอยู่หลังป้ายที่ x=186 (R194: ฟอนต์ 20px)', () => {
     const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
-    expect(pages.length).toBe(1)
+    // R194: 312 ที่ 20px = 7 บรรทัด เกินโควตาใบเดียว → 2 ดวง (ไม่ลดขนาดตามคำสั่ง Owner)
+    expect(pages.length).toBe(2)
     const vals = pages[0].filter(
-      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.size === 19,
+      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.size === 20,
     )
     const olVals = vals.filter((o) => o.x === 16 + 170 || o.x === 16 + 36)
     expect(olVals.some((o) => o.x === 16 + 36)).toBe(true) // แถวต่อติด ':'
     expect(olVals.some((o) => o.x === 16 + 170)).toBe(true) // แถวแรกหลังป้าย
   })
 
-  it('312: ลงดวงเดียวชั้นปกติพร้อม QR (ไม่ต้องบีบ)', () => {
+  it('312: 20px แบ่ง 2 ดวงพร้อม QR ดวงท้าย (R194 ไม่ลดขนาด ไม่ตัด QR)', () => {
     const pages = stickerDrawPages(order312)
-    expect(pages.length).toBe(1)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pageTexts(pages[0])).toContain('SCAN FOR MORE')
+    expect(pages.length).toBe(2)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[pages.length - 1])).toContain('SCAN FOR MORE')
     const f = stickerFormFields(order312)
     expect(f.orderListLines.length).toBeLessThanOrEqual(6)
   })
 })
 
-describe('R189-2 · ยาวมากเท่านั้นที่ตัด QR (บีบสุดเหลือ Thank You ♥)', () => {
-  it('PNG squeeze: ไม่มี QR/ไม่มี SCAN FOR MORE · มี Thank You for love ♥ ขนาด 24 · ลงดวงเดียว', () => {
+describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาวมากแบ่งดวงที่ 20px (QR ยังอยู่ทุกออเดอร์)', () => {
+  it('PNG ยาว (25 รายการ): 20px แบ่งดวง · QR ดวงท้าย · ไม่มี Thank You ♥ แบบบีบสุด', () => {
     const pages = stickerDrawPages(squeezeOrder)
-    expect(pages.length).toBe(1)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    const texts = pageTexts(pages[0])
-    expect(texts).not.toContain('SCAN FOR MORE')
-    const thank = pages[0].find(
-      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === 'Thank You for love ♥',
+    expect(pages.length).toBeGreaterThanOrEqual(2)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    const texts = pageTexts(pages[pages.length - 1])
+    expect(texts).toContain('SCAN FOR MORE')
+    expect(texts).not.toContain('Thank You for love ♥')
+    const olSizes = new Set(
+      pages.flatMap((p) => p.filter(
+        (o): o is Extract<StickerOp, { kind: 'text' }> =>
+          o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.text !== squeezeOrder.order_number,
+      )).map((o) => o.size),
     )
-    expect(thank).toBeTruthy()
-    expect(thank!.size).toBe(24) // เท่า SCAN FOR MORE เดิม
+    expect(olSizes.has(20)).toBe(true)
   })
 
-  it('HTML squeeze: ไม่มีรูป QR/SCAN · มี Thank You for love ♥ · ใบเดียว', async () => {
-    // HTML สเกลแคบกว่า PNG — ใช้ 18 รายการให้ตกชั้นบีบสุดพอดีใบเดียว
+  it('HTML ยาว (18 รายการ): หลายใบ · มี QR/SCAN ท้ายสุด (R194 ไม่ลดขนาด)', async () => {
+    // HTML ฟอนต์ = 7.5px เท่า ORDER ID ของ HTML (สเกลเดียว) — เนื้อหายาวจึงแบ่งใบแทนการลดตัว
     const htmlSqueeze: PrintOrderData = {
       ...squeezeOrder,
       items: Array.from({ length: 18 }, (_, i) => ({
@@ -125,11 +129,10 @@ describe('R189-2 · ยาวมากเท่านั้นที่ตัด
       total_amount: 180,
     }
     const html = await buildBmbStickerHtml(htmlSqueeze, new Date('2026-12-10T13:30:00+07:00'))
-    expect((html.match(/class="sheet"/g) || []).length).toBe(1)
-    expect(html).toContain('Thank You for love ♥')
-    // เช็กเฉพาะตัวเนื้อหา div (CSS comment ใน <style> มีคำนี้อยู่แล้วเสมอ)
-    expect(html).not.toContain('>SCAN FOR MORE<')
-    expect(html).not.toContain('class="qrwrap"')
+    expect((html.match(/class="sheet"/g) || []).length).toBeGreaterThanOrEqual(2)
+    expect(html).toContain('>SCAN FOR MORE<')
+    expect(html).toContain('class="qrwrap"')
+    expect(html).not.toContain('f col squeeze')
   })
 
   it('HTML ปกติ (312): ยังมี QR + SCAN FOR MORE เหมือนเดิม', async () => {

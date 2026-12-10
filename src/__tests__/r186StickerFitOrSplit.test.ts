@@ -62,10 +62,10 @@ function valueTexts(page: StickerOp[]): string[] {
 }
 
 describe('R186 — ศักยภาพดวง (geometry จริง · แหล่งเดียว PNG/HTML)', () => {
-  it('planner metadata (R193 แทน capacities เดิม): สเกล 19px rowPx=30 มี QR', () => {
-    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 19, rowPx: 30, qr: true })
+  it('planner metadata (R194): สเกลเดียว 20px rowPx=30 มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 20, rowPx: 30, qr: true })
     const plan = planStickerLayout(hugeOrder)
-    expect(plan.fontPx).toBe(19)
+    expect(plan.fontPx).toBe(20)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
   })
@@ -142,8 +142,8 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       total_amount: 300,
     }
     const pages = stickerDrawPages(many)
-    // R189: 30 รายการลงดวงเดียวชั้นบีบสุด (แถวต่อกว้าง 44/52/60 คลัสเตอร์) — ไม่แบ่งดวงอีก
-    expect(pages.length).toBe(1)
+    // R194: 30 รายการที่ 20px ไม่ลดขนาด → แบ่ง 2 ดวงต่อเนื่อง (QR ดวงท้าย) แทนการบีบลงใบเดียว
+    expect(pages.length).toBe(2)
     // ต่อเฉพาะค่าคอลัมน์ (ไม่มีป้าย ':' คั่น) + ตัดช่องว่างเทียบ — คำอาจขาดตรงรอยตัดบรรทัด
     const joined = pages.flatMap(valueTexts).join('').replace(/ /g, '')
     expect(joined).toContain('เมนูทดสอบที่30')
@@ -152,9 +152,9 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // ชั้นบีบสุด: ตัด QR ทั้งก้อน เหลือ Thank You ♥ ขนาด SCAN FOR MORE เดิม
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    expect(pageTexts(pages[0]).some((t) => t.includes('Thank You for love'))).toBe(true)
+    // R194: ไม่ตัด QR — ดวงท้ายมี QR + SCAN FOR MORE เหมือนออเดอร์ทั่วไป
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[pages.length - 1])).toContain('SCAN FOR MORE')
   })
 })
 

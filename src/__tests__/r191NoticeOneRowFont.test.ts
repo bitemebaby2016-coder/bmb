@@ -7,6 +7,8 @@
 // และ "17px + NOTICE ยุบ 1 แถว" คั่นก่อนตกชั้นเล็กกว่า (แลก NOTICE กับขนาดตัวตามที่ Owner สั่ง)
 // R193: planner ลองยุบ NOTICE ที่สเกลเดิมก่อนลดตัวเสมอ — 312+NOTICE ยาวลงดวงเดียวที่ 19px
 // (ดีกว่า R191 ที่ได้ 18px) · HTML (คอลัมน์แคบกว่า) ลงที่ 17px พร้อม QR (เดิมบีบสุด 15px ตัด QR)
+// R194 (Owner สั่งลอง): ฟอนต์ ORDER LIST ล็อก 20px เท่า ORDER ID ไม่ลดขนาด — 312+โน้ตยาว
+// (!7 บรรทัด) แบ่ง 2 ดวงที่ 20px, NOTICE ยุบ 1 แถวบนดวงท้ายที่มี QR
 // หมายเหตุ: การทดสอบหน้างานต้อง hard-refresh แท็บแอดมินก่อน (PWA อาจถือ bundle เก่า)
 // ============================================
 import { describe, it, expect } from 'vitest'
@@ -62,29 +64,28 @@ const order312LongNotice: PrintOrderData = {
 function olOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
   return page.filter(
     (o): o is Extract<StickerOp, { kind: 'text' }> =>
-      o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.size >= 15 && o.size <= 19,
+      // R194: OL = 20px เท่า ORDER ID — กันค่าคอลัมน์เดียวกันของ ORDER ID (เลขออเดอร์) ออกเพื่อไม่ปน
+      o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.size >= 15 && o.size <= 20 && o.text !== 'PO-20261210-312',
   )
 }
 
 describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวงเดียว (ยุบ NOTICE ก่อนลดขนาดตัว)', () => {
-  it('312 + NOTICE 2 แถว: ลงดวงเดียวด้วยตัว 19px (R193 ดีกว่า R191) + QR ยังอยู่ + NOTICE เหลือ 1 แถว', () => {
+  it('312 + NOTICE 2 แถว: 20px เท่า ORDER ID แบ่ง 2 ดวง + QR ดวงท้าย + NOTICE เหลือ 1 แถว (R194)', () => {
     const pages = stickerDrawPages(order312LongNotice, 0, STICKER_PX_H, new Date('2026-12-10T17:18:00+07:00'))
-    expect(pages.length).toBe(1)
-    const sizes = new Set(olOps(pages[0]).map((o) => o.size))
-    expect(sizes.has(19)).toBe(true)
-    expect(sizes.has(15)).toBe(false)
-    expect(sizes.has(17)).toBe(false)
-    expect(sizes.has(18)).toBe(false)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
-    // NOTICE ยุบเหลือแถวเดียว (ตัด … ท้ายบรรทัด)
-    const noticeLab = pages[0].find(
+    expect(pages.length).toBe(2)
+    const sizes = new Set(pages.flatMap((p) => olOps(p)).map((o) => o.size))
+    expect(sizes.has(20)).toBe(true)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    // NOTICE อยู่ดวงท้าย (มีส่วนท้ายครบ) — ยุบเหลือแถวเดียวตัด …
+    const last = pages[pages.length - 1]
+    const noticeLab = last.find(
       (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === 'NOTICE',
     )
-    const secLab = pages[0].find(
+    const secLab = last.find(
       (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === '[ DELIVERY / CUSTOMER ]',
     )
     expect(noticeLab && secLab).toBeTruthy()
-    const noticeVals = pages[0].filter(
+    const noticeVals = last.filter(
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
         o.kind === 'text' && o.x === 16 + 170 && o.y >= noticeLab!.y && o.y < secLab!.y,
     )
@@ -92,11 +93,12 @@ describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวง�
     expect(noticeVals[0].text).toContain('…')
   })
 
-  it('HTML: 312 + NOTICE ยาว → ใบเดียวที่สเกล 17px พร้อม QR (R193 ดีกว่าเดิมบีบสุดตัด QR)', async () => {
+  it('HTML: 312 + NOTICE ยาว → 2 ใบที่ฟอนต์เท่า ORDER ID พร้อม QR ท้ายสุด (R194 ไม่ลดขนาด)', async () => {
     const html = await buildBmbStickerHtml(order312LongNotice, new Date('2026-12-10T17:18:00+07:00'))
-    expect((html.match(/class="sheet"/g) || []).length).toBe(1)
-    expect(html).toContain(' compact')
-    expect(html).toContain('>SCAN FOR MORE<')
+    expect((html.match(/class="sheet"/g) || []).length).toBe(2)
     expect(html).toContain('class="qrwrap"')
+    expect(html).toContain('>SCAN FOR MORE<')
+    expect(html).not.toContain('f col compact')
+    expect(html).not.toContain('f col squeeze')
   })
 })

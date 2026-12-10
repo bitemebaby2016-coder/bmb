@@ -100,8 +100,8 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(pages.length).toBe(1)
   })
 
-  it('metadata สเกลบีบ (17px): rowPx=26 · ยังมี QR (R193: แทน capacities เดิม)', () => {
-    expect(STICKER_PLAN_CANDIDATES).toContainEqual({ scale: 17 / 19, fontPx: 17, rowPx: 26, qr: true })
+  it('metadata สเกลเดียว (R194): 20px rowPx=30 มี QR เสมอ (ไม่ลดขนาด)', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
   })
 })
 
@@ -124,7 +124,7 @@ describe('R187-2 · แบ่งดวงไร้รอยต่อ (ยาว�
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(true)
   })
 
-  it('เนื้อหาต่อกันครบทุกเมนู · ไม่มี … · ทุกดวงสูง 709 · บีบสุดตัด QR เหลือ Thank You ♥ ดวงสุดท้าย', () => {
+  it('เนื้อหาต่อกันครบทุกเมนู · ไม่มี … · ทุกดวงสูง 709 · R194: QR ดวงสุดท้าย (ไม่ลดขนาด ตัด QR)', () => {
     const pages = stickerDrawPages(many)
     const joined = pages.flatMap(valueTexts).join('')
     expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่40')
@@ -133,9 +133,10 @@ describe('R187-2 · แบ่งดวงไร้รอยต่อ (ยาว�
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // R189: แบ่งดวงใช้ชั้นบีบสุด — ทุกดวงไม่มี QR · ดวงสุดท้ายจบด้วย Thank You ♥ แทนบล็อก QR
-    expect(pages.every((p) => !p.some((o) => o.kind === 'qr'))).toBe(true)
-    expect(pageTexts(pages[pages.length - 1]).some((t) => t.includes('Thank You for love'))).toBe(true)
+    // R194: แบ่งดวงที่ 20px — มี QR เฉพาะดวงสุดท้าย (ส่วนท้ายอยู่ที่นั่น) · ดวงต้น/กลางไม่มี QR
+    expect(pages.slice(0, -1).every((p) => !p.some((o) => o.kind === 'qr'))).toBe(true)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[pages.length - 1])).toContain('SCAN FOR MORE')
   })
 })
 

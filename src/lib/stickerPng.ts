@@ -5,8 +5,12 @@
 // R186 (Owner 2026-12-10): ห้ามล้นดวง — เนื้อหายาวแบ่งดวงถัดไปเป็นระบบ (stickerDrawPages)
 //   หน้าไม่ยืด (ยกเลิก R184 page-growth) · NOTICE ยุบแถวเดียวเมื่อสั้น
 // R193 (Owner 2026-12-10): รวมตรรกะสเกล/แบ่งดวงเป็น planner เดียว (planStickerLayout) —
-//   วัดความกว้างจริงด้วย TextMeasurer เลือกสเกลใหญ่สุด (+ยุบ NOTICE ก่อนลดตัว) ที่ลงดวงเดียวได้
+//   วัดความกว้างจริงด้วย TextMeasurer เลือกสเกลใหญ่สุด (+ยุบ NOTICE ก่อนลดตัว) ที่ลงดวงได้
 //   ลบ 6 tiers/4 capacities เดิม — HTML (printService) ใช้ planner เดียวกัน ห้ามคำนวณซ้ำ
+// R194 (Owner 2026-12-10): พิมพ์จริงออกมาขนาดเท่าเดิม (19px) → สั่งลองฟอนต์ ORDER LIST = 20px
+//   เท่าฟอนต์ ORDER ID และ "ไม่ต้องลดขนาด" — ล็อกสเกลเดียว 20px เนื้อหายาวแบ่งดวงแทนการลดตัว
+//   (312 ที่ 20px = 7 บรรทัด เกินโควตาใบเดียว 6 → 2 ดวง โดยดวงท้ายมี QR เต็ม) · HTML = body 7.5px
+//   ซึ่งเท่าฟอนต์ ORDER ID ของ HTML อยู่แล้ว (สเกล 1 เดียว)
 // ทาง Web Bluetooth รับ "รูป" (fetch → rasterize ในไลบรารี) → วาดเทมเพลตเป็นภาพแทน HTML
 // layout = pure stickerDrawList (test ได้โดยไม่ต้องมี canvas) + executor (jsdom ไม่มี ctx → throw)
 import type { PrintOrderData } from './printService'
@@ -110,16 +114,13 @@ export type StickerOp =
  * หน้าคงที่ = face เสมอ (R186: เลิกยืดหน้าแบบ R184 — กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา)
  */
 /**
- * R193: ตัวเลือกสเกลของ planner (metadata ชุดเดียว — ห้าม if-else ยาวแยกทาง) เรียงใหญ่→เล็ก:
- * เลือกขั้นแรกที่ "ลงดวงเดียวได้" โดยลอง NOTICE เต็มแถวก่อน แล้วจึงยุบ NOTICE เหลือ 1 แถวที่สเกลเดิม
- * (Owner: ฟอนต์ใหญ่สุด + NOTICE ลดได้เมื่อจำเป็น) — ขั้นสุดท้าย (15px) ตัด QR เหลือ Thank You ♥
- * rowPx = ช่องไฟ ORDER LIST ต่อขั้น (ค่าที่พิสูจน์แล้วกับกระดาษจริงตั้งแต่ R187-R191)
+ * R194 (Owner 2026-12-10): "ฟอนต์ ORDER LIST เท่าฟอนต์ ORDER ID ไม่ต้องลดขนาด" —
+ * สเกลเดียวตายตัว 20px (= ขนาดตัวอักษร ORDER ID/ป้ายทุกช่อง) ช่องไฟ 30px (= ROW ของแถวอื่น)
+ * NOTICE ยังยุบ 2→1 แถวได้เมื่อจำเป็น (ไม่ลดขนาดตัว) · เนื้อหายาวเกินใบเดียว = แบ่งหลายดวง
+ * ที่ 20px (QR อยู่ดวงสุดท้ายเสมอ) แทนการลดฟอนต์เหมือนบันไดเดิม · HTML แปลงเป็น 7.5px ×scale
  */
 export const STICKER_PLAN_CANDIDATES = [
-  { scale: 1, fontPx: 19, rowPx: 30, qr: true },
-  { scale: 18 / 19, fontPx: 18, rowPx: 28, qr: true },
-  { scale: 17 / 19, fontPx: 17, rowPx: 26, qr: true },
-  { scale: 15 / 19, fontPx: 15, rowPx: 22, qr: false },
+  { scale: 1, fontPx: 20, rowPx: 30, qr: true },
 ] as const
 /** R193: ชุด geometry ที่ planner ต้องการ — ค่าเริ่มต้น = PNG จริง (HTML ส่งค่าของตัวเองมา) */
 export interface StickerPlanOpts {
@@ -294,9 +295,8 @@ function buildStickerPageOps(
 
   const contentBottom = y + 16 + off // y = แถว [PAID] (baseline) + ใต้ baseline เล็กน้อย (+ offset ที่เลื่อนไปแล้ว)
   if (!layout.hasQr) {
-    // R189 (Owner 2026-12-10): ยาวถึงขั้นบีบสุดเท่านั้นที่ตัดบล็อก QR ทั้งก้อน (QR + SCAN FOR MORE)
-    // เหลือบรรทัดขอบคุณขนาดเท่า SCAN FOR MORE เดิม (24px) — ♥ คือหัวใจที่ฟอนต์เครื่องพิมพ์วาดได้จริง
-    // (emoji 💕 จะกลายเป็นกล่องดำบนกระดาษ) · ชั้นปกติ/บีบยังเก็บ QR ไว้ตามเดิม
+    // R189/R194: ทางไม่มี QR (ตัดบล็อก QR ทั้งก้อน เหลือขอบคุณขนาด SCAN FOR MORE 24px ♥ วาดได้จริง
+    // แทน emoji 💕) — R194 ล็อกสเกล 20px มี QR เสมอ ทางนี้เก็บไว้เป็นโครงเดิม ไม่ถูกใช้ในขณะนี้
     ops.push({ kind: 'text', x: cx, y: contentBottom + 22, text: 'Thank You for love ♥', size: 24, weight: 800, align: 'center', noStroke: true })
   } else {
   // บล็อก QR + ข้อความ (bottom) — R66: จบที่ขอบล่าง ~5% ของหน้า (bottomReserve)
@@ -376,7 +376,8 @@ function olCapacities(
 /**
  * R193 (Owner 2026-12-10): planner วางแผน layout ของออเดอร์ — วัดความกว้างจริงแล้วเลือกสเกล
  * ใหญ่สุดที่ "ลงดวงเดียวได้" (ลอง NOTICE เต็มแถวก่อน ยุบ NOTICE เหลือ 1 แถวที่สเกลเดิมก่อนลดตัว)
- * ไม่ได้ก็ลดตัวตามขั้น STICKER_PLAN_CANDIDATES · สเกลเล็กสุดยังไม่พอ = แบ่งหลายดวงไร้รอยต่อ
+ * R194: ฟอนต์ล็อก 20px เท่า ORDER ID ไม่ลดสเกล — ลอง NOTICE เต็มแถวก่อน ยุบเหลือ 1 แถว
+ * ที่ 20px เดิมถ้าไม่พอ แล้วจึงแบ่งหลายดวงไร้รอยต่อที่ 20px นั้น (QR อยู่ดวงสุดท้าย)
  * (ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" · ดวงต่อไม่มีโลโก้ · ส่วนท้ายอยู่ดวงสุดท้ายเท่านั้น)
  * — ห้ามล้นดวง ห้ามตัดข้อความ (ORDER LIST) ห้ามยืดหน้า · pure (measurer inject ได้ — เทสใช้ stub)
  */
@@ -416,12 +417,13 @@ export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {})
     ],
     noticeLines,
     pageLines,
-    padToFour: pageLines.length === 1 && cand.fontPx === 19,
+    // R194: สเกลเดียว = ฐาน (20px) — ลงดวงเดียว (สั้น) จองขั้นต่ำ 4 แถวเหมือนเดิมทุกกรณี
+    padToFour: pageLines.length === 1,
   })
   for (const cand of STICKER_PLAN_CANDIDATES) {
     const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
-    // ขั้นมี QR: ลอง NOTICE เต็มแถวก่อน ถ้าไม่พอจึงยุบเหลือ 1 แถวที่สเกลเดิม (Owner R191/R193)
-    // ขั้นบีบสุด (ไม่มี QR): NOTICE แถวเดียวเสมอ (R188)
+    // R193/R194: ลอง NOTICE เต็มแถวก่อน ถ้าไม่พอจึงยุบเหลือ 1 แถวที่ขนาดเดิม (ไม่ลดฟอนต์)
+    // ขั้นไม่มี QR (อนาคต): NOTICE แถวเดียวเสมอ
     const noticeOptions = cand.qr ? [...new Set([noticeRowsFull, 1])] : [1]
     for (const nr of noticeOptions) {
       const caps = olCapacities(cand.rowPx, nr, cand.qr, off, face)
@@ -433,7 +435,7 @@ export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {})
       }
     }
   }
-  // ไม่ลงดวงเดียวแม้สเกลเล็กสุด → แบ่งหลายดวงที่สเกลนั้น (NOTICE แถวเดียว · ไม่มี QR)
+  // R194: ไม่ลงดวงเดียวที่ 20px → แบ่งหลายดวงที่ขนาดเดิม (NOTICE แถวเดียว · QR อยู่ดวงสุดท้าย)
   const cand = STICKER_PLAN_CANDIDATES[STICKER_PLAN_CANDIDATES.length - 1]
   const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
   const caps = olCapacities(cand.rowPx, 1, cand.qr, off, face)

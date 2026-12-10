@@ -76,9 +76,9 @@ function valueTexts(page: StickerOp[]): string[] {
 }
 
 describe('R188-1 · วัดความกว้างจริง (เต็มบรรทัดหน้าถึงหลัง)', () => {
-  it('metadata สเกล planner: ฟอนต์ 19/18/17/15 · ช่องไฟ 30/28/26/22 (R193 แทนค่าคงที่คลัสเตอร์)', () => {
-    expect(STICKER_PLAN_CANDIDATES.map((c) => c.fontPx)).toEqual([19, 18, 17, 15])
-    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([30, 28, 26, 22])
+  it('metadata สเกลเดียว (R194): ฟอนต์ 20px เท่า ORDER ID · ช่องไฟ 30 (ไม่ลดขนาด)', () => {
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.fontPx)).toEqual([20])
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([30])
   })
 
   it('312: ข้อความครบทุกเมนู/แอดออน ตัดช่องว่างเทียบ (รอยตัดบรรทัดอาจกินช่องว่าง)', () => {
@@ -95,29 +95,31 @@ describe('R188-1 · วัดความกว้างจริง (เต็�
   })
 })
 
-describe('R188-2 · 312 ลงดวงเดียว (ไม่แบ่งดวง ไม่ล้น)', () => {
-  it('stickerDrawPages = 1 ดวง · มี QR · ไม่มีเครื่องหมายต่อ · ทุก op ในขอบ', () => {
+describe('R188-2 · 312 ที่ 20px (R194: แบ่ง 2 ดวง ไม่ลดขนาด ไม่ล้น)', () => {
+  it('stickerDrawPages = 2 ดวง · QR ดวงท้าย · ทุก op ในขอบ', () => {
     const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T10:30:00+07:00'))
-    expect(pages.length).toBe(1)
+    expect(pages.length).toBe(2)
     const rect = pages[0].find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
     expect(rect?.h).toBe(STICKER_PX_H)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
-    for (const op of pages[0]) {
-      if (op.kind === 'text') expect(op.y).toBeLessThanOrEqual(STICKER_PX_H)
-      if (op.kind === 'qr') expect(op.y + op.size).toBeLessThanOrEqual(STICKER_PX_H)
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    // ดวงแรกมีเครื่องหมายต่อ · ดวงท้ายไม่มี
+    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(true)
+    expect(pageTexts(pages[pages.length - 1]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
+    for (const page of pages) {
+      for (const op of page) {
+        if (op.kind === 'text') expect(op.y).toBeLessThanOrEqual(STICKER_PX_H)
+        if (op.kind === 'qr') expect(op.y + op.size).toBeLessThanOrEqual(STICKER_PX_H)
+      }
     }
   })
 })
 
-describe('R188-2b · ชั้นบีบสุด: NOTICE เหลือ 1 แถวเมื่อยังล้น', () => {
-  it('metadata ขั้นบีบสุด (R193 แทน capacities เดิม): 15px · rowPx=22 · ไม่มี QR', () => {
-    expect(STICKER_PLAN_CANDIDATES[STICKER_PLAN_CANDIDATES.length - 1]).toEqual({
-      scale: 15 / 19, fontPx: 15, rowPx: 22, qr: false,
-    })
+describe('R188-2b · R194: ยาวเกินใบเดียว → แบ่งดวงที่ 20px · NOTICE ยุบ 1 แถวดวงท้าย', () => {
+  it('metadata สเกลเดียว (R194 แทนขั้นบีบสุดเดิม): 20px · rowPx=30 · มี QR เสมอ', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
   })
 
-  it('ออเดอร์ที่ชั้นบีบพอดี: ลงดวงเดียว + NOTICE แสดง 1 แถว (มี …)', () => {
+  it('ออเดอร์ยาว: แบ่งดวง + NOTICE แสดง 1 แถวบนดวงท้าย (มี …)', () => {
     const longNotice = 'ขอแยกน้ำจิ้มใส่ถุงเล็ก ๆ แยกต่างหากนะครับ ขอบคุณครับ'
     const squeezed: PrintOrderData = {
       order_number: 'PO-20261210-312',
@@ -130,8 +132,8 @@ describe('R188-2b · ชั้นบีบสุด: NOTICE เหลือ 1 �
       total_amount: 250,
     }
     const pages = stickerDrawPages(squeezed)
-    expect(pages.length).toBe(1)
-    const page = pages[0]
+    expect(pages.length).toBeGreaterThanOrEqual(2)
+    const page = pages[pages.length - 1]
     const noticeLab = page.find((x): x is Extract<StickerOp, { kind: 'text' }> => x.kind === 'text' && x.text === 'NOTICE')
     const secLab = page.find((x): x is Extract<StickerOp, { kind: 'text' }> => x.kind === 'text' && x.text === '[ DELIVERY / CUSTOMER ]')
     expect(noticeLab && secLab).toBeTruthy()

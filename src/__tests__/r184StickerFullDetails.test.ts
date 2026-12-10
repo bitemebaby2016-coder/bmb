@@ -7,7 +7,7 @@
 // ============================================
 import { describe, it, expect } from 'vitest'
 import { stickerFormFields, defaultTextMeasurer } from '@/lib/stickerForm'
-import { stickerDrawList, stickerDrawPages, stickerContentPageHeight, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
+import { stickerDrawList, stickerDrawPages, stickerContentPageHeight, planStickerLayout, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
 import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 import crossSellSrc from '@/components/cart/AddonCrossSellStrip.tsx?raw'
 
@@ -60,21 +60,22 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
   })
 
   it('PNG drawList: โชว์ทุกบรรทัดของ ORDER LIST (แถวขยายตามเนื้อหา) · QR ไม่ทับ · หน้าขยายเท่าที่ต้องใช้', () => {
-    const f = stickerFormFields(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
     const ops = stickerDrawList(photoOrder, 0, STICKER_PX_H, new Date('2026-12-09T17:36:00+07:00'))
     const lab = (s: string) => ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === s)
     const listLab = lab('ORDER LIST')
     const noticeLab = lab('NOTICE')
     expect(listLab && noticeLab).toBeTruthy()
+    // R194: จำนวนบรรทัดที่วาดจริง = แผนที่ 20px (planner) ไม่ใช่ f.orderListLines (estimator เริ่มต้น @19)
+    const planRows = planStickerLayout(photoOrder, { at: new Date('2026-12-09T17:36:00+07:00') }).rows.length
     // แถว ORDER LIST ขยายตามจำนวนบรรทัดจริง (จองขั้นต่ำ 4 แถว — R66 pad)
-    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, f.orderListLines.length) * 30)
+    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, planRows) * 30)
     const colX = 16 + 170
     const vals = ops.filter(
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
         // R189: ค่าแถวต่ออยู่ที่ x=52 (M+36) — นับทั้งสองคอลัมน์
         o.kind === 'text' && (o.x === colX || o.x === 16 + 36) && o.y >= listLab!.y && o.y < noticeLab!.y,
     )
-    expect(vals.length).toBe(f.orderListLines.length)
+    expect(vals.length).toBe(planRows)
     // QR อยู่ใต้ [PAID] และจบเหนือขอบล่างของหน้าจริงพอดี (หน้า >= หน้าดวงเดิม 709)
     const paid = ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text.startsWith('[PAID]'))
     const qr = ops.find((o): o is Extract<StickerOp, { kind: 'qr' }> => o.kind === 'qr')
@@ -110,17 +111,17 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const joined = f.orderListLines.join('')
     expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่15')
     expect(joined).not.toContain('…')
-    // R186/R188: ห้ามล้นดวง/ห้ามยืดหน้า — 15 รายการลงดวงเดียวด้วยโหมดบีบ (R188 คลัสเตอร์กว้างขึ้น)
+    // R194: 15 รายการที่ 20px ไม่ลดขนาด → แบ่ง 2 ดวง (เดิมบีบลงดวงเดียว) · ห้ามล้น/ยืดหน้าเหมือนเดิม
     expect(stickerContentPageHeight(many)).toBe(STICKER_PX_H)
     const pages = stickerDrawPages(many)
-    expect(pages.length).toBe(1)
+    expect(pages.length).toBe(2)
     for (const page of pages) {
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // ดวงเดียวจบ: QR อยู่ดวงนี้เลย ไม่มีเครื่องหมายต่อ
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(false)
+    // QR อยู่ดวงท้าย (ส่วนท้ายอยู่ที่นั่น) · ดวงแรกมีเครื่องหมายต่อ
+    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(true)
   })
 
   it('HTML (printService): ทุกแอดออนอยู่ในสติกเกอร์ ไม่มี …', async () => {

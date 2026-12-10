@@ -174,6 +174,9 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R194 — ฟอนต์ ORDER LIST ล็อก 20px เท่า ORDER ID (ไม่ลดขนาด) — **CODE_CLOSED · LIVE_TEST_PENDING (ทดลองตามคำสั่ง Owner)**
+> Owner พิมพ์สด R193 แล้วขนาดเท่าเดิม (19px) สั่งลอง OL = ฟอนต์ ORDER ID (20px) ไม่ต้องลดขนาด · `STICKER_PLAN_CANDIDATES` = สเกลเดียว 20px/30px/QR · ผล: สั้น/ทดสอบ = 20px ใบเดียว · 312 = 7 บรรทัดแบ่ง 2 ดวง QR ท้าย · NOTICE ยังยุบแถวได้ · targeted 18 ไฟล์ผ่าน · **LIVE_TEST_PENDING:** Owner พิมพ์จริงเทียบความรำคาญ "แบ่งดวง" vs "ตัวเล็ก" — ถ้าแบ่งดวงแย่กว่าสั่งกลับบันไดลดสเกลได้ (แก้ candidates จุดเดียว) · R193 ส่วนบันไดสเกลถูก supersede โดยรายการนี้ (planner/wrap/แผงรวมยังใช้ต่อทั้งหมด)
+
 ## R193 — Printer/Sticker Consolidation: planner วัดจริงชุดเดียว PNG+HTML + รวมแผงตั้งค่าเครื่องพิมพ์ — **CODE_CLOSED · LIVE_TEST_PENDING**
 > Owner ส่งภาพแผง 3 การ์ดซ้อน + ทดสอบสด 312 (R189-R191 ไล่แก้ปลายเหตุ) · อนุมัติแผนรวม planner: `planStickerLayout`+`TextMeasurer` วัดความกว้างจริง เลือกสเกลใหญ่สุด (ลอง NOTICE เต็มก่อนยุบ 1 แถว) PNG+HTML ชุดเดียว ลบ 6 tiers/4 capacities/HTML ladder · แผงตั้งค่าเครื่องพิมพ์รวมใบเดียว 3 ส่วน (testid เดิมครบ) + diagnostic `[sticker-plan]`/toast · ผล 312+โน้ตยาว: PNG 18px→**19px+QR** · HTML บีบสุดตัด QR→**17px+QR** · gates: vitest เต็ม 309/310 ไฟล์ (ตก shopRoute = AdminNav:143 พังอยู่ก่อนที่ HEAD งานขนาน ไม่เกี่ยว) · eslint/tsc ไฟล์งานสะอาด · **LIVE_TEST_PENDING:** Owner hard-refresh → พิมพ์ทดสอบ Bluetooth ค่าเดิม 80/680 → 312 ใหญ่สุดลงดวงเดียว+QR · โน้ตยาวครบ · ยาวมากแบ่งดวงไร้รอยต่อ · แผงใบเดียว 3 ส่วน
 
