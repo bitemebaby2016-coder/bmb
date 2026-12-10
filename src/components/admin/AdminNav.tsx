@@ -138,8 +138,8 @@ export function AdminNav({ children }: { children?: ReactNode }) {
   )
 
   return (
-    {/* flex-col บนมือถือ: trigger bar (w-full) ต้องอยู่เหนือเนื้อหา ไม่ใช่ข้างเดียวกับเนื้อหาในแถว
-        เดิมแถวเดียวทำให้เนื้อหา flex-1 basis 0% ถูกบีบกว้าง 0px → แอดมินหายทั้งจอบนจอ <1024px */}
+    // flex-col บนมือถือ: trigger bar (w-full) ต้องอยู่เหนือเนื้อหา ไม่ใช่ข้างเดียวกับเนื้อหาในแถว
+    // เดิมแถวเดียวทำให้เนื้อหา flex-1 basis 0% ถูกบีบกว้าง 0px → แอดมินหายทั้งจอบนจอ <1024px
     <div className="flex flex-col lg:flex-row min-h-0" data-testid="admin-shell">
       {/* Desktop sidebar — the ONE primary nav in admin area */}
       <aside
