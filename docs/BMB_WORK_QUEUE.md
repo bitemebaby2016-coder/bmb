@@ -58,6 +58,9 @@
 
 ---
 
+## R195 — แอดมินไม่แสดงผลบนมือถือ/แท็บเลต — Shell flex-col stacking + HubShell padding — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+> ต้นเหตุ: AdminNav Shell เป็น flex แถวเดียวทุกจอ แถบเมนูมือถือ `w-full` อยู่ข้างเนื้อหา `flex-1` (basis 0%) บนจอ <1024px เนื้อหากว้าง 0px หายทั้งจอ (มือถือ+แท็บเลตแนวตั้ง) · แก้เป็น `flex-col lg:flex-row` + เนื้อหา `lg:flex-1` และ HubShell `px-4 lg:px-0` (หัวข้อ Hub ถูกตัดขอบจอ) · QA จริง 23 หน้า `/admin` × 6 ขนาดจอ 138/138 + Playwright spec `e2e/admin-shell-mobile.spec.ts` 3/3 · gates บน HEAD 2053f3b8: vitest 310/3,506 · build/lint ผ่าน · commits `2a2937ba` `7909b2e9` `856f8722` `165f0788` · **LIVE_TEST_PENDING:** Owner เปิด /admin บนมือถือจริง (hard-refresh ล้าง SW) → เนื้อหาเต็มจอใต้แถบ ☰ เมนู, drawer นำทางได้, ≥1024px sidebar ปกติ
+
 ## R181 — Structured error logging + Admin API helpers + Apply to 3 admin APIs — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING: NO (internal refactor)**
 > ใหม่ `src/lib/structuredError.ts` (`createStructuredError`, `handleAdminApiError`, `handleRpcError`, `logAndReturn`, `logAndThrow`) แทน `console.error` ด้วย `auditLog` + structured error object · ใหม่ `src/lib/adminApiHelpers.ts` (`singleQuery`, `maybeSingleQuery`, `rpcCall`, `paginatedQuery`, `storageUpload/Delete/GetSignedUrl`, `createAdminApiWrapper`) boilerplate ลดซ้ำ error handling ใน 20+ admin API · นำไปใช้ `bmbAdminApi_branches.ts`, `bmbAdminApi_ocr.ts`, `bmbAdminApi_inventory.ts` — ลบ `console.error` ~50 จุด · gates: tsc 0 / lint OK 742 ไฟล์ / vitest 300/3,414 / build OK (PWA v1.3.0) · **ไม่มี LIVE_TEST_PENDING** (refactor internal, ไม่มี UI/UX/DB change)
 

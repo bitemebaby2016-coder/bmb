@@ -4,6 +4,19 @@
 
 ---
 
+## R195 — 2026-12-10 — แอดมินไม่แสดงผลบนมือถือ/แท็บเลต (Shell flex-row บีบเนื้อหา 0px)
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF) · LIVE_TEST_PENDING (Owner ทดสอบบนไลฟ์ด้วยมือถือจริง)
+- **ที่มา:** Owner 2026-12-10 รายงาน "การแสดงผลของแอดมิน ในหน้าจอที่ไม่ใช่เดสก์ท็อปไม่แสดงผลเลย ทั้งมือถือและแท็บเลต" + ถามว่าระบบเป็น mobile-first ไหม — ตรวจโค้ดจริง: ระบบ (Tailwind v4 breakpoints เริ่มต้นแบบ min-width 640/768/1024 ไม่มี config ทับ + viewport ถูกต้อง) ฝั่งลูกค้า (Header `hidden md:flex`/`md:hidden`) และหน้าแอดมินชั้นใน (grid เริ่ม 1–2 คอลัมน์แล้วขยายด้วย `sm:/md:/lg:` ตารางอยู่ในกรอบ `overflow-x-auto`) เป็น mobile-first อยู่แล้ว ยกเว้น Shell แอดมิน
+- **ต้นเหตุ:** `AdminNav` Shell (สร้างใหม่ใน commit `6a105d90`) เป็น `flex` แถวเดียวทุกขนาดจอ — บนจอต่ำกว่า 1024px แถบเมนูมือถือ `w-full` (flex-basis 100%) อยู่ข้างเนื้อหา `flex-1` (basis 0%) พื้นที่เหลือจึงเป็น 0 เนื้อหากว้าง 0px ล้นออกทางขวาและถูก `overflow-x: clip` ตัดทิ้ง เห็นเพียงแถบ "☰ เมนู" (≥1024px ปกติเพราะ trigger เป็น `display:none` — แท็บเลตแนวนอนจึงใช้ได้ แต่แนวตั้งพังตามมือถือ)
+- **แก้:** `AdminNav.tsx` — shell เป็น `flex flex-col lg:flex-row` + กล่องเนื้อหา `lg:flex-1` (คง breakpoint `lg`, sidebar, drawer, BranchSwitcher เดิมทุกอย่าง) · QA พบ blocker เพิ่ม: `HubShell` ไม่มี padding แนวนอน หัวข้อหน้า Hub (Orders/Products ฯลฯ) ถูกตัดขอบจอบนมือถือ → `AdminHubs.tsx` เพิ่ม `px-4 lg:px-0` (≥1024px เหมือนเดิมเป๊ะ)
+- **เทส:** QA จริงบนเบราว์เซอร์ (Edge/Playwright ล็อกอินบัญชีทดสอบแอดมินแบบอ่านอย่างเดียว ไม่แก้ข้อมูล) 23 หน้า `/admin` × 6 ขนาดจอ (390/768/820/1023/1024/1280) วัดขนาดกล่องจริง **138/138 ผ่าน** ไม่มี horizontal scroll ระดับหน้า + drawer (เปิดด้วยปุ่ม/ปิดด้วย backdrop·Esc·นำทาง) และแถบเมนู sticky ขณะเลื่อนผ่าน · regression: ขยาย `adminShell.test.ts` +2 เคส (stacking + HubShell padding รวม 9) และ Playwright spec ใหม่ `e2e/admin-shell-mobile.spec.ts` 3/3 · gates บน HEAD `2053f3b8` (รวม R193/R194 ของงานขนาน): **vitest 310 ไฟล์/3,506 ผ่าน · tsc+build PWA ผ่าน · lint OK**
+- **ไฟล์:** src/components/admin/AdminNav.tsx, src/components/admin/AdminHubs.tsx, src/__tests__/adminShell.test.ts, e2e/admin-shell-mobile.spec.ts, e2e/adminMobileQa.cjs (สคริปต์ QA), .gitignore (ignore ภาพ/รายงาน QA `e2e/qa-admin-mobile*` ซึ่งเป็น artifact โลคัล)
+- **commits:** `2a2937ba` (stack shell) · `7909b2e9` (แก้คอมเมนต์ JSX ผิดตำแหน่งจาก commit แรกซึ่งทำให้ parse พังชั่วคราว — ถูกบันทึกไว้ใน R193/R194 และแก้ทันทีก่อน QA/build ผ่านทั้งหมด) · `856f8722` (HubShell padding) · `165f0788` (regression guards)
+- **กันชนงานขนาน:** pre-flight `git status` ก่อนแก้ทุกไฟล์ + commit แบบ pathspec เฉพาะไฟล์งานนี้ · งานสติกเกอร์ R193/R194 ของอีกเซสชัน commit สลับใน working tree เดียวกันโดยไม่มีไฟล์ทับกัน
+- **LIVE_TEST_PENDING (Owner):** hard-refresh ล้าง Service Worker บนมือถือจริง/แท็บเลตแนวตั้ง → เข้า `/admin` ต้องเห็นเนื้อหาเต็มจอใต้แถบ "☰ เมนู" กดเปิด drawer นำทางได้ · แท็บเลตแนวนอน (≥1024px) และเดสก์ท็อป sidebar แสดงเหมือนเดิม
+
+---
+
 ## R194 — 2026-12-10 — ฟอนต์ ORDER LIST ล็อก 20px เท่า ORDER ID (ไม่ลดขนาด แบ่งดวงแทน)
 - **สถานะ:** CODE_CLOSED · client-only · LIVE_TEST_PENDING (Owner พิมพ์จริง — ทดลองตามคำสั่ง)
 - **ที่มา:** Owner ทดสอบสด R193: "มันออกมาขนาดเท่าเดิมเลย" (19px เท่าเดิมทุกใบ) + สั่ง "ลองฟอนต์รายการออเดอร์ลิสต์เท่ากับฟอนต์ ORDER ID ไม่ต้องลดขนาดดู" — ORDER ID ในโค้ด = 20px
