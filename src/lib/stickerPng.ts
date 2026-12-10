@@ -16,6 +16,8 @@ import {
   ORDER_LIST_PER_LINE_SQUEEZE,
   ORDER_LIST_PER_LINE_COMPACT_CONT,
   ORDER_LIST_PER_LINE_SQUEEZE_CONT,
+  ORDER_LIST_PER_LINE_MID18,
+  ORDER_LIST_PER_LINE_MID18_CONT,
   STICKER_SERVICE_LABELS,
   STICKER_SERVICE_KEYS,
   STICKER_PAID_OPTIONS,
@@ -101,7 +103,8 @@ export type StickerOp =
  * หน้าคงที่ = face เสมอ (R186: เลิกยืดหน้าแบบ R184 — กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา)
  */
 /** R188: ชั้นความบีบของบล็อก ORDER LIST (ปกติ → บีบ → บีบสุด) — เลือกขั้นต่ำที่ลงดวงเดียวได้ */
-export type StickerTier = 'normal' | 'compact' | 'squeeze'
+/** R190: ชั้นกลาง 18px — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
+export type StickerTier = 'normal' | 'mid18' | 'compact' | 'squeeze'
 
 function buildStickerPageOps(
   f: StickerFormFields,
@@ -122,9 +125,13 @@ function buildStickerPageOps(
   // R189 (Owner 2026-12-10): ค่าแถวต่อของ ORDER LIST เริ่มติด ':' ที่ขอบซ้าย (กว้าง ~404px แทน 270px)
   // — แถวแรกของดวงแรกยังอยู่หลังป้าย "ORDER LIST :" ที่ colX ตามเดิม (ป้ายต้องการที่)
   const contColX = M + 36
-  // R187/R188: โหมดบีบเฉพาะบล็อก ORDER LIST (แถวอื่นคง ROW=30) — squeeze บีบสุด + NOTICE เหลือ 1 แถว
-  const olRowH = opts.tier === 'squeeze' ? STICKER_OL_ROW_SQUEEZE : opts.tier === 'compact' ? STICKER_OL_ROW_COMPACT : ROW
-  const olFont = opts.tier === 'squeeze' ? 15 : opts.tier === 'compact' ? 17 : 19
+  // R187/R188/R190: โหมดบีบเฉพาะบล็อก ORDER LIST (แถวอื่นคง ROW=30) — squeeze บีบสุด + NOTICE เหลือ 1 แถว
+  const olRowH =
+    opts.tier === 'squeeze' ? STICKER_OL_ROW_SQUEEZE
+    : opts.tier === 'compact' ? STICKER_OL_ROW_COMPACT
+    : opts.tier === 'mid18' ? STICKER_OL_ROW_MID18
+    : ROW
+  const olFont = opts.tier === 'squeeze' ? 15 : opts.tier === 'compact' ? 17 : opts.tier === 'mid18' ? 18 : 19
 
   let y: number
   if (opts.continuationHeader) {
@@ -285,6 +292,8 @@ function buildStickerPageOps(
 
 /** R187: โหมดบีบ — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
 export const STICKER_OL_ROW_COMPACT = 26
+/** R190: ชั้นกลาง 18px — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
+export const STICKER_OL_ROW_MID18 = 28
 /** R188: ขั้นบีบสุด — ช่องไฟเฉพาะบล็อก ORDER LIST (px) คู่กับฟอนต์ 15px */
 export const STICKER_OL_ROW_SQUEEZE = 22
 
@@ -347,6 +356,31 @@ export function stickerPageOlCapacitiesCompact(
 }
 
 /**
+ * R190: ศักยภาพชั้นกลาง 18px (ORDER LIST ช่องไฟ 28px · ยังมี QR เหมือนชั้นปกติ/บีบ)
+ * — บันไดละเอียดขึ้นก่อนร่วงไปตัวเล็กสุด: ปกติ 19 → กลาง 18 → บีบ 17 → บีบสุด 15
+ */
+export function stickerPageOlCapacitiesMid18(
+  noticeRows: number,
+  offsetY = 0,
+  faceH = STICKER_PX_H,
+): { single: number; first: number; continuation: number; middle: number } {
+  const off = clampFeedOffset(offsetY)
+  const face = clampFaceHeight(faceH)
+  const reserve = Math.round(face * STICKER_BOTTOM_PCT)
+  const QR_MIN = 55
+  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
+  const firstOlY = M + 90 + ROW * 5
+  const contOlY = M + 26 + STICKER_OL_ROW_MID18
+  const noticeSpan = ROW * Math.max(1, noticeRows)
+  const bottomSpan = ROW * 4
+  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_MID18))
+  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_MID18))
+  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / STICKER_OL_ROW_MID18))
+  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / STICKER_OL_ROW_MID18))
+  return { single, first, continuation, middle }
+}
+
+/**
  * R188/R189: ศักยภาพขั้นบีบสุด (ORDER LIST ช่องไฟ 22px + NOTICE ยุบเหลือ 1 แถว +
  * ตัด QR เหลือบรรทัด Thank You อย่างเดียว ล่าง [PAID] 44px + ขอบล่างกันตก 28px)
  * — ใช้เมื่อขั้นบีบยังลงดวงเดียวไม่ได้ ก่อนยอมแบ่งดวง · pure
@@ -392,6 +426,12 @@ export function stickerDrawPages(
   const capsN = stickerPageOlCapacities(f.noticeLines.length, off, face)
   if (f.orderListLines.length <= capsN.single) {
     return [buildStickerPageOps(f, f.orderListLines, { continuationHeader: false, withBottom: true, padToFour: true, tier: 'normal' }, off, face)]
+  }
+  // R190: ชั้นกลาง 18px ก่อนบีบ — ฟอนต์ใหญ่สุดที่ยังลงดวงเดียว (QR ยังอยู่)
+  const midLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_MID18_CONT, ORDER_LIST_PER_LINE_MID18)
+  const capsM = stickerPageOlCapacitiesMid18(f.noticeLines.length, off, face)
+  if (midLines.length <= capsM.single) {
+    return [buildStickerPageOps(f, midLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'mid18' }, off, face)]
   }
   const compactLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT_CONT, ORDER_LIST_PER_LINE_COMPACT)
   const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, off, face)

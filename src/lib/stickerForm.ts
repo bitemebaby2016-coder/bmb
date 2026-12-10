@@ -96,6 +96,12 @@ export const ORDER_LIST_PER_LINE_SQUEEZE = 40
 export const ORDER_LIST_PER_LINE_CONT = 44
 export const ORDER_LIST_PER_LINE_COMPACT_CONT = 52
 export const ORDER_LIST_PER_LINE_SQUEEZE_CONT = 60
+/**
+ * R190 (Owner 2026-12-10): ชั้นกลาง 18px ระหว่างปกติกับบีบ — "ฟอนต์ใหญ่สุดเท่าที่ลงดวงเดียวได้"
+ * เดิมบันไดหยาบ (19→17→15) ทำให้ออเดอร์ที่ชั้นปกติไม่พอร่วงไปตัวเล็กสุดทันที · แถวแรก 33 / แถวต่อ 48 คลัสเตอร์
+ */
+export const ORDER_LIST_PER_LINE_MID18 = 33
+export const ORDER_LIST_PER_LINE_MID18_CONT = 48
 /** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
 export const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2

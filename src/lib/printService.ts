@@ -42,7 +42,7 @@ import {
 } from './stickerForm'
 // N-6/N-9 (Owner 2026-11-05): Bluetooth ตรง (Niimbot) — เส้นทางพิมพ์สติกเกอร์ที่ออกจริง
 import { niimbotSupported, niimbotPrintStickers } from './niimbotBt'
-import { renderStickerPngPages, stickerPageOlCapacities, stickerPageOlCapacitiesCompact, stickerPageOlCapacitiesSqueeze } from './stickerPng'
+import { renderStickerPngPages, stickerPageOlCapacities, stickerPageOlCapacitiesCompact, stickerPageOlCapacitiesMid18, stickerPageOlCapacitiesSqueeze } from './stickerPng'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
@@ -353,6 +353,9 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const HTML_OL_W_NORMAL_CONT = 27
   const HTML_OL_W_COMPACT_CONT = 32
   const HTML_OL_W_SQUEEZE_CONT = 36
+  // R190: ชั้นกลาง 18px (HTML 7.2px) ระหว่างปกติกับบีบ — แถวแรก 22 / แถวต่อ 29 คลัสเตอร์
+  const HTML_OL_W_MID18 = 22
+  const HTML_OL_W_MID18_CONT = 29
   const caps = stickerPageOlCapacities(f.noticeLines.length, 0, 709)
   const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean, tierCls: string): string => {
     const count = padToFour ? Math.max(STICKER_OL_ROWS, lines.length) : lines.length
@@ -404,8 +407,13 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   if (normalLines.length <= caps.single) {
     bodyHtml = sheetHtml(fullHeader + olRowsHtml(normalLines, false, true, '') + bottomHtml)
   } else {
-    // R187/R188: ขั้นบีบลงใบเดียวก่อน (HTML 24 คลัสเตอร์/แถว) ยังไม่พอค่อยบีบสุด (27 + NOTICE แถวเดียว)
+    // R187/R188/R190: ขั้นบันไดเดียวกับ PNG — กลาง 18px (22/29) → บีบ 17px (24/32) → บีบสุด (27/36 + NOTICE แถวเดียว)
     // แล้วจึงแบ่งใบไร้รอยต่อ — ศักยภาพชุดเดียวกับ PNG (stickerPageOlCapacities*)
+    const midLines = packStickerLines(f.orderListSegs, HTML_OL_W_MID18_CONT, HTML_OL_W_MID18)
+    const capsM = stickerPageOlCapacitiesMid18(f.noticeLines.length, 0, 709)
+    if (midLines.length <= capsM.single) {
+      bodyHtml = sheetHtml(fullHeader + olRowsHtml(midLines, false, false, ' mid18') + bottomHtml)
+    } else {
     const compactLines = packStickerLines(f.orderListSegs, HTML_OL_W_COMPACT_CONT, HTML_OL_W_COMPACT)
     const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, 0, 709)
     if (compactLines.length <= capsC.single) {
@@ -435,6 +443,7 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
         }
         bodyHtml = sheets.join('<div style="page-break-after: always"></div>')
       }
+    }
     }
   }
 
@@ -469,6 +478,8 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   .f.olblank { flex: 1 1 auto; min-height: 3px; margin: 0; }
   /* R187: โหมดบีบลงใบเดียว (คู่กับ PNG ฟอนต์ 17px) — แถว ORDER LIST เล็กลง/ชิดขึ้นเฉพาะเมื่อจำเป็น */
   .f.compact { font-size: 6.8px; margin: .2px 0; }
+  /* R190: ชั้นกลาง 18px (HTML 7.2px) — ฟอนต์ใหญ่สุดที่ยังลงใบเดียวได้ก่อนร่วงไปชั้นบีบ */
+  .f.mid18 { font-size: 7.2px; margin: .3px 0; }
   /* R188: ขั้นบีบสุดลงใบเดียวก่อนแบ่งใบ — แถว ORDER LIST เล็กลง/ชิดที่สุด (NOTICE แถวเดียวด้วย) */
   .f.squeeze { font-size: 6.2px; margin: .1px 0; }
   .sec { font-size: 8px; font-weight: 700; margin: .4px 0; flex: 0 0 auto; }
