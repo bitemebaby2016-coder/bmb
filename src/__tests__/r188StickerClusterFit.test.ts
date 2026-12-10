@@ -10,10 +10,10 @@
 // ============================================
 import { describe, it, expect } from 'vitest'
 import {
-  stickerFormFields, ORDER_LIST_PER_LINE, ORDER_LIST_PER_LINE_COMPACT, ORDER_LIST_PER_LINE_SQUEEZE,
+  stickerFormFields,
 } from '@/lib/stickerForm'
 import {
-  stickerDrawPages, stickerPageOlCapacitiesSqueeze, STICKER_PX_H, type StickerOp,
+  stickerDrawPages, STICKER_PLAN_CANDIDATES, STICKER_PX_H, type StickerOp,
 } from '@/lib/stickerPng'
 import type { PrintOrderData } from '@/lib/printService'
 import niimbotSrc from '@/lib/niimbotBt.ts?raw'
@@ -75,11 +75,10 @@ function valueTexts(page: StickerOp[]): string[] {
     .map((o) => o.text)
 }
 
-describe('R188-1 · วัดตาม grapheme cluster (เต็มบรรทัดหน้าถึงหลัง)', () => {
-  it('ค่าคงที่ 30/36/40 คลัสเตอร์ต่อแถวตามชั้น', () => {
-    expect(ORDER_LIST_PER_LINE).toBe(30)
-    expect(ORDER_LIST_PER_LINE_COMPACT).toBe(36)
-    expect(ORDER_LIST_PER_LINE_SQUEEZE).toBe(40)
+describe('R188-1 · วัดความกว้างจริง (เต็มบรรทัดหน้าถึงหลัง)', () => {
+  it('metadata สเกล planner: ฟอนต์ 19/18/17/15 · ช่องไฟ 30/28/26/22 (R193 แทนค่าคงที่คลัสเตอร์)', () => {
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.fontPx)).toEqual([19, 18, 17, 15])
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([30, 28, 26, 22])
   })
 
   it('312: ข้อความครบทุกเมนู/แอดออน ตัดช่องว่างเทียบ (รอยตัดบรรทัดอาจกินช่องว่าง)', () => {
@@ -112,9 +111,9 @@ describe('R188-2 · 312 ลงดวงเดียว (ไม่แบ่งด
 })
 
 describe('R188-2b · ชั้นบีบสุด: NOTICE เหลือ 1 แถวเมื่อยังล้น', () => {
-  it('capacities บีบสุด (709px): single=10 · first=19 · continuation=19 · middle=28 (R189: ไม่มี QR จองแค่ Thank You)', () => {
-    expect(stickerPageOlCapacitiesSqueeze(0, STICKER_PX_H)).toEqual({
-      single: 10, first: 19, continuation: 19, middle: 28,
+  it('metadata ขั้นบีบสุด (R193 แทน capacities เดิม): 15px · rowPx=22 · ไม่มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES[STICKER_PLAN_CANDIDATES.length - 1]).toEqual({
+      scale: 15 / 19, fontPx: 15, rowPx: 22, qr: false,
     })
   })
 

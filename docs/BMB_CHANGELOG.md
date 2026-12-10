@@ -4,6 +4,16 @@
 
 ---
 
+## R193 — 2026-12-10 — Printer/Sticker Consolidation: planner วัดจริงชุดเดียว (PNG+HTML) + รวมแผงตั้งค่าเครื่องพิมพ์
+- **สถานะ:** CODE_CLOSED · client-only (ไม่มี migration/EF) · LIVE_TEST_PENDING (Owner พิมพ์จริง)
+- **ที่มา:** Owner 2026-12-10 ส่งภาพแผงตั้งค่าเครื่องพิมพ์ 3 การ์ดซ้อน + ทดสอบสด 312: R189/R190/R191 แก้ปลายเหตุทีละชั้น (บันได 6 tiers + 4 capacities + HTML แยกบันไดของตัวเอง) — อนุมัติแผน `.kilo/plans/1796180135008-printer-sticker-consolidation-plan.md` รวมเป็น planner เดียว
+- **แก้:** `stickerForm.ts` — `TextMeasurer` + `defaultTextMeasurer` (estimator ต่อคลัสเตอร์ คาลิเบรตด้วย Node replica ให้ตรงกติกาเดิม) + `packStickerLinesPx`/`wrapMeasuredText` (วัดจริง ตัดที่ตัวคั่นโซนขอบ 72%) ลบ `ORDER_LIST_PER_LINE*` 6 ตัว · `stickerPng.ts` — `planStickerLayout` (สเกลใหญ่สุดที่ลงดวงเดียว ลอง NOTICE เต็มก่อนยุบ 1 แถวที่สเกลเดิม, metadata `STICKER_PLAN_CANDIDATES` 19/18/17/15) + `olCapacities` ชุดเดียว + `describeStickerPlan` + `createCanvasTextMeasurer` (Tahoma จริงในทาง render) ลบ 6 tiers/4 capacities · `printService.ts` — HTML ใช้ planner เดียวกัน (geometry CSS จริง 88/140px ฟอนต์ 7.5×scale) + แก้ CSS แถวต่อ `.f.col.cont b` ให้ ':' แคบจริง (เดิม flex 15.5mm ทำให้แถวต่อไม่เริ่มชิดซ้าย) · `stickerQueue.ts`/`printService` — `console.info [sticker-plan]` ทุกงานพิมพ์ · `AdminPrintSettings.tsx` — รวม 3 การ์ดเป็นใบเดียว "เครื่องพิมพ์และการเชื่อมต่อ" (1 ตั้งค่าเครื่องพิมพ์ · 2 ทดสอบ/เชื่อมต่อ · 3 ปรับค่าชดเชย) testid/handler เดิมทุกตัว + toast แนบแผน
+- **ผลออเดอร์จริง 312 (ก่อน→หลัง):** PNG 312+NOTICE ยาว: 18px (R191) → **19px + NOTICE 1 แถว + QR** · HTML: บีบสุด 15px ตัด QR → **17px + QR** · 312 ไม่มียาว/25 รายการ: เท่าเดิม (19px+QR / 15px ตัด QR)
+- **เทส:** ใหม่ `r193StickerPlanner.test.ts` (14) — stub parity/wide-narrow/NOTICE-shrink/multi-page/HTML-parity/describe · อัปเดต contracts เดิม (r73/r74/r184/r186/r187/r188/r190/r191 + mock r74) · รวม targeted sticker/print ผ่านทั้งหมด · **vitest เต็มชุด 309/310 ไฟล์ 3,502 ผ่าน** (ตก 1 = `shopRoute` จาก `AdminNav.tsx:143` syntax พังอยู่ก่อนที่ HEAD จากงาน admin-mobile ขนาน ไม่เกี่ยวกับ R193) · eslint ไฟล์ที่แตะสะอาด · tsc ไฟล์ที่แตะสะอาด (build โดยรวมติด AdminNav ตัวเดียวกันที่ HEAD)
+- **ไฟล์:** src/lib/stickerForm.ts, src/lib/stickerPng.ts, src/lib/printService.ts, src/lib/stickerQueue.ts, src/pages/admin/AdminPrintSettings.tsx, src/__tests__/r193StickerPlanner.test.ts (+ อัปเดตเทสเดิม 8 ไฟล์)
+- **กันชนงานขนาน:** เลข R193 (R192 เป็นของ Marketing อีกเซสชัน) · commit แบบ pathspec เฉพาะไฟล์งานนี้ ไม่ดึงงานค้างอื่น
+- **LIVE_TEST_PENDING (Owner):** hard-refresh แท็บแอดมิน → พิมพ์ทดสอบ Bluetooth ด้วยค่าชดเชยเดิม (80/680) → ตรวจ: 312 ตัวใหญ่สุดลงดวงเดียวพร้อม QR · โน้ตยาวยังครบใจความ · ออเดอร์ยาวมากแบ่งดวงไร้รอยต่อ · แผงตั้งค่าเห็นเป็นใบเดียว 3 ส่วนกดทางเดิมได้ครบ
+
 ## R192-Marketing — 2026-12-09 — Catalog menu detail in prompt (ทุกประเภท) + promo CTA
 - **สถานะ:** CODE_CLOSED · client-only (EF ไม่เปลี่ยนแปลง) · LIVE_TEST_PENDING (Owner)
 - **ที่มา:** Owner อนุมัติเก็บงานค้าง R184 (เติม subject จากแคตตาล็อก + ช่อง CTA promo) และถามว่าประเภท 3/4/5 เรียกใช้เมนูร้านได้ไหม — คำตอบ: ได้ ผ่าน catalog picker + บรรทัดรายละเอียดเมนู/รูปอ้างอิงเดิม

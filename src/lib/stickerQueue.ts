@@ -7,7 +7,7 @@
 // ============================================
 import type { PrintOrderData } from './printService'
 import { fetchCustomerChatNotes } from './printService'
-import { renderStickerPngPages } from './stickerPng'
+import { renderStickerPngPages, planStickerLayout, describeStickerPlan, createCanvasTextMeasurer } from './stickerPng'
 import { niimbotPrintStickers, describeNiimbotError, niimbotSupported } from './niimbotBt'
 
 /** แยก 1 ดวง ต่อ 1 ออเดอร์ (consolidated) — stickerForm.ts รองรับ ORDER LIST ต่อเนื่องทุกบรรทัดตามเนื้อหา (R184: ไม่ตัด) · R186: เนื้อหายาวเกินดวง = หลายดวงต่อเนื่องใน roll เดียวกัน (renderStickerPngPages) · quantity > 1 โชว์ "xN"
@@ -54,6 +54,12 @@ async function doPrintStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpt
   const faceH = opts?.faceH
   const pngs: string[] = []
   for (const piece of roll) {
+    // R193 diagnostic: แผน layout ของใบนี้ (สเกล/NOTICE/ดวง/QR ที่ planner เลือก) — measurer ชุดเดียวกับ render
+    console.info('[sticker-plan]', piece.order_number, describeStickerPlan(planStickerLayout(piece, {
+      offsetY: off,
+      faceH,
+      measurer: createCanvasTextMeasurer() ?? undefined,
+    })))
     // R186: ทุกดวงของออเดอร์นี้ (เนื้อหายาว = หลายดวง) — ทุกดวงสูง face เท่ากัน ส่ง batch เดียวได้ตรง ๆ
     pngs.push(...await renderStickerPngPages(piece, off, faceH))
   }

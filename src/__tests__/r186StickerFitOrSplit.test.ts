@@ -6,8 +6,8 @@
 // + ตัด emoji ในชื่อตอนพิมพ์ทิ้งทั้งหมด · NOTICE ยุบเหลือแถวเดียวเมื่อข้อความสั้น
 // ============================================
 import { describe, it, expect } from 'vitest'
-import { stickerFormFields, stripEmojiForPrint, ORDER_LIST_PER_LINE } from '@/lib/stickerForm'
-import { stickerDrawPages, stickerPageOlCapacities, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
+import { stickerFormFields, stripEmojiForPrint, defaultTextMeasurer } from '@/lib/stickerForm'
+import { stickerDrawPages, planStickerLayout, STICKER_PLAN_CANDIDATES, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
 import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 
 // ออเดอร์ยาวแบบรูปที่ Owner ส่ง: 2 เมนู + แอดออนหลายกลุ่ม (รวม ~230 อักขระ)
@@ -61,27 +61,20 @@ function valueTexts(page: StickerOp[]): string[] {
     .map((o) => o.text)
 }
 
-/** R188: นับ grapheme cluster (ตัวอักษรที่เห็นจริง) สำหรับเช็กความกว้างบรรทัด */
-const graphemeLen = (() => {
-  const SegCtor = (
-    Intl as unknown as {
-      Segmenter?: new (l?: string, o?: { granularity?: string }) => { segment(t: string): Iterable<{ segment: string }> }
-    }
-  ).Segmenter
-  return (s: string) =>
-    SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
-})()
-
 describe('R186 — ศักยภาพดวง (geometry จริง · แหล่งเดียว PNG/HTML)', () => {
-  it('capacities ที่ 709px: single(notice1)=6 · single(notice2)=5 · first=14 · continuation=12/11 · middle=20 (R187: หัวดวงต่อไร้โลโก้)', () => {
-    expect(stickerPageOlCapacities(1, 0, STICKER_PX_H)).toEqual({ single: 6, first: 14, continuation: 12, middle: 20 })
-    expect(stickerPageOlCapacities(2, 0, STICKER_PX_H)).toEqual({ single: 5, first: 14, continuation: 11, middle: 20 })
+  it('planner metadata (R193 แทน capacities เดิม): สเกล 19px rowPx=30 มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 19, rowPx: 30, qr: true })
+    const plan = planStickerLayout(hugeOrder)
+    expect(plan.fontPx).toBe(19)
+    expect(plan.pages).toBe(1)
+    expect(plan.hasQr).toBe(true)
   })
 
-  it('บรรทัด ORDER LIST ยาวสุด = 30 คลัสเตอร์ (เต็มคอลัมน์ตามตัวอักษรจริง · R188)', () => {
-    expect(ORDER_LIST_PER_LINE).toBe(30)
+  it('บรรทัด ORDER LIST วัดจริงไม่เกินคอลัมน์ (R193: แทนเกณฑ์ 30 คลัสเตอร์)', () => {
     const f = stickerFormFields(hugeOrder)
-    for (const [idx, ln] of f.orderListLines.entries()) expect(graphemeLen(ln)).toBeLessThanOrEqual(idx === 0 ? 30 : 44)
+    for (const [idx, ln] of f.orderListLines.entries()) {
+      expect(defaultTextMeasurer(ln, 19)).toBeLessThanOrEqual(idx === 0 ? 270 : 404)
+    }
   })
 })
 

@@ -25,6 +25,13 @@ vi.mock('@/lib/stickerPng', () => ({
   renderStickerPngPages: vi.fn(async (o: { order_number: string }) => ['png:' + o.order_number]),
   // R185: stickerQueue อ่านความสูงหน้าจริงก่อนพิมพ์ (mock คืนหน้าดวงมาตรฐาน)
   stickerContentPageHeight: () => 709,
+  // R193: stickerQueue/printService บันทึกแผน diagnostic (console.info) — stub ไม่กระทบลำดับคิว
+  planStickerLayout: () => ({
+    scale: 1, fontPx: 19, rowPx: 30, rows: ['x'], noticeRows: 1, pages: 1,
+    hasQr: true, notes: [], noticeLines: ['-'], pageLines: [['x']], padToFour: true,
+  }),
+  describeStickerPlan: () => 'สเกล 19px (mock)',
+  createCanvasTextMeasurer: () => null,
 }))
 vi.mock('@/lib/printService', () => ({
   fetchCustomerChatNotes: vi.fn(async () => ''),

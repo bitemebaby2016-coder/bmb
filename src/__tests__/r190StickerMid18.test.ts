@@ -6,7 +6,7 @@
 //   เลือกขนาดใหญ่สุดที่ยังลงดวงเดียวได้เสมอ ก่อนร่วงไปตัวเล็ก
 // ============================================
 import { describe, it, expect } from 'vitest'
-import { stickerDrawPages, stickerPageOlCapacitiesMid18, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
+import { stickerDrawPages, STICKER_PLAN_CANDIDATES, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
 import type { PrintOrderData } from '@/lib/printService'
 
 // 312 + อีก 1 รายการยาว — ชั้นปกติไม่พอ (เกิน 6 บรรทัด) แต่ชั้นกลาง 18px พอดี
@@ -67,13 +67,8 @@ function olValueOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
 }
 
 describe('R190 — ชั้นกลาง 18px (ใหญ่สุดที่ลงดวงเดียวได้)', () => {
-  it('capacities 18px: notice1 single=6/first=15/cont=13/middle=21 · notice2 single=5/cont=12', () => {
-    expect(stickerPageOlCapacitiesMid18(1, 0, STICKER_PX_H)).toEqual({
-      single: 6, first: 15, continuation: 13, middle: 21,
-    })
-    expect(stickerPageOlCapacitiesMid18(2, 0, STICKER_PX_H)).toEqual({
-      single: 5, first: 15, continuation: 12, middle: 21,
-    })
+  it('metadata ชั้นกลาง 18px (R193 แทน capacities เดิม): rowPx=28 · ยังมี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES[1]).toEqual({ scale: 18 / 19, fontPx: 18, rowPx: 28, qr: true })
   })
 
   it('ออเดอร์ขอบเส้น: ลงดวงเดียวด้วยตัว 18px (ไม่ใช่บีบ 17/15) · QR ยังอยู่', () => {

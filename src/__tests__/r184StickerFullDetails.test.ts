@@ -6,7 +6,7 @@
 //     (เดิม: สูงสุด 4 บรรทัด · 8 รายการ · ตัด '…' · segment ยาวล้นขอบกระดาษ)
 // ============================================
 import { describe, it, expect } from 'vitest'
-import { stickerFormFields } from '@/lib/stickerForm'
+import { stickerFormFields, defaultTextMeasurer } from '@/lib/stickerForm'
 import { stickerDrawList, stickerDrawPages, stickerContentPageHeight, STICKER_PX_H, STICKER_BOTTOM_PCT, type StickerOp } from '@/lib/stickerPng'
 import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 import crossSellSrc from '@/components/cart/AddonCrossSellStrip.tsx?raw'
@@ -52,16 +52,11 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     for (const w of ADDON_WORDS) expect(joined).toContain(w)
     expect(joined).toContain('ข้าวราด เนื้อผัดซอส x1')
     expect(joined).not.toContain('…')
-    expect(f.orderListLines.length).toBeGreaterThanOrEqual(3) // R189: @แถวแรก30/ต่อ44 คลัสเตอร์ = 3 แถว
-    // R188: วัดความกว้างเป็น grapheme cluster (ตัวอักษรที่เห็นจริง) ไม่ใช่ code unit
-    const SegCtor = (
-      Intl as unknown as {
-        Segmenter?: new (l?: string, o?: { granularity?: string }) => { segment(t: string): Iterable<{ segment: string }> }
-      }
-    ).Segmenter
-    const gc = (s: string) =>
-      SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
-    for (const [idx, ln] of f.orderListLines.entries()) expect(gc(ln)).toBeLessThanOrEqual(idx === 0 ? 30 : 44)
+    expect(f.orderListLines.length).toBeGreaterThanOrEqual(3) // เนื้อหายาว = ใช้เกิน 4 แถวที่จองไว้ได้ตามจริง (R184)
+    // R193: วัดความกว้างจริงแทนการนับคลัสเตอร์ — ทุกบรรทัดต้องไม่เกินความกว้างคอลัมน์ (แรก 270 · ต่อ 404 @19px)
+    for (const [idx, ln] of f.orderListLines.entries()) {
+      expect(defaultTextMeasurer(ln, 19), `บรรทัด ${idx + 1} ล้นคอลัมน์`).toBeLessThanOrEqual(idx === 0 ? 270 : 404)
+    }
   })
 
   it('PNG drawList: โชว์ทุกบรรทัดของ ORDER LIST (แถวขยายตามเนื้อหา) · QR ไม่ทับ · หน้าขยายเท่าที่ต้องใช้', () => {

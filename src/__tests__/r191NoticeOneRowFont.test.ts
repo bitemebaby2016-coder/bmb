@@ -5,6 +5,8 @@
 // สาเหตุที่ฟอนต์ไม่ใหญ่ขึ้น: 312 ตัวจริงมี NOTICE 2 แถว (โน้ตแชท) → ชั้นปกติ/18px แบบ NOTICE เต็ม
 // ไม่ผ่านเกณฑ์พอดี (6 บรรทัด > โควตา 5) ร่วงไป 17px ทันที · แก้: ขั้น "18px + NOTICE ยุบ 1 แถว"
 // และ "17px + NOTICE ยุบ 1 แถว" คั่นก่อนตกชั้นเล็กกว่า (แลก NOTICE กับขนาดตัวตามที่ Owner สั่ง)
+// R193: planner ลองยุบ NOTICE ที่สเกลเดิมก่อนลดตัวเสมอ — 312+NOTICE ยาวลงดวงเดียวที่ 19px
+// (ดีกว่า R191 ที่ได้ 18px) · HTML (คอลัมน์แคบกว่า) ลงที่ 17px พร้อม QR (เดิมบีบสุด 15px ตัด QR)
 // หมายเหตุ: การทดสอบหน้างานต้อง hard-refresh แท็บแอดมินก่อน (PWA อาจถือ bundle เก่า)
 // ============================================
 import { describe, it, expect } from 'vitest'
@@ -65,13 +67,14 @@ function olOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
 }
 
 describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวงเดียว (ยุบ NOTICE ก่อนลดขนาดตัว)', () => {
-  it('312 + NOTICE 2 แถว: ลงดวงเดียวด้วยตัว 18px + QR ยังอยู่ + NOTICE เหลือ 1 แถว', () => {
+  it('312 + NOTICE 2 แถว: ลงดวงเดียวด้วยตัว 19px (R193 ดีกว่า R191) + QR ยังอยู่ + NOTICE เหลือ 1 แถว', () => {
     const pages = stickerDrawPages(order312LongNotice, 0, STICKER_PX_H, new Date('2026-12-10T17:18:00+07:00'))
     expect(pages.length).toBe(1)
     const sizes = new Set(olOps(pages[0]).map((o) => o.size))
-    expect(sizes.has(18)).toBe(true)
+    expect(sizes.has(19)).toBe(true)
     expect(sizes.has(15)).toBe(false)
     expect(sizes.has(17)).toBe(false)
+    expect(sizes.has(18)).toBe(false)
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     // NOTICE ยุบเหลือแถวเดียว (ตัด … ท้ายบรรทัด)
     const noticeLab = pages[0].find(
@@ -89,11 +92,11 @@ describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวง�
     expect(noticeVals[0].text).toContain('…')
   })
 
-  it('HTML: 312 + NOTICE ยาว → ใบเดียว (สเกล HTML แคบกว่า ตกบีบสุดที่ยังลงใบเดียว · ไม่มี QR)', async () => {
+  it('HTML: 312 + NOTICE ยาว → ใบเดียวที่สเกล 17px พร้อม QR (R193 ดีกว่าเดิมบีบสุดตัด QR)', async () => {
     const html = await buildBmbStickerHtml(order312LongNotice, new Date('2026-12-10T17:18:00+07:00'))
     expect((html.match(/class="sheet"/g) || []).length).toBe(1)
-    expect(html).toContain(' squeeze')
-    expect(html).toContain('Thank You for love ♥')
-    expect(html).not.toContain('>SCAN FOR MORE<')
+    expect(html).toContain(' compact')
+    expect(html).toContain('>SCAN FOR MORE<')
+    expect(html).toContain('class="qrwrap"')
   })
 })

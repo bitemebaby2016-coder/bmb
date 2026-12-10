@@ -6,7 +6,7 @@ import { showToast } from '@/components/ui/ToastContainer'
 import { loadPrinterSettings, savePrinterSettings, PrinterSettings, DEFAULT_PRINTER_SETTINGS, createPrinterDef, upsertPrinter, removePrinter, assignPrinter, describePrinterTarget, PRINTER_MODEL_LABELS, PRINTER_MODEL_DEFAULT_WIDTH, type PrinterModel, printHtmlInHiddenFrame, buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 import { describeQzError, qzConnect, qzPrintHtml } from '@/lib/qzTray'
 import { niimbotSupported, niimbotPrintSticker, describeNiimbotError } from '@/lib/niimbotBt'
-import { renderStickerPng, renderCalibrationPng, clampFeedOffset, clampFaceHeight, stickerPageHeight, stickerContentPageHeight, mmToStickerPx } from '@/lib/stickerPng'
+import { renderStickerPng, renderCalibrationPng, clampFeedOffset, clampFaceHeight, stickerPageHeight, stickerContentPageHeight, mmToStickerPx, planStickerLayout, describeStickerPlan } from '@/lib/stickerPng'
 import { printStickerRoll } from '@/lib/stickerQueue'
 // R25: ไม่มี local flag — ทุกปุ่มทดสอบยิงผ่าน printHtmlInHiddenFrame (guard กลาง + afterprint cleanup ใน printService)
 // (เดิม: popup window.open + win.print() = popup ค้างหลัง Cancel + testPrintRole ไม่มี guard → ซ้อนได้)
@@ -177,9 +177,11 @@ export function AdminPrintSettings() {
         await niimbotPrintSticker(png, { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, pageH: kind === 'sticker' ? stickerContentPageHeight(sampleSticker(), off, faceH) : undefined, density: settings.stickerDensity ?? 3 })
       }
       setBtState('done')
+      // R193 diagnostic: แนบแผน layout ที่ planner เลือก (สเกล/NOTICE/ดวง/QR) ใน toast ทุกครั้งที่พิมพ์ทดสอบสำเร็จ
+      const planDesc = kind === 'sticker' ? ` · แผน: ${describeStickerPlan(planStickerLayout(sampleSticker(), { offsetY: off, faceH }))}` : ''
       showToast(kind === 'calibration'
         ? '✅ ใบวัดฟีดออกแล้ว — อ่าน 3 จุด: (ก) เส้น 0px หายเหนือขอบบน → ใส่ +N · (ข) แถบขาวเหนือเส้น 0px → ใส่ −N · (ค) เส้นขอบล่างเลยขอบล่างดวง → ใส่ "ความสูงหน้าดวง" = เลขนั้น'
-        : `✅ พิมพ์×${copies} · ชดเชยฟีด ${off > 0 ? '+' : ''}${off}px · หน้าดวง ${faceH}px · PNG/SetPageSize 472×${stickerPageHeight(off, faceH)}px — ตรวจกระดาษ`, 'success')
+        : `✅ พิมพ์×${copies} · ชดเชยฟีด ${off > 0 ? '+' : ''}${off}px · หน้าดวง ${faceH}px · PNG/SetPageSize 472×${stickerPageHeight(off, faceH)}px${planDesc} — ตรวจกระดาษ`, 'success')
     } catch (e) {
       const msg = describeNiimbotError(e)
       setBtState('down')
@@ -242,11 +244,14 @@ export function AdminPrintSettings() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-brand-accent">🖨️ ตั้งค่าเครื่องพิมพ์</h1>
-      {/* R44 T13 (Owner: หน้าซ้ำ/รก → จัดเป็นขั้นตอนเลขเดียว อ่านจากบนลงล่าง) */}
+      {/* R193: รวมการ์ดตั้งค่า/ทดสอบ/วิซาร์ดเป็นใบเดียว "เครื่องพิมพ์และการเชื่อมต่อ" 3 ส่วน —
+          testid/handler เดิมทุกตัวคงไว้ (พฤติกรรมไม่เปลี่ยน แค่จัดกลุ่มให้กดทางเดียว) */}
       <p className="text-xs text-brand-muted" data-testid="print-flow-steps">
-        ลำดับตั้งค่า: ① Auto-Print/ชื่อคิว → ② เพิ่มเครื่อง & ผูกบทบาท → ③ ทดสอบทาง HTML → ④ QZ (ทางเลือก) → ⑤ Bluetooth (ใช้ค่าชดเชยจริง) → ⑥ วิซาร์ดชดเชยฟีด/หน้าดวง → กด “บันทึก”
+        ลำดับตั้งค่า: ① ตั้งค่าเครื่องพิมพ์ (ชื่ออ้างอิง/Auto-Print/ทะเบียน/ผูกบทบาท) → ② ทดสอบ/เชื่อมต่อ (HTML/QZ/Bluetooth) → ③ ปรับค่าชดเชยฟีด/หน้าดวงด้วยใบวัด → กด “บันทึก”
       </p>
       <div className="card space-y-4">
+        <h2 className="font-bold text-brand-accent">เครื่องพิมพ์และการเชื่อมต่อ</h2>
+        <h3 className="font-bold text-brand-accent border-t border-brand-border pt-3">1 · ตั้งค่าเครื่องพิมพ์</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
             <label className="block text-sm font-medium mb-1">ชื่ออ้างอิง "ใบเสร็จ"</label>
@@ -282,7 +287,7 @@ export function AdminPrintSettings() {
         </div>
         {/* R21 (Owner 2026-10-29): ทะเบียนเครื่องพิมพ์ — แอดมินเพิ่ม/ลบ/ผูกบทบาทเองได้ */}
         <div className="border-t border-brand-border pt-4 space-y-3" data-testid="printer-registry">
-          <h2 className="font-bold text-brand-accent">② 🖨️ เครื่องพิมพ์ที่ตั้งไว้ (เพิ่ม/ลบ/ผูกบทบาท)</h2>
+          <h2 className="font-bold text-brand-accent">🖨️ เครื่องพิมพ์ที่ตั้งไว้ (เพิ่ม/ลบ/ผูกบทบาท)</h2>
           {(settings.printers ?? []).length === 0 && (
             <p className="text-sm text-brand-muted">ยังไม่มีเครื่องพิมพ์ในระบบ — เพิ่มด้านล่าง (ค่าเริ่มต้นของร้าน = Nimbot B1Pro)</p>
           )}
@@ -341,14 +346,16 @@ export function AdminPrintSettings() {
               </select>
             </div>
           </div>
-          <p className="text-xs text-brand-muted">ช่อง “ชื่ออ้างอิง” ด้านบน = fallback เมื่อไม่ได้ผูกเครื่องจริงที่ ② — ผูกแล้วให้ดูบรรทัด “ผูกไว้” ด้านล่าง</p>
+          <p className="text-xs text-brand-muted">ช่อง “ชื่ออ้างอิง” ด้านบน = fallback เมื่อไม่ได้ผูกเครื่องจริงในหัวข้อ “เครื่องพิมพ์ที่ตั้งไว้” — ผูกแล้วให้ดูบรรทัด “ผูกไว้” ด้านล่างส่วนที่ 2</p>
+          <p className="text-xs text-brand-muted">ผูกไว้ตอนนี้: ใบเสร็จ = <b>{describePrinterTarget(settings, 'receipt')}</b> · ครัว = <b>{describePrinterTarget(settings, 'kitchen')}</b> — ทดสอบแล้วขึ้น "ไม่พบเครื่องพิมพ์" = เพิ่มเครื่องด้านบนก่อนแล้วกดบันทึก</p>
+          <h3 className="font-bold text-brand-accent border-t border-brand-border pt-3">2 · ทดสอบ / เชื่อมต่อเครื่องพิมพ์</h3>
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-outline" onClick={() => void testPrintRole('receipt')}>③ ทดสอบใบเสร็จ ⚠ ไม่ใช้ชดเชย</button>
-            <button className="btn btn-outline" onClick={() => void testPrintRole('kitchen')}>③ ทดสอบใบสั่งครัว ⚠ ไม่ใช้ชดเชย</button>
+            <button className="btn btn-outline" onClick={() => void testPrintRole('receipt')}>ทดสอบใบเสร็จ (ทาง HTML) ⚠ ไม่ใช้ชดเชย</button>
+            <button className="btn btn-outline" onClick={() => void testPrintRole('kitchen')}>ทดสอบใบสั่งครัว (ทาง HTML) ⚠ ไม่ใช้ชดเชย</button>
           </div>
           {/* R27 (Owner): QZ Tray — ทางพิมพ์สติกเกอร์ไม่พึ่งไดรเวอร์ Windows (Nimbot B1Pro มีไดรเวอร์แค่ Win7) */}
           <div className="border-t border-brand-border pt-3 space-y-2" data-testid="qz-tray-panel">
-            <h2 className="font-bold text-brand-accent">④ 🔗 QZ Tray (ตัวกลางพิมพ์สติกเกอร์ 40×60 — ทางเลือก)</h2>
+            <h2 className="font-bold text-brand-accent">🔗 QZ Tray (ตัวกลางพิมพ์สติกเกอร์ 40×60 — ทางเลือก)</h2>
             {/* R29b: สถานะแบบเห็นชัด — เขียว = เชื่อมต่อพอร์ตในเครื่องแล้ว · แดง = บอกเหตุผล + วิธีต่อ */}
             <div className="flex items-center gap-2 text-sm" data-testid="qz-status">
               <span className={qzState === 'connected' ? 'text-green-600 font-semibold' : qzState === 'down' ? 'text-red-500 font-semibold' : 'text-brand-muted'}>
@@ -390,7 +397,7 @@ export function AdminPrintSettings() {
           </div>
           {/* R30 (Owner): พิมพ์ตรงผ่าน Web Bluetooth — จบปัญหา ไดรเวอร์/คิว/spooler/COM (Nimbot พูดภาษาจีน → driver ภาษาจีน reverse แล้ว validated บน B1 Pro) */}
           <div className="border-t border-brand-border pt-3 space-y-2" data-testid="bt-panel">
-            <h2 className="font-bold text-brand-accent">⑤ 📡 พิมพ์ผ่าน Bluetooth — Nimbot B1 Pro โดยตรง (ไม่ง้อ QZ/ไดรเวอร์/คิว)</h2>
+            <h2 className="font-bold text-brand-accent">📡 พิมพ์ผ่าน Bluetooth — Nimbot B1 Pro โดยตรง (ไม่ง้อ QZ/ไดรเวอร์/คิว)</h2>
             <p className="text-xs text-brand-muted">เบราว์เซอร์คุยกับเครื่องผ่าน BLE ตรง ๆ (protocol จีนของ Nimbot ในตัว) · Chrome/Edge + HTTPS · ใช้ปุ่มเดียว = เลือกเครื่อง + พิมพ์ · ~5-10 วิ/ใบ</p>
             <div className="flex items-center gap-2 text-sm">
               <span className={!niimbotSupported() ? 'text-red-500 font-semibold' : btState === 'done' ? 'text-green-600 font-semibold' : btState === 'down' ? 'text-red-500 font-semibold' : 'text-brand-muted'}>
@@ -457,12 +464,11 @@ export function AdminPrintSettings() {
               <button className="btn btn-outline" disabled={btBusy} onClick={() => void handleBtCalibration()} data-testid="bt-calibration-print">{btBusy ? '⏳ ...' : '📏 พิมพ์ใบวัดฟีด (วัด offset จริง)'}</button>
             </div>
             <p className="text-xs text-brand-muted">🛟 <b>ใบวัดฟีด:</b> พิมพ์ออกมาเป็นเส้นขีด px/mm บนดวงจริง → อ่านตาม 2 กรณี: <b>(ก)</b> เส้น <b>0px หายเหนือขอบบน</b> (หัว BITE ME BABY หลุดข้ามใบก่อน = เครื่องเริ่มพิมพ์ "ก่อน" ขอบ) → ดูว่าเส้นตัวเลขไหนตรงขอบบนพอดี มีค่า <b>N → ใส่ +N</b> · <b>(ข)</b> มี<b>แถบขาว N px เหนือเส้น 0px</b> (เครื่องเริ่มช้า) → <b>ใส่ −N</b> · เส้น 0px ตรงขอบพอดีอยู่แล้ว = 0 · ยังไม่ตรง/ข้ามดวงเรื่อย ๆ ทั้งที่ใส่ค่าแล้ว = ลอง calibrate ม้วนที่ตัวเครื่อง (ปุ่ม feed ค้างตอนปิดฝาตามคู่มือ B1 Pro) แล้วแจ้งทีม</p>
-            {/* R44 T13: ตัดคำอธิบาย Allow/Incognito ซ้ำ (มีครบในกล่อง QZ ④ + วิธีใช้ด้านล่างแล้ว) */}
+            {/* R44 T13: ตัดคำอธิบาย Allow/Incognito ซ้ำ (มีครบในกล่อง QZ ส่วนที่ 2 + วิธีใช้ด้านล่างแล้ว) */}
           </div>
-          <p className="text-xs text-brand-muted">ผูกไว้: ใบเสร็จ = <b>{describePrinterTarget(settings, 'receipt')}</b> · ครัว = <b>{describePrinterTarget(settings, 'kitchen')}</b> — ทดสอบแล้วขึ้น "ไม่พบเครื่องพิมพ์" = เพิ่มเครื่องด้านบนก่อนแล้วกดบันทึก</p>
-          {/* R40 — วิซาร์ดตั้งค่า 2 ตัว + วิธีใช้ (Owner: ตั้งหลักใหม่ · ทดสอบเอง · บอกวิธีใช้ชดเชยฟีด/หน้าดวง) · R44 T13 = ขั้น ⑥ ปิดท้าย */}
+          {/* R40/R193 — ส่วนที่ 3: วิซาร์ดตั้งค่า 2 ตัว + วิธีใช้ (Owner: ตั้งหลักใหม่ · ทดสอบเอง · วัดจากกระดาษจริง) */}
           <div className="rounded-xl border border-brand-accent/40 bg-brand-surface p-3 space-y-2" data-testid="sticker-wizard">
-            <p className="text-sm font-bold text-brand-accent">⑥ 🧭 ตั้งค่าเองทีละขั้น — วัดจากกระดาษจริง ไม่ต้องเดา</p>
+            <p className="text-sm font-bold text-brand-accent">3 · 🧭 ปรับค่าชดเชยฟีด/หน้าดวง — วัดจากกระดาษจริง ไม่ต้องเดา</p>
             <p className="text-xs text-brand-muted" data-testid="print-known-good">
               💾 ค่า known-good ของเครื่องร้าน (Owner วัดจริง + พิมพ์ต่อเนื่อง 4 ดวงผ่าน 2026-11-01): <b>ชดเชยฟีด 80px · หน้าดวง 680px</b> — ค่าใหม่เพี้ยน = กลับสองเลขนี้ (ระบบบันทึก/โหลดให้อัตโนมัติ)
             </p>

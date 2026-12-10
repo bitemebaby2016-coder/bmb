@@ -29,9 +29,7 @@
 import { supabase } from './supabase'
 import {
   stickerFormFields,
-  packStickerLines,
-  splitNoticeLines,
-  NOTICE_PER_LINE,
+  defaultTextMeasurer,
   STICKER_SERVICE_LABELS,
   STICKER_PAID_OPTIONS,
   STICKER_SHIFT_LABELS,
@@ -42,7 +40,8 @@ import {
 } from './stickerForm'
 // N-6/N-9 (Owner 2026-11-05): Bluetooth ตรง (Niimbot) — เส้นทางพิมพ์สติกเกอร์ที่ออกจริง
 import { niimbotSupported, niimbotPrintStickers } from './niimbotBt'
-import { renderStickerPngPages, stickerPageOlCapacities, stickerPageOlCapacitiesCompact, stickerPageOlCapacitiesMid18, stickerPageOlCapacitiesSqueeze } from './stickerPng'
+// R193: planner ชุดเดียวกับ PNG (สเกล/NOTICE/แบ่งใบ) — HTML ห้ามมีบันไดของตัวเองอีก
+import { renderStickerPngPages, planStickerLayout, describeStickerPlan, createCanvasTextMeasurer } from './stickerPng'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
@@ -338,26 +337,29 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const markPaid = (k: StickerPaidKey) => (f.paid === k ? CIRCLE_ON : CIRCLE_OFF)
   const markShift = (k: StickerShiftKey) => (f.shift === k ? CIRCLE_ON : CIRCLE_OFF)
   // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว (ดวงเดียว) — เนื้อหาไหลต่อเนื่อง
-  //   จาก packStickerLines (ไม่ใช่ 1 รายการ 1 บรรทัด) · แถวว่าง = olblank (ยืด/หดดูดพื้นที่ว่างเอง
+  //   จาก packStickerLinesPx (ไม่ใช่ 1 รายการ 1 บรรทัด) · แถวว่าง = olblank (ยืด/หดดูดพื้นที่ว่างเอง
   //   → ไม่แย่ง QR และไม่ให้ bottom เยอะเกินไป)
   // R184: เนื้อหายาวกว่าที่จอง = เพิ่มแถวตามจริงทุกบรรทัด ห้ามตัดรายการ/แอดออน
   // R186 (Owner 2026-12-10): ห้ามล้นดวง — เกินศักยภาพดวงเดียว = แยกใบถัดไปเป็นระบบ
-  //   (ศักยภาพจาก stickerPageOlCapacities แหล่งเดียวกับ PNG) · ส่วนท้าย+QR อยู่ใบสุดท้ายเท่านั้น
-  // R187: ขั้นบันไดเดียวกับ PNG — ปกติ → บีบลงใบเดียว (32 ตัว/แถว) → แบ่งใบไร้รอยต่อ (ใบต่อไม่มีโลโก้)
-  // R188: ความกว้าง HTML วัดเป็น grapheme cluster เช่นกัน แต่สเกลฟอนต์เล็กกว่า PNG —
-  //   ปกติ 20 · บีบ 24 · บีบสุด 27 คลัสเตอร์/แถว (คอลัมน์ค่า ~23mm) · บีบสุดยุบ NOTICE เหลือ 1 แถว
-  const HTML_OL_W_NORMAL = 20
-  const HTML_OL_W_COMPACT = 24
-  const HTML_OL_W_SQUEEZE = 27
-  // R189: HTML แถวต่อกว้างกว่าแถวแรกเช่นกัน (flex ':' ชิดซ้าย ค่าเริ่มหลังป้ายแคบ ๆ)
-  const HTML_OL_W_NORMAL_CONT = 27
-  const HTML_OL_W_COMPACT_CONT = 32
-  const HTML_OL_W_SQUEEZE_CONT = 36
-  // R190: ชั้นกลาง 18px (HTML 7.2px) ระหว่างปกติกับบีบ — แถวแรก 22 / แถวต่อ 29 คลัสเตอร์
-  const HTML_OL_W_MID18 = 22
-  const HTML_OL_W_MID18_CONT = 29
-  const caps = stickerPageOlCapacities(f.noticeLines.length, 0, 709)
-  const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean, tierCls: string): string => {
+  //   (ส่วนท้าย+QR อยู่ใบสุดท้ายเท่านั้น)
+  // R193: planner ชุดเดียวกับ PNG (planStickerLayout ใน stickerPng) — HTML ส่ง geometry ของตัวเอง:
+  //   ฟอนต์ body 7.5px (สเกล ×7.5) · คอลัมน์ค่าแถวแรกหลังป้าย 15.5mm เหลือ ~88px (CSS px) ·
+  //   แถวต่อ ':' แคบ (ดู .f.col.cont b ใน CSS) ค่าเริ่มเกือบชิดซ้าย ~140px · ศักยภาพแนวตั้งใช้ชุดเดียวกับ PNG
+  const htmlMeasurer = createCanvasTextMeasurer() ?? defaultTextMeasurer
+  const plan = planStickerLayout(o, {
+    at,
+    faceH: 709,
+    offsetY: 0,
+    measurer: htmlMeasurer,
+    firstWidthPx: 88,
+    contWidthPx: 140,
+    noticeWidthPx: 88,
+    noticeFontPx: 7.5,
+    fontPxForScale: (scale) => 7.5 * scale,
+  })
+  console.info('[sticker-plan]', o.order_number, describeStickerPlan(plan))
+  const tierCls = plan.scale === 1 ? '' : plan.fontPx === 18 ? ' mid18' : plan.fontPx === 17 ? ' compact' : ' squeeze'
+  const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean): string => {
     const count = padToFour ? Math.max(STICKER_OL_ROWS, lines.length) : lines.length
     const cls = tierCls
     const rows: string[] = []
@@ -374,20 +376,12 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
     }
     return rows.join('')
   }
-  // R74 (Owner): NOTICE สูงสุด 2 บรรทัด (ยาวเกินตัด) · R186: สั้น/ว่าง = แถวเดียว ไม่จองแถวที่ 2 ทิ้ง
-  const noticeRowCount = Math.max(1, f.noticeLines.length)
-  const noticeRows: string[] = []
-  for (let i = 0; i < noticeRowCount; i++) {
-    const ln = f.noticeLines[i] ?? ''
-    if (i === 0) {
-      noticeRows.push(`<div class="f col"><b>NOTICE<i>:</i></b><span>${escapeHtml(ln) || '&nbsp;'}</span></div>`)
-    } else {
-      noticeRows.push(`<div class="f col cont"><b>:</b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`)
-    }
-  }
-  const notice = noticeRows.join('')
-  // R188: NOTICE แบบบีบสุด — แถวเดียวเสมอ (ตัด …) ใช้เฉพาะชั้น squeeze
-  const noticeSqueeze = `<div class="f col"><b>NOTICE<i>:</i></b><span>${escapeHtml(splitNoticeLines(f.notice, NOTICE_PER_LINE, 1)[0] ?? '-')}</span></div>`
+  // R193: NOTICE จากแผน (วัดจริง 1-2 แถวตามคอลัมน์ HTML · ยุบเหลือ 1 แถวเมื่อแผนเลือก) — ชุดเดียวกับ PNG
+  const notice = plan.noticeLines.map((ln, i) => (
+    i === 0
+      ? `<div class="f col"><b>NOTICE<i>:</i></b><span>${escapeHtml(ln) || '&nbsp;'}</span></div>`
+      : `<div class="f col cont"><b>:</b><span>${ln ? escapeHtml(ln) : '&nbsp;'}</span></div>`
+  )).join('')
   const qrBlock = qrImg
     ? `<img src="${qrImg}" alt="QR">`
     : `<div class="ph">${STICKER_QR_URL.replace('https://', '')}</div>`
@@ -397,63 +391,16 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const contHeader = `<div class="f"><b>ORDER LIST ต่อ · ${escapeHtml(f.orderId.slice(-3))}</b></div>`
   // R189: squeeze (บีบสุด) ตัดบล็อก QR ทั้งก้อน — เหลือบรรทัด Thank You ขนาดเท่า SCAN FOR MORE (.scan)
   const bottomFor = (noticeHtml: string, withQr: boolean) => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${withQr ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : `<div class="scan" style="text-align:center">Thank You for love ♥</div>`}`
-  const bottomHtml = bottomFor(notice, true)
-  const bottomHtmlSqueeze = bottomFor(noticeSqueeze, false)
-  // R191: ชั้น notice1 ที่ยังไม่บีบสุด — NOTICE แถวเดียวแต่ QR ยังอยู่ (ฟอนต์ใหญ่กว่าแลกกับ NOTICE สั้นลง)
-  const bottomHtmlN1 = bottomFor(noticeSqueeze, true)
+  // R193: ส่วนท้ายตามแผน — มี QR หรือไม่ขึ้นกับ plan.hasQr (บีบสุดเท่านั้นที่ตัด QR เหลือ Thank You ♥)
+  const bottomHtml = bottomFor(notice, plan.hasQr)
   const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
   const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
-  // R188: HTML แพ็กเองตามสเกลฟอนต์ของตัวเอง (20/24/27 คลัสเตอร์) — f.orderListLines (30 คลัสเตอร์) กว้างเกินคอลัมน์ HTML
-  const normalLines = packStickerLines(f.orderListSegs, HTML_OL_W_NORMAL_CONT, HTML_OL_W_NORMAL)
-  let bodyHtml: string
-  if (normalLines.length <= caps.single) {
-    bodyHtml = sheetHtml(fullHeader + olRowsHtml(normalLines, false, true, '') + bottomHtml)
-  } else {
-    // R187/R188/R190: ขั้นบันไดเดียวกับ PNG — กลาง 18px (22/29) → บีบ 17px (24/32) → บีบสุด (27/36 + NOTICE แถวเดียว)
-    // แล้วจึงแบ่งใบไร้รอยต่อ — ศักยภาพชุดเดียวกับ PNG (stickerPageOlCapacities*)
-    const midLines = packStickerLines(f.orderListSegs, HTML_OL_W_MID18_CONT, HTML_OL_W_MID18)
-    const capsM = stickerPageOlCapacitiesMid18(f.noticeLines.length, 0, 709)
-    if (midLines.length <= capsM.single) {
-      bodyHtml = sheetHtml(fullHeader + olRowsHtml(midLines, false, false, ' mid18') + bottomHtml)
-    } else if (midLines.length <= stickerPageOlCapacitiesMid18(1, 0, 709).single) {
-      // R191: ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 18px เดิม (QR ยังอยู่) — ใหญ่กว่าการตกไป 17px
-      bodyHtml = sheetHtml(fullHeader + olRowsHtml(midLines, false, false, ' mid18') + bottomHtmlN1)
-    } else {
-    const compactLines = packStickerLines(f.orderListSegs, HTML_OL_W_COMPACT_CONT, HTML_OL_W_COMPACT)
-    const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, 0, 709)
-    if (compactLines.length <= capsC.single) {
-      bodyHtml = sheetHtml(fullHeader + olRowsHtml(compactLines, false, false, ' compact') + bottomHtml)
-    } else if (compactLines.length <= stickerPageOlCapacitiesCompact(1, 0, 709).single) {
-      // R191: ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 17px เดิม ก่อนร่วงไปบีบสุด 15px
-      bodyHtml = sheetHtml(fullHeader + olRowsHtml(compactLines, false, false, ' compact') + bottomHtmlN1)
-    } else {
-      const squeezeLines = packStickerLines(f.orderListSegs, HTML_OL_W_SQUEEZE_CONT, HTML_OL_W_SQUEEZE)
-      const capsS = stickerPageOlCapacitiesSqueeze(0, 709)
-      if (squeezeLines.length <= capsS.single) {
-        bodyHtml = sheetHtml(fullHeader + olRowsHtml(squeezeLines, false, false, ' squeeze') + bottomHtmlSqueeze)
-      } else {
-        // R186/R187/R188: แบ่งใบแบบเดียวกับ PNG (ขั้นบีบสุด) — ใบต้น/กลางจบด้วยเครื่องหมายต่อ ·
-        // ใบสุดท้ายมีส่วนท้าย+QR · เว้นอย่างน้อย 1 บรรทัดให้ใบสุดท้ายเสมอ ห้ามใบแรกกลืนหมด
-        const sheets: string[] = []
-        let idx = 0
-        while (idx < squeezeLines.length) {
-          const remaining = squeezeLines.length - idx
-          const isFirst = sheets.length === 0
-          const lastCap = isFirst ? capsS.single : capsS.continuation
-          if (remaining <= lastCap || remaining <= 1) {
-            sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(squeezeLines.slice(idx), !isFirst, false, ' squeeze') + bottomHtmlSqueeze))
-            break
-          }
-          const capHere = isFirst ? capsS.first : capsS.middle
-          const take = Math.max(1, Math.min(remaining - 1, capHere))
-          sheets.push(sheetHtml((isFirst ? fullHeader : contHeader) + olRowsHtml(squeezeLines.slice(idx, idx + take), !isFirst, false, ' squeeze') + markerHtml))
-          idx += take
-        }
-        bodyHtml = sheets.join('<div style="page-break-after: always"></div>')
-      }
-    }
-    }
-  }
+  // R193: ประกอบใบจากแผนโดยตรง — ดวงแรกหัวเต็ม · ดวงต่อไร้โลโก้ · ส่วนท้ายอยู่ใบสุดท้ายเท่านั้น
+  const bodyHtml = plan.pageLines.map((lines, i) => sheetHtml(
+    (i === 0 ? fullHeader : contHeader) +
+    olRowsHtml(lines, i > 0, plan.padToFour) +
+    (i === plan.pageLines.length - 1 ? bottomHtml : markerHtml),
+  )).join('<div style="page-break-after: always"></div>')
 
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สติกเกอร์ ${escapeHtml(o.order_number)}</title><style>
   @page { size: ${BMB_STICKER_W_MM}mm ${BMB_STICKER_H_MM}mm; margin: 0.6mm; }
@@ -479,17 +426,20 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   .f b { font-weight: 700; }
   /* คอลัมน์ป้าย 15.5mm — ป้ายชิดซ้าย ':' ชิดขวา (colon ตรงแนวทุกแถว) ค่าเริ่มหลังป้าย */
   .f.col b { flex: 0 0 15.5mm; display: flex; justify-content: space-between; }
+  /* R193: แถวต่อ (cont) — ':' แคบตามธรรมชาติ ค่าเริ่มเกือบชิดซ้าย (ตรงแบบ PNG x=52) ไม่ใช่ 15.5mm */
+  .f.col.cont b { flex: 0 0 auto; }
   .f.col b i { font-style: normal; }
   .f > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
   .f.nat b { flex: 0 0 auto; margin-right: 2px; }
   /* R66: แถวว่างของ ORDER LIST = จองพื้นที่ 3 บรรทัด · ยืด/หดเองตามพื้นที่ว่าง (ไม่แย่ง QR ไม่ล้น) */
   .f.olblank { flex: 1 1 auto; min-height: 3px; margin: 0; }
   /* R187: โหมดบีบลงใบเดียว (คู่กับ PNG ฟอนต์ 17px) — แถว ORDER LIST เล็กลง/ชิดขึ้นเฉพาะเมื่อจำเป็น */
-  .f.compact { font-size: 6.8px; margin: .2px 0; }
-  /* R190: ชั้นกลาง 18px (HTML 7.2px) — ฟอนต์ใหญ่สุดที่ยังลงใบเดียวได้ก่อนร่วงไปชั้นบีบ */
-  .f.mid18 { font-size: 7.2px; margin: .3px 0; }
-  /* R188: ขั้นบีบสุดลงใบเดียวก่อนแบ่งใบ — แถว ORDER LIST เล็กลง/ชิดที่สุด (NOTICE แถวเดียวด้วย) */
-  .f.squeeze { font-size: 6.2px; margin: .1px 0; }
+  /* R193: สเกลจาก planner (7.5px × scale = 19/18/17/15 เทียบ PNG) — ชั้นกลาง 7.1 · บีบ 6.7 · บีบสุด 5.9 */
+  .f.compact { font-size: 6.7px; margin: .2px 0; }
+  /* R190/R193: ชั้นกลาง (HTML scale 18/19 → 7.1px) — ฟอนต์ใหญ่สุดที่ยังลงใบเดียวได้ก่อนร่วงไปชั้นบีบ */
+  .f.mid18 { font-size: 7.1px; margin: .3px 0; }
+  /* R188/R193: ขั้นบีบสุดลงใบเดียวก่อนแบ่งใบ (HTML scale 15/19 → 5.9px · NOTICE แถวเดียว · ตัด QR) */
+  .f.squeeze { font-size: 5.9px; margin: .1px 0; }
   .sec { font-size: 8px; font-weight: 700; margin: .4px 0; flex: 0 0 auto; }
   /* R59: แถว [PAID] ใหญ่สุดที่พอดี = 7px (วัด: @7 = 140.75/145px ✓ · @7.8 ล้น) */
   .paid { display: flex; margin: .4px 0; font-size: 7px; white-space: nowrap; flex: 0 0 auto; }
@@ -563,6 +513,12 @@ async function printViaTransport(
   if (settings.bluetoothDirect !== false && order && niimbotSupported()) {
     try {
       // R186: พิมพ์ทุกดวงของออเดอร์นี้เป็น batch เดียว (เนื้อหายาว = หลายดวง · ทุกดวงสูง face เท่ากัน)
+      // R193 diagnostic: บันทึกแผนที่เลือก (สเกล/NOTICE/ดวง/QR) — ใช้ measurer ชุดเวลา render (canvas จริงถ้ามี)
+      console.info('[sticker-plan]', order.order_number, describeStickerPlan(planStickerLayout(order, {
+        offsetY: settings.stickerOffsetYPx ?? 0,
+        faceH: settings.stickerFaceHPx ?? 709,
+        measurer: createCanvasTextMeasurer() ?? undefined,
+      })))
       const pngs = await renderStickerPngPages(order, settings.stickerOffsetYPx ?? 0, settings.stickerFaceHPx ?? 709)
       await niimbotPrintStickers(pngs, {
         offsetY: settings.stickerOffsetYPx ?? 0,

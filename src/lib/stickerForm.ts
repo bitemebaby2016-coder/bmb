@@ -4,6 +4,8 @@
 // R184 (Owner 2026-12-09): "รายละเอียดตั้งเยอะมีบรรทัดทำไมไม่ใช้ทั้งหมด ตัดข้อความทิ้งทำไม
 //   ต้องมีทุกรายการรวมถึงแอดออน" — เลิกจำกัด 4 บรรทัด/8 รายการ/ตัด '…' : wrap เต็มทุกตัวอักษร
 //   ใช้ทุกบรรทัดที่ต้องใช้ (PNG ขยายแถว+หน้าให้เท่าที่จำเป็น · HTML แถวตามเนื้อหา)
+// R193: ORDER LIST ตัดบรรทัดแบบ "วัดความกว้างจริง" (packStickerLinesPx + TextMeasurer)
+//   แทนการนับคลัสเตอร์ตายตัว (ORDER_LIST_PER_LINE*) — planner ใน stickerPng.ts เลือกสเกลใหญ่สุดที่ลงดวงได้
 // ============================================
 // แบบฟอร์มใหม่ตามที่ Owner วาดในแอป Nimbot (Templates-BmB · TT40*60-125transparent):
 //   BITE ME BABY · " More Than Dellicious " · เส้นคั่น
@@ -73,36 +75,34 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
 }
 
 /**
- * R66 (Owner): "ORDER LIST เว้นว่างในฟอร์มเทมเพลตเพิ่มเป็น 3 บรรทัด"
- * ⇒ อย่างน้อย block 4 แถว = ป้าย 1 (มีค่าบรรทัดแรก) + เว้นว่าง/ค่า ต่ออีก 3 แถว (จองที่ขั้นต่ำ)
- * R184 (Owner 2026-12-09): เนื้อหาเกิน 4 แถว = ใช้แถวเพิ่มตามจริง ห้ามตัดข้อความ/รายการ
- * R186 (Owner 2026-12-10): "ใช้พื้นที่ให้เต็มบรรทัดที่สุด" — 24→28 อักขระ/แถว (เท่ากับ NOTICE
- *   ในคอลัมน์+ฟอนต์เดียวกัน) · เนื้อหาเกินศักยภาพ 1 ดวง = แบ่งดวงถัดไป (stickerPng จัดการ)
- * R188 (Owner 2026-12-10): นับความกว้างตาม "ตัวอักษรที่เห็นจริง" (grapheme cluster) ไม่ใช่ code unit
- *   — สระบน/ล่าง/วรรณยุกต์ไทยกินพื้นที่ ~0 แต่เดิมนับเต็ม 1 ทำให้บรรทัดจบที่ ~⅔ คอลัมน์เสมอ
- *   ปกติ 30 คลัสเตอร์ (ฟอนต์ 19px) · บีบ 36 (17px) · บีบสุด 40 (15px + NOTICE แถวเดียว)
- * เนื้อหาไหลต่อเนื่อง (" · " คั่น) — ไม่ใช่ 1 รายการ 1 บรรทัด
+ * R193: ตัววัดความกว้างข้อความ (px) — planner/wrap รับอันนี้เสมอ ห้ามผูก canvas ใน pure layer
+ * (เทส inject stub ได้ · เว็บจริงใช้ canvas measurer จาก stickerPng.createCanvasTextMeasurer
+ *  หรือ defaultTextMeasurer ด้านล่างเมื่อไม่มี canvas)
  */
-export const ORDER_LIST_PER_LINE = 30
-/** R187: โหมดบีบลงดวงเดียว — กว้างขึ้น 32 อักขระ/แถว (คู่กับฟอนต์ 17px/ช่องไฟ 26px ฝั่ง stickerPng) */
-export const ORDER_LIST_PER_LINE_COMPACT = 36
-/** R188: ขั้นบีบสุดก่อนแบ่งดวง — 40 คลัสเตอร์/แถว (ฟอนต์ 15px/ช่องไฟ 22px + NOTICE เหลือ 1 แถว) */
-export const ORDER_LIST_PER_LINE_SQUEEZE = 40
+export type TextMeasurer = (text: string, sizePx: number) => number
+
+const COMBINING_ONLY_CLUSTER = /^[\p{Mn}\p{Me}]+$/u
+/** R193: estimator เริ่มต้น (ไม่พึ่ง canvas — เทส/node ใช้ตัวนี้) — ความกว้างต่อ grapheme cluster
+ * เป็นสัดส่วนของ sizePx: ช่องว่าง 0.28 · '·' 0.32 · คลัสเตอร์ลอยล้วน (วรรณยุกต์เดี่ยว) 0 ·
+ * ASCII 0.52 · อื่น ๆ (ไทย/ตัวอักษรทั่วไป) 0.48 — คาลิเบรตด้วย Node replica ให้จำนวนบรรทัด
+ * ของออเดอร์จริง (312/บีบสุด) ตรงกติกาคลัสเตอร์เดิมโดยประมาณ */
+export function defaultTextMeasurer(text: string, sizePx: number): number {
+  let w = 0
+  for (const c of graphemeClusters(text)) {
+    if (c === ' ') w += 0.28
+    else if (c === '·') w += 0.32
+    else if (COMBINING_ONLY_CLUSTER.test(c)) w += 0
+    else if (c.length === 1 && c >= ' ' && c <= '~') w += 0.52
+    else w += 0.48
+  }
+  return w * sizePx
+}
+
 /**
- * R189 (Owner 2026-12-10): แถวต่อของ ORDER LIST เริ่มค่าติด ':' (x≈52px ไม่ใช่คอลัมน์ 186px)
- * ⇒ แถวต่อกว้างกว่าแถวแรกมาก (404px vs 270px): ปกติ 44 · บีบ 52 · บีบสุด 60 คลัสเตอร์/แถว
- * (แถวแรกยังอยู่หลังป้าย "ORDER LIST :" ที่ x=186 จึงแคบกว่า — pack รับความกว้างแยกแถวแรก)
+ * R74 (Owner): NOTICE สูงสุด 2 บรรทัด (ยาวเกินตัด …) — ค่า legacy แบบนับ code unit
+ * คงไว้เพื่อ stickerFormFields.noticeLines (compat) — การพิมพ์จริงใช้ wrap ตามความกว้างวัดจริง
+ * ใน planner (stickerPng.planStickerLayout → wrapMeasuredText) แทน
  */
-export const ORDER_LIST_PER_LINE_CONT = 44
-export const ORDER_LIST_PER_LINE_COMPACT_CONT = 52
-export const ORDER_LIST_PER_LINE_SQUEEZE_CONT = 60
-/**
- * R190 (Owner 2026-12-10): ชั้นกลาง 18px ระหว่างปกติกับบีบ — "ฟอนต์ใหญ่สุดเท่าที่ลงดวงเดียวได้"
- * เดิมบันไดหยาบ (19→17→15) ทำให้ออเดอร์ที่ชั้นปกติไม่พอร่วงไปตัวเล็กสุดทันที · แถวแรก 33 / แถวต่อ 48 คลัสเตอร์
- */
-export const ORDER_LIST_PER_LINE_MID18 = 33
-export const ORDER_LIST_PER_LINE_MID18_CONT = 48
-/** R74 (Owner): NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด) — ค่า per-line ~28 อักขระ */
 export const NOTICE_PER_LINE = 28
 const NOTICE_MAX_LINES = 2
 
@@ -114,12 +114,15 @@ export interface StickerFormFields {
   /** หมวดบริการที่ต้องติ๊ก ● — null = ไม่มีข้อมูล (ไม่ติ๊กวงกลมไหน) */
   service: StickerServiceKey | null
   orderId: string
-  /** ค่าช่อง ORDER LIST — 1..N บรรทัดตามเนื้อหาจริง (R184: ไม่จำกัด/ไม่ตัด) · แถวแรกหลัง "ORDER LIST :" ที่เหลือหลัง ":" */
+  /** ค่าช่อง ORDER LIST — 1..N บรรทัดตามเนื้อหาจริง (R184: ไม่จำกัด/ไม่ตัด) · แถวแรกหลัง "ORDER LIST :" ที่เหลือหลัง ":"
+   *  R193: ค่านี้ = pack ด้วย estimator เริ่มต้น @19px (compat/legacy เท่านั้น) — การพิมพ์จริง planner
+   *  (stickerPng.planStickerLayout) แพ็กใหม่ตาม measurer/สเกลที่เลือกเสมอ ห้ามอ่านค่านี้มาวาดตรง ๆ */
   orderListLines: string[]
-  /** R187: segments ดิบ (strip emoji แล้ว) ก่อน pack — ตัววาดเลือกแพ็กใหม่ที่ความกว้างโหมดบีบ (32) ได้เอง */
+  /** R187→R193: segments ดิบ (strip emoji แล้ว) ก่อน pack — planner แพ็กใหม่ที่ measurer/ความกว้างของแต่ละทาง (PNG/HTML) เอง */
   orderListSegs: string[]
   notice: string
-  /** R74: ค่าช่อง NOTICE แบ่งเป็น 1..2 บรรทัด (ยาวเกินตัดด้วย '…') — HTML/PNG ใช้ชุดเดียวกัน */
+  /** R74: ค่าช่อง NOTICE แบ่ง 1..2 บรรทัดแบบนับ code unit (splitNoticeLines — legacy compat ·
+   *  การพิมพ์จริง planner วัดความกว้างจริงแล้วตัดเองผ่าน wrapMeasuredText) */
   noticeLines: string[]
   /** "ชื่อลูกค้า (0812345678)" */
   attn: string
@@ -175,58 +178,126 @@ function graphemeClusters(text: string): string[] {
   return Array.from(text)
 }
 
+/** R193: โซนเลือกจุดตัดที่ตัวคั่น — ตัวคั่นสุดท้ายที่ส่วนหัวกว้าง ≥ BREAK_ZONE × ความกว้างบรรทัด
+ * (เทียบกติกาเดิม: ตัวคั่นใน 8 คลัสเตอร์สุดท้ายของแถว) */
+const BREAK_ZONE = 0.72
+
+interface WrappedLine {
+  text: string
+  /** จุดสิ้นสุดบรรทัดในอาร์เรย์คลัสเตอร์ต้นฉบับ (ใช้ต่อ truncation ของ NOTICE) */
+  endIdx: number
+}
+
 /**
- * R184 (Owner 2026-12-09): pack ทุก segment เป็นบรรทัด ≤ perLine อักขระ — ใช้ทุกบรรทัดที่ต้องใช้
- * ห้ามตัดข้อความทิ้ง/ห้ามจำกัดจำนวนบรรทัด (เดิม: สูงสุด 4 บรรทัด + ตัด '…' + segment ยาวเกิน
- * ไม่ถูก wrap เลยจนล้นขอบกระดาษ)
- * R187 (Owner 2026-12-10): "ใช้พื้นที่ให้เต็มบรรทัดที่สุด" — เปลี่ยนเป็น stream เต็มบรรทัด:
- * ต่อข้อความทั้งหมดเป็นสายเดียวแล้วตัดทุก perLine อักขระ · เลือกจุดตัดที่ตัวคั่น " · "/"ช่องว่าง"
- * ใกล้ขอบแถวสุด (ภายใน 8 อักขระสุดท้าย) ก่อน ไม่งั้นตัดตรงตามความกว้าง (grapheme ไม่ฉีกพยัญชนะ)
- * ครบทุกตัวอักษร (เฉพาะตัวคั่นช่องว่างที่ตกขอบบรรทัดถูกข้าม) — เลิกบรรทัดสั้นกุดเพราะรายการถัดไปยัดไม่พอ
- * R188: วัดความกว้างเป็นจำนวน grapheme cluster (ตัวอักษรที่เห็นจริง) — ไทยสระ/วรรณยุกต์ไม่กินที่
+ * R193: wrap ข้อความสายเดียวตามความกว้าง "วัดจริง" (measurer) — เลือกจุดตัดที่ตัวคั่น
+ * (" " / "·") ใกล้ขอบแถวสุดก่อนในโซน BREAK_ZONE ไม่งั้นตัดตรงตามความกว้าง
+ * (ตัดระหว่าง grapheme cluster เสมอ — ไม่ฉีกพยัญชนะ/สระ) · ครบทุกตัวอักษร ไม่ตัดทิ้ง
  */
-export function packStickerLines(
-  segs: string[],
-  perLine = ORDER_LIST_PER_LINE_CONT,
-  firstPerLine = ORDER_LIST_PER_LINE,
-): string[] {
-  const contWidth = Math.max(1, perLine)
-  const parts = (segs || []).map((s) => String(s ?? '').trim()).filter(Boolean)
-  if (!parts.length) return ['-']
-  const clusters = graphemeClusters(parts.join(' · '))
-  const lines: string[] = []
+function wrapMeasured(
+  text: string,
+  measurer: TextMeasurer,
+  sizePx: number,
+  widthForLine: (lineIdx: number) => number,
+): WrappedLine[] {
+  const clusters = graphemeClusters(text)
+  const out: WrappedLine[] = []
   let start = 0
-  // R189: แถวแรกแคบกว่าแถวต่อ (แถวแรกอยู่หลังป้าย ORDER LIST : ส่วนแถวต่อติด ':' ที่ขอบซ้าย)
-  let width = Math.max(1, firstPerLine)
   while (start < clusters.length) {
     // ข้ามตัวคั่นขึ้นต้นบรรทัดใหม่ (ช่องว่าง/· ที่เหลือจากรอยต่อ) — ไม่ใช่เนื้อหา
     while (start < clusters.length && (clusters[start] === ' ' || clusters[start] === '·')) start++
     if (start >= clusters.length) break
-    // หาปลายบรรทัดที่ยาวสุด ≤ width คลัสเตอร์ (R188: นับ grapheme ไม่ใช่ code unit —
-    // สระบน/ล่าง/วรรณยุกต์ของไทยรวมอยู่ในคลัสเตอร์เดียวกับพยัญชนะและกินที่ ~0)
+    const width = Math.max(1, widthForLine(out.length))
+    // ปลายบรรทัดที่ยาวสุดซึ่งวัดจริงไม่เกินความกว้างคอลัมน์
     let end = start
-    while (end < clusters.length && end - start < width) end++
-    if (end === start) end = start + 1 // กันลูปไม่จบเมื่อ width < 1 (width ถูก clamp ≥1 แล้ว)
+    while (end < clusters.length && measurer(clusters.slice(start, end + 1).join(''), sizePx) <= width) end++
+    if (end === start) end = start + 1 // กันลูปไม่จบเมื่อตัวอักษรเดียวกว้างกว่าคอลัมน์
     if (end < clusters.length) {
-      // เลือกจุดตัดที่ตัวคั่นใกล้ขอบแถวสุด: ตัวคั่นสุดท้ายที่ทำให้ส่วนหัวอยู่ในช่วง [width-8, width] คลัสเตอร์
+      // จุดตัดที่ตัวคั่นใกล้ขอบแถวสุด: ตัวคั่นสุดท้ายที่ส่วนหัวกว้าง ≥ BREAK_ZONE × ความกว้าง
       let br = -1
       for (let k = end - 1; k > start; k--) {
-        if ((clusters[k] === ' ' || clusters[k] === '·') && k - start >= width - 8 && k - start > 0) { br = k; break }
+        if (
+          (clusters[k] === ' ' || clusters[k] === '·') &&
+          measurer(clusters.slice(start, k).join(''), sizePx) >= width * BREAK_ZONE
+        ) { br = k; break }
       }
       if (br > start) {
         const done = clusters.slice(start, br).join('').trimEnd()
-        if (done) lines.push(done)
+        if (done) out.push({ text: done, endIdx: br })
         start = br
-        width = contWidth // R189: บรรทัดถัดไปเป็นแถวต่อ — ใช้ความกว้างเต็ม
         continue
       }
     }
     const done = clusters.slice(start, end).join('').trimEnd()
-    if (done) lines.push(done)
+    if (done) out.push({ text: done, endIdx: end })
     start = end
-    width = contWidth
   }
-  return lines.length ? lines : ['-']
+  return out
+}
+
+/**
+ * R193: pack ทุก segment เป็นบรรทัดตามความกว้างที่วัดจริง — ใช้ทุกบรรทัดที่ต้องใช้
+ * ห้ามตัดข้อความทิ้ง/ห้ามจำกัดจำนวนบรรทัด (R184) · แถวแรกใช้ firstWidthPx (หลังป้าย)
+ * แถวต่อใช้ contWidthPx เต็มใบ (R189) · ว่าง = '-'
+ */
+export function packStickerLinesPx(
+  segs: string[],
+  measurer: TextMeasurer,
+  sizePx: number,
+  firstWidthPx: number,
+  contWidthPx: number,
+): string[] {
+  const parts = (segs || []).map((s) => String(s ?? '').trim()).filter(Boolean)
+  if (!parts.length) return ['-']
+  const wrapped = wrapMeasured(
+    parts.join(' · '),
+    measurer,
+    sizePx,
+    (i) => (i === 0 ? firstWidthPx : contWidthPx),
+  )
+  return wrapped.length ? wrapped.map((w) => w.text) : ['-']
+}
+
+/**
+ * R193: ชื่อเดิมแบบ measured — ค่าเริ่มต้น = ตัววัด estimator ที่ฟอนต์ 19px บนคอลัมน์สติกเกอร์จริง
+ * (แถวแรก 270px/แถวต่อ 404px) — ใช้กับ stickerFormFields.orderListLines (compat) ·
+ * การพิมพ์จริง planner คำนวณเองด้วย measurer/ความกว้างของทางนั้น ๆ (stickerPng ห้ามพึ่งค่านี้)
+ */
+export function packStickerLines(
+  segs: string[],
+  measurer: TextMeasurer = defaultTextMeasurer,
+  sizePx = 19,
+  firstWidthPx = 270,
+  contWidthPx = 404,
+): string[] {
+  return packStickerLinesPx(segs, measurer, sizePx, firstWidthPx, contWidthPx)
+}
+
+/**
+ * R193: wrap ข้อความอิสระ (NOTICE) ตามความกว้างวัดจริง สูงสุด maxLines บรรทัด —
+ * เกิน = บรรทัดสุดท้ายตัดที่กว้างสุดที่ยังใส่ ' …' ได้พอดี (ไม่ล้นคอลัมน์) · ว่าง/'-' = ['-']
+ */
+export function wrapMeasuredText(
+  text: string,
+  measurer: TextMeasurer,
+  sizePx: number,
+  widthPx: number,
+  maxLines: number,
+): string[] {
+  const t = String(text ?? '').trim()
+  if (!t || t === '-') return ['-']
+  const max = Math.max(1, Math.round(maxLines))
+  const wrapped = wrapMeasured(t, measurer, sizePx, () => widthPx)
+  if (wrapped.length <= max) return wrapped.length ? wrapped.map((w) => w.text) : ['-']
+  const kept = wrapped.slice(0, max - 1).map((w) => w.text)
+  const clusters = graphemeClusters(t)
+  const startIdx = max > 1 ? wrapped[max - 2].endIdx : 0
+  let last = '…'
+  for (let n = clusters.length - startIdx; n > 0; n--) {
+    const cand = clusters.slice(startIdx, startIdx + n).join('').trim()
+    const withEll = cand ? `${cand} …` : '…'
+    if (measurer(withEll, sizePx) <= widthPx) { last = withEll; break }
+  }
+  return [...kept, last]
 }
 
 /**

@@ -4,26 +4,24 @@
 //   · เว้นว่างด้านล่าง ~5% ของหน้า (QR จบเหนือขอบล่าง 5% — "เหลือที่ว่างด้านล่าง 15%→5%")
 // R186 (Owner 2026-12-10): ห้ามล้นดวง — เนื้อหายาวแบ่งดวงถัดไปเป็นระบบ (stickerDrawPages)
 //   หน้าไม่ยืด (ยกเลิก R184 page-growth) · NOTICE ยุบแถวเดียวเมื่อสั้น
+// R193 (Owner 2026-12-10): รวมตรรกะสเกล/แบ่งดวงเป็น planner เดียว (planStickerLayout) —
+//   วัดความกว้างจริงด้วย TextMeasurer เลือกสเกลใหญ่สุด (+ยุบ NOTICE ก่อนลดตัว) ที่ลงดวงเดียวได้
+//   ลบ 6 tiers/4 capacities เดิม — HTML (printService) ใช้ planner เดียวกัน ห้ามคำนวณซ้ำ
 // ทาง Web Bluetooth รับ "รูป" (fetch → rasterize ในไลบรารี) → วาดเทมเพลตเป็นภาพแทน HTML
 // layout = pure stickerDrawList (test ได้โดยไม่ต้องมี canvas) + executor (jsdom ไม่มี ctx → throw)
 import type { PrintOrderData } from './printService'
 import {
   stickerFormFields,
-  packStickerLines,
-  splitNoticeLines,
-  NOTICE_PER_LINE,
-  ORDER_LIST_PER_LINE_COMPACT,
-  ORDER_LIST_PER_LINE_SQUEEZE,
-  ORDER_LIST_PER_LINE_COMPACT_CONT,
-  ORDER_LIST_PER_LINE_SQUEEZE_CONT,
-  ORDER_LIST_PER_LINE_MID18,
-  ORDER_LIST_PER_LINE_MID18_CONT,
+  packStickerLinesPx,
+  wrapMeasuredText,
+  defaultTextMeasurer,
   STICKER_SERVICE_LABELS,
   STICKER_SERVICE_KEYS,
   STICKER_PAID_OPTIONS,
   STICKER_SHIFT_LABELS,
   STICKER_SHIFT_KEYS,
   type StickerFormFields,
+  type TextMeasurer,
 } from './stickerForm'
 
 /** วงกลมติ๊ก/ไม่ติ๊ก — ● = อันที่ตรงกับออเดอร์นี้ (แบบ Owner วาดทุกช่องเป็น ○ ไว้ก่อน) */
@@ -39,6 +37,16 @@ const ROW = 30
 export const STICKER_BOTTOM_PCT = 0.05
 /** R66: ORDER LIST จองขั้นต่ำ 4 แถว (ป้าย 1 แถว + เว้นว่างต่อ 3 บรรทัด) · R184: เนื้อหายาวกว่านั้นใช้แถวเพิ่มตามจริง (ไม่ตัด) */
 const ORDER_LIST_ROWS = 4
+
+/** R193: geometry กลางของ planner + ตัววาด (px @300dpi) — ค่าทั้งหมดderiveจาก M/W ชุดเดียว
+ *  คอลัมน์ค่าแถวแรก (หลังป้าย) x = M+170 · แถวต่อเริ่มติด ':' x = M+36 · ขอบขวาสุด = W−M */
+const COL_X = M + 170
+const CONT_COL_X = M + 36
+const RIGHT_X = STICKER_PX_W - M
+const FIRST_VALUE_W = RIGHT_X - COL_X // 270 — แถวแรกหลังป้าย ORDER LIST :
+const CONT_VALUE_W = RIGHT_X - CONT_COL_X // 404 — แถวต่อติด ':'
+const NOTICE_VALUE_W = FIRST_VALUE_W // NOTICE อยู่คอลัมน์ค่าเดียวกับแถวแรก
+const NOTICE_FONT_PX = 19 // NOTICE วาดขนาดนี้เสมอ (ทุกสเกล)
 
 /**
  * R33 (Owner: "พิมไม่ตรง/ข้ามดวง"): clamp ชดเชยฟีดแนวตั้ง (px @300dpi)
@@ -93,35 +101,63 @@ export type StickerOp =
  *  R33: offsetY ≠ 0 = เลื่อนทุก op แนวตั้ง (บวก=ลง) · พื้นหลังขาว = เต็มหน้าเสมอ
  *  R66: ช่องไฟ ROW คงที่ทุกแถว · ORDER LIST block 4 แถวคงที่ · QR จบเหนือขอบล่าง 5% */
 /**
- * R186: วาด 1 ดวงจากฟอร์มที่ pack มาแล้ว — ประเภทดวงกำหนดหัว/ท้าย:
+ * R186/R193: วาด 1 ดวงจากข้อมูลที่ planner วางแผนมาแล้ว (planStickerLayout — ห้ามตัดสินใจสเกล
+ * หรือแบ่งดวงที่นี่ซ้ำ) — ประเภทดวงกำหนดหัว/ท้าย:
  * - full header (ดวงแรก/ดวงเดียว): Date·Mode·Service·Shift + ORDER ID
  * - continuation header (ดวงต่อ): **ไม่มีโลโก้** — บรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" แล้ว ORDER LIST ต่อทันที
- * - withBottom (ดวงสุดท้าย/ดวงเดียว): NOTICE(ไดนามิก 1-2 แถว)→ลูกค้า→ยอด→จ่าย→QR
+ * - withBottom (ดวงสุดท้าย/ดวงเดียว): NOTICE(ตามแผน)→ลูกค้า→ยอด→จ่าย→QR (หรือ Thank You ♥ ถ้าแผนไม่มี QR)
  * - ไม่ withBottom (ดวงต้น/กลาง): เครื่องหมาย "(มีต่อดวงหน้า)" แทนส่วนท้าย+QR
- * - compact (R187): เฉพาะ ORDER LIST ใช้ฟอนต์ 17 / ช่องไฟ 26 / กว้าง 36 คลัสเตอร์ — ลงดวงเดียวก่อนแบ่งดวงเสมอ
- * - squeeze (R188): บีบสุดก่อนแบ่งดวง — ORDER LIST ฟอนต์ 15 / ช่องไฟ 22 / กว้าง 40 คลัสเตอร์ + NOTICE เหลือ 1 แถว
  * หน้าคงที่ = face เสมอ (R186: เลิกยืดหน้าแบบ R184 — กระดาษตัดดวงล้นไปดวงถัดไปเป็นแถบเทา)
  */
-/** R188: ชั้นความบีบของบล็อก ORDER LIST (ปกติ → บีบ → บีบสุด) — เลือกขั้นต่ำที่ลงดวงเดียวได้ */
 /**
- * R190/R191: ชั้นความบีบของบล็อก ORDER LIST — เลือกขั้นแรก (ฟอนต์ใหญ่สุด) ที่ลงดวงเดียวได้
- * notice1 = ยุบ NOTICE เหลือ 1 แถวเพื่อแลกฟอนต์ใหญ่กว่า (Owner: ฟอนต์ใหญ่สุด + NOTICE ลดได้เมื่อจำเป็น)
- * qr=false เฉพาะ squeeze — ชั้นอื่นยังเก็บ QR ไว้
+ * R193: ตัวเลือกสเกลของ planner (metadata ชุดเดียว — ห้าม if-else ยาวแยกทาง) เรียงใหญ่→เล็ก:
+ * เลือกขั้นแรกที่ "ลงดวงเดียวได้" โดยลอง NOTICE เต็มแถวก่อน แล้วจึงยุบ NOTICE เหลือ 1 แถวที่สเกลเดิม
+ * (Owner: ฟอนต์ใหญ่สุด + NOTICE ลดได้เมื่อจำเป็น) — ขั้นสุดท้าย (15px) ตัด QR เหลือ Thank You ♥
+ * rowPx = ช่องไฟ ORDER LIST ต่อขั้น (ค่าที่พิสูจน์แล้วกับกระดาษจริงตั้งแต่ R187-R191)
  */
-export const STICKER_TIER_INFO = {
-  normal: { font: 19, row: 30, qr: true, notice1: false },
-  mid18: { font: 18, row: 28, qr: true, notice1: false },
-  mid18n1: { font: 18, row: 28, qr: true, notice1: true },
-  compact: { font: 17, row: 26, qr: true, notice1: false },
-  compactn1: { font: 17, row: 26, qr: true, notice1: true },
-  squeeze: { font: 15, row: 22, qr: false, notice1: true },
-} as const
-export type StickerTier = keyof typeof STICKER_TIER_INFO
+export const STICKER_PLAN_CANDIDATES = [
+  { scale: 1, fontPx: 19, rowPx: 30, qr: true },
+  { scale: 18 / 19, fontPx: 18, rowPx: 28, qr: true },
+  { scale: 17 / 19, fontPx: 17, rowPx: 26, qr: true },
+  { scale: 15 / 19, fontPx: 15, rowPx: 22, qr: false },
+] as const
+/** R193: ชุด geometry ที่ planner ต้องการ — ค่าเริ่มต้น = PNG จริง (HTML ส่งค่าของตัวเองมา) */
+export interface StickerPlanOpts {
+  faceH?: number
+  offsetY?: number
+  at?: Date | number
+  measurer?: TextMeasurer
+  firstWidthPx?: number
+  contWidthPx?: number
+  noticeWidthPx?: number
+  noticeFontPx?: number
+  /** แปลงฟอนต์ px ของสเกลเป็นขนาดที่ measurer ของทางนั้นใช้วัด (PNG = ตัวตน · HTML = 7.5×scale) */
+  fontPxForScale?: (scale: number, pixelFontPx: number) => number
+}
+/**
+ * R193: ผลวางแผน layout ของออเดอร์นี้ (PNG/HTML อ่านชุดเดียวกัน) —
+ * scale/fontPx/rowPx = สเกลที่เลือก · rows = เส้น ORDER LIST ทั้งออเดอร์ (วัดจริงที่สเกลนั้น)
+ * noticeRows/noticeLines = NOTICE ที่จะวาด · pages/pageLines = แบ่งดวงแล้ว · hasQr = มีบล็อก QR
+ */
+export interface StickerPlan {
+  scale: number
+  fontPx: number
+  rowPx: number
+  rows: string[]
+  noticeRows: number
+  pages: number
+  hasQr: boolean
+  notes: string[]
+  noticeLines: string[]
+  pageLines: string[][]
+  padToFour: boolean
+}
 
 function buildStickerPageOps(
   f: StickerFormFields,
   olLines: string[],
-  opts: { continuationHeader: boolean; withBottom: boolean; padToFour: boolean; tier: StickerTier },
+  opts: { continuationHeader: boolean; withBottom: boolean; padToFour: boolean },
+  layout: { fontPx: number; rowPx: number; noticeLines: string[]; hasQr: boolean },
   off: number,
   face: number,
 ): StickerOp[] {
@@ -137,10 +173,9 @@ function buildStickerPageOps(
   // R189 (Owner 2026-12-10): ค่าแถวต่อของ ORDER LIST เริ่มติด ':' ที่ขอบซ้าย (กว้าง ~404px แทน 270px)
   // — แถวแรกของดวงแรกยังอยู่หลังป้าย "ORDER LIST :" ที่ colX ตามเดิม (ป้ายต้องการที่)
   const contColX = M + 36
-  // R187-R191: เมตริกบล็อก ORDER LIST ตามชั้นที่เลือก (แถวอื่นคง ROW=30) — ตารางกลาง STICKER_TIER_INFO
-  const tierInfo = STICKER_TIER_INFO[opts.tier]
-  const olRowH = tierInfo.row
-  const olFont = tierInfo.font
+  // R193: เมตริกบล็อก ORDER LIST มาจากแผนที่ planner เลือกแล้ว (แถวอื่นคง ROW=30)
+  const olRowH = layout.rowPx
+  const olFont = layout.fontPx
 
   let y: number
   if (opts.continuationHeader) {
@@ -210,9 +245,9 @@ function buildStickerPageOps(
     }
     return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
   }
-  // NOTICE : … — R74: สูงสุด 2 บรรทัด (ยาวเกินตัด) · R186: สั้น/ว่าง = แถวเดียว ไม่จองแถวที่ 2 ทิ้ง
-  // R188/R191: ชั้น notice1 (บีบสุด + ขั้นกลาง/บีบแบบยุบ NOTICE) ยุบเหลือ 1 แถวเพื่อแลกฟอนต์ใหญ่กว่า
-  const noticeToDraw = tierInfo.notice1 ? splitNoticeLines(f.notice, NOTICE_PER_LINE, 1) : f.noticeLines
+  // NOTICE : … — R193: เส้น NOTICE มาจาก planner (วัดจริง 1-2 แถวตามที่แผนเลือก) ·
+  // R186: สั้น/ว่าง = แถวเดียว ไม่จองแถวที่ 2 ทิ้ง
+  const noticeToDraw = layout.noticeLines
   const noticeRowCount = Math.max(1, noticeToDraw.length)
   for (let i = 0; i < noticeRowCount; i++) {
     if (i === 0) {
@@ -258,7 +293,7 @@ function buildStickerPageOps(
   }
 
   const contentBottom = y + 16 + off // y = แถว [PAID] (baseline) + ใต้ baseline เล็กน้อย (+ offset ที่เลื่อนไปแล้ว)
-  if (!tierInfo.qr) {
+  if (!layout.hasQr) {
     // R189 (Owner 2026-12-10): ยาวถึงขั้นบีบสุดเท่านั้นที่ตัดบล็อก QR ทั้งก้อน (QR + SCAN FOR MORE)
     // เหลือบรรทัดขอบคุณขนาดเท่า SCAN FOR MORE เดิม (24px) — ♥ คือหัวใจที่ฟอนต์เครื่องพิมพ์วาดได้จริง
     // (emoji 💕 จะกลายเป็นกล่องดำบนกระดาษ) · ชั้นปกติ/บีบยังเก็บ QR ไว้ตามเดิม
@@ -299,193 +334,170 @@ function buildStickerPageOps(
   return [{ kind: 'rect', x: 0, y: 0, w: STICKER_PX_W, h: pageH, fill: '#ffffff' }, ...ops]
 }
 
-/** R187: โหมดบีบ — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
-export const STICKER_OL_ROW_COMPACT = 26
-/** R190: ชั้นกลาง 18px — ช่องไฟเฉพาะบล็อก ORDER LIST (px) */
-export const STICKER_OL_ROW_MID18 = 28
-/** R188: ขั้นบีบสุด — ช่องไฟเฉพาะบล็อก ORDER LIST (px) คู่กับฟอนต์ 15px */
-export const STICKER_OL_ROW_SQUEEZE = 22
-
 /**
- * R186 (Owner 2026-12-10): ศักยภาพบรรทัด ORDER LIST ของแต่ละแบบดวง — คำนวณจาก geometry จริง
- * (ROW=30 · ดวงเดียวต้องเหลือที่ให้ส่วนท้าย+QR ขั้นต่ำสแกนได้ + ขอบล่าง 5% · ดวงต้น/กลางมีแค่เครื่องหมายต่อ)
- * - single: ลงดวงเดียวครบ (มีส่วนท้าย+QR)
+ * R193: ศักยภาพบรรทัด ORDER LIST ของแต่ละแบบดวง — คำนวณจาก geometry จริงตามสเกลที่ส่งมา
+ * (แทนฟังก์ชัน capacities แยกสเกล 4 ตัวเดิม — สูตรเดียวกันทุกสเกล ต่างแค่ rowPx/hasQr)
+ * - single: ลงดวงเดียวครบ (มีส่วนท้าย+QR ขั้นต่ำสแกนได้ หรือ Thank You ♥ ถ้าไม่มี QR)
  * - first: ดวงแรกแบบแบ่งดวง (หัวเต็ม + ORDER LIST + เครื่องหมายต่อ)
- * - continuation: ดวงต่อแบบสุดท้าย (หัวไร้โลโก้ + ORDER LIST + ส่วนท้าย+QR)
+ * - continuation: ดวงต่อแบบสุดท้าย (หัวไร้โลโก้ + ORDER LIST + ส่วนท้าย)
  * - middle: ดวงต่อแบบกลาง (หัวไร้โลโก้ + ORDER LIST + เครื่องหมายต่อ)
- * R187: contOlY ย้ายตามหัวไร้โลโก้ใหม่ (บรรทัด "ORDER LIST ต่อ · …" ที่ M+26 แล้ว ORDER LIST ทันที)
- * pure — HTML (printService) ใช้ชุดเดียวกัน ห้ามคำนวณซ้ำแยกทาง
+ * pure — planner (PNG) และ HTML ใช้ชุดเดียวกัน ห้ามคำนวณซ้ำแยกทาง
  */
-export function stickerPageOlCapacities(
+function olCapacities(
+  rowPx: number,
   noticeRows: number,
-  offsetY = 0,
-  faceH = STICKER_PX_H,
+  hasQr: boolean,
+  off: number,
+  face: number,
 ): { single: number; first: number; continuation: number; middle: number } {
-  const off = clampFeedOffset(offsetY)
-  const face = clampFaceHeight(faceH)
   const reserve = Math.round(face * STICKER_BOTTOM_PCT)
   const QR_MIN = 55
-  // baseline ของ [PAID] สูงสุดที่ QR ขั้นต่ำ+ช่องว่าง+ขอบล่างยังลงหน้าดวงได้พอดี
-  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
+  // baseline ของ [PAID] สูงสุดที่ส่วนท้ายยังลงหน้าดวงได้พอดี (มี QR: QR ขั้นต่ำ+ช่องว่าง+ขอบล่าง 5% ·
+  // ไม่มี QR (บีบสุด): จองแค่บรรทัด Thank You + ขอบล่างปลอดภัย 72px)
+  const maxPaidY = hasQr ? face - reserve - 6 - QR_MIN - 16 - off : face - 72 - off
   const firstOlY = M + 90 + ROW * 5 // Date·Mode·Service·Shift·ORDER ID = 5 แถวก่อน ORDER LIST
-  const contOlY = M + 26 + ROW // R187 ดวงต่อ: บรรทัดหัวไร้โลโก้ (M+26) → ORDER LIST แถวถัดไป
+  const contOlY = M + 26 + rowPx // R187 ดวงต่อ: บรรทัดหัวไร้โลโก้ (M+26) → ORDER LIST แถวถัดไป
   const noticeSpan = ROW * Math.max(1, noticeRows)
   const bottomSpan = ROW * 4 // NOTICE จบ → sec(0) Attn(+30) Add(+60) TOTAL(+90) [PAID](+120)
-  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / ROW))
-  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / ROW))
+  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / rowPx))
+  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / rowPx))
   // ดวงไม่มีส่วนท้าย: แถวสุดท้าย + แถวเครื่องหมาย "(มีต่อดวงหน้า)" ต้องจบเหนือขอบล่าง (เผื่อใต้ baseline 24px)
-  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / ROW))
-  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / ROW))
+  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / rowPx))
+  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / rowPx))
   return { single, first, continuation, middle }
 }
 
+// (R193: ฟังก์ชัน capacities แยกสเกลเดิมถูกรวมเข้า olCapacities + STICKER_PLAN_CANDIDATES ด้านบนแล้ว)
+
+// (R193: รวมเข้า olCapacities แล้ว)
+
+// (R193: รวมเข้า olCapacities แล้ว)
+
 /**
- * R187: ศักยภาพโหมดบีบ (ORDER LIST ช่องไฟ 26px · ส่วนอื่นคง ROW=30) — ใช้เมื่อเกินศักยภาพปกติ
- * เป้าหมาย: ลงดวงเดียวให้ได้ก่อนแบ่งดวง (859 ลงดวงเดียวแม้ NOTICE 2 แถว) · pure
+ * R193 (Owner 2026-12-10): planner วางแผน layout ของออเดอร์ — วัดความกว้างจริงแล้วเลือกสเกล
+ * ใหญ่สุดที่ "ลงดวงเดียวได้" (ลอง NOTICE เต็มแถวก่อน ยุบ NOTICE เหลือ 1 แถวที่สเกลเดิมก่อนลดตัว)
+ * ไม่ได้ก็ลดตัวตามขั้น STICKER_PLAN_CANDIDATES · สเกลเล็กสุดยังไม่พอ = แบ่งหลายดวงไร้รอยต่อ
+ * (ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" · ดวงต่อไม่มีโลโก้ · ส่วนท้ายอยู่ดวงสุดท้ายเท่านั้น)
+ * — ห้ามล้นดวง ห้ามตัดข้อความ (ORDER LIST) ห้ามยืดหน้า · pure (measurer inject ได้ — เทสใช้ stub)
  */
-export function stickerPageOlCapacitiesCompact(
-  noticeRows: number,
-  offsetY = 0,
-  faceH = STICKER_PX_H,
-): { single: number; first: number; continuation: number; middle: number } {
-  const off = clampFeedOffset(offsetY)
-  const face = clampFaceHeight(faceH)
-  const reserve = Math.round(face * STICKER_BOTTOM_PCT)
-  const QR_MIN = 55
-  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
-  const firstOlY = M + 90 + ROW * 5
-  const contOlY = M + 26 + STICKER_OL_ROW_COMPACT
-  const noticeSpan = ROW * Math.max(1, noticeRows)
-  const bottomSpan = ROW * 4
-  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_COMPACT))
-  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_COMPACT))
-  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / STICKER_OL_ROW_COMPACT))
-  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / STICKER_OL_ROW_COMPACT))
-  return { single, first, continuation, middle }
+export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {}): StickerPlan {
+  const at = opts.at ?? Date.now()
+  const f = stickerFormFields(o, at)
+  const off = clampFeedOffset(opts.offsetY ?? 0)
+  const face = clampFaceHeight(opts.faceH ?? STICKER_PX_H)
+  const measurer = opts.measurer ?? defaultTextMeasurer
+  const firstW = opts.firstWidthPx ?? FIRST_VALUE_W
+  const contW = opts.contWidthPx ?? CONT_VALUE_W
+  const noticeW = opts.noticeWidthPx ?? NOTICE_VALUE_W
+  const noticeFont = opts.noticeFontPx ?? NOTICE_FONT_PX
+  const fontFor = opts.fontPxForScale ?? ((_scale: number, px: number) => px)
+  // NOTICE ที่ความกว้างวัดจริง: เต็มสุด 2 แถว (เกินตัด … ท้ายแถวที่ 2) — แผนอาจยุบเหลือ 1 แถวที่ล่างกว่า
+  const noticeFull = wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 2)
+  const noticeRowsFull = noticeFull.length
+  const finish = (
+    cand: (typeof STICKER_PLAN_CANDIDATES)[number],
+    rows: string[],
+    noticeRows: number,
+    noticeLines: string[],
+    pageLines: string[][],
+  ): StickerPlan => ({
+    scale: cand.scale,
+    fontPx: cand.fontPx,
+    rowPx: cand.rowPx,
+    rows,
+    noticeRows,
+    pages: pageLines.length,
+    hasQr: cand.qr,
+    notes: [
+      `สเกล ${cand.fontPx}px`,
+      `NOTICE ${noticeRows} แถว`,
+      cand.qr ? 'มี QR' : 'ไม่มี QR (บีบสุด)',
+      pageLines.length > 1 ? `แบ่ง ${pageLines.length} ดวง` : 'ลงดวงเดียว',
+    ],
+    noticeLines,
+    pageLines,
+    padToFour: pageLines.length === 1 && cand.fontPx === 19,
+  })
+  for (const cand of STICKER_PLAN_CANDIDATES) {
+    const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
+    // ขั้นมี QR: ลอง NOTICE เต็มแถวก่อน ถ้าไม่พอจึงยุบเหลือ 1 แถวที่สเกลเดิม (Owner R191/R193)
+    // ขั้นบีบสุด (ไม่มี QR): NOTICE แถวเดียวเสมอ (R188)
+    const noticeOptions = cand.qr ? [...new Set([noticeRowsFull, 1])] : [1]
+    for (const nr of noticeOptions) {
+      const caps = olCapacities(cand.rowPx, nr, cand.qr, off, face)
+      if (rows.length <= caps.single) {
+        const noticeLines = nr === noticeRowsFull
+          ? noticeFull
+          : wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 1)
+        return finish(cand, rows, nr, noticeLines, [rows])
+      }
+    }
+  }
+  // ไม่ลงดวงเดียวแม้สเกลเล็กสุด → แบ่งหลายดวงที่สเกลนั้น (NOTICE แถวเดียว · ไม่มี QR)
+  const cand = STICKER_PLAN_CANDIDATES[STICKER_PLAN_CANDIDATES.length - 1]
+  const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
+  const caps = olCapacities(cand.rowPx, 1, cand.qr, off, face)
+  const pageLines: string[][] = []
+  let idx = 0
+  while (idx < rows.length) {
+    const remaining = rows.length - idx
+    const isFirst = pageLines.length === 0
+    const lastCap = isFirst ? caps.single : caps.continuation
+    if (remaining <= lastCap || remaining <= 1) {
+      // ดวงสุดท้ายของชุด: ส่วนท้ายอยู่ที่นี่เท่านั้น (remaining<=1 = เคสขอบศักยภาพติดลบจาก offset ใหญ่)
+      pageLines.push(rows.slice(idx))
+      break
+    }
+    // ดวงต้น/กลาง: เต็มศักยภาพของดวงนั้น แต่เว้นอย่างน้อย 1 บรรทัดให้ดวงสุดท้ายเสมอ (ห้ามกลืนหมด)
+    const capHere = isFirst ? caps.first : caps.middle
+    const take = Math.max(1, Math.min(remaining - 1, capHere))
+    pageLines.push(rows.slice(idx, idx + take))
+    idx += take
+  }
+  return finish(cand, rows, 1, wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 1), pageLines)
 }
 
 /**
- * R190: ศักยภาพชั้นกลาง 18px (ORDER LIST ช่องไฟ 28px · ยังมี QR เหมือนชั้นปกติ/บีบ)
- * — บันไดละเอียดขึ้นก่อนร่วงไปตัวเล็กสุด: ปกติ 19 → กลาง 18 → บีบ 17 → บีบสุด 15
+ * R193: ข้อความแผนสั้น ๆ สำหรับ diagnostic (console.info/toast) —
+ * เช่น "สเกล 18px · ORDER LIST 6 บรรทัด · NOTICE 1 แถว · 1 ดวง · มี QR"
  */
-export function stickerPageOlCapacitiesMid18(
-  noticeRows: number,
-  offsetY = 0,
-  faceH = STICKER_PX_H,
-): { single: number; first: number; continuation: number; middle: number } {
-  const off = clampFeedOffset(offsetY)
-  const face = clampFaceHeight(faceH)
-  const reserve = Math.round(face * STICKER_BOTTOM_PCT)
-  const QR_MIN = 55
-  const maxPaidY = face - reserve - 6 - QR_MIN - 16 - off
-  const firstOlY = M + 90 + ROW * 5
-  const contOlY = M + 26 + STICKER_OL_ROW_MID18
-  const noticeSpan = ROW * Math.max(1, noticeRows)
-  const bottomSpan = ROW * 4
-  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_MID18))
-  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_MID18))
-  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / STICKER_OL_ROW_MID18))
-  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / STICKER_OL_ROW_MID18))
-  return { single, first, continuation, middle }
+export function describeStickerPlan(plan: StickerPlan): string {
+  return `สเกล ${plan.fontPx}px · ORDER LIST ${plan.rows.length} บรรทัด · NOTICE ${plan.noticeRows} แถว · ${plan.pages} ดวง · ${plan.hasQr ? 'มี QR' : 'ไม่มี QR'}`
 }
 
 /**
- * R188/R189: ศักยภาพขั้นบีบสุด (ORDER LIST ช่องไฟ 22px + NOTICE ยุบเหลือ 1 แถว +
- * ตัด QR เหลือบรรทัด Thank You อย่างเดียว ล่าง [PAID] 44px + ขอบล่างกันตก 28px)
- * — ใช้เมื่อขั้นบีบยังลงดวงเดียวไม่ได้ ก่อนยอมแบ่งดวง · pure
- */
-export function stickerPageOlCapacitiesSqueeze(
-  offsetY = 0,
-  faceH = STICKER_PX_H,
-): { single: number; first: number; continuation: number; middle: number } {
-  const off = clampFeedOffset(offsetY)
-  const face = clampFaceHeight(faceH)
-  // R189: ไม่มี QR แล้ว — จองแค่บรรทัด Thank You (baseline +38 + descent) กับขอบล่างปลอดภัย 28px
-  const maxPaidY = face - 72 - off
-  const firstOlY = M + 90 + ROW * 5
-  const contOlY = M + 26 + STICKER_OL_ROW_SQUEEZE
-  const noticeSpan = ROW * 1 // R188: บีบสุด = NOTICE แถวเดียวเสมอ
-  const bottomSpan = ROW * 4
-  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_SQUEEZE))
-  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / STICKER_OL_ROW_SQUEEZE))
-  const first = Math.max(1, Math.floor((face - 24 - off - firstOlY) / STICKER_OL_ROW_SQUEEZE))
-  const middle = Math.max(1, Math.floor((face - 24 - off - contOlY) / STICKER_OL_ROW_SQUEEZE))
-  return { single, first, continuation, middle }
-}
-
-/**
- * R186/R187/R188/R189/R191 (Owner 2026-12-10): แปลงออเดอร์เป็นดวงพิมพ์ 1..N เป็นขั้นบันได ไม่ล้นดวง ไม่ตัดข้อความ
- * 1) ปกติ (แถวแรก 30/แถวต่อ 44 คลัสเตอร์ · ช่องไฟ 30 · มี QR): ลงดวงเดียวได้ = layout เดิมเป๊ะ
- * 2) กลาง 18px (33/48 · ช่องไฟ 28 · มี QR) → ยังไม่พอ ยุบ NOTICE เหลือ 1 แถวที่ 18px เท่าเดิม (R191)
- * 3) บีบ 17px (36/52 · ช่องไฟ 26 · มี QR) → ยุบ NOTICE เหลือ 1 แถวเช่นกัน (R191)
- * 4) บีบสุด (40/60 คลัสเตอร์ · ช่องไฟ 22/ตัว 15 · NOTICE 1 แถว · **ตัด QR** เหลือ Thank You ♥): ลงดวงเดียวขั้นสุดท้าย
- * 5) แบ่งดวงไร้รอยต่อ (ขั้นบีบสุด): ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" ·
- *    ดวงต่อ**ไม่มีโลโก้** มีบรรทัดเดียว "ORDER LIST ต่อ · {เลขท้าย}" แล้วเนื้อหาต่อทันที ·
- *    ส่วนท้าย+Thank You อยู่ดวงสุดท้ายเท่านั้น — **ห้ามล้นดวง ห้ามตัดข้อความ ห้ามยืดหน้า**
- * pure (drawList เป็น pure) · แต่ละดวงสูง = face เสมอ (batch พิมพ์ทีเดียวได้)
+ * R193: แปลงออเดอร์เป็นดวงพิมพ์ 1..N ผ่าน planner ชุดเดียว (planStickerLayout) —
+ * measurer ไม่ส่ง = estimator เริ่มต้น (pure/test) · ทางพิมพ์จริง (renderStickerPngPages)
+ * ส่ง canvas measurer วัด Tahoma จริงมาให้ · แต่ละดวงสูง = face เสมอ (batch พิมพ์ทีเดียวได้)
  */
 export function stickerDrawPages(
   o: PrintOrderData,
   offsetY = 0,
   faceH = STICKER_PX_H,
   at: Date | number = Date.now(),
+  measurer?: TextMeasurer,
 ): StickerOp[][] {
   const off = clampFeedOffset(offsetY)
   const face = clampFaceHeight(faceH)
   const f = stickerFormFields(o, at)
-  const capsN = stickerPageOlCapacities(f.noticeLines.length, off, face)
-  if (f.orderListLines.length <= capsN.single) {
-    return [buildStickerPageOps(f, f.orderListLines, { continuationHeader: false, withBottom: true, padToFour: true, tier: 'normal' }, off, face)]
-  }
-  // R190: ชั้นกลาง 18px ก่อนบีบ — ฟอนต์ใหญ่สุดที่ยังลงดวงเดียว (QR ยังอยู่)
-  const midLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_MID18_CONT, ORDER_LIST_PER_LINE_MID18)
-  const capsM = stickerPageOlCapacitiesMid18(f.noticeLines.length, off, face)
-  if (midLines.length <= capsM.single) {
-    return [buildStickerPageOps(f, midLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'mid18' }, off, face)]
-  }
-  // R191: ยังไม่พอ → ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 18px เดิม (แลก NOTICE กับขนาดตัวตามที่ Owner สั่ง)
-  const capsM1 = stickerPageOlCapacitiesMid18(1, off, face)
-  if (midLines.length <= capsM1.single) {
-    return [buildStickerPageOps(f, midLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'mid18n1' }, off, face)]
-  }
-  const compactLines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_COMPACT_CONT, ORDER_LIST_PER_LINE_COMPACT)
-  const capsC = stickerPageOlCapacitiesCompact(f.noticeLines.length, off, face)
-  if (compactLines.length <= capsC.single) {
-    return [buildStickerPageOps(f, compactLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'compact' }, off, face)]
-  }
-  // R191: ยังไม่พอ → ยุบ NOTICE เหลือ 1 แถวที่ฟอนต์ 17px เดิม ก่อนร่วงไปบีบสุด 15px
-  const capsC1 = stickerPageOlCapacitiesCompact(1, off, face)
-  if (compactLines.length <= capsC1.single) {
-    return [buildStickerPageOps(f, compactLines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'compactn1' }, off, face)]
-  }
-  const lines = packStickerLines(f.orderListSegs, ORDER_LIST_PER_LINE_SQUEEZE_CONT, ORDER_LIST_PER_LINE_SQUEEZE)
-  const caps = stickerPageOlCapacitiesSqueeze(off, face)
-  if (lines.length <= caps.single) {
-    return [buildStickerPageOps(f, lines, { continuationHeader: false, withBottom: true, padToFour: false, tier: 'squeeze' }, off, face)]
-  }
-  const pages: StickerOp[][] = []
-  let idx = 0
-  while (idx < lines.length) {
-    const remaining = lines.length - idx
-    const isFirst = pages.length === 0
-    const lastCap = isFirst ? caps.single : caps.continuation
-    if (remaining <= lastCap || remaining <= 1) {
-      // ดวงสุดท้ายของชุด: ส่วนท้าย+QR อยู่ที่นี่เท่านั้น (remaining<=1 = เคสขอบศักยภาพติดลบจาก offset ใหญ่)
-      pages.push(buildStickerPageOps(f, lines.slice(idx), { continuationHeader: !isFirst, withBottom: true, padToFour: false, tier: 'squeeze' }, off, face))
-      break
-    }
-    // ดวงต้น/กลาง: เต็มศักยภาพของดวงนั้น แต่เว้นอย่างน้อย 1 บรรทัดให้ดวงสุดท้ายเสมอ (ห้ามกลืนหมด)
-    const capHere = isFirst ? caps.first : caps.middle
-    const take = Math.max(1, Math.min(remaining - 1, capHere))
-    pages.push(buildStickerPageOps(f, lines.slice(idx, idx + take), { continuationHeader: !isFirst, withBottom: false, padToFour: false, tier: 'squeeze' }, off, face))
-    idx += take
-  }
-  return pages
+  const plan = planStickerLayout(o, { faceH: face, offsetY: off, at, measurer })
+  return plan.pageLines.map((lines, i) => buildStickerPageOps(
+    f,
+    lines,
+    {
+      continuationHeader: i > 0,
+      withBottom: i === plan.pageLines.length - 1,
+      padToFour: plan.padToFour,
+    },
+    { fontPx: plan.fontPx, rowPx: plan.rowPx, noticeLines: plan.noticeLines, hasQr: plan.hasQr },
+    off,
+    face,
+  ))
 }
 
 /** layout ล้วน = ดวงแรกของ stickerDrawPages (ออเดอร์ทั่วไป = ดวงเดียวครบทั้งใบ — พฤติกรรมเดิมทุกประการ) */
-export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H, at: Date | number = Date.now()): StickerOp[] {
-  return stickerDrawPages(o, offsetY, faceH, at)[0]
+export function stickerDrawList(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H, at: Date | number = Date.now(), measurer?: TextMeasurer): StickerOp[] {
+  return stickerDrawPages(o, offsetY, faceH, at, measurer)[0]
 }
 
 /**
@@ -529,6 +541,32 @@ export function calibrationDrawList(faceH = STICKER_PX_H): StickerOp[] {
   return ops
 }
 
+
+/**
+ * R193: ตัววัดความกว้างจริงจาก canvas (Tahoma ชุดเดียวกับที่ rasterizeOps วาด) —
+ * คืน null เมื่อไม่มี canvas/2d (เทส/node) ให้ caller ตกไป estimator เริ่มต้น ·
+ * เผื่อที่สโตรค ~size/7 (เส้นหนา size/14 สองข้าง) กันตัวอักษรเลยขอบคอลัมน์จาก strokeText
+ */
+export function createCanvasTextMeasurer(): TextMeasurer | null {
+  try {
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    const fontCache = new Map<number, string>()
+    return (text: string, sizePx: number) => {
+      const key = Math.round(sizePx * 100)
+      let font = fontCache.get(key)
+      if (!font) {
+        font = `${sizePx}px Tahoma, sans-serif`
+        fontCache.set(key, font)
+      }
+      ctx.font = font
+      return ctx.measureText(text).width + sizePx / 7
+    }
+  } catch {
+    return null
+  }
+}
 
 /** rasterize ops ลง canvas สูง pageH — เบราว์เซอร์จริงเท่านั้น (jsdom ไม่มี 2d ctx → throw ชัดเจน) */
 async function rasterizeOps(ops: StickerOp[], pageH: number): Promise<string> {
@@ -604,7 +642,8 @@ async function rasterizeOps(ops: StickerOp[], pageH: number): Promise<string> {
 export async function renderStickerPng(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H): Promise<string> {
   const off = clampFeedOffset(offsetY)
   const face = clampFaceHeight(faceH)
-  const pages = stickerDrawPages(o, off, face)
+  // R193: ทางพิมพ์จริงวัด Tahoma จริงจาก canvas (ไม่มี canvas = estimator เริ่มต้นใน planner)
+  const pages = stickerDrawPages(o, off, face, Date.now(), createCanvasTextMeasurer() ?? undefined)
   return await rasterizeOps(pages[0], face)
 }
 
@@ -612,7 +651,8 @@ export async function renderStickerPng(o: PrintOrderData, offsetY = 0, faceH = S
 export async function renderStickerPngPages(o: PrintOrderData, offsetY = 0, faceH = STICKER_PX_H): Promise<string[]> {
   const off = clampFeedOffset(offsetY)
   const face = clampFaceHeight(faceH)
-  const pages = stickerDrawPages(o, off, face)
+  // R193: วัด Tahoma จริงจาก canvas ทุกออเดอร์ (estimator เป็น fallback เท่านั้น)
+  const pages = stickerDrawPages(o, off, face, Date.now(), createCanvasTextMeasurer() ?? undefined)
   const out: string[] = []
   for (const page of pages) out.push(await rasterizeOps(page, face))
   return out

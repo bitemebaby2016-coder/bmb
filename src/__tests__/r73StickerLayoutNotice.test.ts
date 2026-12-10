@@ -6,7 +6,7 @@
 //      — เดิม NOTICE รับเฉพาะ special_instructions = ใบจริงพิมพ์ "NOTICE : -" เสมอ
 // ============================================
 import { describe, it, expect } from 'vitest'
-import { stickerDrawList, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
+import { stickerDrawList, planStickerLayout, STICKER_PX_H, type StickerOp } from '@/lib/stickerPng'
 import { stickerFormFields, collectOrderNotices } from '@/lib/stickerForm'
 import { buildBmbStickerHtml, type PrintOrderData } from '@/lib/printService'
 import printSrc from '@/lib/printService?raw'
@@ -32,8 +32,9 @@ function textOps(ops: StickerOp[]) {
 }
 
 describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเท่ากัน (baseline Δ30 คงที่ทุกแถว)', () => {
-  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (16 baseline · ใต้ brand = 15 บรรทัด)', () => {
-    // 8 รายการสั้น = ORDER LIST stream 3 แถว (+ pad ว่าง 1 แถวถึง block 4 — แถวว่างไม่มี text op)
+  it('brand → [PAID] = ตารางเดียว ห่างกัน 30px เท่ากันทุกบรรทัด (ใต้ brand = 14 บรรทัดข้อความ + แถวว่าง pad)', () => {
+    // 8 รายการสั้น = ORDER LIST stream 2 แถววัดจริง (R193: ความกว้างคอลัมน์จริง 270/404px
+    // รายการสั้นช่องว่าง/ตัวเลขแคบกว่าที่นับคลัสเตอร์เดิมคิด — เดิม 3 แถว) (+ pad ว่าง 2 แถวถึง block 4)
     const full: PrintOrderData = {
       ...order,
       items: Array.from({ length: 8 }, (_, i) => ({ product_name: `เมนู${i + 1}`, quantity: 1, unit_price: 10 })),
@@ -44,12 +45,12 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
         .filter((t) => t.text !== 'SCAN FOR MORE' && t.text !== 'Thank You for love !')
         .map((t) => t.y),
     )].sort((a, b) => a - b)
-    // R74: แถวสถานะรอบ (+1) · R186: NOTICE fixture สั้น = แถวเดียว · R188: stream @30 คลัสเตอร์ 8 รายการ = 3 แถว (pad ว่าง 1)
-    expect(ys.length).toBe(16) // brand + 15 บรรทัดตารางก่อน QR
+    // R74: แถวสถานะรอบ (+1) · R193: ORDER LIST 2 บรรทัดวัดจริง + pad ว่าง 2 · NOTICE fixture = 1 แถว
+    expect(ys.length).toBe(15) // brand + 14 บรรทัดตารางก่อน QR
     let padGaps = 0
     for (let i = 1; i < ys.length; i++) {
       const d = ys[i] - ys[i - 1]
-      if (d === 60) padGaps++ // แถวว่าง pad หลัง ORDER LIST (R66 จองขั้นต่ำ 4 แถว) — ห้ามเกิน 1 ช่อง
+      if (d > 30) padGaps++ // แถวว่าง pad หลัง ORDER LIST (R66 จองขั้นต่ำ 4 แถว) — ห้ามเกิน 1 ช่วง
       else expect(d, `บรรทัดที่ ${i} (${ys[i - 1]} → ${ys[i]})`).toBe(30)
     }
     expect(padGaps).toBe(1)
@@ -70,7 +71,7 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
       let padGaps = 0
       for (let i = 1; i < ys.length; i++) {
         const d = ys[i] - ys[i - 1]
-        if (d === 60) padGaps++ // R188: แถวว่าง pad หลัง ORDER LIST (จังหวะอื่นคง 30 เท่าเดิมทุก offset)
+        if (d > 30) padGaps++ // R193: แถวว่าง pad หลัง ORDER LIST (จังหวะอื่นคง 30 เท่าเดิมทุก offset)
         else expect(d, `off=${off}`).toBe(30)
       }
       expect(padGaps, `off=${off}`).toBe(1)
@@ -133,15 +134,17 @@ describe('R73 ③ — NOTICE พิมพ์ข้อมูลจากลิง
     const merged = 'รับช้อนส้อม · ขอผักเยอะ ๆ · ไม่เผ็ด · แยกช้อน'
     const f = stickerFormFields(order)
     expect(f.notice).toBe(merged)
-    // R74: NOTICE แบ่ง 2 บรรทัดด้วย splitNoticeLines — ต่อเนื่องกลับได้ = merged (ไม่ตัดเมื่อพอดี 2 บรรทัด)
+    // R74 (legacy): noticeLines แบบนับ code unit ต่อเนื่องกลับได้ = merged (ไม่ตัดเมื่อพอดี 2 บรรทัด)
     expect(f.noticeLines.join('')).toBe(merged)
     expect(f.noticeLines.length).toBeLessThanOrEqual(2)
-    // PNG วาดค่าทั้ง 2 บรรทัดตรงกับ noticeLines
+    // R193: การพิมพ์จริงทุกทางใช้เส้น NOTICE จาก planner (วัดความกว้างจริง) — PNG วาดตรง plan.noticeLines
+    const plan = planStickerLayout(order)
+    expect(plan.noticeLines.join('')).toContain('รับช้อนส้อม')
     const pngTexts = textOps(stickerDrawList(order)).map((t) => t.text)
-    for (const ln of f.noticeLines) expect(pngTexts).toContain(ln)
-    // HTML เรนเดอร์ค่าทั้ง 2 บรรทัดตรงกับ noticeLines
+    for (const ln of plan.noticeLines) expect(pngTexts).toContain(ln)
+    // HTML ใช้ planner เดียวกันที่ geometry ของ HTML (คอลัมน์แคบกว่า) — เนื้อหาครบทุกแหล่งไม่หาย
     const html = await buildBmbStickerHtml(order)
-    for (const ln of f.noticeLines) expect(html).toContain(ln)
+    for (const frag of ['รับช้อนส้อม', 'ขอผักเยอะ ๆ', 'ไม่เผ็ด', 'แยกช้อน']) expect(html).toContain(frag)
   })
 
   it('source contract: ทุกเส้นทางพิมพ์จริงเติมโน้ตแชตลูกค้าก่อน render (withCustomerChatNotes)', () => {

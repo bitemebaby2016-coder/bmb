@@ -7,9 +7,9 @@
 // 5) ตัวนับแยกชั้น stuck (งานค้าง/พัง) vs nojob (ยังไม่มีงาน)
 // ============================================
 import { describe, it, expect } from 'vitest'
-import { packStickerLines, stickerFormFields } from '@/lib/stickerForm'
+import { packStickerLinesPx, stickerFormFields, defaultTextMeasurer } from '@/lib/stickerForm'
 import {
-  stickerDrawPages, stickerPageOlCapacitiesCompact, STICKER_PX_H, type StickerOp,
+  stickerDrawPages, STICKER_PLAN_CANDIDATES, STICKER_PX_H, type StickerOp,
 } from '@/lib/stickerPng'
 import { stickerQueueState, type PrintOrderData } from '@/lib/printService'
 import niimbotSrc from '@/lib/niimbotBt.ts?raw'
@@ -59,19 +59,17 @@ function valueTexts(page: StickerOp[]): string[] {
 describe('R187-3 · stream เต็มบรรทัด (เลิกสั้นกุดตามรายการ)', () => {
   it('บรรทัดเต็มเกือบชนขอบทั้งสาย (ยกเว้นบรรทัดสุดท้าย) · ครบทุกคำ · ไม่เกินความกว้าง', () => {
     const f = stickerFormFields(order859)
-    // R188: วัดเป็น grapheme cluster (ตัวอักษรที่เห็นจริง) — ปกติ ≤30 · บีบ ≤36
-    const SegCtor = (
-      Intl as unknown as {
-        Segmenter?: new (l?: string, o?: { granularity?: string }) => { segment(t: string): Iterable<{ segment: string }> }
-      }
-    ).Segmenter
-    const gc = (s: string) =>
-      SegCtor ? Array.from(new SegCtor('th', { granularity: 'grapheme' }).segment(s)).length : Array.from(s).length
-    for (const [idx, ln] of f.orderListLines.entries()) expect(gc(ln)).toBeLessThanOrEqual(idx === 0 ? 30 : 44)
-    const body = packStickerLines(f.orderListSegs, 36)
+    // R193: วัดความกว้างจริงแทนการนับคลัสเตอร์ — ทุกบรรทัด ≤ ความกว้างคอลัมน์ (แรก 270 · ต่อ 404)
+    for (const [idx, ln] of f.orderListLines.entries()) {
+      expect(defaultTextMeasurer(ln, 19)).toBeLessThanOrEqual(idx === 0 ? 270 : 404)
+    }
+    // โหมดบีบเดิมเทียบเท่า: แพ็กที่ฟอนต์ 17px ความกว้างคอลัมน์เดียวกัน
+    const body = packStickerLinesPx(f.orderListSegs, defaultTextMeasurer, 17, 270, 404)
     for (let i = 0; i < body.length - 1; i++) {
-      // R189: แถวแรกกว้าง 30 (ตัดที่ตัวคั่นใกล้ขอบได้ถึง 22) · แถวต่อ 36 (ตัดได้ถึง 28)
-      expect(gc(body[i]), `บรรทัด ${i + 1} ต้องเกือบเต็ม`).toBeGreaterThanOrEqual(i === 0 ? 22 : 28)
+      // บรรทัดที่ไม่ใช่บรรทัดสุดท้ายต้องกว้าง ≥72% ของคอลัมน์ (จุดตัดที่ตัวคั่นในโซนขอบแถว)
+      const w = defaultTextMeasurer(body[i], 17)
+      expect(w, `บรรทัด ${i + 1} ต้องเกือบเต็ม`).toBeGreaterThanOrEqual((i === 0 ? 270 : 404) * 0.72)
+      expect(w).toBeLessThanOrEqual(i === 0 ? 270 : 404)
     }
     const joined = body.join('')
     for (const w of ['ข้าวหอมมะลิสุก 150 ml', 'พริกเกลือจันท์', 'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน']) {
@@ -102,9 +100,8 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(pages.length).toBe(1)
   })
 
-  it('capacities โหมดบีบ: notice1 single=7/first=16/cont=14/middle=23 · notice2 single=6/cont=13', () => {
-    expect(stickerPageOlCapacitiesCompact(1, 0, STICKER_PX_H)).toEqual({ single: 7, first: 16, continuation: 14, middle: 23 })
-    expect(stickerPageOlCapacitiesCompact(2, 0, STICKER_PX_H)).toEqual({ single: 6, first: 16, continuation: 13, middle: 23 })
+  it('metadata สเกลบีบ (17px): rowPx=26 · ยังมี QR (R193: แทน capacities เดิม)', () => {
+    expect(STICKER_PLAN_CANDIDATES).toContainEqual({ scale: 17 / 19, fontPx: 17, rowPx: 26, qr: true })
   })
 })
 
