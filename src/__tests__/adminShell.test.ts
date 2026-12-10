@@ -30,6 +30,20 @@ describe('admin shell — one navigation set (root-cause structure)', () => {
     expect(adminNavSrc).not.toContain('ADMIN_NAV_ITEMS')
   })
 
+  // Regression (Owner 2026-12-10): shell เดิมเป็น flex แถวเดียวทุกจอ — บนจอ <1024px
+  // แถบเมนูมือถือ w-full อยู่ข้างเนื้อหา flex-1 (basis 0%) จนเนื้อหากว้าง 0px
+  // แอดมินไม่แสดงผลเลยทั้งมือถือ/แท็บเลตแนวตั้ง → ต้อง stack แนวตั้งใต้ lg เสมอ
+  it('AdminNav shell stacks vertically below lg (mobile-first stacking, not a row)', () => {
+    expect(adminNavSrc).toContain('className="flex flex-col lg:flex-row min-h-0"')
+    expect(adminNavSrc).toContain('className="min-w-0 lg:flex-1"')
+    expect(adminNavSrc).not.toContain('className="min-w-0 flex-1"')
+  })
+
+  it('HubShell pads small screens so the hub title is not clipped at the viewport edge', async () => {
+    const hubsSrc = (await import('../components/admin/AdminHubs.tsx?raw')).default
+    expect(hubsSrc).toContain('className="px-4 lg:px-0"')
+  })
+
   it('Header hides customer nav + hamburger inside the admin area', () => {
     expect(headerSrc).toContain("location.pathname.startsWith('/admin')")
     expect(headerSrc).toContain('{!isAdminArea && (')
