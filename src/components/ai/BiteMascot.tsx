@@ -18,9 +18,12 @@ import { useEffect, useRef, useState, useCallback, lazy, Suspense, type PointerE
 import { useLocation } from 'react-router-dom'
 import { MascotWrapper } from '@/components/ui/MascotWrapper'
 import { GlassCard } from '@/components/ui/GlassCard'
-import { useBiteAIStore } from '@/stores/useBiteAIStore'
+import { useBiteAIStore, pickFreeShippingSuggestion } from '@/stores/useBiteAIStore'
 import { useCartStore } from '@/store/cartStore'
 import { usePlatformConfig } from '@/config/platformConfig'
+// R199: แคตตาล็อกจริงสำหรับ Stage 2 — ไบท์เชียร์เฉพาะเมนูที่มีอยู่จริงในร้าน ห้ามคิดชื่อเมนูเอง
+import { getCachedProducts } from '@/lib/productCache'
+import type { Product } from '@/types'
 import { loadMascotOverrides, getOverrideUrl, MASCOT_OVERRIDES_CHANGED_EVENT } from '@/lib/mascotService'
 import { sectionFromPath, pageContextLine } from '@/lib/bitePageContext'
 import { useStoreClosed } from '@/lib/storeStatus'
@@ -109,7 +112,10 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
 
   const cartCount = useCartStore((s) => s.items.length)
   const cartTotal = useCartStore((s) => s.cartTotal)
+  const cartItems = useCartStore((s) => s.items)
   const { delivery } = usePlatformConfig()
+  // R199: แคตตาล็อกสำหรับ Stage 2 (โหลดครั้งเดียวผ่าน cache เดียวกับ AI — ไม่ยิงซ้ำทุก render)
+  const [catalog, setCatalog] = useState<Product[]>([])
 
   const stallTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const [chatVisible, setChatVisible] = useState(false)
@@ -248,10 +254,29 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
   // ZERO-FAKE (closure 2026-10-18): แสดงเฉพาะเมื่อ server บังคับใช้กฎ free-shipping
   // จริงเท่านั้น (delivery.freeShippingEnforced) — ห้ามมั่วว่า "ส่งฟรี" ทั้งที่
   // compute_delivery_fee ยังคิดค่าส่งตาม zone เสมอ
+  // R199: เปิดตลอดเมื่อกฎเปิดใช้อยู่ + ตะกร้ามีของ (ครบยอด/ว่าง = ปิดตัวเองใน evaluateUpsell)
+  // และเชียร์เฉพาะเมนูจริงจากแคตตาล็อก (pickFreeShippingSuggestion) — ห้ามคิดชื่อเมนูเอง
   useEffect(() => {
     if (!delivery.freeShippingEnforced) return
-    evaluateUpsell(cartTotal, delivery.freeShippingThreshold)
-  }, [cartTotal, delivery.freeShippingThreshold, delivery.freeShippingEnforced, evaluateUpsell])
+    if (cartTotal <= 0) {
+      evaluateUpsell(cartTotal, delivery.freeShippingThreshold, null)
+      return
+    }
+    if (catalog.length === 0) {
+      let alive = true
+      void getCachedProducts()
+        .then((prods) => { if (alive) setCatalog(prods) })
+        .catch(() => undefined)
+      // ระหว่างรอแคตตาล็อก = เชียร์ยอดขาดอย่างเดียว (ไม่แต่งชื่อเมนู)
+      evaluateUpsell(cartTotal, delivery.freeShippingThreshold, null)
+      return () => { alive = false }
+    }
+    const remaining = delivery.freeShippingThreshold - cartTotal
+    const suggestion = remaining > 0
+      ? pickFreeShippingSuggestion(catalog, new Set(cartItems.map((i) => i.product.id)), remaining)
+      : null
+    evaluateUpsell(cartTotal, delivery.freeShippingThreshold, suggestion)
+  }, [cartTotal, cartItems, catalog, delivery.freeShippingThreshold, delivery.freeShippingEnforced, evaluateUpsell])
 
   // Stage 3 — scroll-stall micro-hook: >5s without scrolling on the pre-order grid.
   useEffect(() => {

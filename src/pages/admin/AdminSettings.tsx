@@ -342,8 +342,8 @@ export function AdminSettings() {
       <div className="card" data-focus-key="delivery_zones">
         <div className="flex items-center justify-between">
           <div className="text-sm">
-            <div className="font-semibold">🚚 ค่าส่ง/โซน</div>
-            <div className="text-xs text-brand-muted">จัดการโซนและอัตราค่าส่งที่ศูนย์ขนส่ง</div>
+            <div className="font-semibold">🚚 ค่าส่ง/โซน + ตั้งค่าขนส่ง</div>
+            <div className="text-xs text-brand-muted">จัดการโซน อัตราค่าส่ง เงื่อนไขส่งฟรี และ Bite Drive ที่ศูนย์ขนส่ง (แท็บ “ตั้งค่าขนส่ง”)</div>
           </div>
           <Link to="/admin/delivery" className="btn btn-outline btn-sm">ไปที่ศูนย์ขนส่ง</Link>
         </div>

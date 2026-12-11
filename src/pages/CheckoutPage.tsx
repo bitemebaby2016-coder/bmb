@@ -373,6 +373,8 @@ export function CheckoutPage() {
           dropoffLongitude: deliveryAddress.longitude,
           deliveryMethod: 'self_delivery',
           itemsCount: itemCount,
+          // R199: ส่งยอดรวมสินค้าไปด้วย — ครบเกณฑ์ส่งฟรีที่แอดมินตั้ง (enforced) server คืน 0 ให้ตรงกับตอนสร้างออเดอร์ถาวร
+          subtotal,
           distanceKm: haversineDistanceKm(
             KITCHEN_POINT.latitude, KITCHEN_POINT.longitude,
             deliveryAddress.latitude as number, deliveryAddress.longitude as number,
@@ -389,7 +391,7 @@ export function CheckoutPage() {
       active = false
       if (feeTimerRef.current) clearTimeout(feeTimerRef.current)
     }
-  }, [deliveryAddress.latitude, deliveryAddress.longitude, itemCount, customer, feeRetry, fulfillment])
+  }, [deliveryAddress.latitude, deliveryAddress.longitude, itemCount, subtotal, customer, feeRetry, fulfillment])
 
   // order_policy display values (cutoff_hours = ปิดรอบพรีออเดอร์ ก่อนส่ง — โชว์/mirror ฝั่ง client).
   useEffect(() => {

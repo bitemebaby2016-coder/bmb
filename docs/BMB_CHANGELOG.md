@@ -17,6 +17,16 @@
 
 ---
 
+## R199 — 2026-12-11 — ส่งฟรีครบยอดบังคับใช้จริง + ศูนย์ขนส่งรวมตั้งค่าขนส่ง + ไบท์เชียร์เมนูจริง
+- **สถานะ:** CODE_CLOSED (client+shared+migration) · LIVE_TEST_PENDING — **ต้อง apply migration 255 ก่อนเปิด enforced**
+- **ที่มา:** Owner สั่ง: (1) สเตจอัพเซลของไบท์ต้องทำ เปิดตลอดเมื่อใช้อยู่ (ปิดเองเมื่อครบ/ว่าง) แต่ต้องเชียร์เมนูจริงในร้าน ห้ามคิดเอง (เดิมข้อความสำเร็จรูป "รับขนมหวานเพิ่ม…" แต่งเมนูเอง) (2) กฎครบ 199 ส่งฟรี ทำให้บังคับใช้จริง + ตั้งโดยแอดมินได้ (บอกตำแหน่ง UI) (3) รวมตั้งค่าขนส่งทั้งหมดไว้ศูนย์ขนส่งผูกกัน
+- **แก้ก้อนเซิร์ฟเวอร์:** migration `255_free_shipping_enforced.sql` — `compute_delivery_fee` +`p_subtotal` (waiver เป็น 0 เมื่อ enforced=true และยอดรวมก่อนส่วนลดถึงเกณฑ์ หลัง radius gate) + RPC preview ส่งต่อ + `create_order_with_items_core` ส่ง `v_subtotal` · signature เก่า drop หลังสร้างใหม่ (caller 6 อาร์ก resolve ตัวใหม่ที่มี default ได้) · client preview (`fetchServerDeliveryFee`/`CheckoutPage`) ส่งยอดตะกร้าให้ตรงตอนสั่งจริง
+- **แก้ศูนย์ขนส่ง:** แท็บใหม่ "ตั้งค่าขนส่ง" เป็นแท็บแรกของ DeliveryHub (`/admin/delivery?tab=policy`) — ฟอร์ม `delivery_policy` ชุดเดียวที่ระบบอ่าน: ยอดขั้นต่ำส่งฟรี + สวิตช์บังคับใช้ (มีคำเตือนยืนยัน) + Bite Drive (เปิด/ปิด, รัศมี, ส่วนเพิ่มชั้น 2) บันทึกแบบ merge ไม่ทับคีย์อื่น · โซน/รอบ/Dispatch/เส้นทางอยู่แท็บเดิมในหน้าเดียวกันแล้ว · AdminSettings การ์ดชี้มาศูนย์ขนส่งพร้อมข้อความใหม่
+- **แก้ไบท์ Stage 2:** เปิดตลอดเมื่อ enforced + มีของในตะกร้า (ครบยอด/ว่าง = ปิดตัวเองเหมือนเดิม) และเชียร์จากแคตตาล็อกจริงเท่านั้น (`pickFreeShippingSuggestion`: ขายอยู่/ไม่อยู่ในตะกร้า ราคา>0 — เอาชิ้นถูกสุดที่ปิดยอดขาดได้ใน 1 ชิ้นก่อน ไม่มีก็เอาชิ้นแพงสุดดันยอด ไม่มีผู้สมัคร = บอกยอดขาดอย่างเดียว ไม่แต่งชื่อเมนู)
+- **เทส:** ใหม่ `r199DeliveryCenter.test.ts` (8: บังคับใช้ใน SQL/waiver อยู่หลัง radius/grant/drop เก่า/แท็บ+ฟอร์ม/UI ส่งยอด) + `biteAIStore` +7 (เลือกเมนูจริง/ไม่แต่งชื่อ/ปิดตัวเอง) · targeted upsell/delivery/mascot/checkout ผ่านหมด · lint/tsc สะอาด
+- **ไฟล์:** supabase/migrations/255_free_shipping_enforced.sql, src/components/admin/DeliveryPolicyPanel.tsx (ใหม่), src/components/admin/AdminHubs.tsx, src/pages/admin/AdminSettings.tsx, src/lib/deliveryFeeApi.ts, src/pages/CheckoutPage.tsx, src/stores/useBiteAIStore.ts, src/components/ai/BiteMascot.tsx (+ เทส 2 ไฟล์)
+- **LIVE_TEST_PENDING (Owner):** 1) `supabase db push` (migration 255) 2) ศูนย์ขนส่ง → ตั้งค่าขนส่ง: ใส่ยอด 199 + เปิดสวิตช์ส่งฟรี 3) ทดสอบสั่งจริงยอดถึงเกณฑ์ต้องได้ค่าส่ง 0฿ และไบท์เชียร์ชื่อเมนูจริง · หมายเหตุ: เกณฑ์วัดจากยอดรวมก่อนหักส่วนลดโปร
+
 ## R198 — 2026-12-11 — แถบ cross-sell ในตะกร้าไม่ชวนซื้อของฟรี (กลุ่มราคา 0฿)
 - **สถานะ:** CODE_CLOSED · client-only · LIVE_TEST_PENDING (Owner ทดสอบสด)
 - **ที่มา:** Owner ทดสอบสด R197 ผ่านแล้ว แต่ยังเห็นแถบ "ทานคู่กันอร่อยกว่า" ชวนซื้อกลุ่มน้ำจิ้มฟรี ฿0 (ของแถมที่เอาไว้ในเมนู ไม่ควรเป็นอัพเซล) — วินิจฉัย: `AddonCrossSellStrip` รับแอดออนทุกกลุ่มที่ผ่านสวิตช์ cross_sell/allowlist รวมถึงกลุ่มราคาประสิทธิผล 0฿

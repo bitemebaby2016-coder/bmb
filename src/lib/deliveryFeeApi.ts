@@ -52,6 +52,8 @@ export async function fetchServerDeliveryFee(params: {
   deliveryMethod?: string
   itemsCount?: number
   distanceKm?: number | null
+  /** R199: ยอดรวมสินค้า (ก่อนส่วนลด) — server ตัดค่าส่งเป็น 0 เมื่อถึงเกณฑ์ส่งฟรีที่แอดมินตั้ง (enforced) */
+  subtotal?: number | null
   kitchen?: { latitude: number; longitude: number }
 }): Promise<DeliveryFeeQuote> {
   try {
@@ -61,6 +63,7 @@ export async function fetchServerDeliveryFee(params: {
       p_delivery_method: params.deliveryMethod ?? 'self_delivery',
       p_items_count: params.itemsCount ?? 1,
       p_distance_km: params.distanceKm ?? null,
+      p_subtotal: params.subtotal ?? null,
     })
     if (!error && data && typeof (data as { delivery_fee: number }).delivery_fee === 'number') {
       return { delivery_fee: (data as { delivery_fee: number }).delivery_fee, source: 'server' }

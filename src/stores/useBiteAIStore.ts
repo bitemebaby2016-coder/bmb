@@ -19,6 +19,56 @@ export type BiteAction = 'EXECUTE_ADD_TO_CART' | 'NONE'
 export interface UpsellInfo {
   remaining: number
   message: string
+  /** R199: เมนูจริงจากแคตตาล็อกที่ไบท์เชียร์ (ไม่มีสินค้าแนะนำได้ = ไม่มีฟิลด์นี้ — ห้ามคิดชื่อเมนูเองเด็ดขาด) */
+  suggestion?: FreeShippingSuggestion | null
+}
+
+/** R199: เมนูจริงที่ไบท์เชียร์ดันยอดให้ถึงเกณฑ์ส่งฟรี (จากแคตตาล็อกเท่านั้น) */
+export interface FreeShippingSuggestion {
+  id: string
+  name: string
+  price: number
+}
+
+interface SuggestionCandidate {
+  id: string
+  name: string
+  price?: number | null
+  promo_price?: number | null
+  is_available?: boolean | null
+  archived?: boolean | null
+}
+
+function effectivePrice(p: SuggestionCandidate): number {
+  const promo = Number(p.promo_price)
+  if (Number.isFinite(promo) && promo > 0) return promo
+  const base = Number(p.price)
+  return Number.isFinite(base) ? base : 0
+}
+
+/**
+ * R199 (Owner 2026-12-11): เลือกเมนูจริงจากแคตตาล็อกมาเชียร์ให้ถึงเกณฑ์ส่งฟรี — ห้ามคิดเอง
+ * กติกา: ขายอยู่ (is_available, ไม่ archived) · ยังไม่อยู่ในตะกร้า · ราคา > 0 ·
+ * ลำดับ: ชิ้นที่ราคาถูกที่สุดที่ปิดยอดขาดได้ในชิ้นเดียว (price >= remaining) ก่อน ·
+ * ไม่มีชิ้นเดียวปิดได้ → ชิ้นราคาสูงสุด (ดันยอดเข้าใกล้เกณฑ์ที่สุด) · ไม่มีผู้สมัครเลย = null
+ */
+export function pickFreeShippingSuggestion(
+  products: ReadonlyArray<SuggestionCandidate>,
+  cartIds: ReadonlySet<string>,
+  remaining: number,
+): FreeShippingSuggestion | null {
+  const cands = (products || [])
+    .filter((p) => p && p.id && !cartIds.has(p.id) && p.is_available !== false && !p.archived)
+    .map((p) => ({ id: p.id, name: p.name, price: effectivePrice(p) }))
+    .filter((p) => p.price > 0 && p.name.trim().length > 0)
+  if (cands.length === 0) return null
+  const closes = cands.filter((p) => p.price >= remaining).sort((a, b) => a.price - b.price)
+  if (closes.length > 0) return closes[0]
+  return [...cands].sort((a, b) => b.price - a.price)[0]
+}
+
+function fmtBaht(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2)
 }
 
 interface BiteAIStore {
@@ -38,8 +88,9 @@ interface BiteAIStore {
 
   /** Fire on the user's first click/interaction (enables Web Audio greeting). */
   firstInteraction: () => void
-  /** Stage 2 — compute an upsell prompt when cartTotal > 0 AND cartTotal < freeShippingThreshold. */
-  evaluateUpsell: (cartTotal: number, freeShippingThreshold: number) => void
+  /** Stage 2 — compute an upsell prompt when cartTotal > 0 AND cartTotal < freeShippingThreshold.
+   *  R199: suggestion = เมนูจริงจากแคตตาล็อกที่ไบท์เชียร์ (pickFreeShippingSuggestion) — ไม่มี = ข้อความบอกยอดขาดอย่างเดียว */
+  evaluateUpsell: (cartTotal: number, freeShippingThreshold: number, suggestion?: FreeShippingSuggestion | null) => void
   /** Stage 3 — micro-hook fired when the user stalls on the pre-order grid. */
   triggerMicroHook: (quotaLabel: string) => void
   /** Stage 4 — open full-screen chat with a piped UI-context prompt. */
@@ -66,18 +117,23 @@ export const useBiteAIStore = create<BiteAIStore>((set) => ({
   firstInteraction: () =>
     set((state) => (state.greetingPlayed ? state : { greetingPlayed: true })),
 
-  evaluateUpsell: (cartTotal, freeShippingThreshold) => {
+  evaluateUpsell: (cartTotal, freeShippingThreshold, suggestion) => {
     // Only show upsell when customer has items in cart
     if (cartTotal > 0) {
       if (cartTotal < freeShippingThreshold) {
         const remaining = freeShippingThreshold - cartTotal
+        // R199: เชียร์เมนูจริงจากแคตตาล็อกเท่านั้น (ห้ามคิดชื่อเมนูเอง) — ไม่มีผู้สมัคร = บอกยอดขาดอย่างเดียว
+        const message = suggestion
+          ? `อีก ${fmtBaht(remaining)} บาทส่งฟรีเลยครับ · เพิ่ม ${suggestion.name} ฿${fmtBaht(suggestion.price)} ไหมครับ 🍊`
+          : `อีก ${fmtBaht(remaining)} บาทก็ส่งฟรีแล้วครับผม 🍊`
         set({
           stage: 'personalization',
           upsell: {
             remaining,
-            message: `รับขนมหวานเพิ่มอีก ${remaining} บาท เพื่อรับสิทธิ์ส่งฟรีทันทีไหมครับ? 🍊`,
+            message,
+            suggestion: suggestion ?? null,
           },
-          bubble: `รับขนมหวานเพิ่มอีก ${remaining} บาท เพื่อรับสิทธิ์ส่งฟรีทันทีไหมครับ? 🍊`,
+          bubble: message,
         })
       } else {
         // Cart meets or exceeds free shipping threshold
