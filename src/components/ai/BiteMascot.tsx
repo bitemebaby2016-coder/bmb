@@ -21,7 +21,7 @@ import { GlassCard } from '@/components/ui/GlassCard'
 import { useBiteAIStore, pickFreeShippingSuggestion } from '@/stores/useBiteAIStore'
 import { useCartStore } from '@/store/cartStore'
 import { usePlatformConfig } from '@/config/platformConfig'
-// R199: แคตตาล็อกจริงสำหรับ Stage 2 — ไบท์เชียร์เฉพาะเมนูที่มีอยู่จริงในร้าน ห้ามคิดชื่อเมนูเอง
+// R199: แคตตาล็อกจริงสำหรับ Stage 2 — ไบ๊เชียร์เฉพาะเมนูที่มีอยู่จริงในร้าน ห้ามคิดชื่อเมนูเอง
 import { getCachedProducts } from '@/lib/productCache'
 import type { Product } from '@/types'
 import { loadMascotOverrides, getOverrideUrl, MASCOT_OVERRIDES_CHANGED_EVENT } from '@/lib/mascotService'

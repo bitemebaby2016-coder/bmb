@@ -26,6 +26,7 @@
 - **เทส:** ใหม่ `r199DeliveryCenter.test.ts` (8: บังคับใช้ใน SQL/waiver อยู่หลัง radius/grant/drop เก่า/แท็บ+ฟอร์ม/UI ส่งยอด) + `biteAIStore` +7 (เลือกเมนูจริง/ไม่แต่งชื่อ/ปิดตัวเอง) · targeted upsell/delivery/mascot/checkout ผ่านหมด · lint/tsc สะอาด
 - **ไฟล์:** supabase/migrations/255_free_shipping_enforced.sql, src/components/admin/DeliveryPolicyPanel.tsx (ใหม่), src/components/admin/AdminHubs.tsx, src/pages/admin/AdminSettings.tsx, src/lib/deliveryFeeApi.ts, src/pages/CheckoutPage.tsx, src/stores/useBiteAIStore.ts, src/components/ai/BiteMascot.tsx (+ เทส 2 ไฟล์)
 - **LIVE_TEST_PENDING (Owner):** 1) `supabase db push` (migration 255) 2) ศูนย์ขนส่ง → ตั้งค่าขนส่ง: ใส่ยอด 199 + เปิดสวิตช์ส่งฟรี 3) ทดสอบสั่งจริงยอดถึงเกณฑ์ต้องได้ค่าส่ง 0฿ และไบท์เชียร์ชื่อเมนูจริง · หมายเหตุ: เกณฑ์วัดจากยอดรวมก่อนหักส่วนลดโปร
+- **อัปเดตหลัง apply จริง:** Owner apply migration 255 แล้ว "ผ่านดี" + รัน gate ชุดเต็มเทียบโปรดักชั่นผ่านครบ: vitest **311 ไฟล์ / 3,529 เทสผ่านหมด** · lint ผ่าน (eslint + brandNameGuard — ระหว่างทางเจอ brandNameGuard จับการสะกดชื่อมาสคอตในไฟล์ R199 ว่า "ไบท์" ต้องเป็น "ไบ๊" แก้ครบ 7 จุดรวมข้อความหน้าจอแล้ว) · build (`tsc && vite build`) ผ่าน
 
 ## R198 — 2026-12-11 — แถบ cross-sell ในตะกร้าไม่ชวนซื้อของฟรี (กลุ่มราคา 0฿)
 - **สถานะ:** CODE_CLOSED · client-only · LIVE_TEST_PENDING (Owner ทดสอบสด)

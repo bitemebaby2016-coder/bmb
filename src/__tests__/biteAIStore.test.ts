@@ -46,7 +46,7 @@ describe('useBiteAIStore — 4-Stage Mascot Service', () => {
     expect(s.bubble).toContain('ส่งฟรี')
   })
 
-  // R199 (Owner 2026-12-11): ไบท์ต้องเชียร์เมนูจริงจากร้านเท่านั้น ห้ามคิดชื่อเมนูเอง
+  // R199 (Owner 2026-12-11): ไบ๊ต้องเชียร์เมนูจริงจากร้านเท่านั้น ห้ามคิดชื่อเมนูเอง
   it('Stage 2 R199: ข้อความเชียร์ใช้ชื่อเมนูจริงจากแคตตาล็อกที่ส่งมา ไม่แต่งชื่อเอง', () => {
     const sug = pickFreeShippingSuggestion(
       [
@@ -131,7 +131,7 @@ describe('R199 · pickFreeShippingSuggestion', () => {
     expect(pickFreeShippingSuggestion(cat, new Set(['a', 'b', 'c', 'g']), 5)).toBeNull()
   })
 
-  it('แคตตาล็อกว่าง = null (ไบท์จะไม่คิดชื่อเมนูเอง)', () => {
+  it('แคตตาล็อกว่าง = null (ไบ๊จะไม่คิดชื่อเมนูเอง)', () => {
     expect(pickFreeShippingSuggestion([], new Set(), 10)).toBeNull()
   })
 })

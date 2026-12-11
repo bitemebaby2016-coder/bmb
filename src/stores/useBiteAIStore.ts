@@ -19,11 +19,11 @@ export type BiteAction = 'EXECUTE_ADD_TO_CART' | 'NONE'
 export interface UpsellInfo {
   remaining: number
   message: string
-  /** R199: เมนูจริงจากแคตตาล็อกที่ไบท์เชียร์ (ไม่มีสินค้าแนะนำได้ = ไม่มีฟิลด์นี้ — ห้ามคิดชื่อเมนูเองเด็ดขาด) */
+  /** R199: เมนูจริงจากแคตตาล็อกที่ไบ๊เชียร์ (ไม่มีสินค้าแนะนำได้ = ไม่มีฟิลด์นี้ — ห้ามคิดชื่อเมนูเองเด็ดขาด) */
   suggestion?: FreeShippingSuggestion | null
 }
 
-/** R199: เมนูจริงที่ไบท์เชียร์ดันยอดให้ถึงเกณฑ์ส่งฟรี (จากแคตตาล็อกเท่านั้น) */
+/** R199: เมนูจริงที่ไบ๊เชียร์ดันยอดให้ถึงเกณฑ์ส่งฟรี (จากแคตตาล็อกเท่านั้น) */
 export interface FreeShippingSuggestion {
   id: string
   name: string
@@ -89,7 +89,7 @@ interface BiteAIStore {
   /** Fire on the user's first click/interaction (enables Web Audio greeting). */
   firstInteraction: () => void
   /** Stage 2 — compute an upsell prompt when cartTotal > 0 AND cartTotal < freeShippingThreshold.
-   *  R199: suggestion = เมนูจริงจากแคตตาล็อกที่ไบท์เชียร์ (pickFreeShippingSuggestion) — ไม่มี = ข้อความบอกยอดขาดอย่างเดียว */
+   *  R199: suggestion = เมนูจริงจากแคตตาล็อกที่ไบ๊เชียร์ (pickFreeShippingSuggestion) — ไม่มี = ข้อความบอกยอดขาดอย่างเดียว */
   evaluateUpsell: (cartTotal: number, freeShippingThreshold: number, suggestion?: FreeShippingSuggestion | null) => void
   /** Stage 3 — micro-hook fired when the user stalls on the pre-order grid. */
   triggerMicroHook: (quotaLabel: string) => void
