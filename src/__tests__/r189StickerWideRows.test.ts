@@ -80,8 +80,8 @@ function pageTexts(page: StickerOp[]): string[] {
 describe('R189-1 · แถวต่อติด ":" (ใช้ความกว้างเต็มใบ)', () => {
   it('312: ค่าแถวต่อเริ่ม x=52 (M+36) — แถวแรกยังอยู่หลังป้ายที่ x=186 (R194: ฟอนต์ 20px)', () => {
     const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
-    // R194: 312 ที่ 20px = 7 บรรทัด เกินโควตาใบเดียว → 2 ดวง (ไม่ลดขนาดตามคำสั่ง Owner)
-    expect(pages.length).toBe(2)
+    // R195: 312 ที่ 20px = 7 บรรทัด จบใบเดียวแบบตัด QR เหลือ Thank You (ไม่แบ่งดวง ไม่ลดขนาด)
+    expect(pages.length).toBe(1)
     const vals = pages[0].filter(
       (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.size === 20,
     )
@@ -90,11 +90,12 @@ describe('R189-1 · แถวต่อติด ":" (ใช้ความกว
     expect(olVals.some((o) => o.x === 16 + 170)).toBe(true) // แถวแรกหลังป้าย
   })
 
-  it('312: 20px แบ่ง 2 ดวงพร้อม QR ดวงท้าย (R194 ไม่ลดขนาด ไม่ตัด QR)', () => {
+  it('312: 20px จบใบเดียว Thank You ไม่มี QR (R195 ไม่ลดขนาด ไม่แบ่งดวง)', () => {
     const pages = stickerDrawPages(order312)
-    expect(pages.length).toBe(2)
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pageTexts(pages[pages.length - 1])).toContain('SCAN FOR MORE')
+    expect(pages.length).toBe(1)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pageTexts(pages[0])).toContain('Thank You for love ♥')
+    expect(pageTexts(pages[0])).not.toContain('SCAN FOR MORE')
     const f = stickerFormFields(order312)
     expect(f.orderListLines.length).toBeLessThanOrEqual(6)
   })
@@ -117,8 +118,8 @@ describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาว�
     expect(olSizes.has(20)).toBe(true)
   })
 
-  it('HTML ยาว (18 รายการ): หลายใบ · มี QR/SCAN ท้ายสุด (R194 ไม่ลดขนาด)', async () => {
-    // HTML ฟอนต์ = 7.5px เท่า ORDER ID ของ HTML (สเกลเดียว) — เนื้อหายาวจึงแบ่งใบแทนการลดตัว
+  it('HTML ยาว (18 รายการ): ใบเดียวแบบเปล่า ไม่มี QR/Thank You (R195 ตัดจบที่ [PAID])', async () => {
+    // HTML ฟอนต์ = 7.5px เท่า ORDER ID ของ HTML (สเกลเดียว) — 18 รายการ 9 บรรทัดจบใบเดียวแบบเปล่า
     const htmlSqueeze: PrintOrderData = {
       ...squeezeOrder,
       items: Array.from({ length: 18 }, (_, i) => ({
@@ -129,9 +130,11 @@ describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาว�
       total_amount: 180,
     }
     const html = await buildBmbStickerHtml(htmlSqueeze, new Date('2026-12-10T13:30:00+07:00'))
-    expect((html.match(/class="sheet"/g) || []).length).toBeGreaterThanOrEqual(2)
-    expect(html).toContain('>SCAN FOR MORE<')
-    expect(html).toContain('class="qrwrap"')
+    expect((html.match(/class="sheet"/g) || []).length).toBe(1)
+    expect(html).toContain('[PAID]')
+    expect(html).not.toContain('>SCAN FOR MORE<')
+    expect(html).not.toContain('class="qrwrap"')
+    expect(html).not.toContain('>Thank You for love ♥<')
     expect(html).not.toContain('f col squeeze')
   })
 

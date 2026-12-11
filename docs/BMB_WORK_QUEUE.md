@@ -177,6 +177,9 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R195 — หลักเลือกสติกเกอร์ 2 แบบ: จบใบเดียวก่อน (QR→Thank You→เปล่า) ค่อยแบ่งดวง — **CODE_CLOSED · LIVE_TEST_PENDING**
+> Owner ส่งรูป R194: 312 แบ่ง 2 ดวงดวงแรกว่างครึ่งใบ เสียสติกเกอร์ ("ดวงหลายบาท ลองเป็นม้วนแล้ว") เคลียร์หลัก: ฟอนต์ 20px ไม่ลดอีก พยายามจบในดวงเดียวมากที่สุด · planner ladder ใหม่: ใบเดียวมี QR → ตัด QR เหลือ Thank You ♥ → ตัด Thank You จบที่ [PAID] → ไม่ไหวจริงแบ่งดวง (ท้าย QR ก่อน ตัดเมื่อลดจำนวนดวงได้) · 312 = ใบเดียว Thank You (เดิม 2 ดวง) · targeted 16 ไฟล์ 130 ผ่าน · **LIVE_TEST_PENDING:** Owner พิมพ์ 312 ซ้ำต้องจบใบเดียวไม่มี QR · สั้นยังมี QR
+
 ## R194 — ฟอนต์ ORDER LIST ล็อก 20px เท่า ORDER ID (ไม่ลดขนาด) — **CODE_CLOSED · LIVE_TEST_PENDING (ทดลองตามคำสั่ง Owner)**
 > Owner พิมพ์สด R193 แล้วขนาดเท่าเดิม (19px) สั่งลอง OL = ฟอนต์ ORDER ID (20px) ไม่ต้องลดขนาด · `STICKER_PLAN_CANDIDATES` = สเกลเดียว 20px/30px/QR · ผล: สั้น/ทดสอบ = 20px ใบเดียว · 312 = 7 บรรทัดแบ่ง 2 ดวง QR ท้าย · NOTICE ยังยุบแถวได้ · targeted 18 ไฟล์ผ่าน · **LIVE_TEST_PENDING:** Owner พิมพ์จริงเทียบความรำคาญ "แบ่งดวง" vs "ตัวเล็ก" — ถ้าแบ่งดวงแย่กว่าสั่งกลับบันไดลดสเกลได้ (แก้ candidates จุดเดียว) · R193 ส่วนบันไดสเกลถูก supersede โดยรายการนี้ (planner/wrap/แผงรวมยังใช้ต่อทั้งหมด)
 

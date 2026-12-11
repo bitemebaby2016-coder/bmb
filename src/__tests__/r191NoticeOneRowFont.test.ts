@@ -70,14 +70,15 @@ function olOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
 }
 
 describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวงเดียว (ยุบ NOTICE ก่อนลดขนาดตัว)', () => {
-  it('312 + NOTICE 2 แถว: 20px เท่า ORDER ID แบ่ง 2 ดวง + QR ดวงท้าย + NOTICE เหลือ 1 แถว (R194)', () => {
+  it('312 + NOTICE 2 แถว: 20px จบใบเดียวตัด QR เหลือ Thank You + NOTICE 1 แถว (R195)', () => {
     const pages = stickerDrawPages(order312LongNotice, 0, STICKER_PX_H, new Date('2026-12-10T17:18:00+07:00'))
-    expect(pages.length).toBe(2)
+    expect(pages.length).toBe(1)
     const sizes = new Set(pages.flatMap((p) => olOps(p)).map((o) => o.size))
     expect(sizes.has(20)).toBe(true)
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
-    // NOTICE อยู่ดวงท้าย (มีส่วนท้ายครบ) — ยุบเหลือแถวเดียวตัด …
-    const last = pages[pages.length - 1]
+    // R195: จบใบเดียวแบบตัด QR — ไม่มี QR op แต่มี Thank You ♥ ท้าย [PAID]
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    const last = pages[0]
+    expect(last.some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
     const noticeLab = last.find(
       (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === 'NOTICE',
     )
@@ -93,12 +94,12 @@ describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวง�
     expect(noticeVals[0].text).toContain('…')
   })
 
-  it('HTML: 312 + NOTICE ยาว → 2 ใบที่ฟอนต์เท่า ORDER ID พร้อม QR ท้ายสุด (R194 ไม่ลดขนาด)', async () => {
+  it('HTML: 312 + NOTICE ยาว → ใบเดียว Thank You ไม่มี QR (R195 จบในดวงเดียวก่อน)', async () => {
     const html = await buildBmbStickerHtml(order312LongNotice, new Date('2026-12-10T17:18:00+07:00'))
-    expect((html.match(/class="sheet"/g) || []).length).toBe(2)
-    expect(html).toContain('class="qrwrap"')
-    expect(html).toContain('>SCAN FOR MORE<')
-    expect(html).not.toContain('f col compact')
+    expect((html.match(/class="sheet"/g) || []).length).toBe(1)
+    expect(html).toContain('Thank You for love ♥')
+    expect(html).not.toContain('class="qrwrap"')
+    expect(html).not.toContain('>SCAN FOR MORE<')
     expect(html).not.toContain('f col squeeze')
   })
 })

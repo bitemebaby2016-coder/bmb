@@ -95,16 +95,15 @@ describe('R188-1 · วัดความกว้างจริง (เต็�
   })
 })
 
-describe('R188-2 · 312 ที่ 20px (R194: แบ่ง 2 ดวง ไม่ลดขนาด ไม่ล้น)', () => {
-  it('stickerDrawPages = 2 ดวง · QR ดวงท้าย · ทุก op ในขอบ', () => {
+describe('R188-2 · 312 ที่ 20px (R195: จบใบเดียว Thank You ไม่ล้น)', () => {
+  it('stickerDrawPages = 1 ดวง · ไม่มี QR มี Thank You · ทุก op ในขอบ', () => {
     const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T10:30:00+07:00'))
-    expect(pages.length).toBe(2)
+    expect(pages.length).toBe(1)
     const rect = pages[0].find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
     expect(rect?.h).toBe(STICKER_PX_H)
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
-    // ดวงแรกมีเครื่องหมายต่อ · ดวงท้ายไม่มี
-    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(true)
-    expect(pageTexts(pages[pages.length - 1]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pageTexts(pages[0])).toContain('Thank You for love ♥')
+    expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
     for (const page of pages) {
       for (const op of page) {
         if (op.kind === 'text') expect(op.y).toBeLessThanOrEqual(STICKER_PX_H)

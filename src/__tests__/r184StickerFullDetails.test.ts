@@ -111,17 +111,18 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const joined = f.orderListLines.join('')
     expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่15')
     expect(joined).not.toContain('…')
-    // R194: 15 รายการที่ 20px ไม่ลดขนาด → แบ่ง 2 ดวง (เดิมบีบลงดวงเดียว) · ห้ามล้น/ยืดหน้าเหมือนเดิม
+    // R195: 15 รายการที่ 20px จบใบเดียวแบบตัด QR เหลือ Thank You (ไม่ลดขนาด ไม่แบ่งดวง) · ห้ามล้น/ยืดหน้า
     expect(stickerContentPageHeight(many)).toBe(STICKER_PX_H)
     const pages = stickerDrawPages(many)
-    expect(pages.length).toBe(2)
+    expect(pages.length).toBe(1)
     for (const page of pages) {
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // QR อยู่ดวงท้าย (ส่วนท้ายอยู่ที่นั่น) · ดวงแรกมีเครื่องหมายต่อ
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
-    expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(true)
+    // จบใบเดียวตัด QR: ไม่มี QR op · มี Thank You ♥ ท้าย [PAID] · ไม่มีเครื่องหมายต่อ
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pages[0].some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
+    expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(false)
   })
 
   it('HTML (printService): ทุกแอดออนอยู่ในสติกเกอร์ ไม่มี …', async () => {

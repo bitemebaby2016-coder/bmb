@@ -71,11 +71,12 @@ describe('R190 — ชั้นกลาง 18px (ใหญ่สุดที่
     expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
   })
 
-  it('ออเดอร์ขอบเส้น: 20px เท่า ORDER ID แบ่ง 2 ดวง · QR ดวงท้าย (R194 ไม่ลดขนาด)', () => {
+  it('ออเดอร์ขอบเส้น: 20px จบใบเดียว Thank You (ตัด QR) · ฟอนต์ไม่ลด (R195)', () => {
     const pages = stickerDrawPages(borderline, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
-    expect(pages.length).toBe(2)
+    expect(pages.length).toBe(1)
     const sizes = new Set(pages.flatMap((p) => olValueOps(p)).map((o) => o.size))
     expect(sizes.has(20)).toBe(true)
-    expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pages[0].some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
   })
 })

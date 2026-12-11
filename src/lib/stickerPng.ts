@@ -136,9 +136,18 @@ export interface StickerPlanOpts {
   fontPxForScale?: (scale: number, pixelFontPx: number) => number
 }
 /**
- * R193: ผลวางแผน layout ของออเดอร์นี้ (PNG/HTML อ่านชุดเดียวกัน) —
- * scale/fontPx/rowPx = สเกลที่เลือก · rows = เส้น ORDER LIST ทั้งออเดอร์ (วัดจริงที่สเกลนั้น)
- * noticeRows/noticeLines = NOTICE ที่จะวาด · pages/pageLines = แบ่งดวงแล้ว · hasQr = มีบล็อก QR
+ * R195 (Owner 2026-12-10): โหมดจบของดวงสุดท้าย/ดวงเดียว — เรียงจากดีสุดไปประหยัด:
+ * - 'qr': มีบล็อก QR + SCAN FOR MORE เต็ม (มาตรฐาน)
+ * - 'thanks': ตัด QR เหลือบรรทัด "Thank You for love ♥" หลัง [PAID] (ประหยัด 1 ดวงเมื่อเนื้อหายาว)
+ * - 'bare': ตัด QR และ Thank You ด้วย จบที่ [PAID] เลย (ประหยัดสุดเมื่อยาวใกล้ขอบ)
+ */
+export type StickerBottomMode = 'qr' | 'thanks' | 'bare'
+
+/**
+ * R193/R195: ผลวางแผน layout ของออเดอร์นี้ (PNG/HTML อ่านชุดเดียวกัน) —
+ * scale/fontPx/rowPx = สเกลที่เลือก (R195: 20px ตายตัว) · rows = เส้น ORDER LIST ทั้งออเดอร์
+ * (วัดจริงที่สเกลนั้น) · noticeRows/noticeLines = NOTICE ที่จะวาด · pages/pageLines = แบ่งดวงแล้ว
+ * bottomMode/hasQr/hasThankYou = วิธีจบดวงท้ายที่แผนเลือก (QR ก่อน → Thank You → เปล่า)
  */
 export interface StickerPlan {
   scale: number
@@ -148,6 +157,8 @@ export interface StickerPlan {
   noticeRows: number
   pages: number
   hasQr: boolean
+  hasThankYou: boolean
+  bottomMode: StickerBottomMode
   notes: string[]
   noticeLines: string[]
   pageLines: string[][]
@@ -158,7 +169,7 @@ function buildStickerPageOps(
   f: StickerFormFields,
   olLines: string[],
   opts: { continuationHeader: boolean; withBottom: boolean; padToFour: boolean },
-  layout: { fontPx: number; rowPx: number; noticeLines: string[]; hasQr: boolean },
+  layout: { fontPx: number; rowPx: number; noticeLines: string[]; hasQr: boolean; hasThankYou: boolean },
   off: number,
   face: number,
 ): StickerOp[] {
@@ -294,10 +305,12 @@ function buildStickerPageOps(
   }
 
   const contentBottom = y + 16 + off // y = แถว [PAID] (baseline) + ใต้ baseline เล็กน้อย (+ offset ที่เลื่อนไปแล้ว)
-  if (!layout.hasQr) {
-    // R189/R194: ทางไม่มี QR (ตัดบล็อก QR ทั้งก้อน เหลือขอบคุณขนาด SCAN FOR MORE 24px ♥ วาดได้จริง
-    // แทน emoji 💕) — R194 ล็อกสเกล 20px มี QR เสมอ ทางนี้เก็บไว้เป็นโครงเดิม ไม่ถูกใช้ในขณะนี้
+  if (!layout.hasQr && layout.hasThankYou) {
+    // R189/R195: ตัด QR เหลือขอบคุณขนาดเท่า SCAN FOR MORE เดิม (24px) — ♥ คือหัวใจที่ฟอนต์เครื่องพิมพ์วาดได้จริง
+    // (emoji 💕 จะกลายเป็นกล่องดำบนกระดาษ) · ใช้เมื่อเนื้อหายาวจน QR จบใบเดียวไม่ได้แต่ Thank You พอ
     ops.push({ kind: 'text', x: cx, y: contentBottom + 22, text: 'Thank You for love ♥', size: 24, weight: 800, align: 'center', noStroke: true })
+  } else if (!layout.hasQr) {
+    // R195 bare: ตัด QR และ Thank You ด้วย — จบที่ [PAID] บรรทัดสุดท้าย (เนื้อหายาวขอบจริง) ไม่วาดอะไรเพิ่ม
   } else {
   // บล็อก QR + ข้อความ (bottom) — R66: จบที่ขอบล่าง ~5% ของหน้า (bottomReserve)
   // N-6c (Owner 2026-11-05 "ปริ้นทับซ้อนกัน ตรง PAID / QR CODE SCAN FOR MORE"):
@@ -346,15 +359,20 @@ function buildStickerPageOps(
 function olCapacities(
   rowPx: number,
   noticeRows: number,
-  hasQr: boolean,
+  bottomMode: StickerBottomMode,
   off: number,
   face: number,
 ): { single: number; first: number; continuation: number; middle: number } {
   const reserve = Math.round(face * STICKER_BOTTOM_PCT)
   const QR_MIN = 55
-  // baseline ของ [PAID] สูงสุดที่ส่วนท้ายยังลงหน้าดวงได้พอดี (มี QR: QR ขั้นต่ำ+ช่องว่าง+ขอบล่าง 5% ·
-  // ไม่มี QR (บีบสุด): จองแค่บรรทัด Thank You + ขอบล่างปลอดภัย 72px)
-  const maxPaidY = hasQr ? face - reserve - 6 - QR_MIN - 16 - off : face - 72 - off
+  // baseline ของ [PAID] สูงสุดที่ส่วนท้ายยังลงหน้าดวงได้พอดีตามโหมดจบ (R195):
+  // - qr: QR ขั้นต่ำ+ช่องว่าง+ขอบล่าง 5% · thanks: จองบรรทัด Thank You+ขอบปลอดภัย 72px ·
+  // - bare: ตัดทั้ง QR/ThankYou — เหลือแค่ใต้ baseline ของ [PAID] + ขอบปลอดภัย 20px
+  const maxPaidY = bottomMode === 'qr'
+    ? face - reserve - 6 - QR_MIN - 16 - off
+    : bottomMode === 'thanks'
+      ? face - 72 - off
+      : face - 20 - off
   const firstOlY = M + 90 + ROW * 5 // Date·Mode·Service·Shift·ORDER ID = 5 แถวก่อน ORDER LIST
   const contOlY = M + 26 + rowPx // R187 ดวงต่อ: บรรทัดหัวไร้โลโก้ (M+26) → ORDER LIST แถวถัดไป
   const noticeSpan = ROW * Math.max(1, noticeRows)
@@ -374,12 +392,14 @@ function olCapacities(
 // (R193: รวมเข้า olCapacities แล้ว)
 
 /**
- * R193 (Owner 2026-12-10): planner วางแผน layout ของออเดอร์ — วัดความกว้างจริงแล้วเลือกสเกล
- * ใหญ่สุดที่ "ลงดวงเดียวได้" (ลอง NOTICE เต็มแถวก่อน ยุบ NOTICE เหลือ 1 แถวที่สเกลเดิมก่อนลดตัว)
- * R194: ฟอนต์ล็อก 20px เท่า ORDER ID ไม่ลดสเกล — ลอง NOTICE เต็มแถวก่อน ยุบเหลือ 1 แถว
- * ที่ 20px เดิมถ้าไม่พอ แล้วจึงแบ่งหลายดวงไร้รอยต่อที่ 20px นั้น (QR อยู่ดวงสุดท้าย)
+ * R193 (Owner 2026-12-10): planner วางแผน layout ของออเดอร์ — วัดความกว้างจริงแล้วเลือกวิธีจบที่ลงดวงได้
+ * R194: ฟอนต์ล็อก 20px เท่า ORDER ID ไม่ลดสเกล
+ * R195 (Owner 2026-12-10): หลักเลือกมี 2 แบบ — (1) พยายามจบในดวงเดียวก่อนเสมอ ที่ 20px:
+ *   มี QR (NOTICE เต็ม→ยุบ 1 แถว) → ตัด QR เหลือ Thank You ♥ → ตัด Thank You ด้วย จบที่ [PAID]
+ *   (2) ไม่ไหวจริง ๆ (เกินโควตาใบเดียวแบบเปล่า) ค่อยแบ่งหลายดวงที่ 20px — ดวงท้ายมี QR ก่อน
+ *   ถ้ายังต้องแบ่งต่ออีกค่อยตัด QR ดวงท้ายเหลือ Thank You/เปล่าเพื่อลดจำนวนดวง
  * (ดวงต้น/กลางเต็มศักยภาพ + "(มีต่อดวงหน้า)" · ดวงต่อไม่มีโลโก้ · ส่วนท้ายอยู่ดวงสุดท้ายเท่านั้น)
- * — ห้ามล้นดวง ห้ามตัดข้อความ (ORDER LIST) ห้ามยืดหน้า · pure (measurer inject ได้ — เทสใช้ stub)
+ * — ห้ามล้นดวง ห้ามตัดข้อความ (ORDER LIST) ห้ามยืดหน้า ห้ามลดฟอนต์ · pure (measurer inject ได้)
  */
 export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {}): StickerPlan {
   const at = opts.at ?? Date.now()
@@ -401,6 +421,7 @@ export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {})
     noticeRows: number,
     noticeLines: string[],
     pageLines: string[][],
+    bottomMode: StickerBottomMode,
   ): StickerPlan => ({
     scale: cand.scale,
     fontPx: cand.fontPx,
@@ -408,11 +429,13 @@ export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {})
     rows,
     noticeRows,
     pages: pageLines.length,
-    hasQr: cand.qr,
+    hasQr: bottomMode === 'qr',
+    hasThankYou: bottomMode === 'thanks',
+    bottomMode,
     notes: [
       `สเกล ${cand.fontPx}px`,
       `NOTICE ${noticeRows} แถว`,
-      cand.qr ? 'มี QR' : 'ไม่มี QR (บีบสุด)',
+      bottomMode === 'qr' ? 'มี QR' : bottomMode === 'thanks' ? 'ไม่มี QR (Thank You ♥)' : 'ไม่มี QR/ThankYou',
       pageLines.length > 1 ? `แบ่ง ${pageLines.length} ดวง` : 'ลงดวงเดียว',
     ],
     noticeLines,
@@ -420,43 +443,52 @@ export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {})
     // R194: สเกลเดียว = ฐาน (20px) — ลงดวงเดียว (สั้น) จองขั้นต่ำ 4 แถวเหมือนเดิมทุกกรณี
     padToFour: pageLines.length === 1,
   })
-  for (const cand of STICKER_PLAN_CANDIDATES) {
-    const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
-    // R193/R194: ลอง NOTICE เต็มแถวก่อน ถ้าไม่พอจึงยุบเหลือ 1 แถวที่ขนาดเดิม (ไม่ลดฟอนต์)
-    // ขั้นไม่มี QR (อนาคต): NOTICE แถวเดียวเสมอ
-    const noticeOptions = cand.qr ? [...new Set([noticeRowsFull, 1])] : [1]
+  const cand = STICKER_PLAN_CANDIDATES[0]
+  const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
+  const noticeLinesFor = (nr: number) => (nr === noticeRowsFull
+    ? noticeFull
+    : wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 1))
+  // R195 แบบที่ 1 — จบในดวงเดียวก่อนเสมอ (ฟอนต์ไม่ลด): QR → Thank You → เปล่า
+  // ในแต่ละโหมดลอง NOTICE เต็มแถวก่อน แล้วจึงยุบ NOTICE เหลือ 1 แถวที่ขนาดเดิม
+  const noticeOptions = [...new Set([noticeRowsFull, 1])]
+  const bottomModes: StickerBottomMode[] = ['qr', 'thanks', 'bare']
+  for (const mode of bottomModes) {
     for (const nr of noticeOptions) {
-      const caps = olCapacities(cand.rowPx, nr, cand.qr, off, face)
+      const caps = olCapacities(cand.rowPx, nr, mode, off, face)
       if (rows.length <= caps.single) {
-        const noticeLines = nr === noticeRowsFull
-          ? noticeFull
-          : wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 1)
-        return finish(cand, rows, nr, noticeLines, [rows])
+        return finish(cand, rows, nr, noticeLinesFor(nr), [rows], mode)
       }
     }
   }
-  // R194: ไม่ลงดวงเดียวที่ 20px → แบ่งหลายดวงที่ขนาดเดิม (NOTICE แถวเดียว · QR อยู่ดวงสุดท้าย)
-  const cand = STICKER_PLAN_CANDIDATES[STICKER_PLAN_CANDIDATES.length - 1]
-  const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
-  const caps = olCapacities(cand.rowPx, 1, cand.qr, off, face)
+  // R195 แบบที่ 2 — ไม่ไหวจริง ๆ ค่อยแบ่งหลายดวงที่ 20px (NOTICE แถวเดียวบนดวงท้าย):
+  // ดวงท้ายเลือกโหมดจากเนื้อหาที่เหลือ — มี QR ก่อน ถ้าเหลือเยอะจน QR ไม่พอค่อย Thank You → เปล่า
+  // (ตัด QR/ThankYou ของดวงท้ายเฉพาะเมื่อช่วยลดจำนวนดวงได้จริง)
+  const capsQr = olCapacities(cand.rowPx, 1, 'qr', off, face)
+  const capsThanks = olCapacities(cand.rowPx, 1, 'thanks', off, face)
+  const capsBare = olCapacities(cand.rowPx, 1, 'bare', off, face)
   const pageLines: string[][] = []
   let idx = 0
+  let lastMode: StickerBottomMode = 'qr'
   while (idx < rows.length) {
     const remaining = rows.length - idx
     const isFirst = pageLines.length === 0
-    const lastCap = isFirst ? caps.single : caps.continuation
-    if (remaining <= lastCap || remaining <= 1) {
-      // ดวงสุดท้ายของชุด: ส่วนท้ายอยู่ที่นี่เท่านั้น (remaining<=1 = เคสขอบศักยภาพติดลบจาก offset ใหญ่)
+    // โควตาดวงสุดท้าย = แบบเปล่า (ใหญ่สุด) — เหลือไม่เกินนี้คือจบชุดนี้บนดวงนี้ได้เลย
+    const lastCapBare = isFirst ? capsBare.single : capsBare.continuation
+    if (remaining <= lastCapBare || remaining <= 1) {
+      // ดวงสุดท้าย: เลือกโหมดจบที่ดีที่สุดที่เนื้อหาเหลือลงได้ (QR → Thank You → เปล่า)
+      const lastCapQr = isFirst ? capsQr.single : capsQr.continuation
+      const lastCapThanks = isFirst ? capsThanks.single : capsThanks.continuation
+      lastMode = remaining <= lastCapQr ? 'qr' : remaining <= lastCapThanks ? 'thanks' : 'bare'
       pageLines.push(rows.slice(idx))
       break
     }
     // ดวงต้น/กลาง: เต็มศักยภาพของดวงนั้น แต่เว้นอย่างน้อย 1 บรรทัดให้ดวงสุดท้ายเสมอ (ห้ามกลืนหมด)
-    const capHere = isFirst ? caps.first : caps.middle
+    const capHere = isFirst ? capsQr.first : capsQr.middle
     const take = Math.max(1, Math.min(remaining - 1, capHere))
     pageLines.push(rows.slice(idx, idx + take))
     idx += take
   }
-  return finish(cand, rows, 1, wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 1), pageLines)
+  return finish(cand, rows, 1, noticeLinesFor(1), pageLines, lastMode)
 }
 
 /**
@@ -491,7 +523,7 @@ export function stickerDrawPages(
       withBottom: i === plan.pageLines.length - 1,
       padToFour: plan.padToFour,
     },
-    { fontPx: plan.fontPx, rowPx: plan.rowPx, noticeLines: plan.noticeLines, hasQr: plan.hasQr },
+    { fontPx: plan.fontPx, rowPx: plan.rowPx, noticeLines: plan.noticeLines, hasQr: plan.hasQr, hasThankYou: plan.hasThankYou },
     off,
     face,
   ))
