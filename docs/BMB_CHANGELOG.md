@@ -4,6 +4,16 @@
 
 ---
 
+## R202 — 2026-12-11 — ช่องลิงก์รูปแบนเนอร์ในฟอร์มสร้างโค้ดโปร วาง URL ได้ (ปลด readOnly + พรีวิวรูป)
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only · LIVE_TEST_PENDING (Owner วาง URL รูปแบนเนอร์บนไลฟ์)
+- **ที่มา:** Owner 2026-12-11 ทดสอบไลฟ์ R201 ส่งภาพฟอร์มสร้างโค้ดโปร: ช่อง "ลิงก์รูปแบนเนอร์ (จัดการรูปที่แท็บ สร้างเนื้อหา)" เคอร์เซอร์เข้าได้แต่ "มันวางลิ้งไม่ได้น่ะ" → ตรวจโค้ด: `PromotionsTab` input `promo-banner-image-url` มี prop `readOnly` ติดไว้ทั้งที่ผูก `onChange` (ContentTab ช่องเดียวกันแก้ไข/วางลิงก์ภายนอกได้ปกติ · ค่าบันทึกผ่าน `validatePromotionForm` trim → `upsertPromotion` อยู่แล้ว แค่แก้พิมพ์ไม่ได้)
+- **แก้:** `src/components/admin/PromotionsTab.tsx` — ลบ `readOnly` ออกจากช่องลิงก์รูปแบนเนอร์ (วาง URL/พิมพ์เองได้ทันที) + เปลี่ยน placeholder เป็น "ลิงก์รูปแบนเนอร์ (วาง URL รูปที่นี่ได้เลย)" + ข้อความกำกับชี้ว่าวางลิงก์ในช่องด้านบนได้เลย (จัดการที่แท็บสร้างเนื้อหายังทำได้เหมือนเดิม) + พรีวิว `<img>` จากลิงก์ (`promo-banner-preview`) เมื่อกรอกลิงก์ จะได้เช็คว่าลิงก์ใช้ได้ก่อนกดบันทึก
+- **เทส:** ใหม่ `r202PromoBannerLink.test.ts` (3: input ไม่มี readOnly + onChange/banner_image ผูกอยู่ + placeholder ชวนวาง URL / พรีวิวรูปเมื่อมีลิงก์ / ค่าบันทึกผ่าน validate+upsert ชุดเดิม) · gates: **vitest เต็ม 314 ไฟล์ / 3,545 ผ่าน · tsc 0 · lint OK · build OK**
+- **ไฟล์:** src/components/admin/PromotionsTab.tsx, src/__tests__/r202PromoBannerLink.test.ts (ใหม่)
+- **LIVE_TEST_PENDING (Owner):** hard-refresh → แท็บ 📈 ตั้งค่า → เปิดฟอร์มสร้าง/แก้โค้ด → วาง URL รูปแบนเนอร์ในช่อง "ลิงก์รูปแบนเนอร์" ต้องวางได้ + เห็นตัวอย่างรูป → บันทึก → รูปแสดงเป็นแบนเนอร์
+
+---
+
 ## R201 — 2026-12-11 — จุดสร้างโค้ดโปรกลับมาอยู่ในแท็บ 📈 รายงาน & ตั้งค่า + ยุบตารางเผยแพร่เป็น dropdown รายแถว
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF/API ใหม่) · LIVE_TEST_PENDING (Owner สร้างโค้ดทดสอบ + กางแถวเผยแพร่บนไลฟ์)
 - **ที่มา:** Owner 2026-12-11 เปิดไลฟ์ `/admin/marketing` แท็บ 📈 รายงาน & ตั้งค่า (เห็นแผง 💰 งบประมาณ & Kill Switch มาแล้ว) แต่หาที่ตั้งค่า/สร้างโค้ดโปรใหม่ไม่เจอ "จำได้มันเคยมี หายไปไหน เอามาไว้ในนี้" + สั่งยุบตารางคอลัมน์ โพสต์/สถานะ/เผยแพร่เมื่อ/Provider ID/ครั้งที่ยิง/ข้อผิดพลาด เป็น dropdown → ตรวจโค้ดจริง: จุดสร้างโค้ดคือ `PromotionsTab` ที่หน้า `/admin/marketing-promotions?tab=promotions` ส่วน `/admin/promotions` เป็น redirect และไม่มีในเมนูหลัก จึงมองไม่เห็นจากหน้านี้

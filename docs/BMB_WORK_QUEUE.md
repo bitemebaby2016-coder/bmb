@@ -177,6 +177,10 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R202 — ช่องลิงก์รูปแบนเนอร์ในฟอร์มโค้ดโปร วาง URL ได้ — **CODE_CLOSED · LIVE_TEST_PENDING**
+
+> Owner ทดสอบไลฟ์ R201: ช่อง "ลิงก์รูปแบนเนอร์" (testid `promo-banner-image-url`) วางลิงก์ไม่ได้ เพราะ input มี `readOnly` ทั้งที่ผูก onChange → ปลด readOnly ใน `PromotionsTab` (วาง URL/พิมพ์เองได้) + placeholder "วาง URL รูปที่นี่ได้เลย" + พรีวิวรูปเมื่อมีลิงก์ (`promo-banner-preview`) · gates: vitest เต็ม 314/3,545 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** วาง URL รูปในช่อง → ตัวอย่างรูปโผล่ → บันทึก → รูปขึ้นแบนเนอร์
+
 ## R201 — จุดสร้างโค้ดโปรกลับมาในแท็บ 📈 รายงาน & ตั้งค่า + ยุบตารางเผยแพร่เป็น dropdown — **CODE_CLOSED · LIVE_TEST_PENDING**
 
 > Owner หาที่สร้างโค้ดโปรไม่เจอบนไลฟ์ (จุดเดิม `/admin/promotions` redirect ไป `/admin/marketing-promotions?tab=promotions` และหลุดจากเมนูหลัก) → ฝัง `PromotionsTab` ตัวเดิมแบบ embedded ใน `/admin/marketing` แท็บ `report_settings` ต่อจากแผงงบ/Kill Switch (`PromotionCodesPanel`, testid `mk-promo-codes-panel`) สร้าง/แก้/พักใช้/ลบโค้ดได้ในหน้านี้เลย ไม่สร้าง CRUD ซ้ำ · ตารางเผยแพร่เปลี่ยนจากตารางกว้างเป็น dropdown รายแถว (`<details>` testid `mk-publish-row-*`) ปิด = เห็นชื่อ+สถานะ เปิด = เวลาเผยแพร่/Provider ID/ครั้งที่ยิง/ข้อผิดพลาด · gates: vitest เต็ม 313/3,542 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** เปิดแท็บ 📈 รายงาน & ตั้งค่า → สร้างโค้ดทดสอบแล้วใช้ที่ตะกร้า + กางแถวรายละเอียดการเผยแพร่ตรวจ Provider ID/ข้อผิดพลาด

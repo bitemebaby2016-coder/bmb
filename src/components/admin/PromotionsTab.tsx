@@ -270,15 +270,20 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
                 </div>
               </div>
             )}
+            {/* R202 (Owner): เดิมช่องนี้ readOnly — วางลิงก์/พิมพ์ URL รูปแบนเนอร์ไม่ได้เลย ปลดล็อกให้วางลิงก์เองได้ตรงนี้ (ช่องเดียวกันใน ContentTab แก้ไขได้อยู่แล้ว) */}
             <input
               className="input"
-              placeholder="ลิงก์รูปแบนเนอร์ (จัดการรูปที่แท็บ สร้างเนื้อหา)"
+              placeholder="ลิงก์รูปแบนเนอร์ (วาง URL รูปที่นี่ได้เลย)"
               value={form.banner_image}
               onChange={(e) => setForm({ ...form, banner_image: e.target.value })}
               data-testid="promo-banner-image-url"
-              readOnly
             />
-            <p className="text-xs text-brand-muted col-span-2">🖼 รูปแบนเนอร์/มาสคอตจัดการได้ที่แท็บ <b>📝 สร้างเนื้อหา</b> (อัปโหลด/เลือกจากคลังภาพ AI/ตั้งเป็น Floating Ad)</p>
+            <p className="text-xs text-brand-muted col-span-2">🖼 วางลิงก์รูปแบนเนอร์ในช่องด้านบนได้เลย (เห็นตัวอย่างด้านล่างเมื่อมีลิงก์) หรือจัดการรูป/มาสคอตที่แท็บ <b>📝 สร้างเนื้อหา</b> (อัปโหลด/เลือกจากคลังภาพ AI/ตั้งเป็น Floating Ad)</p>
+            {form.banner_image && (
+              <div className="col-span-2" data-testid="promo-banner-preview">
+                <img src={form.banner_image} alt="ตัวอย่างรูปแบนเนอร์" className="w-full h-32 object-cover rounded-xl border border-brand-border" />
+              </div>
+            )}
           </div>
           <div className="flex gap-3 mt-4">
             <button onClick={handleSave} className="btn btn-success">💾 บันทึก</button>
