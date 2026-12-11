@@ -15,6 +15,7 @@ import proxySrc from '../../supabase/functions/ai-proxy/index.ts?raw'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
+import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 
 describe('R144 — aiPolicy: image_ingredients task', () => {
   it('ACTIVE + vision primary (GLM 5.3 Flash) + bounded + ไม่ block', () => {
@@ -64,18 +65,18 @@ describe('R144 — image-gen: รับ ingredients/appearance เข้า prom
   })
 })
 
-describe('R144 — UI: ปุ่มสกัด + ช่องแก้ไข ทั้ง 2 หน้า', () => {
-  it('AdminMarketing + ContentTab มี mk-ref-ingredients + ใช้ useReferenceIngredients (R145)', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      // R145: ผ่าน shared hook (ไม่เรียก extractReferenceIngredients โดยตรงในหน้าแล้ว)
-      expect(src).toContain('useReferenceIngredients')
-      expect(src).toContain('shouldAutoExtract')
-      expect(src).toContain('mk-ref-ingredients')
-      expect(src).toContain('mk-ref-ingredients-btn')
-      expect(src).toContain('mk-ref-ingredients-input')
-      expect(src).toContain('mk-ref-appearance-input')
-      expect(src).toContain('ingredients:')
-      expect(src).toContain('appearance:')
-    }
+describe('R144 — UI: ปุ่มสกัด + ช่องแก้ไข (R200: ใน ImageStudioPanel ตัวเดียว)', () => {
+  it('ImageStudioPanel มี mk-ref-ingredients + ใช้ useReferenceIngredients (R145) · ทั้ง 2 หน้า render panel', () => {
+    expect(marketingSrc).toContain('<ImageStudioPanel')
+    expect(contentTabSrc).toContain('<ImageStudioPanel')
+    // R145: ผ่าน shared hook (ไม่เรียก extractReferenceIngredients โดยตรง)
+    expect(panelSrc).toContain('useReferenceIngredients')
+    expect(panelSrc).toContain('shouldAutoExtract')
+    expect(panelSrc).toContain('mk-ref-ingredients')
+    expect(panelSrc).toContain('mk-ref-ingredients-btn')
+    expect(panelSrc).toContain('mk-ref-ingredients-input')
+    expect(panelSrc).toContain('mk-ref-appearance-input')
+    expect(panelSrc).toContain('ingredients:')
+    expect(panelSrc).toContain('appearance:')
   })
 })

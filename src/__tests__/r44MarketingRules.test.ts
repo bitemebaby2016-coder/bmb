@@ -7,18 +7,23 @@
 
 import { describe, it, expect } from 'vitest'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
+import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import publishSrc from '../../supabase/functions/social-publish-worker/index.ts?raw'
 
 describe('R44 — เลือกรูปผสมได้สูงสุด 5 รูป (ยกเลิกกติกา gen-single ตามสั่งเจ้าของ 2026-11-20)', () => {
-  it('AdminMarketing: มีค่าคงที่ MAX_POST_IMAGES = 5 และ helper addImages', () => {
-    expect(marketingSrc).toContain('export const MAX_POST_IMAGES = 5')
+  it('MAX_POST_IMAGES = 5: ค่าคงที่อยู่ ImageStudioPanel (แหล่งเดียว R200) + AdminMarketing re-export และยังมี addImages สำหรับ Planner', () => {
+    expect(panelSrc).toContain('export const MAX_POST_IMAGES = 5')
+    expect(marketingSrc).toContain("export { MAX_POST_IMAGES } from '@/components/admin/ImageStudioPanel'")
     expect(marketingSrc).toContain('function addImages(')
+    expect(panelSrc).toContain('function addImages(')
   })
-  it('AdminMarketing: pickAiImage = toggle เลือก/เลิกเลือก (ไม่ใช่ setImages([url]) ทับชุด)', () => {
-    expect(marketingSrc).toContain('function pickAiImage(url: string)')
+  it('หน้า AdminMarketing: pickAiImage แบบ toggle (ไม่ส่ง albumPickMode=replace / ไม่ทับชุดด้วย setImages([url]))', () => {
+    expect(panelSrc).toContain('function pickAiImage(url: string)')
+    expect(panelSrc).toContain('if (prev.includes(url))')
+    expect(panelSrc).toContain('if (prev.length >= MAX_POST_IMAGES)')
+    expect(panelSrc).toContain("albumPickMode ?? 'toggle'")
+    expect(marketingSrc).not.toContain('albumPickMode="replace"')
     expect(marketingSrc).not.toContain('setImages([url])')
-    expect(marketingSrc).toContain('if (prev.includes(url))')
-    expect(marketingSrc).toContain('if (prev.length >= MAX_POST_IMAGES)')
   })
   it('AdminMarketing: ไม่มีตัวกรอง gen-single (R44 ถูกยกเลิก) — ส่ง images ทั้งชุด', () => {
     expect(marketingSrc).not.toContain('const genOnes = images.filter(isGenImage)')
@@ -29,41 +34,42 @@ describe('R44 — เลือกรูปผสมได้สูงสุด 5
     expect(marketingSrc).not.toContain('mk-images-gen-only')
     expect(marketingSrc).not.toContain('จะไม่ถูกแนบคู่กัน')
   })
-  it('AdminMarketing: อัลบั้ม AI โชว์สถานะ selected (ขอบสีแบรนด์ + ✓ + ปุ่ม "เลิก")', () => {
-    expect(marketingSrc).toContain('const isSelected = images.includes(a.url)')
-    expect(marketingSrc).toContain("isSelected ? 'border-2 border-brand-primary'")
-    expect(marketingSrc).toContain('isSelected && (')
-    expect(marketingSrc).toContain('isSelected ? \'เลิก\' : \'ใช้\'')
+  it('ImageStudioPanel: อัลบั้ม AI โชว์สถานะ selected (ขอบสีแบรนด์ + ✓ + ปุ่ม "เลิก")', () => {
+    expect(panelSrc).toContain('const isSelected = images.includes(a.url)')
+    expect(panelSrc).toContain("isSelected ? 'border-2 border-brand-primary'")
+    expect(panelSrc).toContain("isSelected && albumPickMode === 'toggle'")
+    expect(panelSrc).toContain("'เลิก' : 'ใช้'")
   })
   it('AdminMarketing: Planner จิ้มเมนู = append เข้าชุด (addImages) ไม่ทับชุดเดิม', () => {
-    expect(marketingSrc).toContain('if (p.image_url) {')
-    expect(marketingSrc).toContain('addImages([p.image_url!])')
+    expect(marketingSrc).toContain('addImages([p.image_url')
   })
-  it('AdminMarketing: Studio มีการ์ด "เลือกจากเมนูทั้งหมด" append เข้าชุดภาพโพสต์', () => {
-    expect(marketingSrc).toContain('mk-studio-menu-picker')
-    expect(marketingSrc).toContain('mk-studio-pick-')
-    expect(marketingSrc).toContain('addImages([p.image_url!])')
+  it('R200: การ์ดเลือกเมนูต้นแบบในขั้น ② (ImageStudioPanel) — ข้อความผู้ใช้ ไม่มีคำ dev "append"', () => {
+    expect(panelSrc).toContain('mk-studio-menu-picker')
+    expect(panelSrc).toContain('mk-studio-pick-')
+    expect(panelSrc).toContain('addImages([p.image_url])')
+    expect(panelSrc).toContain('เลือกเมนูต้นแบบจากเมนูทั้งหมด')
+    expect(panelSrc).not.toContain('append เข้าชุดภาพโพสต์')
   })
-  it('R79 (เจ้าของ 2026-11-20): Studio picker = แท็บหัวข้อเมนูจริง (buildHeadingGroups) · ครบทุกเมนู ไม่มีเพดาน 20', () => {
+  it('R79 (เจ้าของ 2026-11-20): Studio picker = แท็บหัวข้อเมนูจริง (buildHeadingGroups ใน panel) · ครบทุกเมนู ไม่มีเพดาน 20', () => {
     // ตัวจัดกลุ่มเดียวกับ /shop และ /menu — หัวข้อใหม่/เมนูใหม่ที่แอดมินเพิ่มอนาคตเข้าอัตโนมัติ
-    expect(marketingSrc).toContain('buildHeadingGroups(catalog, menuCategories)')
-    expect(marketingSrc).toContain('mk-studio-menu-tabs')
-    expect(marketingSrc).toContain('mk-studio-tab-${g.category.id}')
+    expect(panelSrc).toContain('buildHeadingGroups(catalog, menuCategories)')
+    expect(panelSrc).toContain('mk-studio-menu-tabs')
+    expect(panelSrc).toContain('mk-studio-tab-${g.category.id}')
     expect(marketingSrc).toContain('getProducts()')
     expect(marketingSrc).toContain('getCategories()')
     // ไม่มีเพดาน 20 รายการ (ข้อความเดิมถูกลบ) · เมนูไม่มีรูป = โชว์แต่กดไม่ได้ (🚫)
-    expect(marketingSrc).not.toContain('แสดง 20 รายการแรก')
-    expect(marketingSrc).not.toContain('.slice(0, 20)')
-    expect(marketingSrc).toContain('ยังไม่มีรูปในระบบ')
+    expect(panelSrc).not.toContain('แสดง 20 รายการแรก')
+    expect(panelSrc).not.toContain('.slice(0, 20)')
+    expect(panelSrc).toContain('ยังไม่มีรูปในระบบ')
   })
-  it('AdminMarketing: handleBrowseImage รับ multiple files + ย่อ 1080px/500KB + อัปขึ้น uploads/', () => {
-    expect(marketingSrc).toContain('multiple')
-    expect(marketingSrc).toContain('POST_IMAGE_MAX_SIDE')
-    expect(marketingSrc).toContain('POST_IMAGE_MAX_BYTES')
-    expect(marketingSrc).toContain('uploads/mk-')
+  it('ImageStudioPanel: handleBrowseImage รับ multiple files + ย่อ 1080px/500KB + อัปขึ้น uploads/', () => {
+    expect(panelSrc).toContain('multiple')
+    expect(panelSrc).toContain('POST_IMAGE_MAX_SIDE')
+    expect(panelSrc).toContain('POST_IMAGE_MAX_BYTES')
+    expect(panelSrc).toContain('uploads/mk-')
   })
-  it('AdminMarketing: ตัวนับภาพ "N/5" ในชุดภาพและ PostForm', () => {
-    expect(marketingSrc).toContain('แนบรูปแล้ว {images.length}/{MAX_POST_IMAGES} รูป')
+  it('ตัวนับภาพ "N/5" ในชุดภาพ (panel) และ PostForm (AdminMarketing)', () => {
+    expect(panelSrc).toContain('ชุดภาพปัจจุบัน {images.length}/{MAX_POST_IMAGES} รูป')
     expect(marketingSrc).toContain('แนบรูปแล้ว {props.images.length}/{MAX_POST_IMAGES} รูป')
   })
 })

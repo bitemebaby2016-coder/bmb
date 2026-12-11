@@ -6,6 +6,8 @@ import { googleMapsDirUrl, openMapsUrl, planMultiStopRoute, type PlanStop } from
 const read = (p: string) => fs.readFileSync(path.resolve(__dirname, '../..', p), 'utf8')
 const riderSrc = read('src/pages/RiderPwaPage.tsx')
 const marketingSrc = read('src/pages/admin/AdminMarketing.tsx')
+// R200: โค้ด browse/เจนภาพย้ายไป ImageStudioPanel (AdminMarketing render panel ตัวนี้)
+const panelSrc = read('src/components/admin/ImageStudioPanel.tsx')
 const feedSrc = read('src/components/home/MarketingFeedSection.tsx')
 const homeSrc = read('src/pages/HomePage.tsx')
 const migSrc = read('supabase/migrations/176_marketing_posts_anon_read.sql')
@@ -67,20 +69,21 @@ describe('R38 · ไรเดอร์: ส่งสำเร็จโชว์ 
 })
 
 describe('R38 · AI Studio: browse ไฟล์รูปเมนู → ชุดภาพเดียวกับ AI/แคตตาลอก', () => {
-  it('source: ปุ่ม + input file + upload bmb-images + ต่อเข้า images state', () => {
-    expect(marketingSrc).toContain('mk-browse-image')
-    expect(marketingSrc).toContain('mk-browse-input')
-    expect(marketingSrc).toContain('async function handleBrowseImage')
+  it('source: ปุ่ม + input file + upload bmb-images + ต่อเข้า images state (R200: ใน ImageStudioPanel ที่ AdminMarketing render)', () => {
+    expect(marketingSrc).toContain('<ImageStudioPanel')
+    expect(panelSrc).toContain('mk-browse-image')
+    expect(panelSrc).toContain('mk-browse-input')
+    expect(panelSrc).toContain('async function handleBrowseImage')
     // IMG-1 (Owner 2026-11-03 — requirement เปลี่ยน: ทุกภาพที่ระบบเอามาใช้ = ลดขนาดอัตโนมัติ):
     // เดิม assert `.upload(path, file` (raw) → ตอนนี้บังคับย่อ ก่อน upload (เข้มขึ้น ไม่ใช่อ่อนลง)
     // R92 (Owner 2026-11-09): บังคับ 300×300 + ≤100KB → compressToWebLimits (แทน downscaleImageFile เดิม)
     // โพสต์การตลาด (เจ้าของสั่ง 2026-11-20): ยาวสุด 1080px / ≤500KB
-    expect(marketingSrc).toContain('const sized = await compressToWebLimits(file, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_BYTES)')
-    expect(marketingSrc).toContain("storage.from('bmb-images').upload(path, sized")
-    expect(marketingSrc).toContain('addImages([')
-    expect(marketingSrc).toContain('type="file"')
-    expect(marketingSrc).toContain('accept="image/*"')
-    expect(marketingSrc).toContain('multiple') // รับหลายไฟล์พร้อมกัน
+    expect(panelSrc).toContain('const sized = await compressToWebLimits(file, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_BYTES)')
+    expect(panelSrc).toContain("storage.from('bmb-images').upload(path, sized")
+    expect(panelSrc).toContain('addImages([')
+    expect(panelSrc).toContain('type="file"')
+    expect(panelSrc).toContain('accept="image/*"')
+    expect(panelSrc).toContain('multiple') // รับหลายไฟล์พร้อมกัน
   })
 })
 

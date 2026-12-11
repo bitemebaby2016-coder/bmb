@@ -10,6 +10,7 @@ import { buildStudioPayload, applyBrandWatermark, STUDIO_PAD_SIZE, ALPHA_WEBP_QU
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
+import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 
 describe('IMG — buildStudioPayload จับคู่หมวดอาหารอัตโนมัติ', () => {
@@ -123,23 +124,21 @@ describe('IMG — EF image-gen system rules + BEN2 + ห้ามร้านข
 })
 
 describe('IMG — UI กล่องพรอมป์เสริมเฉพาะ studio + สถานะ', () => {
-  it('AdminMarketing + ContentTab มีกล่อง studio-only + ใช้ unified service (R182: buildStudioPayload/finalizeStudioImage ย้ายแหล่ง)', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('mk-studio-extra-prompt')
-      expect(src).toContain("effectiveKind === 'studio'")
-      expect(src).toContain('invokeImageGeneration')
-      expect(src).toContain('generatePromptPreview')
-    }
+  it('R200: ImageStudioPanel มีกล่อง studio-only + ใช้ unified service (ทั้ง 2 หน้า render panel ตัวเดียวกัน)', () => {
+    expect(marketingSrc).toContain('<ImageStudioPanel')
+    expect(contentTabSrc).toContain('<ImageStudioPanel')
+    expect(panelSrc).toContain('mk-studio-extra-prompt')
+    expect(panelSrc).toContain("effectiveKind === 'studio'")
+    expect(panelSrc).toContain('invokeImageGeneration')
+    expect(panelSrc).toContain('generatePromptPreview')
     // R182: post-processing canonical อยู่ที่ unifiedImageGeneration.ts เดียว
     expect(unifiedSrc).toContain('buildStudioPayload')
     expect(unifiedSrc).toContain('finalizeStudioImage')
   })
-  it('IMG (Owner 2026-11-28): UI มีช่องแพกเกจ + ขนาดที่บรรจุ (studio-only)', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('mk-studio-package-size')
-      expect(src).toContain('mk-studio-package-input')
-      expect(src).toContain('mk-studio-size-input')
-    }
+  it('IMG (Owner 2026-11-28): UI มีช่องแพกเกจ + ขนาดที่บรรจุ (studio-only) ใน ImageStudioPanel', () => {
+    expect(panelSrc).toContain('mk-studio-package-size')
+    expect(panelSrc).toContain('mk-studio-package-input')
+    expect(panelSrc).toContain('mk-studio-size-input')
   })
   it('คงค่ามาตรฐาน 1024 + webp 0.85', () => {
     expect(STUDIO_PAD_SIZE).toBe(1024)

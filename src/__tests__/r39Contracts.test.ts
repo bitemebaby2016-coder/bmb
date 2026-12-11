@@ -7,6 +7,8 @@ const migSrc = read('supabase/migrations/177_marketing_publish_due.sql')
 const feedSrc = read('src/components/home/MarketingFeedSection.tsx')
 const libSrc = read('src/lib/adminMarketing.ts')
 const mkSrc = read('src/pages/admin/AdminMarketing.tsx')
+// R200: โค้ดเจนภาพ/flashTo ของ strip ย้ายไป ImageStudioPanel
+const panelSrc = read('src/components/admin/ImageStudioPanel.tsx')
 const unifiedSrc = read('src/lib/unifiedImageGeneration.ts')
 const flashSrc = read('src/lib/uiFlash.ts')
 const cssSrc = read('src/index.css')
@@ -75,14 +77,16 @@ describe('R39-2 · image-gen — ภาพอ้างอิงทำร่ว�
     expect(imgSrc).toContain('model: usedModel')
   })
 
-  it('AdminMarketing: auto subject จากหัวข้อโพสต์ · reference = ภาพที่ชี้ล่าสุด · §5.2 ห้ามฉีดเนื้อหาโพสต์ลง prompt ภาพ (R182)', () => {
-    expect(mkSrc).toContain('const subject = genSubject.trim() || title.trim()')
-    // R182 §5.2: เนื้อหาโพสต์ (bodyText) ต้องไม่ถูกฉีดเข้า prompt ภาพอีกต่อไป
+  it('ImageStudioPanel (R200): auto subject จากหัวข้อโพสต์ (titleFallback) · reference = ภาพที่ชี้ล่าสุด · §5.2 ห้ามฉีดเนื้อหาโพสต์ลง prompt ภาพ (R182)', () => {
+    expect(panelSrc).toContain('const subject = genSubject.trim() || titleFallback.trim()')
+    expect(mkSrc).toContain('titleFallback={title}')
+    // R182 §5.2: เนื้อหาโพสต์ (bodyText) ต้องไม่ถูกฉีดเข้า prompt ภาพอีกต่อไป — ทั้งหน้าและ panel
+    expect(panelSrc).not.toContain('bodyText.trim().slice(0, 160)')
     expect(mkSrc).not.toContain('bodyText.trim().slice(0, 160)')
-    expect(mkSrc).toContain('images[images.length - 1]')
+    expect(panelSrc).toContain('images[images.length - 1]')
     // R182: payload contract ของ image-gen อยู่ที่ unified service เดียว
     expect(unifiedSrc).toContain('reference_image_url: request.referenceImageUrl')
-    expect(mkSrc).toContain("flashTo('mk-images-strip')")
+    expect(panelSrc).toContain("flashTo('mk-images-strip')")
   })
 })
 
@@ -104,7 +108,8 @@ describe('R39-3 · จิ้มปุ่มแล้วเด้งไปจุ�
     expect(mkSrc).toContain('data-testid={`mk-row-${p.id}`}')
     expect(mkSrc).toContain('data-testid={`mk-aprow-${a.id}`}')
     expect(mkSrc).toContain('data-testid="mk-approval-list"')
-    expect(mkSrc).toContain('data-testid="mk-images-strip"')
-    expect(mkSrc.match(/flashTo\('mk-images-strip'\)/g)!.length).toBeGreaterThanOrEqual(2)
+    // R200: strip + flashTo('mk-images-strip') ย้ายไป ImageStudioPanel (AdminMarketing render panel)
+    expect(panelSrc).toContain('data-testid="mk-images-strip"')
+    expect(panelSrc.match(/flashTo\('mk-images-strip'\)/g)!.length).toBeGreaterThanOrEqual(2)
   })
 })

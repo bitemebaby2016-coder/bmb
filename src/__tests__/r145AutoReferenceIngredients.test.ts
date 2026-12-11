@@ -10,6 +10,7 @@ import { shouldAutoExtract } from '@/lib/imageIngredients'
 import hookSrc from '@/hooks/useReferenceIngredients.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
+import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 
 describe('R145 — shouldAutoExtract (pure)', () => {
   it('studio/menu + auto/ingredients + มีรูป = true', () => {
@@ -46,17 +47,17 @@ describe('R145 — shared hook useReferenceIngredients', () => {
 })
 
 describe('R145 — UI source-contract (ลดความซ้ำซ้อน)', () => {
-  it('ทั้งสองหน้าใช้ useReferenceIngredients + shouldAutoExtract', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('useReferenceIngredients')
-      expect(src).toContain('shouldAutoExtract')
-      expect(src).toContain('refIng.reextract()')
-      expect(src).toContain('mk-ref-ingredients-status')
-    }
+  it('R200: ImageStudioPanel (แหล่งเดียวของทั้ง 2 หน้า) ใช้ useReferenceIngredients + shouldAutoExtract', () => {
+    expect(marketingSrc).toContain('<ImageStudioPanel')
+    expect(contentTabSrc).toContain('<ImageStudioPanel')
+    expect(panelSrc).toContain('useReferenceIngredients')
+    expect(panelSrc).toContain('shouldAutoExtract')
+    expect(panelSrc).toContain('refIng.reextract()')
+    expect(panelSrc).toContain('mk-ref-ingredients-status')
   })
 
-  it('ไม่มี state/ฟังก์ชันซ้ำเดิม (handleExtractIngredients / ingIngredients)', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
+  it('ไม่มี state/ฟังก์ชันซ้ำเดิม (handleExtractIngredients / ingIngredients) — ใน panel และหน้าทั้งสอง', () => {
+    for (const src of [panelSrc, marketingSrc, contentTabSrc]) {
       expect(src).not.toContain('handleExtractIngredients')
       expect(src).not.toContain('ingIngredients')
       expect(src).not.toContain('ingAppearance')
@@ -66,10 +67,8 @@ describe('R145 — UI source-contract (ลดความซ้ำซ้อน)'
     }
   })
 
-  it('package แยก + label กำหนดเอง (ไม่ปนกับ appearance)', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('แพกเกจ/ภาชนะ (กำหนดเอง)')
-      expect(src).toContain('ลักษณะอาหารบนจาน (แก้ไขได้)')
-    }
+  it('package แยก + label กำหนดเอง (ไม่ปนกับ appearance) — ใน ImageStudioPanel', () => {
+    expect(panelSrc).toContain('แพกเกจ/ภาชนะ (กำหนดเอง — ว่างได้)')
+    expect(panelSrc).toContain('ลักษณะอาหารบนจาน (แก้ไขได้)')
   })
 })

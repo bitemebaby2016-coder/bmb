@@ -10,6 +10,7 @@ import { buildStudioPayload } from '@/lib/aiImageStudio'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
+import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 
 describe('R143 · prompt แยกตาม 4 ประเภทภาพ', () => {
@@ -64,14 +65,14 @@ describe('R143 · reference_mode + package แทน container', () => {
 })
 
 describe('R143 · UI ส่ง reference_mode + โชว์พรอมป์ที่ส่งไป', () => {
-  it('AdminMarketing + ContentTab มีตัวเลือก refmode + prompt details + confirm', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('mk-studio-refmode')
-      expect(src).toContain('mk-studio-refmode-input')
-      expect(src).toContain('mk-prompt-preview-details')
-      expect(src).toContain('mk-gen-confirm')
-      expect(src).toContain('genRefMode')
-    }
+  it('R200: ImageStudioPanel มีตัวเลือก refmode + prompt details + confirm (ทั้ง 2 หน้าใช้ panel เดียวกัน)', () => {
+    expect(marketingSrc).toContain('<ImageStudioPanel')
+    expect(contentTabSrc).toContain('<ImageStudioPanel')
+    expect(panelSrc).toContain('mk-studio-refmode')
+    expect(panelSrc).toContain('mk-studio-refmode-input')
+    expect(panelSrc).toContain('mk-prompt-preview-details')
+    expect(panelSrc).toContain('mk-gen-confirm')
+    expect(panelSrc).toContain('genRefMode')
     // R182: reference_mode + studio payload ย้ายไป unified service เดียว
     expect(unifiedSrc).toContain('reference_mode')
     expect(unifiedSrc).toContain('buildStudioPayload(')

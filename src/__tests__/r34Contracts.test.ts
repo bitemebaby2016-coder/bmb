@@ -10,6 +10,7 @@ import carouselSrc from '../components/home/ReviewCarouselSection.tsx?raw'
 import roundsSrc from '../pages/admin/AdminRounds.tsx?raw'
 import footerSrc from '../components/layout/Footer.tsx?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
+import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import socialSrc from '../lib/socialLinks.ts?raw'
@@ -101,11 +102,11 @@ describe('R34 → R47 — รูปเมนูใช้ภาพจริงเ
     expect(marketingSrc).toContain('getProducts()')
     // R78: จิ้มเมนู = append รูปจริงเข้าชุดภาพโพสต์ (สูงสุด 5 รูป — ไม่ทับชุดเดิม)
     expect(marketingSrc).toContain('addImages([p.image_url])')
-    // R47 + R182: เมนู/อาหารยังเจนได้ — เป็น creative purpose "Menu Product Studio" (kind=menu ผ่าน PURPOSE_TO_KIND)
-    expect(marketingSrc).toContain('value="food_photo"')
+    // R47 + R182 + R200: เมนู/อาหารยังเจนได้ — เป็น creative purpose (การ์ดขั้น ① ใน ImageStudioPanel)
+    expect(panelSrc).toContain("'food_photo:photo'")
     expect(unifiedSrc).toContain("menu_product_studio: 'menu'")
-    expect(marketingSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
-    expect(marketingSrc).not.toContain('สร้างภาพ AI เฉพาะป้ายโปรโมต/เทศกาลเท่านั้น')
+    expect(panelSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
+    expect(panelSrc).not.toContain('สร้างภาพ AI เฉพาะป้ายโปรโมต/เทศกาลเท่านั้น')
     expect(imageGenSrc).toContain('IMAGE_MODEL_CANDIDATES')
     // R61 (Owner 2026-11-03): default = สลับลำดับ — qwen-image-2.1-pro หลัก (ใช้ก่อน) · seedream-5-0-flash รอง
     expect(imageGenSrc).toContain("'qwen/qwen-image-2.1-pro,bytedance-seed/seedream-5-0-flash'")
