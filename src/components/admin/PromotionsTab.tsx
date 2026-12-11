@@ -35,9 +35,15 @@ export interface PromotionsTabProps {
   promotions: PromotionRow[]
   /** Setter for promotions to update parent state */
   setPromotions: (promos: PromotionRow[]) => void
+  /**
+   * R201: ฝังในแท็บ 📈 รายงาน & ตั้งค่า ของ /admin/marketing (ใต้แผงงบ/Kill Switch)
+   * — ซ่อนหัวหน้าเต็มหน้า (h1 + ปุ่มกลับ) และกรอบหน้า ทำให้ฟอร์มสร้างโค้ดอยู่บนหน้าเดียวกับงบโปร
+   * หน้าเดิม /admin/marketing-promotions?tab=promotions ไม่ส่งค่านี้ = หน้าตาเดิมทุกอย่าง
+   */
+  embedded?: boolean
 }
 
-export function PromotionsTab({ promotions, setPromotions }: PromotionsTabProps) {
+export function PromotionsTab({ promotions, setPromotions, embedded = false }: PromotionsTabProps) {
   const [products, setProducts] = useState<Array<{ id: string; name: string; price: number }>>([])
   const [showAddForm, setShowAddForm] = useState(false)
   const [editing, setEditing] = useState<PromotionRow | null>(null)
@@ -160,11 +166,13 @@ export function PromotionsTab({ promotions, setPromotions }: PromotionsTabProps)
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-bold text-brand-accent">🎁 โปรโมชั่น/ส่วนลด</h1>
-        <Link to="/admin" className="btn btn-outline">← กลับหน้าภาพรวม</Link>
-      </div>
+    <div className={embedded ? 'space-y-3' : 'max-w-7xl mx-auto px-4 py-6'}>
+      {!embedded && (
+        <div className="flex items-center justify-between mb-6">
+          <h1 className="text-3xl font-bold text-brand-accent">🎁 โปรโมชั่น/ส่วนลด</h1>
+          <Link to="/admin" className="btn btn-outline">← กลับหน้าภาพรวม</Link>
+        </div>
+      )}
 
       <div className="mb-4">
         <button onClick={openCreate} className="btn btn-primary">+ สร้างโปรโมชั่นใหม่</button>
@@ -174,7 +182,7 @@ export function PromotionsTab({ promotions, setPromotions }: PromotionsTabProps)
       {showAddForm && (
         <div className="card mb-6 p-4" ref={formRef}>
           <h3 className="font-bold text-brand-accent mb-3">{editing ? 'แก้ไขโปรโมชั่น' : 'สร้างโปรโมชั่นใหม่'}</h3>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={embedded ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'grid grid-cols-2 gap-3'}>
             <input className="input" placeholder="ชื่อโปรโมชั่น *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <input className="input" placeholder="รหัสโค้ด (เช่น BMB10)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
             <input className="input" placeholder="รายละเอียด" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />

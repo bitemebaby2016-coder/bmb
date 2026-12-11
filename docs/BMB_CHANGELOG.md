@@ -4,6 +4,16 @@
 
 ---
 
+## R201 — 2026-12-11 — จุดสร้างโค้ดโปรกลับมาอยู่ในแท็บ 📈 รายงาน & ตั้งค่า + ยุบตารางเผยแพร่เป็น dropdown รายแถว
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF/API ใหม่) · LIVE_TEST_PENDING (Owner สร้างโค้ดทดสอบ + กางแถวเผยแพร่บนไลฟ์)
+- **ที่มา:** Owner 2026-12-11 เปิดไลฟ์ `/admin/marketing` แท็บ 📈 รายงาน & ตั้งค่า (เห็นแผง 💰 งบประมาณ & Kill Switch มาแล้ว) แต่หาที่ตั้งค่า/สร้างโค้ดโปรใหม่ไม่เจอ "จำได้มันเคยมี หายไปไหน เอามาไว้ในนี้" + สั่งยุบตารางคอลัมน์ โพสต์/สถานะ/เผยแพร่เมื่อ/Provider ID/ครั้งที่ยิง/ข้อผิดพลาด เป็น dropdown → ตรวจโค้ดจริง: จุดสร้างโค้ดคือ `PromotionsTab` ที่หน้า `/admin/marketing-promotions?tab=promotions` ส่วน `/admin/promotions` เป็น redirect และไม่มีในเมนูหลัก จึงมองไม่เห็นจากหน้านี้
+- **แก้:** (1) `PromotionsTab` เพิ่ม prop `embedded` (ซ่อนหัวหน้าเต็มหน้า + กริดฟอร์ม responsive เฉพาะโหมดฝัง หน้าเดิมไม่เปลี่ยน) (2) `AdminMarketing` แท็บ `report_settings` เพิ่ม `PromotionCodesPanel` ต่อจาก `PromotionBudgetPanel` — โหลดโค้ดด้วย `getPromotionsAdmin`+`attachPromotionScope` ชุดเดิม แล้ว render `<PromotionsTab embedded>` (สร้าง/แก้/พักใช้/ลบ + validate `validatePromotionForm`/`upsertPromotion` ชุดเดิม ไม่สร้างฟอร์มซ้ำ) (3) ตารางเผยแพร่ในแท็บเดียวกัน → รายการ `<details>` รายแถว (`mk-publish-log`/`mk-publish-row-*`): แถวสรุป = ชื่อโพสต์+badge สถานะ, เปิด dropdown = เผยแพร่เมื่อ/Provider ID/ครั้งที่ยิง/ข้อผิดพลาด (ข้อมูลเดิมครบทุกช่อง แค่ไม่โชว์กว้างตลอดเวลา)
+- **เทส:** ใหม่ `r201PromoCodesSettings.test.ts` (5: panel ฝังใต้แผงงบใน report_settings + ข้อมูลโหลดชุดเดิม / embedded ซ่อนหัวหน้า+ฟอร์ม responsive+CRUD เดิมครบ / หน้า marketing-promotions ไม่ฝังเหมือนเดิม / testid แผงงบเดิมคงอยู่ / ไม่มีตารางกว้างเดิม + dropdown มีครบ 4 ช่องรายละเอียด) · gates: **vitest เต็ม 313 ไฟล์ / 3,542 ผ่าน · tsc 0 · lint OK (758 ไฟล์) · build OK**
+- **ไฟล์:** src/pages/admin/AdminMarketing.tsx, src/components/admin/PromotionsTab.tsx, src/__tests__/r201PromoCodesSettings.test.ts (ใหม่)
+- **LIVE_TEST_PENDING (Owner):** เปิด `/admin/marketing` แท็บ 📈 รายงาน & ตั้งค่า → การ์ด 🎁 สร้างโค้ดโปรโมชั่นใต้แผงงบ: กด + สร้างโปรโมชั่นใหม่ กรอกโค้ด (เช่น BMBTEST) + ส่วนลด → บันทึก → ลองใช้โค้ดที่ตะกร้า + กลับมากดพักใช้/ลบได้ · การ์ด 📋 รายละเอียดการเผยแพร่: กดแถวโพสต์เพื่อกางดูเวลาเผยแพร่/Provider ID/ครั้งที่ยิง/ข้อผิดพลาด
+
+---
+
 ## R200 — 2026-12-11 — จัดระเบียบ UI เจนภาพใหม่: ImageStudioPanel ตัวเดียว ขั้น ①-⑤ (รวม 2 สำเนา AdminMarketing+ContentTab)
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่มี migration/EF/API ใหม่ · engine `unifiedImageGeneration` ไม่เปลี่ยน) · LIVE_TEST_PENDING (Owner ไล่ขั้น ①-⑤ บนไลฟ์ทั้ง 2 หน้า)
 - **ที่มา:** Owner 2026-12-11 สั่งกลับมาเรื่องเจนภาพ+พรอมป์ล็อก UI: "การสร้าง ภาพเมนู ตำแหน่งวาง เลือกจากเมนูทั้งหมด (แท็บตามหัวข้อ — append เข้าชุดภาพโพสต์) มันอะไร ควรแยกให้ชัดไหม / ถ้าเป็นเมนูสตูดิโอถึงต้องอยู่ในแพกเกจอันนี้ไม่มีและวางตรงไหน / สร้างโพสต์สำหรับสื่ออะไรขนาดเท่าไร — แยกประเภทและหมวดหมู่และลำดับให้เหมาะสมเข้าใจใช้งานง่าย ระวังชนงานอีกแชท" → ตรวจโค้ดจริงพบ: ฟอร์มเจนภาพซ้ำ 2 สำเนา (AdminMarketing แท็บ 🎨 สร้างภาพ 2549 บรรทัด + ContentTab) ลำดับสลับ (picker ต้นแบบอยู่หลังปุ่มเจน/พรีวิวอยู่หน้า Studio) ฟิลด์ Studio extra ซ้ำ 2 จุดต่อหน้า + อ้าง "ล็อกมุมกล้อง" ที่โค้ดไม่มีจริง + "ตำแหน่งวาง" เป็นแค่ข้อความในพรอมป์ (ตัวเปิดใช้จริงคือ FloatingAdTab/is_banner แยกต่างหาก · menu_banner ไม่มีกลไกจริง)

@@ -21,6 +21,8 @@ import { autoScheduleApprovedPosts } from '@/lib/marketingAutoSchedule'
 import { flashTo } from '@/lib/uiFlash'
 import { getBusinessSettings, setBusinessSetting, getFloatingAdConfig, setFloatingAdConfig } from '@/lib/bmbAdminApi_settings'
 import { FloatingAdTab } from '@/components/admin/FloatingAdTab'
+import { PromotionsTab } from '@/components/admin/PromotionsTab'
+import { getPromotionsAdmin, attachPromotionScope, type PromotionRow } from '@/lib/bmbAdminApi_promotions'
 import { ImageStudioPanel, MAX_POST_IMAGES } from '@/components/admin/ImageStudioPanel'
 import { MarketingFoundationPanel } from '@/components/admin/MarketingFoundationPanel'
 import { MarketingGrowthPanel } from '@/components/admin/MarketingGrowthPanel'
@@ -699,6 +701,8 @@ export function AdminMarketing() {
       {tab === 'report_settings' && (
         <div className="space-y-4 max-w-xl">
           <PromotionBudgetPanel />
+          {/* R201 (Owner): จุดสร้าง/ตั้งค่าโค้ดโปรเคยย้ายไปหน้า marketing-promotions จนหาไม่เจอ — เอากลับมาหน้านี้ใต้แผงงบ/Kill Switch (ใช้ PromotionsTab ตัวเดิม ไม่สร้างฟอร์มซ้ำ) */}
+          <PromotionCodesPanel />
           <ReferralSettingsPanel />
           <LoyaltySettingsPanel />
           {/* [G&R 156 · Rollout ④⑤⑦] Engagement & Play — ยืนบนศูนย์กลางเดิมตาม §3 */}
@@ -728,27 +732,28 @@ export function AdminMarketing() {
       )}
 
       {tab === 'report_settings' && (
-        <div className="space-y-2">
+        <div className="space-y-2" data-testid="mk-publish-log">
+          <h3 className="font-bold text-brand-accent text-sm">📋 รายละเอียดการเผยแพร่ ({posts.length} รายการ)</h3>
           {posts.length === 0 && <p className="text-sm text-brand-muted">ยังไม่มีข้อมูลเผยแพร่</p>}
-          <div className="card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-brand-muted">
-                <th className="p-2">โพสต์</th><th className="p-2">สถานะ</th><th className="p-2">เผยแพร่เมื่อ</th><th className="p-2">Provider ID</th><th className="p-2">ครั้งที่ยิง</th><th className="p-2">ข้อผิดพลาด</th>
-              </tr></thead>
-              <tbody>
-                {posts.map((p) => (
-                  <tr key={p.id} className="border-t border-brand-border">
-                    <td className="p-2">{p.title}</td>
-                    <td className="p-2"><span className={STATUS_CLS[p.status] || 'badge'}>{p.status}</span></td>
-                    <td className="p-2">{p.published_at ? new Date(p.published_at).toLocaleString('th-TH') : '—'}</td>
-                    <td className="p-2 font-mono text-xs">{p.provider_post_id || '—'}</td>
-                    <td className="p-2">{p.publish_attempts}</td>
-                    <td className="p-2 text-red-500 text-xs">{p.error || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {posts.length > 0 && (
+            <div className="card divide-y divide-brand-border">
+              {posts.map((p) => (
+                <details key={p.id} className="p-2" data-testid={`mk-publish-row-${p.id}`}>
+                  <summary className="cursor-pointer flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">{p.title}</span>
+                    <span className={STATUS_CLS[p.status] || 'badge'}>{p.status}</span>
+                    <span className="ml-auto text-xs text-brand-muted">รายละเอียดการเผยแพร่ ▾</span>
+                  </summary>
+                  <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs text-brand-muted">
+                    <div>เผยแพร่เมื่อ: {p.published_at ? new Date(p.published_at).toLocaleString('th-TH') : '—'}</div>
+                    <div>Provider ID: <span className="font-mono">{p.provider_post_id || '—'}</span></div>
+                    <div>ครั้งที่ยิง: {p.publish_attempts}</div>
+                    <div>ข้อผิดพลาด: <span className="text-red-500">{p.error || '—'}</span></div>
+                  </div>
+                </details>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -798,6 +803,35 @@ function PostForm(props: {
       <button className="btn btn-primary" disabled={props.saving} onClick={props.onSubmit} data-testid="mk-create-post">
         {props.submitLabel ?? (props.saving ? '⏳…' : '📨 สร้างโพสต์ (รอคนอนุมัติ)')}
       </button>
+    </div>
+  )
+}
+
+/**
+ * [R201 · Owner] แผงสร้าง/ตั้งค่าโค้ดโปรโมชั่น — ฝังในแท็บ 📈 รายงาน & ตั้งค่า ต่อจากแผงงบ/Kill Switch
+ * เดิมจุดสร้างโค้ดอยู่ /admin/promotions ซึ่งถูก redirect ไป /admin/marketing-promotions?tab=promotions
+ * และไม่มีในเมนูหลัก Owner จึงหาไม่เจอ — ใช้ PromotionsTab ตัวเดิม (embedded) เพื่อไม่ให้ CRUD โค้ดมี 2 สำเนา:
+ * สร้าง/แก้/พักใช้/ลบโค้ด + เงื่อนไข (ขั้นต่ำ/เพดาน/สิทธิ์/ซ้อนสิทธิ์/จำกัดสินค้า) ยัง validate + บันทึกผ่าน
+ * validatePromotionForm/upsertPromotion ชุดเดิมทุกอย่าง / หน้า marketing-promotions คงเดิมไม่แตะ
+ */
+function PromotionCodesPanel() {
+  const [promotions, setPromotions] = useState<PromotionRow[]>([])
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setPromotions(await attachPromotionScope(await getPromotionsAdmin()))
+      } catch { /* โหลดไม่ได้ = รายการว่างไว้ก่อน กดสร้างใหม่ยังทำงานผ่านฟอร์มได้เมื่อโหลดสำเร็จรอบถัดไป */ }
+    })()
+  }, [])
+
+  return (
+    <div className="card space-y-3" data-testid="mk-promo-codes-panel">
+      <h3 className="font-bold text-brand-accent">🎁 สร้างโค้ดโปรโมชั่น</h3>
+      <p className="text-sm text-brand-muted">
+        สร้าง/ตั้งค่าโค้ดส่วนลดได้ที่นี่เลย (อยู่ใต้แผงงบ & Kill Switch ด้านบน) — กด “+ สร้างโปรโมชั่นใหม่” แล้วกรอกรหัสโค้ด (เช่น BMB10) ส่วนลด และเงื่อนไข จากนั้นกดบันทึก
+      </p>
+      <PromotionsTab embedded promotions={promotions} setPromotions={setPromotions} />
     </div>
   )
 }
