@@ -100,8 +100,8 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(pages.length).toBe(1)
   })
 
-  it('metadata สเกลเดียว (R194): 20px rowPx=30 มี QR เสมอ (ไม่ลดขนาด)', () => {
-    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
+  it('metadata สเกลเดียว (R196): 20px rowPx=24 มี QR เสมอ (ไม่ลดขนาด)', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 24, qr: true }])
   })
 })
 

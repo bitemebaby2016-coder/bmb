@@ -76,9 +76,9 @@ function valueTexts(page: StickerOp[]): string[] {
 }
 
 describe('R188-1 · วัดความกว้างจริง (เต็มบรรทัดหน้าถึงหลัง)', () => {
-  it('metadata สเกลเดียว (R194): ฟอนต์ 20px เท่า ORDER ID · ช่องไฟ 30 (ไม่ลดขนาด)', () => {
+  it('metadata สเกลเดียว (R196): ฟอนต์ 20px เท่า ORDER ID · ช่องไฟ 24 (ฟอนต์ไม่ลด)', () => {
     expect(STICKER_PLAN_CANDIDATES.map((c) => c.fontPx)).toEqual([20])
-    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([30])
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([24])
   })
 
   it('312: ข้อความครบทุกเมนู/แอดออน ตัดช่องว่างเทียบ (รอยตัดบรรทัดอาจกินช่องว่าง)', () => {
@@ -95,14 +95,14 @@ describe('R188-1 · วัดความกว้างจริง (เต็�
   })
 })
 
-describe('R188-2 · 312 ที่ 20px (R195: จบใบเดียว Thank You ไม่ล้น)', () => {
-  it('stickerDrawPages = 1 ดวง · ไม่มี QR มี Thank You · ทุก op ในขอบ', () => {
+describe('R188-2 · 312 ที่ 20px ช่องไฟ 24 (R196: จบใบเดียวมี QR ไม่ล้น)', () => {
+  it('stickerDrawPages = 1 ดวง · มี QR · ทุก op ในขอบ', () => {
     const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T10:30:00+07:00'))
     expect(pages.length).toBe(1)
     const rect = pages[0].find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
     expect(rect?.h).toBe(STICKER_PX_H)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    expect(pageTexts(pages[0])).toContain('Thank You for love ♥')
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[0])).toContain('SCAN FOR MORE')
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
     for (const page of pages) {
       for (const op of page) {
@@ -114,8 +114,8 @@ describe('R188-2 · 312 ที่ 20px (R195: จบใบเดียว Thank 
 })
 
 describe('R188-2b · R194: ยาวเกินใบเดียว → แบ่งดวงที่ 20px · NOTICE ยุบ 1 แถวดวงท้าย', () => {
-  it('metadata สเกลเดียว (R194 แทนขั้นบีบสุดเดิม): 20px · rowPx=30 · มี QR เสมอ', () => {
-    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
+  it('metadata สเกลเดียว (R196): 20px · rowPx=24 · มี QR เสมอ', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 24, qr: true }])
   })
 
   it('ออเดอร์ยาว: แบ่งดวง + NOTICE แสดง 1 แถวบนดวงท้าย (มี …)', () => {

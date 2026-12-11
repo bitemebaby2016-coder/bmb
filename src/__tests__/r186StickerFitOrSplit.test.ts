@@ -62,8 +62,8 @@ function valueTexts(page: StickerOp[]): string[] {
 }
 
 describe('R186 — ศักยภาพดวง (geometry จริง · แหล่งเดียว PNG/HTML)', () => {
-  it('planner metadata (R194): สเกลเดียว 20px rowPx=30 มี QR', () => {
-    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 20, rowPx: 30, qr: true })
+  it('planner metadata (R196): สเกลเดียว 20px rowPx=24 มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 20, rowPx: 24, qr: true })
     const plan = planStickerLayout(hugeOrder)
     expect(plan.fontPx).toBe(20)
     expect(plan.pages).toBe(1)

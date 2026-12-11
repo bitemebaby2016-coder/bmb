@@ -67,16 +67,15 @@ function olValueOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
 }
 
 describe('R190 — ชั้นกลาง 18px (ใหญ่สุดที่ลงดวงเดียวได้)', () => {
-  it('metadata สเกลเดียว (R194 แทนบันไดเดิม): 20px/ช่องไฟ 30 · มี QR', () => {
-    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 30, qr: true }])
+  it('metadata สเกลเดียว (R196): 20px/ช่องไฟ 24 · มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 24, qr: true }])
   })
 
-  it('ออเดอร์ขอบเส้น: 20px จบใบเดียว Thank You (ตัด QR) · ฟอนต์ไม่ลด (R195)', () => {
+  it('ออเดอร์ขอบเส้น: 20px จบใบเดียวมี QR ช่องไฟ 24 · ฟอนต์ไม่ลด (R196)', () => {
     const pages = stickerDrawPages(borderline, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
     expect(pages.length).toBe(1)
     const sizes = new Set(pages.flatMap((p) => olValueOps(p)).map((o) => o.size))
     expect(sizes.has(20)).toBe(true)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    expect(pages[0].some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
   })
 })

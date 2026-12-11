@@ -65,10 +65,11 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const listLab = lab('ORDER LIST')
     const noticeLab = lab('NOTICE')
     expect(listLab && noticeLab).toBeTruthy()
-    // R194: จำนวนบรรทัดที่วาดจริง = แผนที่ 20px (planner) ไม่ใช่ f.orderListLines (estimator เริ่มต้น @19)
+    // R194/R196: จำนวนบรรทัดที่วาดจริง = แผนที่ 20px (planner) ไม่ใช่ f.orderListLines (estimator เริ่มต้น @19)
+    // ช่องไฟ ORDER LIST = 24px (R196) — NOTICE อยู่หลังบล็อกห่าง = แถว × 24
     const planRows = planStickerLayout(photoOrder, { at: new Date('2026-12-09T17:36:00+07:00') }).rows.length
     // แถว ORDER LIST ขยายตามจำนวนบรรทัดจริง (จองขั้นต่ำ 4 แถว — R66 pad)
-    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, planRows) * 30)
+    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, planRows) * 24)
     const colX = 16 + 170
     const vals = ops.filter(
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
@@ -111,7 +112,7 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const joined = f.orderListLines.join('')
     expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่15')
     expect(joined).not.toContain('…')
-    // R195: 15 รายการที่ 20px จบใบเดียวแบบตัด QR เหลือ Thank You (ไม่ลดขนาด ไม่แบ่งดวง) · ห้ามล้น/ยืดหน้า
+    // R196: 15 รายการที่ 20px ช่องไฟ 24 จบใบเดียวมี QR (โควตา qr n1 = 7 พอดี) · ห้ามล้น/ยืดหน้า
     expect(stickerContentPageHeight(many)).toBe(STICKER_PX_H)
     const pages = stickerDrawPages(many)
     expect(pages.length).toBe(1)
@@ -119,9 +120,8 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // จบใบเดียวตัด QR: ไม่มี QR op · มี Thank You ♥ ท้าย [PAID] · ไม่มีเครื่องหมายต่อ
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    expect(pages[0].some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
+    // จบใบเดียวมี QR: QR อยู่ดวงนี้เลย ไม่มีเครื่องหมายต่อ
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(false)
   })
 

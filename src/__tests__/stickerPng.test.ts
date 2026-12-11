@@ -343,7 +343,7 @@ describe('R51+R66 — stroke: ทุก op ยกเว้น 3 คำ noStroke 
 })
 
 describe('R56+R66 — ORDER LIST/NOTICE หลัง ":" คอลัมน์เดียวกัน (block 4 แถวคงที่) · QR เว้นขอบล่าง 5%', () => {
-  it('ค่า ORDER LIST/NOTICE เริ่ม x=186 บน y เดียวกับป้าย · block = 4 แถวคงที่ (120px) · NOTICE = 1 บรรทัด', () => {
+  it('ค่า ORDER LIST/NOTICE เริ่ม x=186 บน y เดียวกับป้าย · block = 4 แถวคงที่ (96px ช่องไฟ 24) · NOTICE = 1 บรรทัด', () => {
     const ops = stickerDrawList(order)
     const lab = (s: string) => ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === s)
     const listLab = lab('ORDER LIST')
@@ -356,8 +356,8 @@ describe('R56+R66 — ORDER LIST/NOTICE หลัง ":" คอลัมน์�
     expect(listVals.length).toBeGreaterThanOrEqual(1)
     expect(listVals.length).toBeLessThanOrEqual(4) // R66: label 1 + เนื้อหาต่อ 3 (สูงสุด 4 แถว)
     expect(listVals.some((v) => v.y === listY)).toBe(true) // ค่าบรรทัดแรก = บรรทัดเดียวกับป้าย
-    // R66: block คงที่เสมอ = 4 แถว × ROW(30) — NOTICE เริ่มที่ listY+120 แม้รายการน้อย (เว้นว่าง 3 บรรทัด)
-    expect(noticeY - listY).toBe(120)
+    // R66/R196: block คงที่เสมอ = 4 แถว × ช่องไฟ OL (24px) — NOTICE เริ่มที่ listY+96 แม้รายการน้อย (เว้นว่าง 3 บรรทัด)
+    expect(noticeY - listY).toBe(96)
     // บรรทัดต่อของ ORDER LIST = ':' ชิดซ้าย (x=M) — เฉพาะแถวที่มีค่า (แถวว่างไม่มี ':' ไม่มีค่า)
     const contColons = ops.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === ':' && o.x === 16 && o.y > listY && o.y < noticeY)
     expect(contColons.length).toBe(listVals.length - 1)

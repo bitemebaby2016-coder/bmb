@@ -90,12 +90,12 @@ describe('R189-1 · แถวต่อติด ":" (ใช้ความกว
     expect(olVals.some((o) => o.x === 16 + 170)).toBe(true) // แถวแรกหลังป้าย
   })
 
-  it('312: 20px จบใบเดียว Thank You ไม่มี QR (R195 ไม่ลดขนาด ไม่แบ่งดวง)', () => {
+  it('312: 20px จบใบเดียวมี QR (R196 ช่องไฟ 24 โควตา QR = 7 พอดี)', () => {
     const pages = stickerDrawPages(order312)
     expect(pages.length).toBe(1)
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
-    expect(pageTexts(pages[0])).toContain('Thank You for love ♥')
-    expect(pageTexts(pages[0])).not.toContain('SCAN FOR MORE')
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    expect(pageTexts(pages[0])).toContain('SCAN FOR MORE')
+    expect(pageTexts(pages[0])).not.toContain('Thank You for love ♥')
     const f = stickerFormFields(order312)
     expect(f.orderListLines.length).toBeLessThanOrEqual(6)
   })
@@ -118,8 +118,8 @@ describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาว�
     expect(olSizes.has(20)).toBe(true)
   })
 
-  it('HTML ยาว (18 รายการ): ใบเดียวแบบเปล่า ไม่มี QR/Thank You (R195 ตัดจบที่ [PAID])', async () => {
-    // HTML ฟอนต์ = 7.5px เท่า ORDER ID ของ HTML (สเกลเดียว) — 18 รายการ 9 บรรทัดจบใบเดียวแบบเปล่า
+  it('HTML ยาว (18 รายการ): ใบเดียว Thank You ไม่มี QR (R196 โควตา thanks พอดี)', async () => {
+    // HTML ฟอนต์ = 7.5px เท่า ORDER ID ของ HTML (สเกลเดียว) — 18 รายการ 9 บรรทัดจบใบเดียว Thank You
     const htmlSqueeze: PrintOrderData = {
       ...squeezeOrder,
       items: Array.from({ length: 18 }, (_, i) => ({
@@ -132,9 +132,9 @@ describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาว�
     const html = await buildBmbStickerHtml(htmlSqueeze, new Date('2026-12-10T13:30:00+07:00'))
     expect((html.match(/class="sheet"/g) || []).length).toBe(1)
     expect(html).toContain('[PAID]')
+    expect(html).toContain('>Thank You for love ♥<')
     expect(html).not.toContain('>SCAN FOR MORE<')
     expect(html).not.toContain('class="qrwrap"')
-    expect(html).not.toContain('>Thank You for love ♥<')
     expect(html).not.toContain('f col squeeze')
   })
 
