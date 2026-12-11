@@ -16,6 +16,10 @@ import { addonSelectionsPrice } from '@/lib/addonDisplay'
 // R152: หัวข้อ/รายการอัพเซลที่แอดมินตั้ง (ถ้าไม่มี config = ใช้กฎเดิม)
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { UPSELL_CONFIG_KEY, DEFAULT_UPSELL_CONFIG, parseUpsellConfig, type UpsellConfig } from '@/lib/upsellConfig'
+// R197: ปฏิทินเมนู (menu_schedule) + โหมดสั่งซื้อของสินค้าหลัก — อัพเซลต้องกรองด้วยทั้งคู่ ไม่งั้น
+// เมนูจองล่วงหน้าที่ยังไม่ลงปฏิทินจะโผล่ใน "แนะนำให้ลอง" และกดสั่งได้ทั้งที่ปุ่มหลักล็อกไว้
+import { getProductScheduleMap } from '@/lib/productSchedule'
+import { deriveOrderMode } from '@/lib/talkToBite'
 
 interface AddOnSelectionState {
   selected: string[]
@@ -46,13 +50,19 @@ export function OrderBuilderModal() {
       setAddOns(pre && first ? { [String(pre.id)]: { selected: [first], note: '' } } : {})
       setRecommendedIds(new Set())
       // R152: อ่านค่าอัพเซลล่าสุดทุกครั้งที่เปิดกล่อง (แอดมินแก้แล้วลูกค้าเห็นรอบถัดไป)
-      void getBusinessSettings()
-        .then((s) => {
+      // R197: ส่งโหมดของสินค้าหลัก + ปฏิทินเมนูไปด้วยเสมอ — กันอัพเซลข้ามโหมด/เมนูยังไม่ลงปฏิทิน
+      // (getProductScheduleMap มี cache + คืน {} เมื่อโหลดไม่ได้ → โหมดจองล่วงหน้าจะไม่แนะนำอะไรเลย (ปลอดภัยกว่าโชว์ผิด))
+      const orderMode = deriveOrderMode(product)
+      void Promise.all([
+        getBusinessSettings(),
+        getProductScheduleMap().catch(() => ({} as Record<string, string>)),
+      ])
+        .then(([s, scheduleMap]) => {
           const c = parseUpsellConfig(s?.[UPSELL_CONFIG_KEY])
           setUpsellCfg(c)
-          setRecCandidates(pickRecommendations(product, catalog, c.maxItems, c))
+          setRecCandidates(pickRecommendations(product, catalog, c.maxItems, c, { orderMode, scheduleMap }))
         })
-        .catch(() => setRecCandidates(pickRecommendations(product, catalog, upsellCfg.maxItems, upsellCfg)))
+        .catch(() => setRecCandidates(pickRecommendations(product, catalog, upsellCfg.maxItems, upsellCfg, { orderMode, scheduleMap: {} })))
       setNotice('')
     }
   }, [open, product, catalog, preselectAddonId])

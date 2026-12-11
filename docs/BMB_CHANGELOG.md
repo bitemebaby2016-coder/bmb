@@ -17,6 +17,14 @@
 
 ---
 
+## R197 — 2026-12-11 — อัพเซลต้องไม่แนะนำเมนูที่ยังไม่ลงปฏิทิน (calendar guard ในหน้าต่างเลือกท็อปปิ้ง)
+- **สถานะ:** CODE_CLOSED · client + shared core (EF ไม่ต้อง deploy เพิ่ม — logic เป็น optional param) · LIVE_TEST_PENDING (Owner ทดสอบสด)
+- **ที่มา:** Owner พบซ้ำว่า "อัพเซลแนะนำเมนูที่ยังไม่ลงปฏิทินและยังสั่งได้" (เคยสั่งแก้แล้วทั้ง R165 ฝั่งแชต/R183 ตัวกรองข้ามโหมด) — วินิจฉัย: เส้นทางหน้าต่างเลือกท็อปปิ้ง (`OrderBuilderModal`) เรียก `pickRecommendations` โดย**ไม่ส่ง orderMode เลย** ตัวกรอง R183 ในแกนกลางจึงไม่ทำงาน และไม่มีการเช็กปฏิทิน (menu_schedule) ที่ไหนเลยในสายอัพเซล เมนูจองล่วงหน้าไม่มีวันรอบถัดไปจึงโผล่ใน "แนะนำให้ลอง" และกดเพิ่มลงตะกร้าได้ (ปุ่มหลักทุกหน้าล็อกไว้ถูกต้องแล้ว)
+- **แก้:** แกนกลาง `resolveUpsellProducts` (+`scheduleMap` optional): โหมด PRE_ORDER ต้องมีวันในปฏิทิน (published ≥ วันนี้) จึงแนะนำได้ กรองที่ชั้น `all` ก่อน byId ครอบ auto/manual/perProduct · `pickRecommendations` (store) รับ opts {orderMode, scheduleMap} ส่งต่อ + fallback path กรองชุดเดียวกัน · `OrderBuilderModal` ตอนเปิดหน้าต่างโหลด `getProductScheduleMap()` (cache เดียวกับการ์ด) + `deriveOrderMode(product)` ส่งเข้าเสมอ (โหลดปฏิทินไม่ได้ = {} → โหมดจองล่วงหน้าไม่แนะนำอะไรเลย ปลอดภัยกว่าโชว์ผิด)
+- **เทส:** r152 +5 เคสใหม่ (ปฏิทินกรองทุกโหมดแนะนำ/ข้ามโหมด/manual ก็โดนกรอง/backward-compat ไม่ส่ง opts = เดิม) + อัปเดต source contract ของ modal · targeted upsell/schedule/shopRoute ผ่านหมด (41+49 เทส) · tsc/eslint ไฟล์งานสะอาด
+- **ไฟล์:** supabase/functions/_shared/upsellConfig.ts, src/store/orderBuilderStore.ts, src/components/order/OrderBuilderModal.tsx, src/__tests__/r152AddonUpsellTab.test.ts
+- **LIVE_TEST_PENDING (Owner):** เปิดเมนูจองล่วงหน้าที่มีวันในปฏิทิน → "แนะนำให้ลอง" ต้องมีเฉพาะเมนูที่มีวัน (โหมดเดียวกัน) · เมนูที่ยังไม่ลงปฏิทินต้องไม่โผล่และกดเพิ่มไม่ได้
+
 ## R196 — 2026-12-10 — ช่องไฟ ORDER LIST 30→24px (ทางเลือก A ของ Owner): 312 จบใบเดียวที่ค่าตั้งร้าน 70/670
 - **สถานะ:** CODE_CLOSED · client-only · LIVE_TEST_PENDING (Owner พิมพ์จริงตัดสินความแน่นของช่องไฟ)
 - **ที่มา:** Owner พิมพ์สด R195 ออกมาเหมือนเดิม 2 ดวง (deploy ผ่าน + hard-refresh แล้ว) — วินิจฉัย: ค่าตั้งเครื่องร้านจริง (ชดเชย 70 / หน้าดวง 670) เหลือพื้นที่พิมพ์ 600px โควตาใบเดียวแบบเปล่าเหลือ 5 บรรทัดที่ช่องไฟ 30 (312=7) — เทสทุกตัวก่อนหน้าใช้ 709/0 หมดจึงไม่เห็นจุดบอดนี้ · Owner เลือกทาง A (ลดช่องไฟ ไม่แตะค่าตั้งเครื่อง) + ถามขยับหน้าดวงเป็น 690 ดีขึ้นไหม

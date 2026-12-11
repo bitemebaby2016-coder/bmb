@@ -177,6 +177,9 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R197 — อัพเซลต้องไม่แนะนำเมนูที่ยังไม่ลงปฏิทิน — **CODE_CLOSED · LIVE_TEST_PENDING**
+> Owner พบซ้ำว่า upsell แนะนำเมนูยังไม่ลงปฏิทินและสั่งได้ (เคยสั่งแก้ R165/R183 แล้ว) — ต้นตอ: หน้าต่างเลือกท็อปปิ้งไม่เคยส่ง orderMode ให้ตัวกรองข้ามโหมด (R183 ไม่ทำงานบนเส้นทางนี้) และไม่มีเช็ก menu_schedule เลยในสายอัพเซล · แก้: shared core เพิ่ม calendar guard (PRE_ORDER ต้องมีวัน published ≥ วันนี้) ครอบ auto/manual/perProduct + modal ส่ง deriveOrderMode + getProductScheduleMap ทุกครั้งที่เปิด · targeted ผ่านหมด · **LIVE_TEST_PENDING:** เปิดเมนูจองล่วงหน้ามีวัน → แนะนำต้องเฉพาะเมนูมีวันโหมดเดียวกัน เมนูไม่ลงปฏิทินไม่โผล่
+
 ## R196 — ช่องไฟ ORDER LIST 24px (ทางเลือก A): 312 จบใบเดียวที่ค่าตั้งร้าน 70/670 — **CODE_CLOSED · LIVE_TEST_PENDING**
 > Owner พิมพ์สด R195 เหมือนเดิม 2 ดวง (deploy+hard-refresh แล้ว) — สาเหตุ: โควตา planner ที่ค่าตั้งร้านจริง 70/670 เหลือเปล่า 5 บรรทัด (เทสเดิมใช้ 709/0 กันหมด = จุดบอด) · Owner เลือก A ลดช่องไฟ OL 30→24 (ฟอนต์คง 20 ไม่แตะเครื่อง) → โควตาเปล่า 7 พอดี 312 จบใบเดียว · เพิ่มเทส 70/670+70/690 กันซ้ำ · หน้าดวง 690: ช่วย +1 บรรทัด (เปล่า 8) แต่เสี่ยง alignment (R41) ต้องใบวัดเทียบก่อน · **LIVE_TEST_PENDING:** Owner พิมพ์ 312 ที่ 70/670 ต้องจบใบเดียว (จบ [PAID] ไม่มี QR/ThankYou) + ตัดสินความแน่นช่องไฟ 24
 

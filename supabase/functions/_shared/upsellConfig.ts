@@ -128,6 +128,9 @@ function getProductOrderMode(p: UpsellProductLike): 'SAME_DAY' | 'PRE_ORDER' | n
  * - อ้าง product.id จริง + ตัดสินค้าที่หาย/archive แล้วอัตโนมัติ (ไม่มีลิงก์ตาย)
  * - generic <T> คงชนิด caller (client: Product[] · server: row ของตัวเอง)
  * - R183: orderMode — กรองให้แนะนำเฉพาะสินค้าโหมดเดียวกับตะกร้า (ป้องกันอัพเซลข้ามวันที่)
+ * - R197: scheduleMap — เมนูจองล่วงหน้า (PRE_ORDER) ต้องมีวันจัดส่งในปฏิทิน (menu_schedule)
+ *   จึงแนะนำได้เท่านั้น (Owner 2026-12-11: อัพเซลโชว์เมนูที่ยังไม่ลงปฏิทินและกดสั่งได้จริง —
+ *   caller ฝั่งเว็บต้องส่งทั้ง orderMode + scheduleMap มาเสมอ · ไม่ส่ง = พฤติกรรมเดิม R183)
  */
 export function resolveUpsellProducts<T extends UpsellProductLike>(
   product: T,
@@ -135,12 +138,18 @@ export function resolveUpsellProducts<T extends UpsellProductLike>(
   cfg: UpsellConfig,
   maxOverride?: number,
   orderMode?: OrderMode,
+  scheduleMap?: Record<string, string>,
 ): T[] {
   if (!product || !cfg.enabled) return []
   let all = (catalog || []).filter((p) => p && p.id !== product.id && isSellable(p))
   // R183: cross-date guard — กรองตามโหมดสั่งซื้อของตะกร้า
   if (orderMode) {
     all = all.filter((p) => getProductOrderMode(p) === orderMode)
+  }
+  // R197: calendar guard — โหมดจองล่วงหน้าต้องมีวันในปฏิทินรอบถัดไป (map จาก menu_schedule published)
+  // กรองที่ `all` ก่อนสร้าง byId ⇒ ครอบทั้ง auto/manual/perProduct (ลิงก์ตาย/เมนูยังไม่ลงปฏิทินไม่มีวันโผล่)
+  if (orderMode === 'PRE_ORDER' && scheduleMap) {
+    all = all.filter((p) => Boolean(scheduleMap[p.id]))
   }
   const byId = new Map(all.map((p) => [p.id, p]))
   const pair = upsellIdsForProduct(cfg, product.id)

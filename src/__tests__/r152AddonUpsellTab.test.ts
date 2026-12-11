@@ -150,9 +150,65 @@ describe('R152-4 · source contract (แท็บเดียว + deep-link + �
     expect(managerSrc).toContain('data-testid="upsell-reset"')
   })
 
-  it('ฝั่งลูกค้า: OrderBuilder ใช้หัวข้อ config + Cross-sell ใช้ allowlist', () => {
+  it('ฝั่งลูกค้า: OrderBuilder ใช้หัวข้อ config + ส่งโหมด/ปฏิทินกรองอัพเซล (R197) + Cross-sell ใช้ allowlist', () => {
     expect(modalSrc).toContain('upsellCfg.title')
-    expect(modalSrc).toContain('pickRecommendations(product, catalog, c.maxItems, c)')
+    expect(modalSrc).toContain('pickRecommendations(product, catalog, c.maxItems, c, { orderMode, scheduleMap })')
+    expect(modalSrc).toContain('getProductScheduleMap()')
+    expect(modalSrc).toContain('deriveOrderMode(product)')
     expect(stripSrc).toContain('crossSellDecision(upsell, id)')
+  })
+})
+
+// R197 (Owner 2026-12-11): อัพเซลแนะนำเมนูที่ยังไม่ลงปฏิทินและยังสั่งได้ — เส้นทางหน้าต่างเลือกท็อปปิ้ง
+// ไม่เคยส่ง orderMode ให้ตัวกรองข้ามโหมด (R183) และไม่มีการเช็ก menu_schedule เลย
+// แก้: resolveUpsellProducts รับ scheduleMap — โหมด PRE_ORDER ต้องมีวันในปฏิทินจึงแนะนำได้
+describe('R197 · อัพเซลต้องไม่แนะนำเมนูที่ยังไม่ลงปฏิทิน (calendar guard)', () => {
+  const pre = (id: string) =>
+    p(id, { available_preorder: true, available_same_day: false, is_preorder: true })
+  const sameDay = (id: string) =>
+    p(id, { available_preorder: false, available_same_day: true, is_preorder: false })
+  const mainPre = pre('mainPre')
+  const mainSame = sameDay('mainSame')
+  const cat = [mainPre, mainSame, pre('preScheduled'), pre('preNoDate'), sameDay('same1')]
+
+  it('โหมด PRE_ORDER + scheduleMap: เมนูจองล่วงหน้าที่ไม่มีวันในปฏิทินไม่โผล่ · มีวันโผล่', () => {
+    const out = resolveUpsellProducts(mainPre, cat, { ...DEFAULT_UPSELL_CONFIG }, 10, 'PRE_ORDER', {
+      preScheduled: '2026-12-20',
+    })
+    const ids = out.map((x) => x.id)
+    expect(ids).toContain('preScheduled')
+    expect(ids).not.toContain('preNoDate')
+    expect(ids).not.toContain('same1') // ข้ามโหมดก็ไม่แนะนำ (R183)
+  })
+
+  it('manual mode: รายการที่แอดมินตั้งเองก็โดนกรองปฏิทินเหมือนกัน', () => {
+    const cfg = parseUpsellConfig({ mode: 'manual', productIds: ['preNoDate', 'preScheduled'] })
+    const out = resolveUpsellProducts(mainPre, cat, cfg, 10, 'PRE_ORDER', { preScheduled: '2026-12-20' })
+    expect(out.map((x) => x.id)).toEqual(['preScheduled'])
+  })
+
+  it('โหมด SAME_DAY: เมนูส่งวันนี้แนะนำได้โดยไม่ต้องมีวันปฏิทิน · เมนูจองล่วงหน้าถูกกรองออก', () => {
+    const out = resolveUpsellProducts(mainSame, cat, { ...DEFAULT_UPSELL_CONFIG }, 10, 'SAME_DAY', {
+      preScheduled: '2026-12-20',
+    })
+    const ids = out.map((x) => x.id)
+    expect(ids).toContain('same1')
+    expect(ids).not.toContain('preScheduled')
+    expect(ids).not.toContain('preNoDate')
+  })
+
+  it('pickRecommendations ฝั่งหน้าต่าง (store): ส่ง opts แล้วกรองตรงกัน', () => {
+    const out = pickRecommendations(mainPre, cat, 10, { ...DEFAULT_UPSELL_CONFIG }, {
+      orderMode: 'PRE_ORDER',
+      scheduleMap: { preScheduled: '2026-12-20' },
+    })
+    expect(out.map((x) => x.id)).toEqual(['preScheduled'])
+  })
+
+  it('backward compat: ไม่ส่ง orderMode/scheduleMap = พฤติกรรมเดิม (ไม่กรองเพิ่ม)', () => {
+    const out = resolveUpsellProducts(mainPre, cat, { ...DEFAULT_UPSELL_CONFIG }, 10)
+    const ids = out.map((x) => x.id)
+    expect(ids).toContain('preNoDate')
+    expect(ids).toContain('same1')
   })
 })

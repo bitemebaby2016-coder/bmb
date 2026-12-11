@@ -47,16 +47,29 @@ interface OrderBuilderState {
 }
 
 /** Rule-based upsell picks: prefer different categories, then featured, limit N.
- *  R152: ถ้ามี config ที่แอดมินตั้ง = ใช้ config เป็นตัวตัดสิน (auto/manual/perProduct) */
+ *  R152: ถ้ามี config ที่แอดมินตั้ง = ใช้ config เป็นตัวตัดสิน (auto/manual/perProduct)
+ *  R197: opts.orderMode/scheduleMap — กรองข้ามโหมด (R183) + เมนูจองล่วงหน้าต้องมีวันในปฏิทิน
+ *  (caller ฝั่งหน้าต่างเลือกท็อปปิ้งต้องส่งเสมอ ไม่งั้นเมนูยังไม่ลงปฏิทินจะโผล่ใน "แนะนำให้ลอง") */
 export function pickRecommendations(
   product: Product,
   catalog: Product[],
   max = 4,
   cfg?: UpsellConfig | null,
+  opts?: { orderMode?: 'SAME_DAY' | 'PRE_ORDER' | null; scheduleMap?: Record<string, string> },
 ): Product[] {
-  if (cfg) return resolveUpsellProducts(product, catalog, cfg, max)
+  if (cfg) return resolveUpsellProducts(product, catalog, cfg, max, opts?.orderMode ?? undefined, opts?.scheduleMap)
   const others = (catalog || [])
     .filter((p) => p.id !== product.id && p.is_available !== false)
+    .filter((p) => {
+      if (!opts?.orderMode) return true
+      const pre = p.available_preorder ?? p.is_preorder
+      const same = p.available_same_day ?? !p.is_preorder
+      const mode = pre && !same ? 'PRE_ORDER' : same ? 'SAME_DAY' : null
+      if (mode !== opts.orderMode) return false
+      // R197: โหมดจองล่วงหน้าต้องมีวันในปฏิทิน (mirror แกนกลาง shared)
+      if (opts.orderMode === 'PRE_ORDER' && opts.scheduleMap) return Boolean(opts.scheduleMap[p.id])
+      return true
+    })
   const same = others.filter((p) => p.category_id === product.category_id)
   const diff = others.filter((p) => p.category_id !== product.category_id)
   const ranked = [
