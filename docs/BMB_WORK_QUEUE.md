@@ -177,6 +177,9 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R198 — แถบ cross-sell ในตะกร้าไม่ชวนซื้อของฟรี (กลุ่ม 0฿) — **CODE_CLOSED · LIVE_TEST_PENDING**
+> Owner ทดสอบสด R197 ผ่านแล้วแต่แถบ "ทานคู่กันอร่อยกว่า" ยังชวนซื้อกลุ่มน้ำจิ้มฟรี ฿0 (ของแถมในเมนู ไม่ใช่อัพเซล) · แก้: strip ข้ามกลุ่มที่ effectiveAddonPrice ≤ 0 ก่อนเช็ก allowlist (เลือกในหน้าต่างเมนูหลักยังได้ตามเดิม) · targeted 34 ผ่าน · **LIVE_TEST_PENDING:** เปิดตะกร้าเมนูอกไก่ฯ ชิปน้ำจิ้มฟรีต้องหาย ชิปขายจริงยังอยู่
+
 ## R197 — อัพเซลต้องไม่แนะนำเมนูที่ยังไม่ลงปฏิทิน — **CODE_CLOSED · LIVE_TEST_PENDING**
 > Owner พบซ้ำว่า upsell แนะนำเมนูยังไม่ลงปฏิทินและสั่งได้ (เคยสั่งแก้ R165/R183 แล้ว) — ต้นตอ: หน้าต่างเลือกท็อปปิ้งไม่เคยส่ง orderMode ให้ตัวกรองข้ามโหมด (R183 ไม่ทำงานบนเส้นทางนี้) และไม่มีเช็ก menu_schedule เลยในสายอัพเซล · แก้: shared core เพิ่ม calendar guard (PRE_ORDER ต้องมีวัน published ≥ วันนี้) ครอบ auto/manual/perProduct + modal ส่ง deriveOrderMode + getProductScheduleMap ทุกครั้งที่เปิด · targeted ผ่านหมด · **LIVE_TEST_PENDING:** เปิดเมนูจองล่วงหน้ามีวัน → แนะนำต้องเฉพาะเมนูมีวันโหมดเดียวกัน เมนูไม่ลงปฏิทินไม่โผล่
 

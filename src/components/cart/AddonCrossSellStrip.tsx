@@ -8,6 +8,7 @@
 // R151: เก็บ cost/margin_weight ตอนเรียง (เดิมทิ้ง → เรียงตามราคาไม่ใช่กำไร) ·
 //       กดชิป = เปิด OrderBuilder ของเมนูนั้นพร้อมพรีติ๊กตัวเลือกนั้นทันที (ไม่ใช่ dead-end ไปหน้าเมนู) ·
 //       อ่าน is_active/cross_sell ที่แอดมินตั้ง (ไม่ฮาร์ดโค้ด)
+// R198: กลุ่มฟรี (ราคา 0฿ เช่น น้ำจิ้มฟรีในเมนู) ไม่โผล่ในแถบนี้ — ของแถมไม่ใช่อัพเซล
 // ============================================
 
 import { useEffect, useMemo, useState } from 'react'
@@ -70,6 +71,10 @@ export function AddonCrossSellStrip() {
         const id = String(a.id ?? '')
         if (!id || seen.has(id)) continue
         if (a.is_active === false) continue
+        // R198 (Owner 2026-12-11): ของฟรีที่เอาไว้แถม (ราคาประสิทธิผล 0฿ เช่น กลุ่มน้ำจิ้มฟรีในเมนู)
+        // ไม่ใช่สินค้าอัพเซล — ไม่ชวนซื้อในแถบนี้ไม่ว่า allowlist จะตั้งไว้หรือไม่
+        // (ลูกค้ายังเลือกตัวเลือกฟรีได้ในหน้าต่างเลือกของเมนูหลักตามปกติ)
+        if (effectiveAddonPrice(a) <= 0) continue
         // R152: allowlist กลางมาก่อน (false = ซ่อน · true = โชว์) · ไม่มี allowlist = ใช้สวิตช์เดิม
         const decision = crossSellDecision(upsell, id)
         if (decision === false) continue

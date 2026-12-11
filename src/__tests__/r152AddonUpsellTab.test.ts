@@ -212,3 +212,11 @@ describe('R197 · อัพเซลต้องไม่แนะนำเม�
     expect(ids).toContain('same1')
   })
 })
+
+// R198 (Owner 2026-12-11): แถบ cross-sell ในตะกร้ายังชวนซื้อกลุ่มน้ำจิ้มฟรี (฿0) ที่เป็นของแถมในเมนู
+// ของฟรีไม่ใช่อัพเซล — ตัดกลุ่มราคาประสิทธิผล 0 ออกจาก strip (เลือกในหน้าต่างท็อปปิ้งยังได้ตามเดิม)
+describe('R198 · cross-sell ไม่ชวนซื้อของฟรี (กลุ่มราคา 0฿)', () => {
+  it('source contract: strip ข้ามกลุ่มที่ effectiveAddonPrice <= 0 ก่อนเช็ก allowlist', () => {
+    expect(stripSrc).toContain('if (effectiveAddonPrice(a) <= 0) continue')
+  })
+})
