@@ -32,10 +32,10 @@ describe('Part C · วงจรโพสต์ = ของจริงทุก
   it('หน้า 4 แท็บอ่าน/เขียนผ่านตารางจริง — ไม่มีข้อมูลจำลอง/ของปลอม', () => {
     // testid สร้างจาก template `mk-tab-${t.id}` — ตรวจว่าครบทุก tab id
     expect(adminMarketingPageSrc).toContain('mk-tab-')
-    for (const id of ["id: 'overview'", "id: 'marketing_promotion'", "id: 'approval_schedule'", "id: 'report_settings'"]) {
+    for (const id of ["id: 'overview'", "id: 'marketing_promotion'", "id: 'approval_schedule'", "id: 'floating_ad'", "id: 'report_settings'"]) {
       expect(adminMarketingPageSrc).toContain(id)
     }
-    // Tab เก่าถูกยุบรวมเป็น 4 แท็บตามลำดับงาน
+    // Tab เก่าถูกยุบรวม (R205 เฟส F: floating_ad แยกกลับเป็นแท็บเฉพาะของตัวเองตามมติ Owner)
     expect(adminMarketingPageSrc).not.toContain("id: 'foundation'")
     expect(adminMarketingPageSrc).not.toContain("id: 'growth'")
     expect(adminMarketingPageSrc).not.toContain("id: 'planner'")
@@ -44,7 +44,8 @@ describe('Part C · วงจรโพสต์ = ของจริงทุก
     expect(adminMarketingPageSrc).not.toContain("id: 'schedule'")
     expect(adminMarketingPageSrc).not.toContain("id: 'rules'")
     expect(adminMarketingPageSrc).not.toContain("id: 'analytics'")
-    expect(adminMarketingPageSrc).not.toContain("id: 'floating_ad'")
+    // R205 เฟส F (Owner อนุมัติ): floating_ad แยกเป็นแท็บที่ 5 ของตัวเอง (เดิมยุบในรายงาน&ตั้งค่า)
+    expect(adminMarketingPageSrc).toContain("id: 'floating_ad'")
     expect(adminMarketingPageSrc).not.toContain("id: 'ai'")
     expect(adminMarketingPageSrc).not.toContain("AdminAiStudio")
     expect(adminMarketingPageSrc).not.toContain("'calendar'")

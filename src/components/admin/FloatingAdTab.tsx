@@ -2,7 +2,7 @@
 // Bite Me Baby — Floating Ad Tab (แท็บจัดการโฆษณาลอย)
 // แยกจาก ContentTab: ตั้งค่าภาพรวม + จัดการการ์ดต่อรายการ + Preview
 // ============================================
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getFloatingAdConfig, setFloatingAdConfig } from '@/lib/bmbAdminApi_settings'
@@ -13,13 +13,32 @@ import { listAiAlbumFiles } from '@/lib/bmbAdminApi_media'
 import type { Product } from '@/types'
 import { ToggleSwitch } from './ToggleSwitch'
 import { FloatingAdCard, type FloatingBannerPromo } from '@/components/home/FloatingAdBanners'
-import type { FloatingAdConfig, FloatingAdItem, FloatingAdSourceType, FloatingAdSourceConfig } from '@/types'
+import type { FloatingAdConfig, FloatingAdItem, FloatingAdSourceType } from '@/types'
+// R205 เฟส F: Preview ใช้ตัวตัดสินเดียวกับหน้าร้าน (resolver) + สถานะอนุมัติจริงของโปร
+import { resolveFloatingAdCards } from '@/lib/floatingAdResolver'
+import { listContentApprovals } from '@/lib/contentApproval'
+import { bangkokDateKey } from '@/lib/promotionClient'
+import { derivePromoDisplayStatus } from '@/lib/promoStatus'
 
 export interface FloatingAdTabProps {
   load: () => Promise<void>
 }
 
-type SourceItem = { id: string; title: string; description: string; image: string; type: FloatingAdSourceType; meta?: string }
+type SourceItem = { id: string; title: string; description: string; image: string; type: FloatingAdSourceType; meta?: string; reason?: string | null; canAdd?: boolean }
+
+/** R205 เฟส F: เหตุผลที่โปรนี้ยังขึ้นการ์ดไม่ได้/ต้องระวัง — เดิม pool กรองเงียบหายโดยไม่บอกเหตุผล */
+function promoPoolInfo(p: PromotionRow, approvalById: ReadonlyMap<string, string>): { reason: string | null; canAdd: boolean } {
+  if (!p.is_banner) return { reason: 'ยังไม่ติ๊ก “แสดงเป็นแบนเนอร์หน้าแรก”', canAdd: false }
+  if (!p.banner_image) return { reason: 'ไม่มีรูปแบนเนอร์', canAdd: false }
+  const st = derivePromoDisplayStatus(p, approvalById, bangkokDateKey())
+  if (st.approval === 'rejected') return { reason: 'คิวอนุมัติปัดตกแล้ว', canAdd: false }
+  if (st.approval === 'unsent' || st.approval === 'unknown') return { reason: 'ยังไม่ส่งตรวจอนุมัติ', canAdd: false }
+  if (st.approval === 'pending') return { reason: '⏳ รออนุมัติ — เพิ่มไว้ก่อนได้ จะแสดงเมื่ออนุมัติ', canAdd: true }
+  if (st.window === 'expired') return { reason: '⌛ หมดช่วงโปรแล้ว (แก้วันที่ที่ตัวโปร)', canAdd: true }
+  if (st.window === 'upcoming') return { reason: '🗓️ ยังไม่เริ่ม (ตามวันที่โปร)', canAdd: true }
+  if (!p.is_active) return { reason: 'โปรปิดอยู่ (พัก) — เปิดใช้ที่รายการโปร', canAdd: true }
+  return { reason: null, canAdd: true }
+}
 
 function promoMeta(p: PromotionRow): string {
   const disc = p.discount_type === 'percentage' ? `ลด ${p.discount_value}%` : `ลด ฿${p.discount_value}`
@@ -94,23 +113,11 @@ function toSourceItemAi(f: { name: string; url: string; path: string }): SourceI
 }
 
 /** แปลง source type → คีย์ใน config.sources (menu ไม่มีการ์ดตั้งค่าแยก = ใช้ products เป็นค่าเริ่มต้น) */
-function sourceKeyOf(source: FloatingAdSourceType): keyof FloatingAdConfig['sources'] {
-  if (source === 'promotion') return 'promotions'
-  if (source === 'post') return 'posts'
-  if (source === 'product') return 'products'
-  if (source === 'ai') return 'ai'
-  return 'products'
-}
+// (R205 เฟส F: สวิตช์แยกแหล่งถูกลบออกจาก UI — resolver ไม่เคยอ่าน sources.enabled/maxItems
+//  การ์ดที่เลือกใน items คือตัวตัดสินเดียว เหลือ total maxCount อย่างเดียวให้ตรงความจริง)
 
-/** R143: href ปลายทางของการ์ดพรีวิว — รูปเมนู/สตูดิโอ → เมนู, ที่เหลือ → โปรโมชั่น */
-function previewHref(item: FloatingAdItem): string {
-  if (item.type === 'product' || item.type === 'menu') return '/menu'
-  if (item.type === 'ai') {
-    const id = String(item.id || '')
-    return id.includes('/menu/') || id.includes('/studio/') ? '/menu' : '/promotions'
-  }
-  return '/promotions'
-}
+// (R205 เฟส F: Preview ใช้ resolveFloatingAdCards โดยตรง — ลิงก์ปลายทางของการ์ดมาจาก resolver
+//  href ของตาแหล่งไม่ได้คำนวณซ้ำที่นี่อีก)
 
 export function FloatingAdTab({ load }: FloatingAdTabProps) {
   const [config, setConfig] = useState<FloatingAdConfig>({
@@ -130,6 +137,15 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     menu: [],
     ai: [],
   })
+  // R205 เฟส F: catalog ดิบ + สถานะอนุมัติ สำหรับ resolver (Preview/สรุปสด) และเหตุผลรายใบ
+  const [allPromotions, setAllPromotions] = useState<PromotionRow[]>([])
+  const [allPosts, setAllPosts] = useState<MarketingPostRow[]>([])
+  const [allProducts, setAllProducts] = useState<Product[]>([])
+  const [menuCatalog, setMenuCatalog] = useState<Array<{ id: string; name: string; url: string }>>([])
+  const [aiCatalog, setAiCatalog] = useState<Array<{ id: string; name: string; url: string }>>([])
+  const [approvalById, setApprovalById] = useState<Map<string, string>>(new Map())
+  const [approvedImages, setApprovedImages] = useState<Set<string>>(new Set())
+  const [poolQuery, setPoolQuery] = useState('')
   const [editingItem, setEditingItem] = useState<FloatingAdItem | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
@@ -139,18 +155,41 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     void (async () => {
       setIsLoading(true)
       try {
-        const [cfg, promos, posts, products, aiFiles] = await Promise.all([
+        const [cfg, promos, posts, products, aiFiles, approvals] = await Promise.all([
           getFloatingAdConfig(),
           getPromotionsAdmin(),
           listMarketingPosts(),
           getProducts(),
           listAiAlbumFiles(),
+          listContentApprovals({ limit: 500 }).catch(() => [] as Awaited<ReturnType<typeof listContentApprovals>>),
         ])
         setConfig(cfg)
+        // R205 เฟส F: เก็บ catalog ดิบไว้ป้อน resolver + แนบเหตุผลที่ยังเพิ่ม/แสดงไม่ได้ทุกแหล่ง
+        // (เดิมกรองเงียบหาย: โปรปิดอยู่/ไม่มีรูป/ยังไม่อนุมัติ, โพสต์ยังไม่เผยแพร่, เมนูไม่ติ๊กแนะนำ)
+        const byId = new Map(approvals.map((a) => [a.id, a.status]))
+        setApprovalById(byId)
+        setApprovedImages(new Set(approvals.filter((a) => a.status === 'approved' && a.image_url).map((a) => a.image_url as string)))
+        setAllPromotions(promos)
+        setAllPosts(posts)
+        setAllProducts(products)
+        setMenuCatalog(aiFiles.filter((f) => f.path.startsWith('ai-generated/menu/')).map((f) => ({ id: f.name, name: f.name, url: f.url })))
+        setAiCatalog(aiFiles.map((f) => ({ id: f.path, name: f.name, url: f.url })))
         setAvailable({
-          promotion: promos.filter((p) => p.is_banner && p.is_active !== false && p.banner_image).map(toSourceItem),
-          post: posts.filter((p) => p.is_floating_ad && p.status === 'published').map(toSourceItemPost),
-          product: products.filter((p) => p.is_floating_ad && p.is_available && !p.archived).map(toSourceItemProduct),
+          promotion: promos.map((p) => ({ ...toSourceItem(p), ...promoPoolInfo(p, byId) })),
+          post: posts.map((p) => {
+            const base = toSourceItemPost(p)
+            if (!p.is_floating_ad) return { ...base, reason: 'ยังไม่ติ๊กโฆษณาลอย (ที่แถวโพสต์ในแท็บอนุมัติ)', canAdd: false }
+            if (p.status !== 'published') return { ...base, reason: `สถานะ: ${p.status} (ต้องเผยแพร่แล้ว)`, canAdd: false }
+            if (!p.image_urls?.[0]) return { ...base, reason: 'ไม่มีรูปในโพสต์', canAdd: true }
+            return { ...base, reason: null, canAdd: true }
+          }),
+          product: products.map((p) => {
+            const base = toSourceItemProduct(p)
+            if (p.archived) return { ...base, reason: 'เก็บถาวรแล้ว', canAdd: false }
+            if (!p.is_floating_ad) return { ...base, reason: 'ยังไม่ติ๊กเมนูแนะนำให้ลอย', canAdd: false }
+            if (!p.is_available) return { ...base, reason: 'ปิดขายอยู่', canAdd: false }
+            return { ...base, reason: null, canAdd: true }
+          }),
           menu: aiFiles.filter((f) => f.path.startsWith('ai-generated/menu/')).map(toSourceItemMenu),
           // R143: ภาพที่ AI เจนทุกหมวด (menu/studio/promo/festival + รูต) เลือกใส่การ์ดได้ทุกใบ
           ai: aiFiles.map(toSourceItemAi),
@@ -177,8 +216,13 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
 
   const getAvailablePool = useCallback((type: FloatingAdSourceType) => {
     const usedIds = new Set((config.items ?? []).filter((i) => i.type === type).map((i) => i.id))
-    return (available[type] ?? []).filter((s) => !usedIds.has(s.id))
-  }, [config.items, available])
+    const q = poolQuery.trim().toLowerCase()
+    return (available[type] ?? []).filter((s) => {
+      if (usedIds.has(s.id)) return false
+      if (!q) return true
+      return `${s.title} ${s.description} ${s.id} ${s.meta ?? ''}`.toLowerCase().includes(q)
+    })
+  }, [config.items, available, poolQuery])
 
   // Handlers
   const handleSave = async () => {
@@ -198,16 +242,16 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     }
   }
 
-  const updateConfig = useCallback(<K extends keyof FloatingAdConfig>(key: K, value: FloatingAdConfig[K]) => {
-    setConfig((prev) => ({ ...prev, [key]: value }))
+  // R205 เฟส F: เพิ่ม/ย้าย/เปิด-ปิด/นำออก/แก้ไขการ์ด บันทึกอัตโนมัติทันที
+  // (เดิมต้องเลื่อนขึ้นไปกดบันทึกใน Section A — ลืมกด = การ์ดหายตอนรีเฟรชโดยไม่มีเตือน)
+  const persist = useCallback(async (next: FloatingAdConfig) => {
+    setConfig(next)
+    const ok = await setFloatingAdConfig(next).catch(() => false)
+    if (!ok) showToast('บันทึกล่าสุดไม่สำเร็จ — กดปุ่มบันทึกการตั้งค่าทั้งหมดด้านบนอีกครั้ง', 'error')
   }, [])
 
-  const updateSourceConfig = useCallback((source: FloatingAdSourceType, field: keyof FloatingAdSourceConfig, value: boolean | number) => {
-    setConfig((prev) => {
-      const key = sourceKeyOf(source)
-      const current = prev.sources[key] ?? { enabled: true, maxItems: 3 }
-      return { ...prev, sources: { ...prev.sources, [key]: { ...current, [field]: value } } }
-    })
+  const updateConfig = useCallback(<K extends keyof FloatingAdConfig>(key: K, value: FloatingAdConfig[K]) => {
+    setConfig((prev) => ({ ...prev, [key]: value }))
   }, [])
 
   const addItem = useCallback((sourceItem: SourceItem) => {
@@ -220,33 +264,29 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
       order: (config.items?.length ?? 0),
       enabled: true,
     }
-    setConfig((prev) => ({ ...prev, items: [...(prev.items ?? []), newItem] }))
-  }, [config.items])
+    void persist({ ...config, items: [...(config.items ?? []), newItem] })
+  }, [config, persist])
 
   const removeItem = useCallback((itemId: string, type: FloatingAdSourceType) => {
-    setConfig((prev) => ({ ...prev, items: (prev.items ?? []).filter((i) => !(i.id === itemId && i.type === type)) }))
-  }, [])
+    void persist({ ...config, items: (config.items ?? []).filter((i) => !(i.id === itemId && i.type === type)) })
+  }, [config, persist])
 
   const moveItem = useCallback((itemId: string, type: FloatingAdSourceType, direction: 'up' | 'down') => {
-    setConfig((prev) => {
-      const items = [...(prev.items ?? [])]
-      const idx = items.findIndex((i) => i.id === itemId && i.type === type)
-      if (idx === -1) return prev
-      const targetIdx = direction === 'up' ? idx - 1 : idx + 1
-      if (targetIdx < 0 || targetIdx >= items.length) return prev
-      ;[items[idx], items[targetIdx]] = [items[targetIdx], items[idx]]
-      return { ...prev, items: items.map((item, i) => ({ ...item, order: i })) }
-    })
-  }, [])
+    const items = [...(config.items ?? [])]
+    const idx = items.findIndex((i) => i.id === itemId && i.type === type)
+    if (idx === -1) return
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1
+    if (targetIdx < 0 || targetIdx >= items.length) return
+    ;[items[idx], items[targetIdx]] = [items[targetIdx], items[idx]]
+    void persist({ ...config, items: items.map((item, i) => ({ ...item, order: i })) })
+  }, [config, persist])
 
   const toggleItemEnabled = useCallback((itemId: string, type: FloatingAdSourceType) => {
-    setConfig((prev) => ({
-      ...prev,
-      items: (prev.items ?? []).map((i) =>
-        i.id === itemId && i.type === type ? { ...i, enabled: !i.enabled } : i
-      ),
-    }))
-  }, [])
+    void persist({
+      ...config,
+      items: (config.items ?? []).map((i) => (i.id === itemId && i.type === type ? { ...i, enabled: !i.enabled } : i)),
+    })
+  }, [config, persist])
 
   const openEditItem = useCallback((item: FloatingAdItem) => {
     setEditingItem({ ...item })
@@ -258,14 +298,12 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
 
   const saveEditItem = useCallback(() => {
     if (!editingItem) return
-    setConfig((prev) => ({
-      ...prev,
-      items: (prev.items ?? []).map((i) =>
-        i.id === editingItem.id && i.type === editingItem.type ? { ...editingItem } : i
-      ),
-    }))
+    void persist({
+      ...config,
+      items: (config.items ?? []).map((i) => (i.id === editingItem.id && i.type === editingItem.type ? { ...editingItem } : i)),
+    })
     setEditingItem(null)
-  }, [editingItem])
+  }, [editingItem, config, persist])
 
   // Handle edit form changes
   const handleEditChange = useCallback((field: keyof FloatingAdItem, value: string | boolean) => {
@@ -279,21 +317,56 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
   const typeLabels: Record<FloatingAdSourceType, string> = { promotion: 'โปรโมชั่น', post: 'กิจกรรม', product: 'เมนูแนะนำ', menu: 'ภาพเมนู AI', ai: 'ภาพ AI เจน' }
   const typeIcons: Record<FloatingAdSourceType, string> = { promotion: '🎁', post: '📝', product: '🍽️', menu: '🍳', ai: '🖼️' }
 
-  // Preview ใช้การ์ดจริงตัวเดียวกับ overlay (FloatingAdCard) — ไม่เรนเดอร์ HTML เองอีก
-  const previewPromos: FloatingBannerPromo[] = displayItems
-    .filter((i) => i.enabled)
-    .slice(0, config.maxCount)
-    .map((item) => ({
-      id: `${item.type === 'promotion' ? 'promo' : item.type === 'product' ? 'prod' : item.type === 'menu' ? 'menu' : item.type === 'ai' ? 'ai' : 'post'}-${item.id}`,
-      title: item.title ?? item.sourceItem?.title ?? 'Untitled',
-      description: item.description ?? item.sourceItem?.description ?? '',
-      image: item.image ?? item.sourceItem?.image ?? '',
-      sourceType: item.type,
-      href: previewHref(item),
-    }))
+  // R205 เฟส F: Preview ใช้ resolver ตัวเดียวกับหน้าร้าน (เดิมประกอบจาก config.items ล้วน
+  // → เห็นการ์ดใน Preview ทั้งที่หน้าร้านไม่แสดงเพราะยังไม่อนุมัติ/โปรปิด/หมดช่วงเวลา)
+  const approvedApprovalIds = useMemo(
+    () => new Set([...approvalById].filter(([, s]) => s === 'approved').map(([id]) => id)),
+    [approvalById],
+  )
+  const resolvedLive = resolveFloatingAdCards({
+    config,
+    catalog: { promotions: allPromotions, products: allProducts, posts: allPosts, menu: menuCatalog, ai: aiCatalog },
+    todayKey: bangkokDateKey(),
+    approvedImages,
+    approvedApprovalIds,
+  })
+  const previewPromos: FloatingBannerPromo[] = resolvedLive.map((c) => ({
+    id: c.id,
+    title: c.title,
+    description: c.description ?? '',
+    image: c.image ?? '',
+    sourceType: c.sourceType,
+    href: c.href,
+    coupon: c.coupon,
+    mascot: c.mascot,
+  }))
+  const liveCardIds = new Set(resolvedLive.map((c) => c.id))
+  const cardIdOf = (item: FloatingAdItem) =>
+    `${item.type === 'promotion' ? 'promo' : item.type === 'product' ? 'prod' : item.type === 'menu' ? 'menu' : item.type === 'ai' ? 'ai' : 'post'}-${item.id}`
+  /** เหตุผลที่การ์ดที่บันทึกไว้ยังไม่แสดงหน้าร้าน (null = กำลังแสดงอยู่) */
+  const itemBlockReason = (item: FloatingAdItem): string | null => {
+    if (liveCardIds.has(cardIdOf(item))) return null
+    if (!item.enabled) return 'ปิดการ์ดนี้อยู่'
+    const src = (available[item.type] ?? []).find((s) => s.id === item.id)
+    if (src?.reason) return src.reason
+    if (!src) return 'ต้นทางถูกลบหรือเปลี่ยนไปแล้ว'
+    return 'เงื่อนไขยังไม่ครบ'
+  }
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
+      {/* R205 เฟส F: สรุปสดจาก resolver — เห็นทันทีว่าตอนนี้หน้าร้านแสดงจริงกี่ใบ */}
+      <div className="card" data-testid="floating-live-summary">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-bold text-brand-accent">🪧 โฆษณาลอยบนหน้าแรก</span>
+          <span className={`badge ${config.enabled ? 'badge-success' : 'badge-danger'}`}>{config.enabled ? 'เปิดใช้งานรวม' : 'ปิดทั้งระบบ'}</span>
+          <span className="badge badge-info" data-testid="floating-live-count">แสดงจริงตอนนี้ {resolvedLive.length} ใบ (สูงสุด {config.maxCount})</span>
+        </div>
+        <p className="text-xs text-brand-muted mt-2">
+          การ์ดจะลอยหน้าแรกเมื่อครบเงื่อนไข: เปิดการ์ด + ต้นทางถูกต้อง (โปรเปิดใช้/อยู่ในช่วงเวลา/ผ่านอนุมัติ หรือโพสต์เผยแพร่แล้ว/เมนูไม่ปิดขาย) — ใบที่ยังไม่ขึ้นจะมีเหตุผลกำกับในตารางด้านล่าง
+        </p>
+      </div>
+
       {/* Section A: Overview Settings */}
       <div className="card space-y-6">
         <h3 className="font-bold text-brand-accent text-lg">⚙️ การตั้งค่าภาพรวม</h3>
@@ -332,38 +405,11 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
             <p className="text-xs text-brand-muted">URL รูปภาพพื้นหลังเดียวสำหรับ overlay ทั้งหมด (optional)</p>
           </div>
 
-          {/* Source configs */}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {(['promotion', 'post', 'product', 'ai'] as FloatingAdSourceType[]).map((source) => {
-              const sourceKey = sourceKeyOf(source)
-              const sourceCfg = config.sources[sourceKey] ?? { enabled: true, maxItems: 3 }
-              return (
-                <div key={source} className="card p-4 border-brand-border">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="text-lg">{typeIcons[source]}</span>
-                    <h4 className="font-bold text-brand-text">{typeLabels[source]}</h4>
-                  </div>
-                  <ToggleSwitch
-                    checked={sourceCfg.enabled}
-                    onChange={(v) => updateSourceConfig(source, 'enabled', v)}
-                    label={sourceCfg.enabled ? 'เปิด' : 'ปิด'}
-                  />
-                  <div className="mt-3 flex items-center gap-2">
-                    <label className="text-sm text-brand-text">จำนวนสูงสุด:</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="5"
-                      value={sourceCfg.maxItems}
-                      onChange={(e) => updateSourceConfig(source, 'maxItems', Math.min(Math.max(parseInt(e.target.value) || 1, 1), 5))}
-                      className="w-20 px-2 py-1 border border-brand-border rounded text-sm text-brand-text bg-brand-surface"
-                    />
-                  </div>
-                  <p className="text-xs text-brand-muted mt-2">จำนวนการ์ดสูงสุดจากแหล่งนี้ (จะถูกจำกัดโดยจำนวนสูงสุดรวม)</p>
-                </div>
-              )
-            })}
-          </div>
+          {/* R205 เฟส F: ตัดการ์ดสวิตช์แยกแหล่งออก — ตัวตัดสินหน้าร้านไม่เคยอ่าน enabled/maxItems รายแหล่ง
+              (ปิดแหล่งแล้วยังแสดง) เหลือ "จำนวนสูงสุดรวม" ตัวเดียวตามความจริงของการแสดงผล */}
+          <p className="text-xs text-brand-muted">
+            จำนวนสูงสุดด้านบนคือเพดานรวมทุกแหล่ง · การ์ดแต่ละใบเปิด/ปิดและลำดับจัดการในตารางด้านล่าง (บันทึกอัตโนมัติ)
+          </p>
 
           <button
             onClick={handleSave}
@@ -379,6 +425,7 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
       <div className="card space-y-6">
         <h3 className="font-bold text-brand-accent text-lg">🃏 จัดการการ์ดโฆษณาลอย (เรียงลำดับการแสดงผล)</h3>
         <p className="text-sm text-brand-muted">ลากลำดับ (ปุ่ม ↑/↓) • สลับเปิด/ปิดต่อการ์ด • แก้ไขหัวข้อ/คำอธิบาย/รูป (override) • นำออกจากรายการ</p>
+        <p className="text-xs text-brand-muted">💾 เพิ่ม/ย้าย/เปิด-ปิด/นำออก/แก้ไขการ์ด <b>บันทึกอัตโนมัติทันที</b> ไม่ต้องเลื่อนไปกดบันทึกด้านบน (ปุ่มบันทึกด้านบนใช้สำหรับค่าภาพรวม: เปิดระบบ/จำนวนสูงสุด/รูปพื้นหลัง)</p>
 
         {displayItems.length === 0 && (
           <div className="text-center py-8 text-brand-muted">
@@ -444,8 +491,11 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
                       {typeIcons[item.type]} {typeLabels[item.type]}
                     </span>
                   </td>
-                  <td className="py-3 pr-4 max-w-xs truncate font-medium text-brand-text">
-                    {item.title ?? item.sourceItem?.title ?? '—'}
+                  <td className="py-3 pr-4 max-w-xs font-medium text-brand-text">
+                    <div className="truncate">{item.title ?? item.sourceItem?.title ?? '—'}</div>
+                    {itemBlockReason(item) && (
+                      <div className="text-[11px] text-amber-600 font-normal" data-testid={`floating-item-reason-${item.type}-${item.id}`}>⚠️ ยังไม่แสดง: {itemBlockReason(item)}</div>
+                    )}
                   </td>
                   <td className="py-3 pr-4 max-w-md truncate text-brand-muted">
                     {item.description ?? item.sourceItem?.description ?? '—'}
@@ -472,9 +522,17 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
           </table>
         </div>
 
-        {/* Available Pool */}
+        {/* Available Pool — R205 เฟส F: เห็นทุกแหล่งแบบโปร่งใส (จาง+เหตุผล) ไม่กรองเงียบหาย + ค้นหาได้ */}
         <div className="pt-4 border-t border-brand-border">
-          <h4 className="font-medium text-brand-text mb-3">รายการว่าง (เพิ่มเข้าไปได้)</h4>
+          <h4 className="font-medium text-brand-text mb-1">รายการทั้งหมดให้เลือก (ทุกแหล่ง)</h4>
+          <p className="text-xs text-brand-muted mb-3">รายการที่ยังไม่เข้าเงื่อนไขแสดงแบบจางพร้อมเหตุผลกำกับ — แก้ต้นเหตุแล้วการ์ดจะขึ้นเอง · โปรที่รออนุมัติเพิ่มไว้ก่อนได้ จะแสดงเมื่ออนุมัติ</p>
+          <input
+            className="input mb-3"
+            value={poolQuery}
+            onChange={(e) => setPoolQuery(e.target.value)}
+            placeholder="🔍 ค้นหารายการ (ชื่อ/รายละเอียด/รหัสโค้ด)…"
+            data-testid="floating-pool-search"
+          />
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {(['promotion', 'post', 'product', 'menu', 'ai'] as FloatingAdSourceType[]).map((source) => {
               const pool = getAvailablePool(source)
@@ -491,7 +549,9 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
                         <button
                           key={src.id}
                           onClick={() => addItem(src)}
-                          className="w-full text-left p-2 border border-brand-border rounded hover:bg-brand-bg transition-colors flex items-center gap-2"
+                          disabled={src.canAdd === false}
+                          className="w-full text-left p-2 border border-brand-border rounded hover:bg-brand-bg transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                          data-testid={`floating-pool-${src.type}-${src.id}`}
                         >
                           <img
                             src={src.image}
@@ -502,8 +562,9 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
                             <p className="text-sm font-medium text-brand-text truncate">{src.title}</p>
                             <p className="text-xs text-brand-muted truncate">{src.description || 'ไม่มีคำอธิบาย'}</p>
                             {src.meta && <p className="text-[11px] text-brand-muted/80 truncate">{src.meta}</p>}
+                            {src.reason && <p className="text-[11px] text-amber-600 truncate">{src.reason}</p>}
                           </div>
-                          <span className="text-xs text-brand-accent">+ เพิ่ม</span>
+                          <span className="text-xs text-brand-accent">{src.canAdd === false ? '—' : '+ เพิ่ม'}</span>
                         </button>
                       ))}
                     </div>
@@ -517,15 +578,15 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
 
       {/* Section C: Preview — ใช้การ์ดจริง (pointer-events: none) */}
       <div className="card space-y-4">
-        <h3 className="font-bold text-brand-accent text-lg">👁️ ตัวอย่าง (Preview)</h3>
-        <p className="text-sm text-brand-muted">แสดงผลด้วยการ์ดตัวเดียวกับหน้าจริง (pointer-events: none — คลิกไม่ได้ในโหมด Preview)</p>
+        <h3 className="font-bold text-brand-accent text-lg">👁️ ตัวอย่างจริงที่จะแสดงหน้าแรก (Preview)</h3>
+        <p className="text-sm text-brand-muted">ใช้ตัวตัดสินชุดเดียวกับหน้าร้าน — เห็นเฉพาะการ์ดที่จะแสดงจริงตอนนี้ (ผ่านอนุมัติ/เปิดใช้/อยู่ในช่วงเวลา) · การ์ดที่ยังไม่ขึ้นดูเหตุผลในตารางด้านบน</p>
         <div
           className="relative border border-brand-border rounded overflow-hidden"
           style={config.backgroundImage ? { backgroundImage: `url(${config.backgroundImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
         >
           <div className="flad-stack p-4" style={{ pointerEvents: 'none' }}>
             {previewPromos.length === 0 ? (
-              <p className="text-center py-8 text-brand-muted">ไม่มีการ์ดที่จะแสดง (enabled=false หรือยังไม่ได้เพิ่ม)</p>
+              <p className="text-center py-8 text-brand-muted">ตอนนี้ไม่มีการ์ดที่จะแสดงจริง (เปิดระบบ/เงื่อนไขต้นทาง/คิวอนุมัติ ยังไม่ครบ — ดูเหตุผลรายใบในตารางจัดการการ์ดด้านบน)</p>
             ) : (
               previewPromos.map((promo, idx) => (
                 <FloatingAdCard key={promo.id} promo={promo} pos={idx} />

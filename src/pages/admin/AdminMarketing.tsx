@@ -30,7 +30,7 @@ import { getProducts, getCategories } from '@/lib/bmbAdminApi_products'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import type { Product, ProductCategory } from '@/types'
 
-type Tab = 'overview' | 'marketing_promotion' | 'approval_schedule' | 'report_settings'
+type Tab = 'overview' | 'marketing_promotion' | 'approval_schedule' | 'floating_ad' | 'report_settings'
 type MarketingInnerTab = 'sellers' | 'catalog' | 'pillars' | 'measurement' | 'image'
 const MARKETING_INNER_TABS: Array<{ id: MarketingInnerTab; label: string }> = [
   { id: 'sellers', label: '🏆 สินค้าขายดี' },
@@ -43,6 +43,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📊 ภาพรวม' },
   { id: 'marketing_promotion', label: '📣 การตลาด & โปรโมชั่น' },
   { id: 'approval_schedule', label: '☑️ อนุมัติ & ตั้งเวลา' },
+  // R205 เฟส F: Floating ย้ายจากท้ายแท็บรายงาน&ตั้งค่า มาเป็นหมวดเฉพาะของตัวเอง (Owner อนุมัติ)
+  { id: 'floating_ad', label: '🪧 โฆษณาลอย' },
   { id: 'report_settings', label: '📈 รายงาน & ตั้งค่า' },
 ]
 
@@ -57,7 +59,8 @@ const LEGACY_TAB: Record<string, Tab> = {
   schedule: 'approval_schedule',
   rules: 'report_settings',
   analytics: 'report_settings',
-  floating_ad: 'report_settings',
+  // R205 เฟส F: floating_ad เป็นแท็บตรงใน TABS แล้ว (ไม่ผ่าน LEGACY) — คง mapping ไว้กัน bookmark เก่าพัง
+  floating_ad: 'floating_ad',
 }
 
 const STATUS_CLS: Record<string, string> = {
@@ -535,7 +538,7 @@ export function AdminMarketing() {
             titleFallback={title}
             catalog={catalog} menuCategories={menuCategories}
             onGoVideo={() => { setInnerTab('measurement'); flashTo('mk-marketing-inner-tabs') }}
-            onGoFloatingAd={() => setTab('report_settings')}
+            onGoFloatingAd={() => setTab('floating_ad')}
           />
           {/* R47 (Owner: "สองเซคชั่นของหน้าเอไอสตูดิโอ ยุบรวมกัน") — PostForm อยู่ในการ์ดเดียวกับเครื่องมือภาพ
               ไม่แยกการ์ดฟอร์มออกอีกใบ: สร้างภาพ → เห็นในชุด → เขียนโพสต์ → ส่ง จบในที่เดียว */}
@@ -762,7 +765,7 @@ export function AdminMarketing() {
         </div>
       )}
 
-      {tab === 'report_settings' && (
+      {tab === 'floating_ad' && (
         <FloatingAdTab load={load} />
       )}
     </div>

@@ -634,7 +634,7 @@ export function ContentTab({ load }: ContentTabProps) {
           showGenOnlyWarning
           onCreateFromImage={(url) => void createAndSubmitFromImage(url)}
           onGoVideo={() => navigate('/admin/marketing?tab=marketing_promotion&inner=measurement')}
-          onGoFloatingAd={() => navigate('/admin/marketing?tab=report_settings')}
+          onGoFloatingAd={() => navigate('/admin/marketing?tab=floating_ad')}
         />
       </div>
 
