@@ -177,6 +177,10 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R203 — คิวอนุมัติแบนเนอร์หาเจอ (pending ไม่ถูกกรองวันที่ซ่อน + ส่งรูปเข้าคิว) — **CODE_CLOSED · LIVE_TEST_PENDING**
+
+> Owner หาคิวอนุมัติโค้ดแบนเนอร์ไม่เจอบนไลฟ์: ตัวกรองเริ่มต้น "วันนี้" ซ่อน pending ที่สร้างเมื่อวาน + submit ไม่แนบรูปแบนเนอร์ → แก้ `shouldShowApproval` ให้ pending โชว์เสมอ + ส่ง banner_image/mascot เข้า `submitContentForApproval` + การ์ดคิวมีรูปตัวอย่าง + toast/แผงบอกที่ตรวจ (แท็บ ☑️ อนุมัติ & ตั้งเวลา / `?tab=approvals`) · หมายเหตุ: โค้ดที่ไม่ติ๊กแบนเนอร์ = ใช้ทันทีไม่เข้าคิว (เดิมถูกสเปก) · gates: vitest เต็ม 315/3,550 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** เปิดแท็บ ☑️ อนุมัติ & ตั้งเวลา เห็นแถวแบนเนอร์เมื่อวานพร้อมรูป → อนุมัติ → แบนเนอร์ขึ้นหน้าแรกเมื่อ Floating Ad ตั้งรายการไว้
+
 ## R202 — ช่องลิงก์รูปแบนเนอร์ในฟอร์มโค้ดโปร วาง URL ได้ — **CODE_CLOSED · LIVE_TEST_PENDING**
 
 > Owner ทดสอบไลฟ์ R201: ช่อง "ลิงก์รูปแบนเนอร์" (testid `promo-banner-image-url`) วางลิงก์ไม่ได้ เพราะ input มี `readOnly` ทั้งที่ผูก onChange → ปลด readOnly ใน `PromotionsTab` (วาง URL/พิมพ์เองได้) + placeholder "วาง URL รูปที่นี่ได้เลย" + พรีวิวรูปเมื่อมีลิงก์ (`promo-banner-preview`) · gates: vitest เต็ม 314/3,545 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** วาง URL รูปในช่อง → ตัวอย่างรูปโผล่ → บันทึก → รูปขึ้นแบนเนอร์

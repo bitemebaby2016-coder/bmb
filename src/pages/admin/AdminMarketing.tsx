@@ -255,6 +255,9 @@ export function AdminMarketing() {
   }
 
   function shouldShowApproval(approval: ContentApprovalRow): boolean {
+    // R203 (Owner): รายการที่ยัง "รออนุมัติ" ต้องเห็นเสมอทุกวัน — เดิมกรองตามวันที่สร้าง
+    // ทำให้คิวที่สร้างเมื่อวานถูกซ่อนใต้ตัวกรอง "วันนี้" (ค่าเริ่มต้น) หาไม่เจอบนไลฟ์
+    if (approval.status === 'pending') return true
     const range = getApprovalFilterRange(approvalFilter)
     if (!range) return true
     const created = new Date(approval.created_at)
@@ -591,6 +594,8 @@ export function AdminMarketing() {
                     }`}>{typeIcon[a.content_type] ?? '📄'} {typeLabel[a.content_type] ?? 'เนื้อหา'}</span>
                     <p className="font-bold inline">{a.title || '(ไม่มีชื่อ)'}</p>
                     {a.body && <p className="text-sm text-brand-muted break-all">{a.body.slice(0, 300)}</p>}
+                    {/* R203: โชว์รูปแบนเนอร์ในคิวอนุมัติ (เดิมไม่แสดงรูปเลย จำไม่ได้ว่าคือตัวไหน) */}
+                    {a.image_url && <img src={a.image_url} alt="รูปแบนเนอร์รอตรวจ" data-testid={`mk-approval-img-${a.id}`} className="mt-2 h-20 w-36 object-cover rounded-lg border border-brand-border" />}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className={STATUS_CLS[a.status] || 'badge'}>{a.status === 'pending' ? 'รออนุมัติ' : a.status === 'approved' ? 'อนุมัติแล้ว' : 'ปฏิเสธแล้ว'}</span>
@@ -830,6 +835,8 @@ function PromotionCodesPanel() {
       <h3 className="font-bold text-brand-accent">🎁 สร้างโค้ดโปรโมชั่น</h3>
       <p className="text-sm text-brand-muted">
         สร้าง/ตั้งค่าโค้ดส่วนลดได้ที่นี่เลย (อยู่ใต้แผงงบ & Kill Switch ด้านบน) — กด “+ สร้างโปรโมชั่นใหม่” แล้วกรอกรหัสโค้ด (เช่น BMB10) ส่วนลด และเงื่อนไข จากนั้นกดบันทึก
+        <br />
+        <b>เรื่องการอนุมัติ:</b> ถ้าติ๊ก “แสดงเป็นแบนเนอร์หน้าแรก” โค้ดจะถูกส่งเข้าคิวตรวจเนื้อหา (CNT-01) — ไปอนุมัติได้ที่แท็บ <b>☑️ อนุมัติ &amp; ตั้งเวลา</b> ในหน้านี้ หรือที่ <span className="font-mono">/admin/marketing-promotions?tab=approvals</span> (แบนเนอร์ขึ้นหน้าแรกหลังอนุมัติ) · ถ้า<b>ไม่ติ๊ก</b>แบนเนอร์ โค้ดใช้งานได้ทันที ไม่เข้าคิว (R203)
       </p>
       <PromotionsTab embedded promotions={promotions} setPromotions={setPromotions} />
     </div>

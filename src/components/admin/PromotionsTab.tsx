@@ -129,11 +129,13 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
       return
     }
     if (row.is_banner) {
-      const approvalId = await submitContentForApproval('banner', row.name, row.description || '')
+      // R203 (Owner หาคิวอนุมัติไม่เจอ): แนบรูปแบนเนอร์+มาสคอตเข้าคิวด้วย (เดิมส่งแค่ชื่อ+รายละเอียด
+      // → แถวในคิวจำไม่ได้ว่าเป็นแบนเนอร์ตัวไหน) และบอกชัดว่าตรวจที่แท็บไหนหลังบันทึกสำเร็จ
+      const approvalId = await submitContentForApproval('banner', row.name, row.description || '', row.banner_image || undefined, form.banner_mascot || undefined)
       if (approvalId) {
         // Persist approval_id to promotion row for traceability
         await setPromotionApprovalId(row.id, approvalId)
-        showToast('บันทึกโปรโมชั่นแล้ว + ส่งแบนเนอร์เข้าคิวตรวจเนื้อหา (CNT-01) — แบนเนอร์จะขึ้นหน้าแรกเมื่ออนุมัติ', 'success')
+        showToast('บันทึกโปรโมชั่นแล้ว + ส่งแบนเนอร์เข้าคิวตรวจเนื้อหา (CNT-01) — ไปอนุมัติที่แท็บ ☑️ อนุมัติ & ตั้งเวลา (แบนเนอร์จะขึ้นหน้าแรกเมื่ออนุมัติ)', 'success')
       } else {
         showToast('บันทึกโปรโมชั่นแล้ว แต่ส่งเข้าคิวตรวจเนื้อหาไม่สำเร็จ — แบนเนอร์จะแสดงตามปุ่มเปิดใช้งาน (Active) เท่านั้น', 'warning')
       }
