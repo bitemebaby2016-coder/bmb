@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getPromotionsAdmin, upsertPromotion, deletePromotion, togglePromotion, attachPromotionScope, setPromotionApprovalId, type PromotionRow } from '@/lib/bmbAdminApi_promotions'
-import { submitContentForApproval } from '@/lib/contentApproval'
-import { validatePromotionForm } from '@/lib/promotionClient'
+import { submitContentForApproval, listContentApprovals } from '@/lib/contentApproval'
+import { validatePromotionForm, bangkokDateKey } from '@/lib/promotionClient'
+import { derivePromoDisplayStatus, PROMO_GROUP_LABELS, type PromoDisplayStatus } from '@/lib/promoStatus'
 import { getProducts } from '@/lib/bmbAdminApi_products'
 
 const EMPTY_FORM = {
@@ -45,6 +46,9 @@ export interface PromotionsTabProps {
 
 export function PromotionsTab({ promotions, setPromotions, embedded = false }: PromotionsTabProps) {
   const [products, setProducts] = useState<Array<{ id: string; name: string; price: number }>>([])
+  // R205 (เฟส 0-1): สถานะอนุมัติจริงจากคิว CNT-01 — เดิมป้าย "รอตรวจเนื้อหา" โชว์ทุกโปรแบนเนอร์
+  // ตลอดกาลโดยไม่ดูว่าอนุมัติไปแล้ว (ต้นตอสถานะตีกัน) โหลดเองที่นี่ให้ใช้ได้ทั้งสองหน้า (ฝัง/เต็มหน้า)
+  const [approvalById, setApprovalById] = useState<Map<string, string>>(new Map())
   const [showAddForm, setShowAddForm] = useState(false)
   const [editing, setEditing] = useState<PromotionRow | null>(null)
   const [form, setForm] = useState({ ...EMPTY_FORM })
@@ -52,7 +56,26 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
 
   useEffect(() => {
     void (async () => setProducts(await getProducts()))()
+    void reloadApprovals()
   }, [])
+
+  async function reloadApprovals() {
+    try {
+      const rows = await listContentApprovals({ limit: 500 })
+      setApprovalById(new Map(rows.map((r) => [r.id, r.status])))
+    } catch { /* โหลดสถานะตรวจไม่ได้ = ป้ายอนุมัติจะไม่ขึ้น (derive จะเป็น unknown) ไม่บล็อกการใช้งานโปร */ }
+  }
+
+  const todayKey = bangkokDateKey()
+  // R205: เรียงตามกลุ่มความสำคัญ (ใช้ได้จริง → รอตรวจ → รอเปิดใช้ → ยังไม่เริ่ม → ปัดตก → หมดอายุ)
+  // ภายในกลุ่มใหม่อยู่บนสุด — แทนลำดับวันที่สร้างอย่างเดียวที่ปนโปรหมดอายุกับโปรใช้ได้
+  const statusOf = (p: PromotionRow): PromoDisplayStatus => derivePromoDisplayStatus(p, approvalById, todayKey)
+  const sortedPromotions = [...promotions].sort((a, b) => {
+    const ga = statusOf(a).group
+    const gb = statusOf(b).group
+    if (ga !== gb) return ga - gb
+    return String(b.created_at || '').localeCompare(String(a.created_at || ''))
+  })
 
   function scrollToForm() {
     requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
@@ -103,6 +126,11 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
       return
     }
     const v = validated.values
+    // R205: เตือนรูปแบบรหัสโค้ดผิดปกติ (มีวรรค/สัญลักษณ์พิเศษ/ยาวมาก) — ลูกค้าต้องพิมพ์เองที่ตะกร้า
+    // ไม่บล็อกการบันทึก (กดยืนยันต่อได้) แค่กันเคสกรอกประโยคแทนรหัสอย่าง "ลดทันที 20.- (ขั้นต่ำ 120.-)"
+    if (v.code && !/^[A-Za-z0-9_-]+$/.test(v.code)) {
+      if (!window.confirm(`รหัสโค้ด "${v.code}" มีวรรคหรือสัญลักษณ์พิเศษ — ลูกค้าจะพิมพ์ใช้ยากมาก\nบันทึกแบบนี้ต่อไหม? (แนะนำใช้ตัวพิมพ์ใหญ่สั้น ๆ เช่น BMB10)`)) return
+    }
     const row: PromotionRow = {
       id: editing?.id || '',
       name: v.name,
@@ -144,9 +172,18 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
     }
     setShowAddForm(false)
     setPromotions(await attachPromotionScope(await getPromotionsAdmin()))
+    void reloadApprovals()
   }
 
   async function handleToggle(promo: PromotionRow) {
+    // R205: เปิดใช้โปรนอกช่วงเวลาที่กำหนด (หมดอายุ/ยังไม่เริ่ม) ต้องเตือนก่อน — เดิมเปิดได้เงียบ ๆ
+    if (!promo.is_active) {
+      const st = statusOf(promo)
+      if (st.window !== 'in') {
+        const range = `${promo.start_date ? `เริ่ม ${promo.start_date}` : 'เริ่มทันที'} → ${promo.end_date ? `ถึง ${promo.end_date}` : 'ไม่กำหนดวันสิ้นสุด'}`
+        if (!window.confirm(`โปรนี้${st.window === 'expired' ? 'หมดอายุแล้ว' : 'ยังไม่ถึงวันเริ่ม'} (${range})\nเปิดใช้ตอนนี้ลูกค้าจะใช้โค้ดไม่ได้ในช่วงนอกเวลา — เปิดต่อไหม?`)) return
+      }
+    }
     const res = await togglePromotion(promo.id, !promo.is_active)
     if (res.ok) {
       showToast(promo.is_active ? 'พักโปรโมชั่นแล้ว — ลูกค้าใช้โค้ดนี้ไม่ได้จนกว่าจะเปิดใหม่' : 'เปิดใช้งานโปรโมชั่นแล้ว — ลูกค้าใช้โค้ดได้ตามเงื่อนไข', 'success')
@@ -295,7 +332,14 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
       )}
 
       <div className="space-y-3">
-        {promotions.map((p) => (
+        {sortedPromotions.map((p, idx) => {
+          const st = statusOf(p)
+          const prevGroup = idx > 0 ? statusOf(sortedPromotions[idx - 1]).group : -1
+          return (
+          <>
+            {st.group !== prevGroup && (
+              <h4 className="text-sm font-bold text-brand-muted pt-1" data-testid="promo-group-heading">{PROMO_GROUP_LABELS[st.group]}</h4>
+            )}
           <div key={p.id} className="card">
             <div className="flex items-center justify-between mb-2">
               <div>
@@ -321,11 +365,25 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
                   {p.stackable && <span className="badge badge-success text-xs">🧩 ซ้อนได้</span>}
                   {p.is_banner && <span className="badge badge-info text-xs">🏠 แบนเนอร์</span>}
                 </div>
+                {st.nextAction && (
+                  <div className="text-xs text-brand-muted mt-1" data-testid="promo-next-action">
+                    ขั้นถัดไป: {st.nextAction.href ? <Link to={st.nextAction.href} className="text-brand-primary underline">{st.nextAction.label}</Link> : st.nextAction.label}
+                  </div>
+                )}
               </div>
               <div className="text-right">
-                <span className={`badge ${p.is_active ? 'badge-success' : 'badge-warning'}`}>{p.is_active ? 'เปิดใช้งาน' : 'พักชั่วคราว'}</span>
-                {p.is_banner && (
-                  <Link to="/admin/marketing-promotions?tab=approvals" className="badge badge-info text-xs" title="แบนเนอร์จะส่งเข้าคิวตรวจเนื้อหาก่อนแสดงผล">🛡️ รอตรวจเนื้อหา</Link>
+                <span className={`badge ${st.tone === 'success' ? 'badge-success' : st.tone === 'danger' ? 'badge-danger' : st.tone === 'warning' ? 'badge-warning' : st.tone === 'muted' ? '' : 'badge-info'}`} data-testid="promo-status-chip">{st.label}</span>
+                {p.is_banner && st.approval === 'pending' && (
+                  <Link to="/admin/marketing-promotions?tab=approvals" className="badge badge-info text-xs" data-testid="promo-approval-badge" title="แบนเนอร์จะส่งเข้าคิวตรวจเนื้อหาก่อนแสดงผล">🛡️ รอตรวจเนื้อหา</Link>
+                )}
+                {p.is_banner && st.approval === 'approved' && (
+                  <span className="badge badge-success text-xs" data-testid="promo-approval-badge">✅ อนุมัติแล้ว</span>
+                )}
+                {p.is_banner && st.approval === 'rejected' && (
+                  <Link to="/admin/marketing-promotions?tab=approvals" className="badge badge-danger text-xs" data-testid="promo-approval-badge">❌ ปัดตกแล้ว</Link>
+                )}
+                {p.is_banner && st.approval === 'unsent' && (
+                  <span className="badge badge-warning text-xs" data-testid="promo-approval-badge">📝 ยังไม่ส่งตรวจ</span>
                 )}
                 <div className="flex gap-2 mt-1">
                   <button onClick={() => openEdit(p)} className="btn btn-outline text-sm">✏️ แก้ไข</button>
@@ -335,7 +393,9 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
               </div>
             </div>
           </div>
-        ))}
+          </>
+          )
+        })}
       </div>
 
       {promotions.length === 0 && (

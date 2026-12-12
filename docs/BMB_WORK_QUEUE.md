@@ -177,6 +177,10 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R205 — จัดระเบียบสถานะโปรให้ตรงกันทุกหน้า (เฟส 0-1) + Floating หมวดเฉพาะ (เฟส F) + Push UI (เฟส 2) — **เฟส 0-1 CODE_CLOSED · LIVE_TEST_PENDING**
+
+> Owner อนุมัติแผนรวม 2026-12-12 (ทำครบ · Floating เป็นแท็บใหม่ใน /admin/marketing · Push ไม่แตะ backend) หลังพิสูจน์สถานะตีกัน 3 ต้นตอ: ป้ายรอตรวจ unconditional ใน PromotionsTab / ตัวเลขนับ ApprovalHistoryTab 0 หลอก (นับจากรายการกรองตามแท็บ) / ไม่มีสถานะกลาง (อนุมัติ+เปิดใช้+วันที่แยกสามป้าย ไม่มีขั้นถัดไป) → **เฟส 0:** `promoStatus.ts` สถานะเดียว (กลุ่ม 0-5 + ขั้นถัดไป) · **เฟส 1:** PromotionsTab โหลด approvals เอง ป้ายตามจริง เรียงตามกลุ่มความสำคัญ หัวกลุ่ม + confirm เปิดใช้โปรนอกช่วงเวลา/รหัสมีวรรค · ApprovalHistoryTab โหลด all 500 นับจริง · gates: 318/3,569 ผ่าน (flaky Errors 1 รอบแรกรันซ้ำหาย) · tsc 0 · lint OK · build OK · **ค้างตามแผน: เฟส F Floating แท็บเฉพาะ → เฟส 2 Push UI · LIVE_TEST_PENDING เฟส 1:** ป้ายโปรตรงคิวอนุมัติ + ตัวเลขแท็บตรงข้อมูล
+
 ## R204 — Floating อนุมัติแล้วไม่ขึ้น (gate เทียบ URL รูป) + Push ตั้งค่าไม่ได้ (ไม่มี UI) — **CODE_CLOSED · LIVE_TEST_PENDING**
 
 > Floating: resolver เช็กอนุมัติด้วย URL รูปในคิว แต่คิว pre-R203 ไม่มี image_url → อนุมัติแล้วถูกตัดถาวร → gate ใหม่ด้วย `approvedApprovalIds` (ผูก promotion.approval_id) + HomePage โหลด ids ส่งเข้า resolver (fallback เดิมคงไว้) · เงื่อนไขครบ: การ์ดใน FloatingAdTab enable + is_banner/active + ช่วงวันที่ + อนุมัติ · Push: เพิ่มการ์ดตั้งค่า push_config ใน AdminSettings (คีย์สาธารณะ VAPID ตั้งจาก UI ได้ + เตือนเมื่อว่าง · คีย์ส่วนตัวอยู่ EF secret ต้องตรงคู่) · SW/pushService/notification-dispatcher→push-send ตรวจโค้ดแล้วปกติ ไม่มีโค้ดพังฝั่งส่ง · gates: vitest เต็ม 316/3,556 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** (ก) หน้าแรกเห็นการ์ดโปรที่อนุมัติ+เพิ่มใน Floating Ad แล้ว (ข) ตั้งคีย์สาธารณะใน AdminSettings ถ้ายังว่าง → ล็อกอินลูกค้ามือถือเปิดแจ้งเตือน → รับ push ทดสอบได้

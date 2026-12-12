@@ -33,19 +33,20 @@ export function ApprovalHistoryTab({ load }: ApprovalHistoryTabProps) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [retryContent, setRetryContent] = useState<ContentApprovalRow | null>(null)
 
+  // R205 (เฟส 1): เดิม fetch ตามแท็บที่เลือกแล้วเอารายการที่กรองแล้วไปนับทุกแท็บ
+  // → อยู่แท็บ pending ตัวเลข approved/rejected/all เป็น 0 หลอกทั้งที่ข้อมูลมีจริง (ต้นตอ "หาไม่เจอ")
+  // แก้: โหลดทุกสถานะครั้งเดียว (ใหม่สุด 500) นับจากชุดเดียวกัน แล้วกรองฝั่งแสดงผลตามแท็บ
   const fetchItems = useCallback(async () => {
     setLoading(true)
     try {
-      let status: ContentApprovalStatus | undefined
-      if (tab !== 'all') status = tab
-      const data = await listContentApprovals({ status, limit: 100 })
+      const data = await listContentApprovals({ limit: 500 })
       setItems(data)
     } catch {
       showToast('โหลดข้อมูลไม่สำเร็จ', 'error')
     } finally {
       setLoading(false)
     }
-  }, [tab])
+  }, [])
 
   useEffect(() => { void fetchItems() }, [fetchItems])
 
@@ -138,7 +139,7 @@ export function ApprovalHistoryTab({ load }: ApprovalHistoryTabProps) {
       {shown.length === 0 ? (
         <div className="card bg-gray-50 text-center py-12" data-testid="approval-empty">
           <p className="text-brand-muted">
-            {tab === 'pending' ? 'ไม่มีรายการรออนุมัติ — ยอดเยี่ยม 🎉' : 'ยังไม่มีรายการในหมวดนี้'}
+            {tab === 'pending' ? 'ไม่มีรายการรออนุมัติ — รายการที่ตรวจแล้วดูได้ที่แท็บ ✅ อนุมัติแล้ว / ❌ ปัดตก ด้านบน' : 'ยังไม่มีรายการในหมวดนี้'}
           </p>
         </div>
       ) : (

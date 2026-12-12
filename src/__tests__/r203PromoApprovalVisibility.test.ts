@@ -40,6 +40,7 @@ describe('R203 — ส่งแบนเนอร์เข้าคิวพร�
   it('ปลายทางลิงก์เดิมยังอยู่: ป้าย "รอตรวจเนื้อหา" บนรายการโค้ดลิงก์ไปคิวอนุมัติที่แสดง pending', () => {
     expect(promotionsTabSrc).toContain("to=\"/admin/marketing-promotions?tab=approvals\"")
     expect(approvalHistorySrc).toContain("useState<Tab>('pending')")
-    expect(approvalHistorySrc).toContain("listContentApprovals({ status, limit: 100 })")
+    // R205: ApprovalHistoryTab โหลดทุกสถานะครั้งเดียวแล้วนับ/กรองฝั่ง client (เดิมกรองตามแท็บแล้วนับ → 0 หลอก)
+    expect(approvalHistorySrc).toContain('listContentApprovals({ limit: 500 })')
   })
 })
