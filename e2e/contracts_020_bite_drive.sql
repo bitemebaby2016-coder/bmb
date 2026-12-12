@@ -40,8 +40,8 @@ BEGIN
   -- 0) helpers exist
   -- W-2: ปรับ signature ให้ตรง DB ปัจจุบัน (112 เพิ่ม p_branch_id · driver_login เปลี่ยนเป็น JWT-only 1 arg)
   IF to_regprocedure('public.haversine_km(numeric,numeric,numeric,numeric)') IS NULL
-     OR to_regprocedure('public.compute_delivery_fee(numeric,numeric,text,integer,numeric,text)') IS NULL
-     OR to_regprocedure('public.compute_delivery_fee_rpc(numeric,numeric,text,integer,numeric,text)') IS NULL
+     OR to_regprocedure('public.compute_delivery_fee(numeric,numeric,text,integer,numeric,text,numeric)') IS NULL
+     OR to_regprocedure('public.compute_delivery_fee_rpc(numeric,numeric,text,integer,numeric,text,numeric)') IS NULL
      OR to_regprocedure('public.upsert_driver(text,text,text)') IS NULL
      OR to_regprocedure('public.assign_driver(text,text)') IS NULL
      OR to_regprocedure('public.driver_login(text)') IS NULL
