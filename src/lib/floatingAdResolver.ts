@@ -41,6 +41,13 @@ export interface ResolveFloatingAdArgs {
   todayKey: string
   /** ชุดรูปที่อนุมัติแล้ว (content_approvals status=approved, content_type=banner) */
   approvedImages?: ReadonlySet<string>
+  /**
+   * R204 (Owner: อนุมัติแล้วแต่ Floating ไม่ขึ้น): ชุด approval_id ที่อนุมัติแล้ว —
+   * gate หลักของการ์ดโปร ผูกกับ approval_id ของโปรโดยตรง ไม่พึ่งการเทียบ URL รูป
+   * (รายการที่อนุมัติก่อน R203 ไม่เคยแนบ image_url เข้าคิว → เทียบรูปไม่ติดตลอดกาลทั้งที่อนุมัติแล้ว)
+   * ถ้าไม่ส่งค่านี้ จะ fallback ไป gate ด้วย approvedImages แบบเดิม (backward compatible)
+   */
+  approvedApprovalIds?: ReadonlySet<string>
   /** id ที่ผู้ใช้ dismiss แล้ว (จะถูกกรองออก) */
   dismissed?: ReadonlySet<string>
 }
@@ -74,7 +81,7 @@ function inDateRange(start?: string | null, end?: string | null, todayKey?: stri
 
 /** pure — แปลง config.items + catalog เป็นการ์ดที่พร้อมแสดง (ตัด eligibility/override/dismiss/maxCount) */
 export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFloatingAd[] {
-  const { config, catalog, todayKey, approvedImages, dismissed } = args
+  const { config, catalog, todayKey, approvedImages, approvedApprovalIds, dismissed } = args
 
   if (!config.enabled) return []
   const items = config.items ?? []
@@ -94,7 +101,13 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
       if (!p) continue
       if (p.is_banner !== true || p.is_active === false) continue
       if (!inDateRange(p.start_date, p.end_date, todayKey)) continue
-      if (p.approval_id && p.banner_image && approvedImages && !approvedImages.has(p.banner_image)) continue
+      // R204: gate ด้วย approval_id เป็นหลัก — approval ที่อนุมัติแล้วผ่านแม้รูปในคิวจะว่าง/ไม่ตรง URL
+      // (fallback เดิมด้วย approvedImages ใช้เมื่อ caller ไม่ส่ง approvedApprovalIds)
+      if (p.approval_id) {
+        if (approvedApprovalIds) {
+          if (!approvedApprovalIds.has(p.approval_id)) continue
+        } else if (p.banner_image && approvedImages && !approvedImages.has(p.banner_image)) continue
+      }
       out.push({
         id,
         sourceType: 'promotion',

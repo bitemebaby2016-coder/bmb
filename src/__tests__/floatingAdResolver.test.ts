@@ -100,6 +100,16 @@ describe('resolveFloatingAdCards — canonical = config.items', () => {
     expect(resolveFloatingAdCards({ config: cfg({ items }), catalog, todayKey: TODAY, approvedImages: new Set() })).toHaveLength(0)
   })
 
+  it('R204: gate ด้วย approval_id เป็นหลัก — อนุมัติแล้วผ่านแม้ approvedImages ว่าง (คิว pre-R203 ไม่มี image_url)', () => {
+    const items = [{ id: 'p1', type: 'promotion' as const, order: 0, enabled: true }]
+    const p = promo({ approval_id: 'a1', banner_image: 'some-img' })
+    const catalog = { ...emptyCatalog, promotions: [p] }
+    // approval_id อนุมัติแล้ว → แสดงได้เลย ไม่ต้องมีรูปใน approvedImages
+    expect(resolveFloatingAdCards({ config: cfg({ items }), catalog, todayKey: TODAY, approvedImages: new Set(), approvedApprovalIds: new Set(['a1']) })).toHaveLength(1)
+    // approval_id ยังไม่ผ่านการอนุมัติ → ซ่อน แม้รูปจะอยู่ใน approvedImages (gate ใหม่มี precedence)
+    expect(resolveFloatingAdCards({ config: cfg({ items }), catalog, todayKey: TODAY, approvedImages: new Set(['some-img']), approvedApprovalIds: new Set() })).toHaveLength(0)
+  })
+
   it('product: ต้อง is_floating_ad + is_available + ไม่ archived', () => {
     const items = [{ id: 'pr1', type: 'product' as const, order: 0, enabled: true }]
     const base = { ...emptyCatalog, products: [product()] }

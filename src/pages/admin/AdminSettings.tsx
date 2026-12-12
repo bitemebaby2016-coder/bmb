@@ -24,15 +24,19 @@ const TYPED_FORM_KEYS = new Set<string>([
   'cod_enabled',
   'crm_automation',       // R84: CRM Automation kill switch
   'promotion_policy',     // R84: Promotion Policy kill switch
+  'push_config',          // R204: PWA Push (VAPID public key) — เดิมไม่มีหน้าแอดมินให้ตั้งเลย
 ])
 
 const SOCIAL_LINKS_SETTING_KEY = 'social_links'
 const SEO_SETTINGS_KEY = 'seo'
 const STORE_STATUS_COPY_KEY = 'store_status_copy'
+const PUSH_CONFIG_KEY = 'push_config'
 
 const SOCIAL_DEFAULTS = { facebook: '', instagram: '', line_oa: '', tiktok: '', youtube: '' }
 const SEO_DEFAULTS = { meta_title: '', meta_description: '', og_image_url: '' }
 const STATUS_COPY_DEFAULTS = { open_text: '', closed_text: '', preparing_text: '', busy_text: '' }
+// R204: ค่าเริ่มต้นตรงกับ seed ใน migration 115 — คีย์สาธารณะต้องตรงกับคู่คีย์ส่วนตัว (EF secret VAPID_PRIVATE_KEY)
+const PUSH_DEFAULTS = { enabled: true, vapid_public_key: '', vapid_subject: 'mailto:admin@biteme-baby.com' }
 
 export function AdminSettings() {
   const [settings, setSettings] = useState<Record<string, any>>({})
@@ -338,7 +342,59 @@ export function AdminSettings() {
         </button>
       </div>
 
-      {/* 10. Delivery Zones (link) */}
+      {/* 10. R204: PWA Push Config (vapid_public_key) — เดิมตั้งได้แค่ในฐานข้อมูล ไม่มีหน้าแอดมิน
+          คีย์ว่าง = เครื่องลูกค้าเปิดแจ้งเตือนไม่ได้ (ERR_NO_VAPID_KEY) ทั้งที่ป๊อปอัปขอสิทธิ์เด้งปกติ */}
+      <div className="card" data-focus-key="push_config" data-testid="push-config-panel">
+        <h2 className="font-bold text-brand-accent mb-3">🔔 การแจ้งเตือนบนอุปกรณ์ (PWA Push)</h2>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-sm">
+              <div className="font-semibold">เปิดระบบแจ้งเตือน Push</div>
+              <div className="text-xs text-brand-muted">ปิด = ลูกค้าเปิดแจ้งเตือนบนอุปกรณ์ไม่ได้เลย (ป๊อปอัปจะแจ้งว่าผู้ดูแลยังไม่เปิด)</div>
+            </div>
+            <ToggleSwitch
+              checked={settings.push_config?.enabled !== false}
+              onChange={(v) => setSettings((s) => ({ ...s, push_config: { ...(s.push_config ?? PUSH_DEFAULTS), enabled: v } }))}
+              label={settings.push_config?.enabled !== false ? 'เปิด' : 'ปิด'}
+              testId="push-config-toggle"
+            />
+          </div>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">คีย์สาธารณะ VAPID (vapid_public_key)</span>
+            <input
+              className="input font-mono text-xs"
+              value={settings.push_config?.vapid_public_key ?? ''}
+              onChange={(e) => setSettings((s) => ({ ...s, push_config: { ...(s.push_config ?? PUSH_DEFAULTS), vapid_public_key: e.target.value.trim() } }))}
+              placeholder="คีย์สาธารณะ 87 ตัวอักษร (คู่กับคีย์ส่วนตัวที่ฝั่งเซิร์ฟเวอร์)"
+              data-testid="push-config-vapid-public-key"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">ผู้ติดต่อ Push (vapid_subject)</span>
+            <input
+              className="input"
+              value={settings.push_config?.vapid_subject ?? PUSH_DEFAULTS.vapid_subject}
+              onChange={(e) => setSettings((s) => ({ ...s, push_config: { ...(s.push_config ?? PUSH_DEFAULTS), vapid_subject: e.target.value } }))}
+              data-testid="push-config-vapid-subject"
+            />
+          </label>
+          {!(settings.push_config?.vapid_public_key) && (
+            <p className="text-xs text-red-500" data-testid="push-config-key-warning">
+              ⚠️ ยังไม่ได้ตั้งคีย์สาธารณะ VAPID — ลูกค้าจะเปิดแจ้งเตือนบนอุปกรณ์ไม่ได้ (ระบบแจ้ง ERR_NO_VAPID_KEY) · คีย์ส่วนตัวห้ามวางที่นี่ (อยู่ฝั่งเซิร์ฟเวอร์ EF เท่านั้น) และต้องเป็นคู่เดียวกับคีย์สาธารณะนี้
+            </p>
+          )}
+        </div>
+        <button className="btn btn-primary btn-sm mt-3" onClick={async () => {
+          const next = { ...PUSH_DEFAULTS, ...(settings.push_config ?? {}) }
+          setSettings((s) => ({ ...s, push_config: next }))
+          const ok = await setBusinessSetting(PUSH_CONFIG_KEY, next)
+          showToast(ok ? 'บันทึกการแจ้งเตือนอุปกรณ์แล้ว' : 'บันทึกไม่สำเร็จ', ok ? 'success' : 'error')
+        }} data-testid="save-push-config">
+          💾 บันทึกการแจ้งเตือนอุปกรณ์
+        </button>
+      </div>
+
+      {/* 11. Delivery Zones (link) */}
       <div className="card" data-focus-key="delivery_zones">
         <div className="flex items-center justify-between">
           <div className="text-sm">

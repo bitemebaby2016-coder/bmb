@@ -113,6 +113,8 @@ export function HomePage() {
     },
   })
   const [approvedFloatAdImages, setApprovedFloatAdImages] = useState<Set<string>>(new Set())
+  // R204: ชุด approval_id ที่อนุมัติแล้ว — gate หลักของ Floating โปร (ดู floatingAdResolver)
+  const [approvedFloatAdApprovalIds, setApprovedFloatAdApprovalIds] = useState<Set<string>>(new Set())
   // R80: Floating Ad explicit sources data
   const [floatingProducts, setFloatingProducts] = useState<Product[]>([])
   const [floatingPosts, setFloatingPosts] = useState<any[]>([])
@@ -210,15 +212,19 @@ const [rows, cats, rounds, promos] = await Promise.all([
                 const { supabase } = await import('@/lib/supabase')
                 const { data } = await supabase
                   .from('content_approvals')
-                  .select('image_url')
+                  .select('id,image_url')
                   .eq('status', 'approved')
                   .eq('content_type', 'banner')
-                  .not('image_url', 'is', null)
                 const approved = new Set<string>()
+                const approvedIds = new Set<string>()
                 for (const row of data || []) {
                   if (row.image_url) approved.add(row.image_url)
+                  // R204: เก็บ approval_id ด้วย — gate หลักผูกกับคิวที่อนุมัติจริง ไม่ใช่ URL รูป
+                  // (รายการ pre-R203 ไม่มี image_url ในคิว → เดิมถูกตัดทิ้งตลอดแม้อนุมัติแล้ว)
+                  if (row.id) approvedIds.add(row.id)
                 }
                 setApprovedFloatAdImages(approved)
+                setApprovedFloatAdApprovalIds(approvedIds)
               } catch { /* zero-fake */ }
             })()
           } catch { /* ใช้ค่า default ต่อไป */ }
@@ -293,6 +299,7 @@ const [rows, cats, rounds, promos] = await Promise.all([
     catalog: { promotions: promoRows || [], products: floatingProducts, posts: floatingPosts, menu: floatingMenuImages, ai: floatingAiImages },
     todayKey,
     approvedImages: approvedFloatAdImages,
+    approvedApprovalIds: approvedFloatAdApprovalIds,
   })
   const storeStatus = getStoreStatusFromRounds(rounds, new Date(), {
     shopHoursMs: hoursToMs(shopHours),

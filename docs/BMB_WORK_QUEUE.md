@@ -177,6 +177,10 @@
 - **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
+## R204 — Floating อนุมัติแล้วไม่ขึ้น (gate เทียบ URL รูป) + Push ตั้งค่าไม่ได้ (ไม่มี UI) — **CODE_CLOSED · LIVE_TEST_PENDING**
+
+> Floating: resolver เช็กอนุมัติด้วย URL รูปในคิว แต่คิว pre-R203 ไม่มี image_url → อนุมัติแล้วถูกตัดถาวร → gate ใหม่ด้วย `approvedApprovalIds` (ผูก promotion.approval_id) + HomePage โหลด ids ส่งเข้า resolver (fallback เดิมคงไว้) · เงื่อนไขครบ: การ์ดใน FloatingAdTab enable + is_banner/active + ช่วงวันที่ + อนุมัติ · Push: เพิ่มการ์ดตั้งค่า push_config ใน AdminSettings (คีย์สาธารณะ VAPID ตั้งจาก UI ได้ + เตือนเมื่อว่าง · คีย์ส่วนตัวอยู่ EF secret ต้องตรงคู่) · SW/pushService/notification-dispatcher→push-send ตรวจโค้ดแล้วปกติ ไม่มีโค้ดพังฝั่งส่ง · gates: vitest เต็ม 316/3,556 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** (ก) หน้าแรกเห็นการ์ดโปรที่อนุมัติ+เพิ่มใน Floating Ad แล้ว (ข) ตั้งคีย์สาธารณะใน AdminSettings ถ้ายังว่าง → ล็อกอินลูกค้ามือถือเปิดแจ้งเตือน → รับ push ทดสอบได้
+
 ## R203 — คิวอนุมัติแบนเนอร์หาเจอ (pending ไม่ถูกกรองวันที่ซ่อน + ส่งรูปเข้าคิว) — **CODE_CLOSED · LIVE_TEST_PENDING**
 
 > Owner หาคิวอนุมัติโค้ดแบนเนอร์ไม่เจอบนไลฟ์: ตัวกรองเริ่มต้น "วันนี้" ซ่อน pending ที่สร้างเมื่อวาน + submit ไม่แนบรูปแบนเนอร์ → แก้ `shouldShowApproval` ให้ pending โชว์เสมอ + ส่ง banner_image/mascot เข้า `submitContentForApproval` + การ์ดคิวมีรูปตัวอย่าง + toast/แผงบอกที่ตรวจ (แท็บ ☑️ อนุมัติ & ตั้งเวลา / `?tab=approvals`) · หมายเหตุ: โค้ดที่ไม่ติ๊กแบนเนอร์ = ใช้ทันทีไม่เข้าคิว (เดิมถูกสเปก) · gates: vitest เต็ม 315/3,550 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** เปิดแท็บ ☑️ อนุมัติ & ตั้งเวลา เห็นแถวแบนเนอร์เมื่อวานพร้อมรูป → อนุมัติ → แบนเนอร์ขึ้นหน้าแรกเมื่อ Floating Ad ตั้งรายการไว้
