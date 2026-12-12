@@ -47,7 +47,7 @@
 | AM-UI-01 | ยุบแท็บ AdminMarketing เหลือ 4 แท็บ รวม การตลาด AI + วางแผน & สร้าง | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · legacy deep-link mapping |
 | AM-UI-02 | เพิ่ม 5 inner tabs + แก้ Content Pillars ให้รวม 100% | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · `MarketingFoundationPanel.tsx` · tenant-scoped pillars |
 | AM-REC-01 | Recovery verification matrix | DONE | `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md` |
-| AM-REC-02 | P0-1/P0-2 AI Manager schema recovery | SET A APPROVED 2026-12-12 · IN PROGRESS (migration-only) | worker (source fixed ใน commit `d98a4e74`, prod ยังเป็น v1 เก่า 2026-12-03) + migration 251 · ชุด A: apply 251 ปิดช่องว่าง ledger เท่านั้น · ชุด B (แก้ `invokeWorker`/cron/P0-4 + deploy worker) รออนุมัติแยก |
+| AM-REC-02 | P0-1/P0-2 AI Manager schema recovery | MIGRATION_APPLIED 2026-12-12 (SET A DONE · ledger 001–256 ต่อเนื่อง) · LIVE_TEST_PENDING (หลังชุด B) | worker (source fixed ใน commit `d98a4e74`, prod ยังเป็น v1 เก่า 2026-12-03) + migration 251 · ชุด A เสร็จ: v2 อยู่ prod + repair ledger 251 แล้ว (Gate 0–7 ครบ, CI Contract Tests #853 SUCCESS) · ชุด B (แก้ `invokeWorker`/cron/P0-4 + deploy worker) รออนุมัติแยก |
 | AM-REC-03 | P0-3 Meta Ads authorized path | IMPLEMENTED · TESTED_LOCAL | UI calls `meta-ads-worker` |
 | AM-REC-04 | P0-4 tenant isolation | BLOCKED · PHASE 2 | cross-tenant worker paths open |
 | AM-REC-05 | Phase 1 gates | DONE | tsc 0 · lint OK · vitest 294/3319 · build OK |

@@ -4,6 +4,17 @@
 
 ---
 
+## AM-REC-02 Set A — 2026-12-12 — Migration 251 ปิดช่องว่าง ledger (001–256 ต่อเนื่อง)
+- **สถานะ:** MIGRATION_APPLIED (251 production) + LEDGER CLOSED · LIVE_TEST_PENDING (Owner, หลังชุด B) · ชุด B (เปิดใช้งาน worker) รออนุมัติแยก — ไม่แตะในรอบนี้
+- **มติ Gate 0 (Owner 2026-12-12):** อนุมัติเฉพาะชุด A: apply 251 ปิดช่องว่าง ledger ตาม `BMB_MIGRATION_RULES` ทุกขั้น ห้ามข้ามด่าน (Gate 1 contract/CI → 2 replay → 3 backup+restore → 4 probe → 5 apply → 6 verify → 7 บันทึก)
+- **Apply:** Owner รัน SQL ไฟล์ 251 ผ่าน SQL Editor (Success) → AI probe ยืนยัน v2 มีจริง (11 args, `ERR_TENANT_NOT_FOUND`, `pending_approval`, EXECUTE เฉพาะ postgres+service_role, v1 คงอยู่) → `supabase migration repair --status applied 251 --linked` (Owner อนุมัติให้ AI รัน) → `migration list --linked` Remote 251 เต็ม, **001–256 ต่อเนื่อง**
+- **Backup (Gate 3):** schema 854,939B SHA256 `DA6CF05C…` + data 17,230,098B SHA256 `0426F585…` นอก repo (`D:\A PROJECT\backups\`) · restore test: 92 ตาราง + ข้อมูลจริงครบ (tenants 2 / products 70 / orders 28 / audit_logs 23,888) error เฉพาะกลุ่ม environment (auth/storage stubs, PG17 params)
+- **หลักฐานทดสอบ:** fresh replay 001–256 ×2 เขียว (OK=256 FAIL=0, `CONTRACT 251 ALL GREEN`) · contract 251 เสริมเคสลบ 5 (tenant / pillar ข้าม tenant / menu / asset / campaign) + ต่อสาย CI `contract-tests.yml` และ `w2_fresh_replay_full.sh` · ระหว่างทางแก้ CI ที่ invalid ค้างตั้งแต่ run #847: indent `contract-tests.yml:42` (`9969e58a`) → contract 020 ลายเซ็น fee 7-arg ตาม 255 (`2f18595f`) → contract 249 pin v1 known-broken P0-2 (`b54a3ad7`) → **Contract Tests #853 SUCCESS** (4 รันก่อนหน้า failure แบบ 0 jobs)
+- **ยังไม่ LIVE:** automation-worker เรียก `invokeWorker` ที่ไม่มีนิยาม (cron marketing_manager failed ทุก 5 นาที), prod marketing-manager-worker ยัง v1 (2026-12-03) — ชุด B แยกอนุมัติ: แก้ invokeWorker + ความถี่ cron + P0-4 tenant isolation + deploy worker
+- **LIVE_TEST_PENDING (Owner):** ทดสอบบนไลฟ์หลังชุด B เท่านั้น (รอบนี้ตรวจ schema/ledger อย่างเดียว ไม่เรียก RPC บน production)
+
+---
+
 ## R207 — 2026-12-12 — QR-to-Checkout Ordering รายเมนู (สแกน → ตะกร้าเดิม → Checkout เดิม)
 - **สถานะ:** CODE_CLOSED + GATES PASS · **CLIENT-ONLY (NO MIGRATION/EF/ANALYTICS)** · LIVE_TEST_PENDING · WP0 audit `.kilo/plans/1797055272489-qr-to-checkout-readiness-audit.md` (PARTIALLY READY) → Owner อนุมัติ implement 4 Phase
 - **สัญญา URL:** `/shop?add=<b64url {v:1,id}>` (`src/lib/qrCartLink.ts` ใหม่) — **แยกขาดจาก `?cart=`** (Social AI = REPLACE คงเดิมทุกตัวอักษร): QR = ADDITIVE เพิ่มรายการเดียวผ่าน `cartStore.addItem()` ห้าม clearCart · ในลิงก์มีแค่ product id (ไม่มีราคา/PII, ราคา server ยึดใหม่ที่ checkout/RPC) · domain canonical `https://biteme-baby.com`

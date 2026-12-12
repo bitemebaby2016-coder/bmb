@@ -31,3 +31,149 @@ psql:e2e/contracts_phase2_219_223.sql:501: NOTICE:  223.8 PASS: admin cross-bran
 psql:e2e/contracts_phase2_219_223.sql:512: NOTICE:  223.9 PASS: is_platform bypass à¸•à¸²à¸¡ m071/m088
 psql:e2e/contracts_phase2_219_223.sql:525: NOTICE:  223.10 PASS: price history cross-branch read denied
 psql:e2e/contracts_phase2_219_223.sql:536: NOTICE:  223.11 PASS: GRN cross-branch read denied
+psql:e2e/contracts_phase2_219_223.sql:103: NOTICE:  219.1 PASS: PO schema columns OK
+psql:e2e/contracts_phase2_219_223.sql:111: NOTICE:  219.2 PASS: po_number_seq OK
+psql:e2e/contracts_phase2_219_223.sql:124: NOTICE:  219.3 PASS: FK supplier enforced
+psql:e2e/contracts_phase2_219_223.sql:138: NOTICE:  219.4 PASS: CHECK ordered_qty > 0 enforced
+psql:e2e/contracts_phase2_219_223.sql:155: NOTICE:  219.5 PASS: ON DELETE CASCADE enforced
+psql:e2e/contracts_phase2_219_223.sql:169: NOTICE:  220.1 PASS: GRN header columns OK (idempotency + reversal linkage)
+psql:e2e/contracts_phase2_219_223.sql:178: NOTICE:  220.2 PASS: DEFECT-1 fixed — price_variance removed (variance = read-layer, WP7)
+psql:e2e/contracts_phase2_219_223.sql:186: NOTICE:  220.3 PASS: grn_number_seq OK
+psql:e2e/contracts_phase2_219_223.sql:203: NOTICE:  220.4 PASS: accepted+rejected=received enforced (รับบางส่วน/ปฏิเสธ)
+psql:e2e/contracts_phase2_219_223.sql:219: NOTICE:  220.5 PASS: negative received_qty rejected (DEFECT-2 — ห้ามปริมาณติดลบ)
+psql:e2e/contracts_phase2_219_223.sql:234: NOTICE:  220.6 PASS: idempotency_key unique enforced (retry ซ้ำระดับ DB ถูกกัน)
+psql:e2e/contracts_phase2_219_223.sql:260: NOTICE:  220.7 PASS: reversal ทำซ้ำไม่ได้ (unique reversal_of)
+psql:e2e/contracts_phase2_219_223.sql:260: NOTICE:  220.8 PASS: reversal_of ห้ามชี้ตัวเอง
+psql:e2e/contracts_phase2_219_223.sql:273: NOTICE:  220.9 PASS: reversal row ไม่ผูก idempotency key
+psql:e2e/contracts_phase2_219_223.sql:285: NOTICE:  221.1 PASS: DEFECT-5 fixed — package_size removed
+psql:e2e/contracts_phase2_219_223.sql:295: NOTICE:  221.2 PASS: landed_cost (DEFECT-4 storage) + tenant/branch isolation columns OK
+psql:e2e/contracts_phase2_219_223.sql:320: NOTICE:  221.3 PASS: staff INSERT ถูกปฏิเสธ (เขียนได้เฉพาะ WP6 service path)
+psql:e2e/contracts_phase2_219_223.sql:343: NOTICE:  221.4 PASS: UPDATE ถูกบล็อก (append-only)
+psql:e2e/contracts_phase2_219_223.sql:343: NOTICE:  221.5 PASS: DELETE ถูกบล็อก (append-only)
+psql:e2e/contracts_phase2_219_223.sql:363: NOTICE:  221.6 PASS: admin INSERT ผ่าน policy + price_per_use_unit = 200/4=50
+psql:e2e/contracts_phase2_219_223.sql:376: NOTICE:  222.1 PASS: itx extension columns OK
+psql:e2e/contracts_phase2_219_223.sql:389: NOTICE:  222.2 PASS: itx.grn_id FK enforced
+psql:e2e/contracts_phase2_219_223.sql:400: NOTICE:  223.1 PASS: has_org_row_scope helper OK
+psql:e2e/contracts_phase2_219_223.sql:413: NOTICE:  223.2 PASS: invA เห็นเฉพาะ branch A (cross-branch read denied)
+psql:e2e/contracts_phase2_219_223.sql:425: NOTICE:  223.3 PASS: invA เขียน branch B ถูกปฏิเสธ (0 rows)
+psql:e2e/contracts_phase2_219_223.sql:443: NOTICE:  223.4 PASS: invA สร้าง PO ใน branch B ถูกปฏิเสธ (WITH CHECK)
+psql:e2e/contracts_phase2_219_223.sql:465: NOTICE:  223.5 PASS: invA สร้าง PO draft + line ใน branch ตัวเองได้
+psql:e2e/contracts_phase2_219_223.sql:478: NOTICE:  223.6 PASS: invB เห็นเฉพาะ branch B (ทั้งสองทิศถูกปฏิเสธ)
+psql:e2e/contracts_phase2_219_223.sql:489: NOTICE:  223.7 PASS: finance ระดับ tenant เห็นทุก branch ตาม model เดิม
+psql:e2e/contracts_phase2_219_223.sql:501: NOTICE:  223.8 PASS: admin cross-branch write ตาม Permission Model เดิม (m088)
+psql:e2e/contracts_phase2_219_223.sql:512: NOTICE:  223.9 PASS: is_platform bypass ตาม m071/m088
+psql:e2e/contracts_phase2_219_223.sql:525: NOTICE:  223.10 PASS: price history cross-branch read denied
+psql:e2e/contracts_phase2_219_223.sql:536: NOTICE:  223.11 PASS: GRN cross-branch read denied
+psql:e2e/contracts_wp2_224.sql:74: NOTICE:  224.1 PASS: 5 PO workflow functions exist
+psql:e2e/contracts_wp2_224.sql:90: NOTICE:  224.2 PASS: po_number format OK (PO-20261212-0001)
+psql:e2e/contracts_wp2_224.sql:114: NOTICE:  224.3 PASS: create draft + total 1200 + version 1 + line_total 1200
+psql:e2e/contracts_wp2_224.sql:139: NOTICE:  224.4 PASS: supplier/qty validation enforced (conversion>0 บังคับโดย DB CHECK)
+psql:e2e/contracts_wp2_224.sql:163: NOTICE:  224.5 PASS: optimistic lock (version) enforced
+psql:e2e/contracts_wp2_224.sql:185: NOTICE:  224.6 PASS: duplicate submit rejected (status gate)
+psql:e2e/contracts_wp2_224.sql:216: NOTICE:  224.7 PASS: staff approve denied + finance approve OK + committed price 130
+psql:e2e/contracts_wp2_224.sql:240: NOTICE:  224.8 PASS: approve draft rejected (invalid transition)
+psql:e2e/contracts_wp2_224.sql:265: NOTICE:  224.9 PASS: branch scope enforced (create + update cross-branch denied)
+psql:e2e/contracts_wp2_224.sql:278: NOTICE:  224.10 PASS: audit trail written (8 rows)
+psql:e2e/contracts_wp4_225.sql:63: NOTICE:  225.1 PASS: 3 GRN workflow functions exist
+psql:e2e/contracts_wp4_225.sql:77: NOTICE:  225.2 PASS: grn_number format OK (GRN-20261212-0001)
+psql:e2e/contracts_wp4_225.sql:102: NOTICE:  225.3 PASS: create draft + inherited org + conversion/price/lot snapshot + split
+psql:e2e/contracts_wp4_225.sql:121: NOTICE:  225.4 PASS: over-receive rejected (partial receiving guard)
+psql:e2e/contracts_wp4_225.sql:139: NOTICE:  225.5 PASS: accepted+rejected=received enforced
+psql:e2e/contracts_wp4_225.sql:169: NOTICE:  225.6 PASS: staff approve denied + inventory approve OK
+psql:e2e/contracts_wp4_225.sql:187: NOTICE:  225.7 PASS: cross-branch GRN create denied (org scope)
+psql:e2e/contracts_wp4_225.sql:199: NOTICE:  225.8 PASS: audit trail written (3 rows)
+psql:e2e/contracts_wp6_226.sql:58: NOTICE:  226.1 PASS: WP6 functions exist
+psql:e2e/contracts_wp6_226.sql:80: NOTICE:  226.2 PASS: post + WAVG (stock 24, wavg 11) + itx + po received 2
+psql:e2e/contracts_wp6_226.sql:96: NOTICE:  226.3 PASS: idempotent retry (no double post)
+psql:e2e/contracts_wp6_226.sql:116: NOTICE:  226.4 PASS: same key + different payload -> ERR_IDEMPOTENCY_CONFLICT
+psql:e2e/contracts_wp6_226.sql:133: NOTICE:  226.5 PASS: posted + different key -> ERR_ALREADY_POSTED
+psql:e2e/contracts_wp6_226.sql:150: NOTICE:  226.6 PASS: staff cannot post (role gate)
+psql:e2e/contracts_wp6_226.sql:175: NOTICE:  226.7 PASS: reversal (stock 0, out itx, po received 0, correction, orig reversed)
+psql:e2e/contracts_wp6_226.sql:193: NOTICE:  226.8 PASS: double reversal rejected
+psql:e2e/contracts_wp6_226.sql:220: NOTICE:  226.9 PASS: line double-post guard
+psql:e2e/contracts_wp7_wp8_227_228.sql:55: NOTICE:  227.1 PASS: get_purchase_price_history exists + SECURITY INVOKER
+psql:e2e/contracts_wp7_wp8_227_228.sql:71: NOTICE:  227.2 PASS: invA sees only branch A (RLS enforced via INVOKER)
+psql:e2e/contracts_wp7_wp8_227_228.sql:85: NOTICE:  227.3 PASS: admin sees both branches
+psql:e2e/contracts_wp7_wp8_227_228.sql:99: NOTICE:  227.4 PASS: ingredient + type filter
+psql:e2e/contracts_wp7_wp8_227_228.sql:119: NOTICE:  228.1 PASS: get_po_dashboard SECURITY INVOKER + RLS branch-scoped spend=1000
+psql:e2e/contracts_wp7_wp8_227_228.sql:136: NOTICE:  228.2 PASS: admin dashboard spend=3000 + po_counts.completed=2
+psql:e2e/contracts_233_ocr.sql:41: NOTICE:  233.1 PASS: ocr_documents + RPCs exist
+psql:e2e/contracts_233_ocr.sql:59: NOTICE:  233.2 PASS: duplicate flagged (duplicate_of set), create did not error
+psql:e2e/contracts_233_ocr.sql:75: NOTICE:  233.3 PASS: duplicate approval blocked (ERR_DUPLICATE_NEEDS_REVIEW)
+psql:e2e/contracts_233_ocr.sql:93: NOTICE:  233.4 PASS: invalid totals blocked (ERR_TOTALS_INVALID)
+psql:e2e/contracts_233_ocr.sql:115: NOTICE:  233.5 PASS: price history +1, supplier approved set, inventory/WAVG untouched
+psql:e2e/contracts_233_ocr.sql:132: NOTICE:  233.6 PASS: double approve blocked (ERR_ALREADY_APPROVED)
+psql:e2e/contracts_233_ocr.sql:150: NOTICE:  233.7 PASS: audit created/approved present; manual uses same create RPC
+psql:e2e/contracts_phase2_219_223.sql:103: NOTICE:  219.1 PASS: PO schema columns OK
+psql:e2e/contracts_phase2_219_223.sql:111: NOTICE:  219.2 PASS: po_number_seq OK
+psql:e2e/contracts_phase2_219_223.sql:124: NOTICE:  219.3 PASS: FK supplier enforced
+psql:e2e/contracts_phase2_219_223.sql:138: NOTICE:  219.4 PASS: CHECK ordered_qty > 0 enforced
+psql:e2e/contracts_phase2_219_223.sql:155: NOTICE:  219.5 PASS: ON DELETE CASCADE enforced
+psql:e2e/contracts_phase2_219_223.sql:169: NOTICE:  220.1 PASS: GRN header columns OK (idempotency + reversal linkage)
+psql:e2e/contracts_phase2_219_223.sql:178: NOTICE:  220.2 PASS: DEFECT-1 fixed — price_variance removed (variance = read-layer, WP7)
+psql:e2e/contracts_phase2_219_223.sql:186: NOTICE:  220.3 PASS: grn_number_seq OK
+psql:e2e/contracts_phase2_219_223.sql:203: NOTICE:  220.4 PASS: accepted+rejected=received enforced (รับบางส่วน/ปฏิเสธ)
+psql:e2e/contracts_phase2_219_223.sql:219: NOTICE:  220.5 PASS: negative received_qty rejected (DEFECT-2 — ห้ามปริมาณติดลบ)
+psql:e2e/contracts_phase2_219_223.sql:234: NOTICE:  220.6 PASS: idempotency_key unique enforced (retry ซ้ำระดับ DB ถูกกัน)
+psql:e2e/contracts_phase2_219_223.sql:260: NOTICE:  220.7 PASS: reversal ทำซ้ำไม่ได้ (unique reversal_of)
+psql:e2e/contracts_phase2_219_223.sql:260: NOTICE:  220.8 PASS: reversal_of ห้ามชี้ตัวเอง
+psql:e2e/contracts_phase2_219_223.sql:273: NOTICE:  220.9 PASS: reversal row ไม่ผูก idempotency key
+psql:e2e/contracts_phase2_219_223.sql:285: NOTICE:  221.1 PASS: DEFECT-5 fixed — package_size removed
+psql:e2e/contracts_phase2_219_223.sql:295: NOTICE:  221.2 PASS: landed_cost (DEFECT-4 storage) + tenant/branch isolation columns OK
+psql:e2e/contracts_phase2_219_223.sql:320: NOTICE:  221.3 PASS: staff INSERT ถูกปฏิเสธ (เขียนได้เฉพาะ WP6 service path)
+psql:e2e/contracts_phase2_219_223.sql:343: NOTICE:  221.4 PASS: UPDATE ถูกบล็อก (append-only)
+psql:e2e/contracts_phase2_219_223.sql:343: NOTICE:  221.5 PASS: DELETE ถูกบล็อก (append-only)
+psql:e2e/contracts_phase2_219_223.sql:363: NOTICE:  221.6 PASS: admin INSERT ผ่าน policy + price_per_use_unit = 200/4=50
+psql:e2e/contracts_phase2_219_223.sql:376: NOTICE:  222.1 PASS: itx extension columns OK
+psql:e2e/contracts_phase2_219_223.sql:389: NOTICE:  222.2 PASS: itx.grn_id FK enforced
+psql:e2e/contracts_phase2_219_223.sql:400: NOTICE:  223.1 PASS: has_org_row_scope helper OK
+psql:e2e/contracts_phase2_219_223.sql:413: NOTICE:  223.2 PASS: invA เห็นเฉพาะ branch A (cross-branch read denied)
+psql:e2e/contracts_phase2_219_223.sql:425: NOTICE:  223.3 PASS: invA เขียน branch B ถูกปฏิเสธ (0 rows)
+psql:e2e/contracts_phase2_219_223.sql:443: NOTICE:  223.4 PASS: invA สร้าง PO ใน branch B ถูกปฏิเสธ (WITH CHECK)
+psql:e2e/contracts_phase2_219_223.sql:465: NOTICE:  223.5 PASS: invA สร้าง PO draft + line ใน branch ตัวเองได้
+psql:e2e/contracts_phase2_219_223.sql:478: NOTICE:  223.6 PASS: invB เห็นเฉพาะ branch B (ทั้งสองทิศถูกปฏิเสธ)
+psql:e2e/contracts_phase2_219_223.sql:489: NOTICE:  223.7 PASS: finance ระดับ tenant เห็นทุก branch ตาม model เดิม
+psql:e2e/contracts_phase2_219_223.sql:501: NOTICE:  223.8 PASS: admin cross-branch write ตาม Permission Model เดิม (m088)
+psql:e2e/contracts_phase2_219_223.sql:512: NOTICE:  223.9 PASS: is_platform bypass ตาม m071/m088
+psql:e2e/contracts_phase2_219_223.sql:525: NOTICE:  223.10 PASS: price history cross-branch read denied
+psql:e2e/contracts_phase2_219_223.sql:536: NOTICE:  223.11 PASS: GRN cross-branch read denied
+psql:e2e/contracts_wp2_224.sql:74: NOTICE:  224.1 PASS: 5 PO workflow functions exist
+psql:e2e/contracts_wp2_224.sql:90: NOTICE:  224.2 PASS: po_number format OK (PO-20261212-0001)
+psql:e2e/contracts_wp2_224.sql:114: NOTICE:  224.3 PASS: create draft + total 1200 + version 1 + line_total 1200
+psql:e2e/contracts_wp2_224.sql:139: NOTICE:  224.4 PASS: supplier/qty validation enforced (conversion>0 บังคับโดย DB CHECK)
+psql:e2e/contracts_wp2_224.sql:163: NOTICE:  224.5 PASS: optimistic lock (version) enforced
+psql:e2e/contracts_wp2_224.sql:185: NOTICE:  224.6 PASS: duplicate submit rejected (status gate)
+psql:e2e/contracts_wp2_224.sql:216: NOTICE:  224.7 PASS: staff approve denied + finance approve OK + committed price 130
+psql:e2e/contracts_wp2_224.sql:240: NOTICE:  224.8 PASS: approve draft rejected (invalid transition)
+psql:e2e/contracts_wp2_224.sql:265: NOTICE:  224.9 PASS: branch scope enforced (create + update cross-branch denied)
+psql:e2e/contracts_wp2_224.sql:278: NOTICE:  224.10 PASS: audit trail written (8 rows)
+psql:e2e/contracts_wp4_225.sql:63: NOTICE:  225.1 PASS: 3 GRN workflow functions exist
+psql:e2e/contracts_wp4_225.sql:77: NOTICE:  225.2 PASS: grn_number format OK (GRN-20261212-0001)
+psql:e2e/contracts_wp4_225.sql:102: NOTICE:  225.3 PASS: create draft + inherited org + conversion/price/lot snapshot + split
+psql:e2e/contracts_wp4_225.sql:121: NOTICE:  225.4 PASS: over-receive rejected (partial receiving guard)
+psql:e2e/contracts_wp4_225.sql:139: NOTICE:  225.5 PASS: accepted+rejected=received enforced
+psql:e2e/contracts_wp4_225.sql:169: NOTICE:  225.6 PASS: staff approve denied + inventory approve OK
+psql:e2e/contracts_wp4_225.sql:187: NOTICE:  225.7 PASS: cross-branch GRN create denied (org scope)
+psql:e2e/contracts_wp4_225.sql:199: NOTICE:  225.8 PASS: audit trail written (3 rows)
+psql:e2e/contracts_wp6_226.sql:58: NOTICE:  226.1 PASS: WP6 functions exist
+psql:e2e/contracts_wp6_226.sql:80: NOTICE:  226.2 PASS: post + WAVG (stock 24, wavg 11) + itx + po received 2
+psql:e2e/contracts_wp6_226.sql:96: NOTICE:  226.3 PASS: idempotent retry (no double post)
+psql:e2e/contracts_wp6_226.sql:116: NOTICE:  226.4 PASS: same key + different payload -> ERR_IDEMPOTENCY_CONFLICT
+psql:e2e/contracts_wp6_226.sql:133: NOTICE:  226.5 PASS: posted + different key -> ERR_ALREADY_POSTED
+psql:e2e/contracts_wp6_226.sql:150: NOTICE:  226.6 PASS: staff cannot post (role gate)
+psql:e2e/contracts_wp6_226.sql:175: NOTICE:  226.7 PASS: reversal (stock 0, out itx, po received 0, correction, orig reversed)
+psql:e2e/contracts_wp6_226.sql:193: NOTICE:  226.8 PASS: double reversal rejected
+psql:e2e/contracts_wp6_226.sql:220: NOTICE:  226.9 PASS: line double-post guard
+psql:e2e/contracts_wp7_wp8_227_228.sql:55: NOTICE:  227.1 PASS: get_purchase_price_history exists + SECURITY INVOKER
+psql:e2e/contracts_wp7_wp8_227_228.sql:71: NOTICE:  227.2 PASS: invA sees only branch A (RLS enforced via INVOKER)
+psql:e2e/contracts_wp7_wp8_227_228.sql:85: NOTICE:  227.3 PASS: admin sees both branches
+psql:e2e/contracts_wp7_wp8_227_228.sql:99: NOTICE:  227.4 PASS: ingredient + type filter
+psql:e2e/contracts_wp7_wp8_227_228.sql:119: NOTICE:  228.1 PASS: get_po_dashboard SECURITY INVOKER + RLS branch-scoped spend=1000
+psql:e2e/contracts_wp7_wp8_227_228.sql:136: NOTICE:  228.2 PASS: admin dashboard spend=3000 + po_counts.completed=2
+psql:e2e/contracts_233_ocr.sql:41: NOTICE:  233.1 PASS: ocr_documents + RPCs exist
+psql:e2e/contracts_233_ocr.sql:59: NOTICE:  233.2 PASS: duplicate flagged (duplicate_of set), create did not error
+psql:e2e/contracts_233_ocr.sql:75: NOTICE:  233.3 PASS: duplicate approval blocked (ERR_DUPLICATE_NEEDS_REVIEW)
+psql:e2e/contracts_233_ocr.sql:93: NOTICE:  233.4 PASS: invalid totals blocked (ERR_TOTALS_INVALID)
+psql:e2e/contracts_233_ocr.sql:115: NOTICE:  233.5 PASS: price history +1, supplier approved set, inventory/WAVG untouched
+psql:e2e/contracts_233_ocr.sql:132: NOTICE:  233.6 PASS: double approve blocked (ERR_ALREADY_APPROVED)
+psql:e2e/contracts_233_ocr.sql:150: NOTICE:  233.7 PASS: audit created/approved present; manual uses same create RPC
