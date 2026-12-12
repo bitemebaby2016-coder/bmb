@@ -63,7 +63,11 @@ describe('Phase 1 recovery — AI Manager schema compatibility', () => {
   it('worker calls the corrected additive RPC with tenant context', () => {
     expect(worker).toContain('marketing_create_system_draft_v2')
     expect(worker).toContain('p_tenant_id')
-    expect(worker).toContain('tenant_context_ambiguous')
+    // Set B (P0-4): reads are tenant-scoped inside a per-tenant loop — the old
+    // mixed-context + tenant_context_ambiguous guard is gone by construction.
+    expect(worker).toContain("eq('tenant_id', tenantId)")
+    expect(worker).not.toContain('pillarTenants')
+    expect(worker).not.toContain('tenant_context_ambiguous')
   })
 
   it('migration 251 writes real columns and pending statuses only', () => {

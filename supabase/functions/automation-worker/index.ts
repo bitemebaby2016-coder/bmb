@@ -98,6 +98,38 @@ function defaultEventId(job: string): string {
   return `${job}:${bucket.toISOString()}`
 }
 
+/** ISO week key (Set B): `2026-W50` — weekly dedupe window for marketing_manager. */
+function isoWeekKey(d: Date = new Date()): string {
+  const date = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+  const dayNum = (date.getUTCDay() + 6) % 7 // Mon=0 … Sun=6
+  date.setUTCDate(date.getUTCDate() - dayNum + 3) // Thursday of this week
+  const firstThu = new Date(Date.UTC(date.getUTCFullYear(), 0, 4))
+  const fday = (firstThu.getUTCDay() + 6) % 7
+  firstThu.setUTCDate(firstThu.getUTCDate() - fday + 3)
+  const week = 1 + Math.round((date.getTime() - firstThu.getTime()) / (7 * 24 * 3600 * 1000))
+  return `${date.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
+}
+
+/**
+ * Invoke another internal worker (Set B — was called at the marketing_manager
+ * branch but never defined, so every scheduled run failed with
+ * "invokeWorker is not defined"). Same transport as the social-publish calls
+ * in this file, plus the shared automation token the manager worker requires:
+ * platform JWT (service key) + `x-automation-token`.
+ */
+async function invokeWorker(name: string, payload: unknown, key: string): Promise<Response> {
+  return fetch(`${SB_URL}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      'x-automation-token': TOKEN,
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
 async function rest(key: string, method: string, path: string, body?: unknown, prefer?: string): Promise<{ status: number; j: any }> {
   const headers: Record<string, string> = {
     apikey: key,
@@ -768,13 +800,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
     else if (job === 'notification_dispatch') await runNotificationDispatch(ctx, payload)
     else if (job === 'marketing_publish') await runMarketingPublish(ctx, payload)
     else if (job === 'marketing_manager') {
-      const res = await invokeWorker('marketing-manager-worker', {
-        eventId: `manager-${new Date().toISOString().slice(0, 13)}`,
-        job: 'marketing_manager',
-      }, serviceKey)
-      const data = await res.json().catch(() => ({}))
-      ctx.results.marketing_manager = data
-      if (!res.ok) ctx.errors.push(`marketing_manager status ${res.status}`)
+      // Set B: one logical manager run per ISO week. cron-tick only fires this
+      // job in the Sunday 00:00 UTC window; this durable weekly dedupe is the
+      // second lock (extra ticks / manual retries in the same week skip).
+      // A failed run records 'failed' and does NOT block a retry.
+      const weekKey = `manager-week-${isoWeekKey()}`
+      const prevWeek = await previousExecution(weekKey)
+      if (prevWeek && (prevWeek.status === 'succeeded' || prevWeek.status === 'partial')) {
+        ctx.results.marketing_manager = { skipped: 'already_ran_this_week', week: weekKey }
+      } else {
+        const res = await invokeWorker('marketing-manager-worker', {
+          eventId: weekKey,
+          job: 'marketing_manager',
+        }, SERVICE)
+        const data = await res.json().catch(() => ({}))
+        ctx.results.marketing_manager = data
+        if (!res.ok) ctx.errors.push(`marketing_manager status ${res.status}`)
+        await recordExecution({ ...ctx, eventId: weekKey }, res.ok ? 'succeeded' : 'failed')
+      }
     }
     else await runInventoryLowStock(ctx, payload)
   } catch (e) {

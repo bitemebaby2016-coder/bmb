@@ -50,19 +50,29 @@ Deno.serve(async (req: Request): Promise<Response> => {
       signal: AbortSignal.timeout(120000),
     })
     const bodyText = await res.text().catch(() => '')
-    const managerRes = await fetch(`${SB_URL}/functions/v1/automation-worker`, {
-      method: 'POST',
-      headers: {
-        apikey: SERVICE,
-        Authorization: `Bearer ${SERVICE}`,
-        'Content-Type': 'application/json',
-        'x-automation-token': TOKEN,
-      },
-      body: JSON.stringify({ job: 'marketing_manager', eventId: `tick-mm-${bucket}` }),
-      signal: AbortSignal.timeout(120000),
-    })
-    const managerText = await managerRes.text().catch(() => '')
-    return json({ ok: res.ok && managerRes.ok, worker_status: res.status, result: bodyText.slice(0, 600), manager_status: managerRes.status, manager: managerText.slice(0, 600) }, res.ok && managerRes.ok ? 200 : 502)
+    // Set B: marketing_manager = weekly plan — fire ONLY in the Sunday
+    // 00:00–00:59 UTC window (เดิมยิงทุก tick 5 นาที = 288 ครั้ง/วัน ทั้งที่พัง
+    // "invokeWorker is not defined" ทุกครั้ง). automation-worker ยังมี weekly
+    // dedupe ซ้ำอีกชั้น กัน tick อื่นในหน้าต่างเดียวกันรันซ้ำ
+    const nowUtc = new Date()
+    const managerWindow = nowUtc.getUTCDay() === 0 && nowUtc.getUTCHours() === 0
+    let managerRes: Response | null = null
+    let managerText = 'marketing_manager skipped (outside weekly Sunday 00:00 UTC window)'
+    if (managerWindow) {
+      managerRes = await fetch(`${SB_URL}/functions/v1/automation-worker`, {
+        method: 'POST',
+        headers: {
+          apikey: SERVICE,
+          Authorization: `Bearer ${SERVICE}`,
+          'Content-Type': 'application/json',
+          'x-automation-token': TOKEN,
+        },
+        body: JSON.stringify({ job: 'marketing_manager', eventId: `tick-mm-${bucket}` }),
+        signal: AbortSignal.timeout(120000),
+      })
+      managerText = await managerRes.text().catch(() => '')
+    }
+    return json({ ok: res.ok && (!managerRes || managerRes.ok), worker_status: res.status, result: bodyText.slice(0, 600), manager_status: managerRes ? managerRes.status : null, manager: managerText.slice(0, 600) }, res.ok && (!managerRes || managerRes.ok) ? 200 : 502)
   } catch (e) {
     return json({ error: 'ERR_UNCAUGHT', detail: String(e instanceof Error ? e.message : e).slice(0, 300) }, 500)
   }

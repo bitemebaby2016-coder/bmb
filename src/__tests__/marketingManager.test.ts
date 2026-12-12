@@ -51,6 +51,11 @@ describe('AI Marketing Manager source contracts', () => {
     expect(automation).toContain('marketing_manager')
     expect(cron).toContain('marketing_manager')
     expect(config).toContain('[functions.marketing-manager-worker]')
+    // Set B: invokeWorker must be DEFINED (was called but never defined → every run failed)
+    expect(automation).toContain('async function invokeWorker')
+    expect(automation).not.toContain('serviceKey)')
+    // Set B: manager job gated to the weekly Sunday window in cron-tick
+    expect(cron).toContain('managerWindow')
   })
 
   it('migration 249 creates pending draft only', () => {
