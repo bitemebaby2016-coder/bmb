@@ -12,6 +12,7 @@ import ordersSrc from '@/pages/OrdersPage.tsx?raw'
 import riderSrc from '@/pages/RiderPwaPage.tsx?raw'
 import bellSrc from '@/components/notification/NotificationDropdown.tsx?raw'
 import promptSrc from '@/components/notification/PushPermissionPrompt.tsx?raw'
+import pushServiceSrc from '@/lib/pushService.ts?raw'
 
 describe('R70 m183 — แจ้งเตือนข้อความผ่านตาราง notifications เดิม (ไม่เขียน outbox เอง)', () => {
   it('แอดมิน/ไรเดอร์ → ลูกค้า: แถว customer-owned (กระดิ่งลูกค้า + builder ntf- = push เดิม)', () => {
@@ -87,8 +88,10 @@ describe('R70 PWA/Push prompt — ต้องใช้งานได้จร�
     expect(promptSrc).toContain('getCurrentPushSubscription')
     expect(promptSrc).toContain("enablePush('customer')")
     expect(promptSrc).toContain("role == null || role === 'customer'")
-    expect(promptSrc).toContain('ERR_PUSH_DISABLED')
-    expect(promptSrc).toContain('ERR_NO_VAPID_KEY')
+    // R205 เฟส 2: error copy ย้ายไปแหล่งเดียวที่ pushService (pushErrorCopyThai) — prompt ใช้ผ่าน import
+    expect(promptSrc).toContain('pushErrorCopyThai')
+    expect(pushServiceSrc).toContain("error === 'ERR_PUSH_DISABLED'")
+    expect(pushServiceSrc).toContain("error === 'ERR_NO_VAPID_KEY'")
     expect(promptSrc).toContain('push-permission-prompt')
     expect(promptSrc).toContain('push-permission-accept')
     expect(promptSrc).toContain('push-permission-later')

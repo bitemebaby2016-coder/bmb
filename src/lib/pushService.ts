@@ -36,6 +36,16 @@ export type PushResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string; reason?: string }
 
+/** R205 เฟส 2: ข้อความ error ที่บอกทางแก้ได้จริง — แหล่งเดียวใช้ทั้ง prompt และศูนย์แจ้งเตือน
+ *  (เดิม prompt กับ NotificationCenter ต่างมี copy ของตัวเองและคนละความละเอียด) */
+export function pushErrorCopyThai(error: string): string {
+  if (error === 'ERR_PERMISSION_DENIED') return 'เบราว์เซอร์บล็อกการแจ้งเตือน — เปิดสิทธิ์ที่ไอคอนกุญแจข้างที่อยู่ URL แล้วลองใหม่'
+  if (error === 'ERR_PUSH_DISABLED') return 'ยังไม่ได้เปิดใช้งาน Push โดยผู้ดูแลระบบ — แจ้งแอดมินเปิดที่ตั้งค่าการแจ้งเตือนของร้าน (AdminSettings)'
+  if (error === 'ERR_NO_VAPID_KEY') return 'ระบบยังไม่มีคีย์แจ้งเตือน (VAPID) — แจ้งแอดมินตั้งค่าก่อนใช้งาน (AdminSettings การ์ด 🔔)'
+  if (error === 'ERR_NO_SERVICE_WORKER') return 'ยังไม่มี Service Worker — ลองรีเฟรชหน้า (หรือติดตั้งแอป) แล้วลองใหม่'
+  return 'เปิดการแจ้งเตือนไม่สำเร็จ: ' + error
+}
+
 /** Minimal structural type — avoids depending on lib.dom's PushSubscription shape in tests. */
 export interface PushSubscriptionLike {
   endpoint: string

@@ -22,7 +22,10 @@ import {
   getPushStatus,
   requestPushPermission,
   reregisterPushedSubscription,
+  listMyPushSubscriptions,
+  pushErrorCopyThai,
   type PushSubscriptionLike,
+  type PushSubscriptionSummary,
 } from '@/lib/pushService'
 import { MascotBadge } from '@/components/MascotBadge'
 // R21 Phase 3: โหลดล้มเหลวต้องฟ้อง + ลองใหม่ได้ (เดิมถ้า throw = ค้าง "กำลังโหลด…" ตลอดกาล)
@@ -95,6 +98,8 @@ export function NotificationCenterPage() {
   const [pushServerEnabled, setPushServerEnabled] = useState(false)
   const [pushPermission, setPushPermission] = useState<string>('default')
   const [pushMessage, setPushMessage] = useState('')
+  // R205 เฟส 2: อุปกรณ์ของตัวเองที่ลงทะเบียน Push อยู่ (เดิมเห็นแค่เปิด/ปิดเครื่องนี้ ไม่รู้เครื่องอื่น)
+  const [pushDevices, setPushDevices] = useState<PushSubscriptionSummary[]>([])
 
   useEffect(() => {
     let active = true
@@ -105,6 +110,8 @@ export function NotificationCenterPage() {
       setPushSubscribed(st.subscribed)
       setPushServerEnabled(st.serverEnabled)
       setPushPermission(st.permission)
+      const devs = await listMyPushSubscriptions()
+      if (active) setPushDevices(devs)
     })()
     // The SW hands back a rotated subscription here; re-register it (it cannot
     // authenticate on its own — the page session does).
@@ -128,16 +135,12 @@ export function NotificationCenterPage() {
       if (enabled) {
         const r = await enablePush()
         if (!r.ok) {
-          setPushMessage(
-            r.error === 'ERR_PUSH_DISABLED' || r.error === 'ERR_NO_VAPID_KEY'
-              ? 'ยังไม่ได้เปิดใช้ Push โดยผู้ดูแลระบบ'
-              : r.error === 'ERR_PERMISSION_DENIED'
-                ? 'เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน'
-                : 'เปิด Push ไม่สำเร็จ',
-          )
+          // R205 เฟส 2: ใช้ copy กลางแหล่งเดียวกับป๊อปอัป (แยก ERR_NO_VAPID_KEY จาก ERR_PUSH_DISABLED)
+          setPushMessage(pushErrorCopyThai(r.error))
           return
         }
         setPushSubscribed(true)
+        setPushDevices(await listMyPushSubscriptions())
       } else {
         const r = await disablePush()
         if (!r.ok) {
@@ -145,6 +148,7 @@ export function NotificationCenterPage() {
           return
         }
         setPushSubscribed(false)
+        setPushDevices(await listMyPushSubscriptions())
       }
     } finally {
       setPushBusy(false)
@@ -209,6 +213,23 @@ export function NotificationCenterPage() {
                   ? 'เปิดอยู่บนเครื่องนี้'
                   : 'ปิดอยู่'}
         </p>
+        {pushDevices.length > 0 && (
+          <div className="mt-2 text-xs text-slate-500" data-testid="push-devices">
+            <p className="font-medium text-slate-600">อุปกรณ์ที่รับแจ้งเตือนกับบัญชีนี้: {pushDevices.length} เครื่อง</p>
+            <ul className="mt-1 space-y-1">
+              {pushDevices.map((d) => (
+                <li key={d.id} className="truncate">
+                  📱 {d.user_agent || 'อุปกรณ์ไม่ระบุ'}
+                  <span className="text-slate-400">
+                    {' '}· ลงทะเบียน {new Date(d.created_at).toLocaleDateString('th-TH')}
+                    {d.last_success_at ? ` · ส่งสำเร็จล่าสุด ${new Date(d.last_success_at).toLocaleString('th-TH')}` : ' · ยังไม่เคยส่งสำเร็จ'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-slate-400">ปิดแจ้งเตือนเฉพาะเครื่องนี้ใช้สวิตช์ด้านบน · เครื่องอื่นปิดที่เครื่องนั้น ๆ</p>
+          </div>
+        )}
         {pushPermission === 'default' && pushSupported && pushServerEnabled && (
           <button
             onClick={() => void askPermissionOnly()}

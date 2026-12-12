@@ -383,6 +383,13 @@ export function AdminSettings() {
               ⚠️ ยังไม่ได้ตั้งคีย์สาธารณะ VAPID — ลูกค้าจะเปิดแจ้งเตือนบนอุปกรณ์ไม่ได้ (ระบบแจ้ง ERR_NO_VAPID_KEY) · คีย์ส่วนตัวห้ามวางที่นี่ (อยู่ฝั่งเซิร์ฟเวอร์ EF เท่านั้น) และต้องเป็นคู่เดียวกับคีย์สาธารณะนี้
             </p>
           )}
+          {/* R205 เฟส 2: เช็กลิสต์ตอบ "ทำไมแจ้งเตือน Push ไม่ขึ้น" โดยไม่ต้องพึ่ง backend เพิ่ม */}
+          <ul className="text-xs text-brand-muted space-y-1 list-disc pl-5" data-testid="push-config-checklist">
+            <li>{settings.push_config?.vapid_public_key ? '✅ คีย์สาธารณะ VAPID ตั้งแล้วด้านบน' : '⚠️ คีย์สาธารณะ VAPID ยังว่าง — วางคีย์คู่เดียวกับฝั่งเซิร์ฟเวอร์แล้วบันทึกก่อน'}</li>
+            <li>{settings.push_config?.enabled !== false ? '✅ สวิตช์เปิดระบบ Push อยู่ (ต้องกดบันทึกให้มีผล)' : '⚠️ สวิตช์ Push ปิดอยู่ — ลูกค้าเปิดแจ้งเตือนไม่ได้'}</li>
+            <li>ลูกค้าต้องล็อกอินบนเครื่องตัวเอง → เปิดศูนย์แจ้งเตือน (<span className="font-mono">/notifications</span>) → กดสวิตช์ Web Push ให้ ‘เปิดอยู่บนเครื่องนี้’ และกดอนุญาตเมื่อเบราว์เซอร์ถาม</li>
+            <li>ถ้าตั้งครบแต่ยังไม่เด้ง: คีย์สาธารณะต้องตรงคู่กับคีย์ส่วนตัวฝั่งเซิร์ฟเวอร์ (EF secret VAPID_PRIVATE_KEY) — ไม่ตรงตัวส่งจะคืน 503 ให้ช่างเทคนิคเช็คที่ secret ฝั่งเซิร์ฟเวอร์ (ห้ามเอาคีย์ส่วนตัวมาวางหน้านี้)</li>
+          </ul>
         </div>
         <button className="btn btn-primary btn-sm mt-3" onClick={async () => {
           const next = { ...PUSH_DEFAULTS, ...(settings.push_config ?? {}) }

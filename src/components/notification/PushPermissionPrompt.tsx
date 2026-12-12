@@ -8,7 +8,7 @@
 // ============================================
 
 import { useEffect, useState } from 'react'
-import { enablePush, getPushPermissionState, getCurrentPushSubscription } from '@/lib/pushService'
+import { enablePush, getPushPermissionState, getCurrentPushSubscription, pushErrorCopyThai } from '@/lib/pushService'
 import { useAuthStore } from '@/store/authStore'
 import { showToast } from '@/components/ui/ToastContainer'
 import { MascotBadge } from '@/components/MascotBadge'
@@ -41,14 +41,8 @@ function markDismissed(): void {
   try { localStorage.setItem(DISMISS_KEY, String(Date.now())) } catch { /* private mode = ไม่เซฟ ก็ไม่เป็นไร */ }
 }
 
-/** ข้อความ error ที่บอกทางแก้ได้จริง (R70: เดิมขึ้น code ดิบ ERR_*) */
-function pushErrorCopy(error: string): string {
-  if (error === 'ERR_PERMISSION_DENIED') return 'เบราว์เซอร์บล็อกการแจ้งเตือน — เปิดสิทธิ์ที่ไอคอนกุญแจข้างที่อยู่ URL แล้วลองใหม่'
-  if (error === 'ERR_PUSH_DISABLED') return 'ยังไม่ได้เปิดใช้งาน Push โดยผู้ดูแลระบบ — แจ้งแอดมินเปิดที่ตั้งค่าการแจ้งเตือนของร้าน'
-  if (error === 'ERR_NO_VAPID_KEY') return 'ระบบยังไม่มีคีย์แจ้งเตือน (VAPID) — แจ้งแอดมินตั้งค่าก่อนใช้งาน'
-  if (error === 'ERR_NO_SERVICE_WORKER') return 'ยังไม่มี Service Worker — ลองรีเฟรชหน้า (หรือติดตั้งแอป) แล้วลองใหม่'
-  return 'เปิดการแจ้งเตือนไม่สำเร็จ: ' + error
-}
+// R205 เฟส 2: pushErrorCopy ย้ายไปแหล่งเดียวที่ pushService (pushErrorCopyThai)
+// — prompt กับศูนย์แจ้งเตือนใช้ข้อความเดียวกัน เลิก copy แยกสองชุดที่ละเอียดไม่เท่า
 
 export function PushPermissionPrompt() {
   const [show, setShow] = useState(false)
@@ -104,7 +98,7 @@ export function PushPermissionPrompt() {
     void enablePush('customer')
       .then((r) => {
         if (r.ok) showToast('🔔 เปิดการแจ้งเตือนสถานะอาหารแล้ว — รอรับข่าวออเดอร์ได้เลย', 'success')
-        else showToast(pushErrorCopy(r.error), 'error')
+        else showToast(pushErrorCopyThai(r.error), 'error')
       })
       .finally(() => { setBusy(false); markDismissed(); setShow(false) })
   }
