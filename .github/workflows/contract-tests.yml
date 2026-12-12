@@ -39,7 +39,7 @@ jobs:
       - name: Prelude — Supabase stubs (roles/auth/storage)
         run: psql -v ON_ERROR_STOP=1 -f e2e/ci/00_prelude_supabase_stubs.sql
 
-- name: Apply all migrations (inventory mode — collect ALL failures)
+      - name: Apply all migrations (inventory mode — collect ALL failures)
         run: |
           set +e   # GitHub รันด้วย bash -e — inventory mode ต้องจัดการ exit เอง
           set -uo pipefail
