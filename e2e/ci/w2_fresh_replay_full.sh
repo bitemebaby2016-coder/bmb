@@ -256,5 +256,15 @@ if [ $rc -ne 0 ]; then
 fi
 echo "PHASE 2 OCR CONTRACTS 233 ALL GREEN"
 
+# ---- R206 contract (256) — PRE_ORDER menus-per-day ceiling ----
+echo "===== R206 CONTRACT TESTS (256) ====="
+out=$(psql -X -v ON_ERROR_STOP=1 -f e2e/contracts_256_preorder_menus_per_day.sql 2>&1); rc=$?
+printf '%s\n' "$out"
+if [ $rc -ne 0 ]; then
+  echo "CONTRACT256_FAIL"
+  exit 1
+fi
+echo "CONTRACT 256 ALL GREEN"
+
 echo "===== FINAL ====="
-echo "REPLAY_ALL_GREEN migrations=$ok_count + phase1_contracts PASS + phase2_contracts PASS + wp2_contracts PASS + wp4_contracts PASS + wp6_contracts PASS + wp7wp8_contracts PASS + ocr233_contracts PASS"
+echo "REPLAY_ALL_GREEN migrations=$ok_count + phase1_contracts PASS + phase2_contracts PASS + wp2_contracts PASS + wp4_contracts PASS + wp6_contracts PASS + wp7wp8_contracts PASS + ocr233_contracts PASS + contract256 PASS"

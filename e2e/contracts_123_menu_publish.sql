@@ -2,8 +2,13 @@
 -- Bite Me Baby — PHASE 1 SQL Contract: weekly PRE_ORDER publish enforcement (123)
 -- ONE transaction, ROLLBACKs at the end — zero persisted data.
 --
+-- NOTE (R206/migration 256): the exactly-2 count rule below is SUPERSEDED by the
+-- admin-settable ceiling (order_policy.preorder_menus_per_day, default 2).
+-- P1 therefore expects publish-with-1 to SUCCEED at the default ceiling; the
+-- ceiling cases themselves are proven in contracts_256_preorder_menus_per_day.sql.
+--
 -- Proves (server-side authority; run only on non-production DB):
---   P1  publish with 1 entry            → ERR_MENU_COUNT_INVALID
+--   P1  publish with 1 entry            → ok (256 ceiling semantics, default 2)
 --   P2  publish with 3 entries          → ERR_MENU_COUNT_INVALID
 --   P3  publish with exactly 2 valid    → ok, rows published
 --   P4  disabled product in schedule    → ERR_PRODUCT_INVALID
@@ -41,13 +46,11 @@ BEGIN
   r := public.set_menu_schedule(d, '[{"product_id":"prod-5"}]'::jsonb);
   ASSERT (r->>'ok')::boolean, 'P6 draft set failed';
 
-  -- P1: publish with 1 → ERR_MENU_COUNT_INVALID
-  BEGIN
-    r := public.publish_menu_schedule(d, true);
-    RAISE EXCEPTION 'P1 expected ERR_MENU_COUNT_INVALID';
-  EXCEPTION WHEN raise_exception THEN
-    ASSERT SQLERRM LIKE '%ERR_MENU_COUNT_INVALID%', 'P1 got: ' || SQLERRM;
-  END;
+  -- P1 (256): publish with 1 → ok under default ceiling 2 (123 exactly-2 superseded)
+  r := public.publish_menu_schedule(d, true);
+  ASSERT (r->>'ok')::boolean, 'P1 publish-1 should succeed under 256 default ceiling';
+  ASSERT (SELECT COUNT(*) FROM public.menu_schedule
+           WHERE scheduled_date = d AND is_published = true) = 1, 'P1 rows not published';
 
   -- P9: duplicate payload entry collapses to 1 row, then add 2nd valid → 2 rows
   r := public.set_menu_schedule(d,

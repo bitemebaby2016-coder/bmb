@@ -52,7 +52,19 @@ export async function getScheduleForDateAdmin(scheduledDate: string): Promise<Me
   return (data || []) as MenuScheduleRow[]
 }
 
-// ---------- Weekly view (7-day strip — Owner #1: 14 entries/week, 2/day) ----------
+// ---------- Weekly view (7-day strip — R206: max N/day from order_policy, default 2) ----------
+
+/** R206: เพดานเมนูปฏิทินพรีออเดอร์ต่อวัน — แหล่งเดียวฝั่ง client (ตั้งที่ order_policy.preorder_menus_per_day) */
+export const PREORDER_MENUS_PER_DAY_MIN = 1
+export const PREORDER_MENUS_PER_DAY_MAX = 7
+export const PREORDER_MENUS_PER_DAY_DEFAULT = 2
+
+/** ค่าจาก order_policy (อาจขาด/เป็นข้อความ/เศษส่วน) -> จำนวนเต็ม 1–7, ใช้ไม่ได้ = default 2 (ตรง server migration 256) */
+export function clampMenusPerDay(v: unknown): number {
+  const n = Number(v)
+  if (!Number.isFinite(n)) return PREORDER_MENUS_PER_DAY_DEFAULT
+  return Math.min(PREORDER_MENUS_PER_DAY_MAX, Math.max(PREORDER_MENUS_PER_DAY_MIN, Math.round(n)))
+}
 
 /** ISO week (Mon–Sun) containing `date` — returns [weekStart, weekEnd] YYYY-MM-DD. */
 export function isoWeekRange(date: string): [string, string] {
@@ -82,7 +94,7 @@ export interface WeekDaySummary {
 }
 
 /**
- * Convenience mirror of migration 123 publish rules for the week strip:
+ * Convenience mirror of migration 256 publish validation (supersedes count rule of 123):
  * per date = number of scheduled entries + whether the date is published.
  * Server (publish_menu_schedule) remains the only authority.
  */
@@ -108,16 +120,19 @@ export interface PublishReadyResult {
 }
 
 /**
- * UI convenience mirror of migration 123 publish validation:
- * exactly 2 rows, and every product is still valid & PRE_ORDER-eligible.
+ * UI convenience mirror of migration 256 publish validation (R206 — Owner 2026-12-12):
+ * publishable with 1..maxPerDay rows (order_policy.preorder_menus_per_day, default 2),
+ * and every product is still valid & PRE_ORDER-eligible.
  * Server re-validates — this only pre-disables the Publish button.
  */
 export function checkPublishReady(
   rows: MenuScheduleRow[],
   isProductValid: (productId: string) => boolean,
+  maxPerDay: number = PREORDER_MENUS_PER_DAY_DEFAULT,
 ): PublishReadyResult {
   if (rows.length === 0) return { ready: false, reason: 'ยังไม่มี schedule — Save ก่อน' }
-  if (rows.length !== 2) return { ready: false, reason: `ต้องมี exactly 2 เมนู (ตอนนี้ ${rows.length})` }
+  const ceiling = clampMenusPerDay(maxPerDay)
+  if (rows.length > ceiling) return { ready: false, reason: `เกินเพดาน ${ceiling} เมนู/วัน (ตอนนี้ ${rows.length} รายการ) — ลดรายการก่อน Publish` }
   const invalid = rows.filter((r) => !isProductValid(r.product_id))
   if (invalid.length > 0) {
     return { ready: false, reason: `มีเมนูที่ถูกปิด/ไม่ผ่านเกณฑ์ PRE_ORDER ${invalid.length} รายการ` }

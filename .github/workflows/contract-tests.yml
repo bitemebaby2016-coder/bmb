@@ -185,6 +185,18 @@ jobs:
             exit 1
           fi
 
+      - name: Contract 256 — PRE_ORDER menus-per-day ceiling (R206, transaction ROLLBACK)
+        run: |
+          set +e
+          out=$(psql -v ON_ERROR_STOP=1 -f e2e/contracts_256_preorder_menus_per_day.sql 2>&1); rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            ln=$(printf '%s\n' "$out" | grep -m1 -oE ':[0-9]+: ERROR' | grep -oE '[0-9]+' | head -1 || true)
+            msg=$(printf '%s\n' "$out" | grep -m1 'ERROR:' || echo "rc=$rc")
+            echo "::error file=e2e/contracts_256_preorder_menus_per_day.sql,line=${ln:-1}::$msg"
+            exit 1
+          fi
+
       - name: Apply migration 124 — idempotency (isolated only, NOT production)
         run: |
           set +e

@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase', async () => {
 })
 
 import { supabase } from '@/lib/supabase'
-import { setMenuSchedule, publishMenuSchedule, getScheduleForDateAdmin, getPublishedScheduleForDate, mirrorPreOrderScheduleGate, getScheduleForWeek, isoWeekRange, summarizeWeek, checkPublishReady, checkModeEligibility, type EligibilityItem } from '@/lib/bmbMenuSchedule'
+import { setMenuSchedule, publishMenuSchedule, getScheduleForDateAdmin, getPublishedScheduleForDate, mirrorPreOrderScheduleGate, getScheduleForWeek, isoWeekRange, summarizeWeek, checkPublishReady, clampMenusPerDay, checkModeEligibility, type EligibilityItem } from '@/lib/bmbMenuSchedule'
 
 // canonical business dates = BKK (UTC+7): ห้ามใช้ UTC-tomorrow — mock cutoff
 // (delivery_start 06:00 − 2ชม.) = (UTC+1d) 21:00 UTC → red ช่วง 21:00–24:00 UTC (CI e684d87 พังบรรทัด 197)
@@ -119,13 +119,12 @@ describe('CAT-02 · server gate mirror (trg_menu_gate semantics)', () => {
 // these tests exercise the mock mirror + UI-convenience helpers.
 // ============================================
 
-describe('PHASE 1 · publish validation exactly 2 valid PRE_ORDER menus (migration 123)', () => {
-  it('publish with 1 entry → ERR_MENU_COUNT_INVALID; with 3 → ERR_MENU_COUNT_INVALID; draft of 1 stays allowed', async () => {
-    // incomplete draft is fine (Owner #3)
+describe('PHASE 1 · publish validation (migration 123, superseded by R206 ceiling in 256)', () => {
+  it('R206: publish with 1 entry is ok (ceiling semantics, default 2); with 3 → ERR_MENU_COUNT_INVALID; draft of 1 stays allowed', async () => {
+    // incomplete draft is fine (Owner #3) — และ 1 รายการ publish ได้แล้วตามกฎเพดาน R206 (เดิม 123 บังคับเป๊ะ 2)
     expect((await setMenuSchedule(TOMORROW, [{ product_id: 'prod-5' }])).ok).toBe(true)
     const one = await publishMenuSchedule(TOMORROW, true)
-    expect(one.ok).toBe(false)
-    expect(one.error).toContain('ERR_MENU_COUNT_INVALID')
+    expect(one.ok).toBe(true)
 
     const D2 = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
     await setMenuSchedule(D2, [{ product_id: 'prod-5' }, { product_id: 'prod-6' }, { product_id: 'prod-1' }])
@@ -141,6 +140,65 @@ describe('PHASE 1 · publish validation exactly 2 valid PRE_ORDER menus (migrati
     const res = await publishMenuSchedule(TOMORROW, true)
     expect(res.ok).toBe(true)
     expect((await getScheduleForDateAdmin(TOMORROW)).every((r) => r.is_published)).toBe(true)
+  })
+
+  it('R206: ceiling comes from order_policy.preorder_menus_per_day (4 → publish 4 ok, 5 invalid)', async () => {
+    const tables = (supabase as any).__tables
+    tables.business_settings ??= []
+    tables.business_settings.push({ key: 'order_policy', value: { preorder_menus_per_day: 4 } })
+    // seed เมนู valid เพิ่มตัวที่ 4 (seed เดิม valid PRE_ORDER มี prod-1/5/6)
+    tables.products.push({ ...tables.products.find((x: any) => x.id === 'prod-6'), id: 'prod-7', name: 'เมนูทดสอบเพดาน R206' })
+    const D4 = new Date(Date.now() + 4 * 86400000 + 7 * 3_600_000).toISOString().slice(0, 10)
+    await setMenuSchedule(D4, [{ product_id: 'prod-5' }, { product_id: 'prod-6' }, { product_id: 'prod-1' }, { product_id: 'prod-7' }])
+    expect((await publishMenuSchedule(D4, true)).ok).toBe(true)
+    // 5 รายการ (prod-2 มีอยู่จริง — set ผ่านเพราะเช็กแค่มีสินค้า, publish ติดเพดานก่อนเช็ก valid)
+    const D5 = new Date(Date.now() + 5 * 86400000 + 7 * 3_600_000).toISOString().slice(0, 10)
+    await setMenuSchedule(D5, [{ product_id: 'prod-5' }, { product_id: 'prod-6' }, { product_id: 'prod-1' }, { product_id: 'prod-7' }, { product_id: 'prod-2' }])
+    const over = await publishMenuSchedule(D5, true)
+    expect(over.ok).toBe(false)
+    expect(over.error).toContain('ERR_MENU_COUNT_INVALID')
+    expect(over.error).toContain('(max 4 per day)')
+  })
+
+  it('R206: ceiling clamps to 1–7 (99 → max 7, 0 → max 1); missing/invalid → default 2', async () => {
+    const tables = (supabase as any).__tables
+    tables.business_settings ??= []
+    tables.business_settings.push({ key: 'order_policy', value: { preorder_menus_per_day: 99 } })
+    const D8 = new Date(Date.now() + 8 * 86400000 + 7 * 3_600_000).toISOString().slice(0, 10)
+    // เพิ่มสินค้า clone ให้ครบ 8 รายการ (publish เช็กจำนวนก่อน valid — พิสูจน์ clamp 7 จากข้อความ error)
+    tables.products.push(
+      { ...tables.products.find((x: any) => x.id === 'prod-6'), id: 'prod-7' },
+      { ...tables.products.find((x: any) => x.id === 'prod-6'), id: 'prod-8' },
+    )
+    await setMenuSchedule(D8, ['prod-1', 'prod-2', 'prod-3', 'prod-4', 'prod-5', 'prod-6', 'prod-7', 'prod-8'].map((product_id) => ({ product_id })))
+    const over = await publishMenuSchedule(D8, true)
+    expect(over.ok).toBe(false)
+    expect(over.error).toContain('(max 7 per day)')
+
+    const tables2 = (supabase as any).__tables
+    tables2.business_settings = [{ key: 'order_policy', value: { preorder_menus_per_day: 0 } }]
+    const D9 = new Date(Date.now() + 9 * 86400000 + 7 * 3_600_000).toISOString().slice(0, 10)
+    await setMenuSchedule(D9, [{ product_id: 'prod-5' }, { product_id: 'prod-6' }])
+    const overLow = await publishMenuSchedule(D9, true)
+    expect(overLow.ok).toBe(false)
+    expect(overLow.error).toContain('(max 1 per day)')
+
+    expect(clampMenusPerDay(99)).toBe(7)
+    expect(clampMenusPerDay(0)).toBe(1)
+    expect(clampMenusPerDay(2.6)).toBe(3)
+    expect(clampMenusPerDay('มี7')).toBe(2)
+    expect(clampMenusPerDay(undefined)).toBe(2)
+  })
+
+  it('R206: disabled product among 1 entry → ERR_PRODUCT_INVALID (valid must equal total, not fixed 2)', async () => {
+    await setMenuSchedule(TOMORROW, [{ product_id: 'prod-6' }])
+    const p6 = (supabase as any).__tables.products.find((x: any) => x.id === 'prod-6')
+    const prev = p6.is_available
+    p6.is_available = false
+    const res = await publishMenuSchedule(TOMORROW, true)
+    expect(res.ok).toBe(false)
+    expect(res.error).toContain('ERR_PRODUCT_INVALID')
+    p6.is_available = prev
   })
 
   it('product disabled AFTER scheduling → publish rejected (ERR_PRODUCT_INVALID)', async () => {
@@ -229,10 +287,16 @@ describe('PHASE 1 · weekly helpers (14 entries/week = 2/day × 7 days — UI mi
 
   it('checkPublishReady mirrors server rules (convenience only — server re-validates)', () => {
     const row = (pid: string) => ({ id: `ms-${pid}`, scheduled_date: TOMORROW, product_id: pid, delivery_round_key: null, is_published: false, note: '' })
-    const valid = (id: string) => ['a', 'b'].includes(id)
+    const valid = (id: string) => ['a', 'b', 'c'].includes(id)
     expect(checkPublishReady([], valid).ready).toBe(false)
-    expect(checkPublishReady([row('a')], valid).ready).toBe(false)
+    // R206: 1 รายการ valid = publish ได้ (default เพดาน 2) — เดิมกฎ 123 ต้องเป๊ะ 2
+    expect(checkPublishReady([row('a')], valid).ready).toBe(true)
     expect(checkPublishReady([row('a'), row('b')], valid).ready).toBe(true)
+    // เกินเพดาน default 2 → ไม่พร้อม + reason บอกเพดาน; เพดานเดียวกันที่ 4 → พร้อม
+    const over = checkPublishReady([row('a'), row('b'), row('c')], valid)
+    expect(over.ready).toBe(false)
+    expect(over.reason).toContain('เกินเพดาน 2 เมนู/วัน')
+    expect(checkPublishReady([row('a'), row('b'), row('c')], valid, 4).ready).toBe(true)
     expect(checkPublishReady([row('a'), row('b')], (id) => id === 'a').ready).toBe(false)
     expect(checkPublishReady([row('a'), row('x')], valid).reason).toContain('ปิด')
   })

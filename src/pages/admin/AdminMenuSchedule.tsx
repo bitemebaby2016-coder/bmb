@@ -9,7 +9,7 @@ import { showToast } from '@/components/ui/ToastContainer'
 import { getProducts } from '@/lib/bmbAdminApi_products'
 import { getRoundsForDateAdmin, ensureRoundsForDate, type DeliveryRoundRow } from '@/lib/bmbAdminApi_rounds'
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
-import { setMenuSchedule, publishMenuSchedule, getScheduleForDateAdmin, getScheduleForWeek, isoWeekRange, summarizeWeek, checkPublishReady, roundKeyOptions, toggleDraftEntry, type ScheduleSetItem, type MenuScheduleRow } from '@/lib/bmbMenuSchedule'
+import { setMenuSchedule, publishMenuSchedule, getScheduleForDateAdmin, getScheduleForWeek, isoWeekRange, summarizeWeek, checkPublishReady, clampMenusPerDay, PREORDER_MENUS_PER_DAY_DEFAULT, roundKeyOptions, toggleDraftEntry, type ScheduleSetItem, type MenuScheduleRow } from '@/lib/bmbMenuSchedule'
 import { resetProductScheduleCache } from '@/lib/productSchedule'
 import { ReloadChannel } from '@/lib/reloadChannel'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
@@ -22,6 +22,8 @@ export function AdminMenuSchedule() {
 
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10))
   const [maxDays, setMaxDays] = useState(50)
+  // R206: เพดานเมนู/วันจาก order_policy.preorder_menus_per_day (ตั้งที่ AdminSettings > นโยบายสั่งซื้อฯ)
+  const [menusPerDay, setMenusPerDay] = useState(PREORDER_MENUS_PER_DAY_DEFAULT)
   const [products, setProducts] = useState<Product[]>([])
   const [dateRounds, setDateRounds] = useState<DeliveryRoundRow[]>([]) // delivery_rounds ของวันที่เลือก (round key จริง)
   const [rows, setRows] = useState<MenuScheduleRow[]>([])
@@ -37,6 +39,7 @@ export function AdminMenuSchedule() {
       setProducts(prods) // raw list — selectable/valid filters derived per render (canonical)
       const policy = (settings?.order_policy ?? {}) as Record<string, any>
       if (policy.preorder_max_days != null) setMaxDays(Number(policy.preorder_max_days) || 50)
+      setMenusPerDay(clampMenusPerDay(policy.preorder_menus_per_day))
     })()
   }, [])
 
@@ -62,12 +65,14 @@ export function AdminMenuSchedule() {
   }
 
   // ✅ Phase 1: canonical validity = not archived, available, PRE_ORDER-eligible.
-  // Client mirror only — publish_menu_schedule (migration 123) re-validates server-side.
+  // Client mirror only — publish_menu_schedule (migration 256) re-validates server-side.
   const isProductValid = (id: string) =>
     products.some((p) => p.id === id && !p.archived && p.is_available && (p.available_preorder ?? p.is_preorder ?? false))
   const selectable = products.filter((p) => !p.archived && p.is_available && (p.available_preorder ?? p.is_preorder ?? false))
   const weekSummary = summarizeWeek(isoWeekRange(date)[0], weekRows)
-  const publishReady = checkPublishReady(rows, isProductValid)
+  const publishReady = checkPublishReady(rows, isProductValid, menusPerDay)
+  // R206: จำนวนที่ติ๊กอยู่ตอนนี้ (draft ยังไม่ Save) — เตือนสดทันทีที่เกินเพดาน
+  const draftCount = Object.values(draft).filter((v) => v !== '__off__').length
 
   const isPublished = rows.length > 0 && rows.every((r) => r.is_published)
 
@@ -137,8 +142,8 @@ export function AdminMenuSchedule() {
           )}
         </div>
 
-        {/* ✅ Phase 1 week strip — Owner #1: 14 entries/week = exactly 2/day × 7 days.
-            Color: green = published & exactly 2 · red = published แต่ count ≠ 2 (ผิดกฎ) ·
+        {/* ✅ Week strip — R206: เพดาน menusPerDay จาก order_policy (default 2).
+            Color: green = published & ไม่เกินเพดาน · red = rows เกินเพดาน (published คงเดิมตามมติ R206 ข้อ 4 / draft เกิน) ·
             yellow = draft · white = ยังไม่มี schedule */}
         <div className="flex flex-wrap gap-1 mb-4" data-testid="week-strip">
           {weekSummary.map((d) => {
@@ -146,9 +151,10 @@ export function AdminMenuSchedule() {
             // R5 (Owner 2026-10-23): วันที่ผ่านรอบจัดส่ง = archive (เก็บทันที) — วนใช้
             // รอบถัดไปได้ แต่ไม่โชว์วันที่ผ่านแล้วแก่ลูกค้า
             const past = d.scheduled_date < new Date().toISOString().slice(0, 10)
+            const overCeiling = d.rows > menusPerDay
             const cls = d.published
-              ? (d.rows === 2 ? 'bg-green-100 text-green-800 border-green-300' : 'bg-red-100 text-red-800 border-red-300')
-              : (d.rows > 0 ? 'bg-yellow-50 text-yellow-800 border-yellow-300' : 'bg-white text-brand-muted border')
+              ? (overCeiling ? 'bg-red-100 text-red-800 border-red-300' : 'bg-green-100 text-green-800 border-green-300')
+              : (overCeiling ? 'bg-red-50 text-red-700 border-red-300' : (d.rows > 0 ? 'bg-yellow-50 text-yellow-800 border-yellow-300' : 'bg-white text-brand-muted border'))
             return (
               <button
                 key={d.scheduled_date}
@@ -156,9 +162,9 @@ export function AdminMenuSchedule() {
                 onClick={() => setDate(d.scheduled_date)}
                 data-testid={`week-day-${d.scheduled_date}`}
                 className={`px-2 py-1 rounded-lg border text-xs font-medium ${cls} ${sel ? 'ring-2 ring-blue-400' : ''}`}
-                title={`${d.scheduled_date} — ${d.rows} entries · ${d.published ? 'PUBLISHED' : d.rows > 0 ? 'draft' : 'ว่าง'}${past ? ' · จัดเก็บแล้ว (ผ่านรอบจัดส่ง — วนใช้รอบถัดไปได้)' : ''}`}
+                title={`${d.scheduled_date} — ${d.rows} entries (เพดาน ${menusPerDay}/วัน) · ${d.published ? 'PUBLISHED' : d.rows > 0 ? 'draft' : 'ว่าง'}${overCeiling ? (d.published ? ` · ⚠️ เกินเพดานปัจจุบัน ${menusPerDay} — คงเผยแพร่เดิมไว้ (มติ R206)` : ` · ⚠️ เกินเพดาน ${menusPerDay} — Publish ไม่ผ่านจนกว่าจะลด`) : ''}${past ? ' · จัดเก็บแล้ว (ผ่านรอบจัดส่ง — วนใช้รอบถัดไปได้)' : ''}`}
               >
-                {d.scheduled_date.slice(5)} · {d.rows}/2 {d.published ? '✓' : ''}{past ? ' 📦' : ''}
+                {d.scheduled_date.slice(5)} · {d.rows}/{menusPerDay} {overCeiling ? '⚠️' : ''}{d.published ? '✓' : ''}{past ? ' 📦' : ''}
               </button>
             )
           })}
@@ -214,7 +220,18 @@ export function AdminMenuSchedule() {
           </div>
         )}
 
-        <h3 className="font-bold text-brand-accent mb-2">เลือก 2 เมนู PRE_ORDER ของวันนี้ (round key; ว่าง = ทุกรอบ) — draft ได้ไม่จำกัด, Publish ต้อง exactly 2 ที่ valid</h3>
+        <h3 className="font-bold text-brand-accent mb-2">เลือกเมนู PRE_ORDER ของวันนี้ สูงสุด {menusPerDay} รายการ/วัน (round key; ว่าง = ทุกรอบ) — draft เกินได้ แต่ Publish ต้องไม่เกินเพดานและทุกรายการ valid</h3>
+        <div className="flex flex-wrap items-center gap-2 mb-2 text-sm">
+          <span data-testid="schedule-draft-count" className={draftCount > menusPerDay ? 'font-bold text-red-700' : 'text-brand-muted'}>
+            เลือกอยู่ {draftCount}/{menusPerDay} รายการ
+          </span>
+          <span className="text-xs text-brand-muted">ตั้งเพดานที่ AdminSettings → นโยบายสั่งซื้อ &amp; จัดส่ง (order_policy.preorder_menus_per_day)</span>
+        </div>
+        {draftCount > menusPerDay && (
+          <div data-testid="schedule-over-ceiling" role="alert" className="mb-3 p-3 rounded-lg bg-red-50 text-red-700 text-sm border border-red-200">
+            ⚠️ เกินเพดาน {menusPerDay} เมนู/วัน (เลือกอยู่ {draftCount} รายการ) — บันทึก draft ได้ แต่ Publish ไม่ผ่านจนกว่าจะลดเหลือ ≤ {menusPerDay} รายการ
+          </div>
+        )}
         <div className="space-y-2 mb-4 max-h-96 overflow-y-auto">
           {selectable.map((p) => {
             const on = draft[p.id] !== undefined && draft[p.id] !== '__off__'
@@ -248,7 +265,7 @@ export function AdminMenuSchedule() {
         </div>
         {!publishReady.ready && publishReady.reason && (
           <p className="text-xs text-amber-600 mt-2" data-testid="publish-reason">
-            {publishReady.reason} — server บังคับเช่นกัน (ERR_MENU_COUNT_INVALID / ERR_PRODUCT_INVALID, migration 123)
+            {publishReady.reason} — server บังคับเช่นกัน (ERR_MENU_COUNT_INVALID / ERR_PRODUCT_INVALID, migration 256)
           </p>
         )}
         {rows.length === 0 && !loading && <p className="text-xs text-brand-muted mt-2">ยังไม่มี schedule ของวันนี้ — Publish ต้อง Save ก่อน</p>}

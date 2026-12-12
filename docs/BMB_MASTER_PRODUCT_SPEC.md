@@ -126,6 +126,7 @@
 | **BR-ORD-05** | POD required for `delivered` | `driver_update_delivery_status` validates `proof_of_delivery_path` |
 | **BR-ORD-06** | Admin close cycle: `admin_advance_delivery_status` | Canonical RPC with audit message |
 | **BR-ORD-07** | Sticker: 1 per order (consolidated items) | R63d: `stickerRollForOrder` returns single element array |
+| **BR-ORD-08** | Pre-order calendar: menus per published day = 1..ceiling (admin-settable 1–7, default 2) | R206 (Owner decision 2026-12-12): `order_policy.preorder_menus_per_day`; server `publish_menu_schedule` (migration 256) is the authority — over-ceiling publish → `ERR_MENU_COUNT_INVALID`, drafts unlimited, unpublish unconditional |
 
 ### 3.3 Payment Rules
 | Rule ID | Rule | Enforcement |

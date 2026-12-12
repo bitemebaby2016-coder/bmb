@@ -1519,20 +1519,23 @@ if (name === 'customer_intelligence') {
       if (mockNoAdmin) return { data: null, error: { code: 'ERR_FORBIDDEN', message: 'ERR_FORBIDDEN' } }
       const pDate2 = String(p.p_scheduled_date || '')
       const rows = (tables['menu_schedule'] || []).filter((s: any) => s.scheduled_date === pDate2)
-      // === Migration 123 mirror (server remains the only authority) ===
+      // === Migration 256 mirror (R206 ceiling from order_policy; server remains the only authority) ===
       if (p.p_publish !== false) {
         if (rows.length === 0) {
           return { data: null, error: { code: 'ERR_MENU_NOT_FOUND', message: `ERR_MENU_NOT_FOUND: no schedule for ${pDate2}` } }
         }
-        if (rows.length !== 2) {
-          return { data: null, error: { code: 'ERR_MENU_COUNT_INVALID', message: `ERR_MENU_COUNT_INVALID: ${rows.length} entries (exactly 2 required)` } }
+        const policyRow = (tables['business_settings'] || []).find((s: any) => s.key === 'order_policy')
+        const rawCeiling = Number(policyRow?.value?.preorder_menus_per_day)
+        const ceiling = Number.isFinite(rawCeiling) ? Math.min(7, Math.max(1, Math.round(rawCeiling))) : 2
+        if (rows.length > ceiling) {
+          return { data: null, error: { code: 'ERR_MENU_COUNT_INVALID', message: `ERR_MENU_COUNT_INVALID: ${rows.length} entries for ${pDate2} (max ${ceiling} per day)` } }
         }
         const prods = tables['products'] || []
         const validCount = rows.filter((r: any) => {
           const prod = prods.find((x: any) => x.id === r.product_id)
           return !!prod && prod.is_available === true && (prod.available_preorder ?? prod.is_preorder ?? false) === true && prod.archived !== true
         }).length
-        if (validCount !== 2) {
+        if (validCount !== rows.length) {
           return { data: null, error: { code: 'ERR_PRODUCT_INVALID', message: `ERR_PRODUCT_INVALID: ${validCount} valid PRE_ORDER menus (disabled/archived/non-preorder product in schedule)` } }
         }
       }

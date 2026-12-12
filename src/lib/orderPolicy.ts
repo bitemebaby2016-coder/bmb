@@ -14,6 +14,8 @@ export interface OrderPolicy {
   pre_order_lead_days: number
   /** จองล่วงหน้าได้สูงสุดกี่วัน (enforce_pre_order_window) */
   preorder_max_days: number
+  /** R206: เพดานเมนูปฏิทินพรีออเดอร์ต่อวัน (1–7, default 2) — publish ได้ 1–ค่านี้รายการ/วัน, เกิน = server ปฏิเสธ (migration 256) */
+  preorder_menus_per_day: number
   /** โควตาออเดอร์ต่อวัน (availability engine) */
   daily_quota: number
   /** จำนวนสูงสุดต่อ 1 ออเดอร์ (create_order_with_items) */
@@ -26,6 +28,7 @@ export const ORDER_POLICY_DEFAULTS: OrderPolicy = {
   cutoff_hours: 2,
   pre_order_lead_days: 7,
   preorder_max_days: 50,
+  preorder_menus_per_day: 2,
   daily_quota: 100,
   max_items_per_order: 50,
   cancel_window_minutes: 5,
@@ -43,6 +46,7 @@ export interface OrderPolicyField {
 export const ORDER_POLICY_FIELDS: OrderPolicyField[] = [
   { key: 'cutoff_hours', label: 'ปิดรอบก่อนส่ง (ชม.)', hint: 'ปิดรับพรีออเดอร์ก่อนเวลาส่งกี่ ชม. (Q1 = 2 — เซมเดย์ไม่ใช้ค่านี้)', min: 0, max: 48, step: 0.5 },
   { key: 'preorder_max_days', label: 'จองล่วงหน้าได้สูงสุด (วัน)', hint: 'เมนูปฏิทินไกลสุดกี่วัน', min: 1, max: 365, step: 1 },
+  { key: 'preorder_menus_per_day', label: 'เมนูพรีออเดอร์สูงสุดต่อวัน (รายการ)', hint: 'วันลงปฏิทินจองล่วงหน้า Publish ได้ 1–ค่านี้รายการ/วัน (เกิน = เตือนและ Publish ไม่ผ่าน)', min: 1, max: 7, step: 1 },
   { key: 'daily_quota', label: 'โควตาออเดอร์ต่อวัน', hint: 'เพดานออเดอร์รวมต่อวัน', min: 1, max: 10000, step: 1 },
   { key: 'max_items_per_order', label: 'จำนวนสูงสุดต่อออเดอร์ (ชิ้น)', hint: 'รวมทุกบรรทัดในตะกร้า', min: 1, max: 500, step: 1 },
   { key: 'cancel_window_minutes', label: 'ยกเลิกได้ภายใน (นาที)', hint: 'หน้าต่างยกเลิกออเดอร์', min: 0, max: 1440, step: 1 },
