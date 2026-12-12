@@ -1011,6 +1011,11 @@ export function CheckoutPage() {
               มีบัญชีอยู่แล้ว? เข้าสู่ระบบ
             </button>
           </div>
+
+          <div className="flex gap-2 mt-4">
+            <Link to="/cart" className="btn btn-outline flex-1">← กลับตะกร้า</Link>
+            <Link to="/menu" className="btn btn-outline flex-1" data-testid="checkout-add-more">＋ เพิ่มเมนูอื่น</Link>
+          </div>
         </div>
       </div>
     )
@@ -1032,7 +1037,10 @@ export function CheckoutPage() {
     <div className="max-w-4xl mx-auto px-4 py-6">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-3xl font-bold text-brand-accent">🛒 Checkout</h1>
-        <Link to="/cart" className="btn btn-outline">← กลับตะกร้า</Link>
+        <div className="flex gap-2">
+          <Link to="/cart" className="btn btn-outline">← กลับตะกร้า</Link>
+          <Link to="/menu" className="btn btn-outline" data-testid="checkout-add-more">＋ เพิ่มเมนูอื่น</Link>
+        </div>
       </div>
 
       {/* Mode banner — ONE canonical checkout, mode decides date/round UX */}

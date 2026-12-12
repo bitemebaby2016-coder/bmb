@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Header } from './Header'
 import { BottomNav } from './BottomNav'
 import { Footer } from './Footer'
@@ -14,6 +14,10 @@ import { useCartStore } from '@/store/cartStore'
 import { referralCodeFromSearch } from '@/lib/referralClient'
 import { affiliateCodeFromSearch, saveAffiliateClaimCode } from '@/lib/engagementClient'
 import { normalizeCartParam, cartParamFingerprint, type CartDeepItemV2 } from '@/lib/cartDeepLink'
+import { normalizeQrParam, resolveQrLanding, findQrExistingLine } from '@/lib/qrCartLink'
+import { useOrderBuilderStore } from '@/store/orderBuilderStore'
+import { showModeNotice } from '@/lib/orderNotice'
+import { QrDuplicateConfirm } from '../cart/QrDuplicateConfirm'
 import { decodeSocialContextParam, detectSocialSource, saveSocialHandoff } from '@/lib/socialHandoff'
 import type { Product } from '@/types'
 import { showToast } from '../ui/ToastContainer'
@@ -30,6 +34,11 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   const [lastScrollY, setLastScrollY] = useState(0)
   const mainRef = useRef<HTMLElement>(null)
   const location = useLocation()
+  const navigate = useNavigate()
+  // [QR-to-Cart] รายการรอยืนยันสแกนซ้ำ (Owner: ถามก่อน +qty ห้ามบวกเงียบ)
+  const [qrDup, setQrDup] = useState<{ product: Product; qty: number; existingQty: number; customizations: Record<string, any>; mode: 'SAME_DAY' | 'PRE_ORDER'; recommended: Product[] } | null>(null)
+  const qrRawRef = useRef<string | null>(null)
+  const qrRunRef = useRef(0)
   // Single-nav discipline: admin area uses the AdminNav sidebar/drawer only —
   // the customer BottomNav must never render there (structural gate, not CSS).
   const isAdminArea = location.pathname.startsWith('/admin')
@@ -264,6 +273,112 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
     } catch { /* ignore */ }
   }, [])
 
+  // [QR-to-Cart · Owner-approved 2026-12-12] Product QR landing (?add=<b64 {v:1,id}>) —
+  // ADDITIVE แยกจาก ?cart= เดิมโดยสิ้นเชิง: เพิ่มรายการเดียวลงตะกร้าเดิมผ่าน addItem()
+  // ห้าม clearCart และห้ามแก้พฤติกรรม effect ?cart= ด้านบน · strip param ทันทีที่ถอดได้
+  // (กัน reload/back-forward เพิ่มซ้ำ) + ref guard กัน effect รันซ้ำใน mount เดียวกัน ·
+  // เมนูมีแอดออน → เปิด OrderBuilderModal ตัวเดิม ยืนยันตัวเลือกแล้วจึงลงตะกร้า ·
+  // บรรทัดเดียวกันมีในตะกร้าแล้ว → ถามยืนยันก่อน +qty (QrDuplicateConfirm)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    // StrictMode double-effect (dev): run แรกอาจถูก cancel หลัง strip param ไปแล้ว —
+    // เก็บ raw ไว้ใน ref + generation counter กัน run เก่าทำงานซ้ำ (mount ใหม่ใช้ raw จาก ref)
+    // reload จริง = ref หาย + URL ไม่มี param แล้ว → ไม่ process ซ้ำ ✓ / สแกนใหม่ = โหลดหน้าใหม่ ✓
+    const runId = ++qrRunRef.current
+    const isCurrent = () => qrRunRef.current === runId
+    let rawAdd: string | null
+    if (qrRawRef.current !== null) {
+      rawAdd = qrRawRef.current
+    } else {
+      const sp = new URLSearchParams(window.location.search)
+      if (!sp.has('add')) return
+      rawAdd = sp.get('add')
+      qrRawRef.current = rawAdd
+      try {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('add')
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+      } catch { /* strip fail = duplicate-confirm รับช่วงต่อ */ }
+    }
+    const productId = normalizeQrParam(rawAdd)
+    if (!productId) {
+      showToast('QR ไม่ถูกต้องหรือเสียหาย — เปิดรายการให้ไม่ได้ เลือกเมนูใหม่ที่หน้าร้านได้เลย', 'warning')
+      return
+    }
+    void (async () => {
+      try {
+        const t0 = Date.now()
+        while (!useCartStore.getState().isHydrated && Date.now() - t0 < 4000 && isCurrent()) {
+          await new Promise((r) => setTimeout(r, 100))
+        }
+        const { getProducts } = await import('@/lib/bmbAdminApi_products')
+        const catalog = await getProducts()
+        if (!isCurrent()) return
+        const product = catalog.find((p) => p.id === productId)
+        const action = resolveQrLanding(product, useCartStore.getState().items)
+        if (action.kind === 'unavailable' || !product) {
+          if (isCurrent()) showToast('เมนูจาก QR นี้ใช้ไม่ได้แล้ว (หมด/ถูกถอดออกจากเมนู) — เลือกเมนูใหม่ที่หน้าร้านได้เลย', 'warning')
+          return
+        }
+        if (action.kind === 'confirm-duplicate') {
+          setQrDup({ product, qty: 1, existingQty: action.existingQty, customizations: {}, mode: action.mode, recommended: [] })
+          return
+        }
+        if (action.kind === 'open-builder') {
+          await showModeNotice(action.mode)
+          if (!isCurrent()) return
+          useOrderBuilderStore.getState().openBuilder(product, catalog, (result) => {
+            const customizations: Record<string, any> = {}
+            if (result.addOns.length > 0) {
+              customizations['addOns'] = result.addOns.map((a) => ({
+                addonId: a.addonId,
+                addonName: a.addonName,
+                selections: a.selections,
+                note: a.note ?? '',
+              }))
+            }
+            if (result.notice && result.notice.trim()) customizations['notice'] = result.notice.trim()
+            const existing = findQrExistingLine(useCartStore.getState().items, result.product.id, action.mode, customizations)
+            if (existing) {
+              setQrDup({ product: result.product, qty: result.quantity, existingQty: existing.quantity, customizations, mode: action.mode, recommended: result.recommended })
+              return
+            }
+            doQrAdd(result.product, result.quantity, customizations, action.mode, result.recommended)
+          })
+          return
+        }
+        doQrAdd(product, 1, {}, action.mode)
+      } catch {
+        if (isCurrent()) showToast('เปิดรายการจาก QR ไม่สำเร็จ — สั่งใหม่ได้ที่หน้าร้าน', 'warning')
+      }
+    })()
+    return () => { if (qrRunRef.current === runId) qrRunRef.current++ }
+  }, [])
+
+  /** ลงตะกร้าแบบ additive สำหรับ QR เท่านั้น (ห้ามเรียกจาก flow ?cart=) */
+  function doQrAdd(product: Product, qty: number, customizations: Record<string, any>, mode: 'SAME_DAY' | 'PRE_ORDER', recommended: Product[] = []) {
+    const res = useCartStore.getState().addItem(product, qty, customizations, mode)
+    if (res !== 'added') {
+      showToast(res === 'context_blocked' ? 'ตะกร้าปัจจุบันเป็นของร้าน/สาขาอื่น — ล้างตะกร้าเดิมก่อนสแกน QR ใหม่' : 'เพิ่มรายการจาก QR ไม่สำเร็จ — เลือกเมนูใหม่ที่หน้าร้านได้เลย', 'warning')
+      return
+    }
+    for (const rec of recommended) useCartStore.getState().addItem(rec, 1, {}, mode)
+    showToast(`เพิ่ม ${product.name} ลงตะกร้าแล้ว 🛒 — ${mode === 'PRE_ORDER' ? 'จองล่วงหน้า' : 'ส่งวันนี้'}`, 'success')
+    useCartStore.getState().setCheckoutOpen(true)
+    navigate('/cart')
+  }
+
+  const confirmQrDuplicate = () => {
+    if (!qrDup) return
+    const pending = qrDup
+    setQrDup(null)
+    doQrAdd(pending.product, pending.qty, pending.customizations, pending.mode, pending.recommended)
+  }
+  const cancelQrDuplicate = () => {
+    setQrDup(null)
+    showToast('ยกเลิกการเพิ่มรายการจาก QR แล้ว — ตะกร้าไม่เปลี่ยนแปลง', 'info')
+  }
+
   // Header hide-on-scroll — listen on the ACTUAL scroll container (`main` has
   // overflow-y-auto, so window.scrollY never moves on long pages) → this makes
   // the behavior work again without changing any page's scroll architecture.
@@ -342,6 +457,15 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
         <ToastContainer />
         <PushPermissionPrompt />
         <OrderBuilderModal />
+        {qrDup && (
+          <QrDuplicateConfirm
+            productName={qrDup.product.name}
+            existingQty={qrDup.existingQty}
+            addQty={qrDup.qty}
+            onConfirm={confirmQrDuplicate}
+            onCancel={cancelQrDuplicate}
+          />
+        )}
         <OrderModeNoticeModal />
         {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register */}
         {!isLoginArea && <BiteMascot activeSection={activeSection} />}

@@ -58,6 +58,11 @@
 
 ---
 
+## R207 — QR-to-Checkout Ordering รายเมนู — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
+- **งาน:** สแกน QR รายเมนู (`/shop?add=<b64url {v:1,id}>` — additive แยกขาดจาก `?cart=` REPLACE ของ Social AI) → เมนูลงตะกร้าเดิมผ่าน `cartStore.addItem()` → `/cart` → Checkout เดิม · เมนูมีแอดออนเปิด `OrderBuilderModal` ก่อน · สแกนซ้ำถามยืนยันก่อน +qty · Admin `ProductQrPanel` สร้าง/พรีวิว/ดาวน์โหลด PNG/พิมพ์ QR จาก catalog จริง (client-only ไม่มี migration/analytics)
+- **หลักฐานเครื่อง:** unit `qrCartLink.test.ts` 23 · Playwright `e2e/qr-order.spec.ts` 7/7 (mobile viewport, catalog mock ที่ network layer) · vitest เต็ม 322/3,612 · tsc 0 · lint OK · build OK — **ยังไม่ใช่หลักฐานเครื่องจริง/production**
+- **LIVE_TEST_PENDING (Owner):** (ก) Admin Products → ดาวน์โหลด QR เมนูไม่มีแอดออน → สแกนกล้อง iPhone + Android จริง ต้องไป `/cart` เห็นเมนูนั้น · (ข) สแกนซ้ำต้องขึ้นถามยืนยัน (ยกเลิก=จำนวนเดิม/ยืนยัน=+1) · (ค) เมนูมีแอดออนต้องเปิดตัวเลือกก่อนลงตะกร้า · (ง) สแกนเมนูที่สองต้องมีทั้งสองรายการในตะกร้าเดียวกัน · (จ) ไป Checkout ต้องสั่งต่อได้ (guest OTP / logged-in ตามเดิม) และปุ่ม "เพิ่มเมนูอื่น" กลับหน้าร้านได้โดยตะกร้าไม่หาย
+
 ## R206 — เพดานเมนูพรีออเดอร์ต่อวัน ตั้งค่าได้ 1–7 (order_policy.preorder_menus_per_day) — **CODE_CLOSED · MIGRATION_PENDING (256) · LIVE_TEST_PENDING**
 > Owner อนุมัติแทนกฎ 123 "เป๊ะ 2/วัน": เพดานสูงสุด 1–7 (default 2) ตั้งที่ AdminSettings นโยบายสั่งซื้อฯ · migration 256 `publish_menu_schedule` (Publish 1–เพดาน, เกิน→ERR_MENU_COUNT_INVALID, valid ครบทุกแถว) + contract 256 ต่อสาย CI แล้ว (runtime ในเครื่อง UNVERIFIED — Docker ไม่ทำงาน ให้ CI ยืนยัน) · gates client: vitest เต็ม 322/3,612 · tsc/build OK · lint ไฟล์งานสะอาด · **ขั้น Owner:** (1) backup → `supabase db push` 256 → `supabase migration list --linked` ไม่มี Remote ว่าง + probe marker `preorder_menus_per_day` ใน body ฟังก์ชัน · **LIVE_TEST_PENDING:** ตั้งเพดาน 3 ที่นโยบายสั่งซื้อฯ → Menu Schedule ติ๊ก 4 ต้องเตือนแดงทันที+Publish กดไม่ได้ ลดเหลือ 3 Publish ผ่าน (strip `3/3`, ลูกค้าเห็นครบ) → ตั้ง 7 ลง 5 ได้ → ตั้งกลับ 2 วัน 5 รายการยังเผยแพร่เดิมแต่ strip แดงเตือน (ไม่ถอดเอง)
 

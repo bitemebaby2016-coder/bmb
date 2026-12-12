@@ -4,6 +4,16 @@
 
 ---
 
+## R207 — 2026-12-12 — QR-to-Checkout Ordering รายเมนู (สแกน → ตะกร้าเดิม → Checkout เดิม)
+- **สถานะ:** CODE_CLOSED + GATES PASS · **CLIENT-ONLY (NO MIGRATION/EF/ANALYTICS)** · LIVE_TEST_PENDING · WP0 audit `.kilo/plans/1797055272489-qr-to-checkout-readiness-audit.md` (PARTIALLY READY) → Owner อนุมัติ implement 4 Phase
+- **สัญญา URL:** `/shop?add=<b64url {v:1,id}>` (`src/lib/qrCartLink.ts` ใหม่) — **แยกขาดจาก `?cart=`** (Social AI = REPLACE คงเดิมทุกตัวอักษร): QR = ADDITIVE เพิ่มรายการเดียวผ่าน `cartStore.addItem()` ห้าม clearCart · ในลิงก์มีแค่ product id (ไม่มีราคา/PII, ราคา server ยึดใหม่ที่ checkout/RPC) · domain canonical `https://biteme-baby.com`
+- **แก้:** (1) `qrCartLink.ts`: encode/decode/normalize + `resolveQrLanding`/`isQrProductOrderable`/`findQrExistingLine` (ใช้ `lineKeyFor`+`deriveOrderMode` canonical) (2) `Layout.tsx`: effect `?add=` แยก — strip param ทันที, generation-ref กัน StrictMode/reload ซ้ำ, resolve catalog จริง, เมนูมีแอดออนเปิด `OrderBuilderModal` เดิมหลัง mode-notice, duplicate ถามยืนยัน (`QrDuplicateConfirm` ใหม่), สำเร็จ → toast + `/cart` (3) `CartPage`/`CheckoutPage`: ปุ่ม "＋ เพิ่มเมนูอื่น" (`cart-add-more`/`checkout-add-more` รวมใน Guest OTP gate) กลับ `/menu` ตะกร้าคงอยู่ (4) `ProductQrPanel` ใหม่ใน AdminProducts: เลือกเมนูจาก catalog จริง → preview → ดาวน์โหลด PNG พิมพ์สำเร็จรูป/พิมพ์ (dep `qrcode` เดิม), เมนูสั่งไม่ได้สร้างแจกไม่ได้
+- **เทส:** `qrCartLink.test.ts` ใหม่ 23 (contract/decode strict/double-encode/mode derive/duplicate/unavailable/additive A+B/wiring ไม่แตะ `?cart=`) · Playwright `e2e/qr-order.spec.ts` ใหม่ 7/7 mobile viewport (bare add, reload ไม่ซ้ำ, duplicate ยกเลิก/ยืนยัน, append เมนูสอง, addon builder, QR เสีย/ปิดขายไม่แตะตะกร้า, checkout→เพิ่มเมนู) — catalog/brand mock ที่ network layer เท่านั้น ไม่แตะ prod data · regression `cartDeepLink`+`r104OneLinkOneCart`+`cartLineIdentity`+`cartPersistence` เขียว · vitest เต็ม **322 ไฟล์/3,612 ผ่าน** · tsc 0 · lint OK · build OK
+- **ไฟล์:** src/lib/qrCartLink.ts (ใหม่), src/components/cart/QrDuplicateConfirm.tsx (ใหม่), src/components/layout/Layout.tsx, src/pages/CartPage.tsx, src/pages/CheckoutPage.tsx, src/components/admin/ProductQrPanel.tsx (ใหม่), src/pages/admin/AdminProducts.tsx, src/__tests__/qrCartLink.test.ts (ใหม่), e2e/qr-order.spec.ts (ใหม่)
+- **LIVE_TEST_PENDING (Owner):** Admin Products → ดาวน์โหลด QR เมนูไม่มีแอดออน → สแกนกล้องมือถือจริง ต้องเห็นเมนูในตะกร้า+ไป `/cart` · สแกนซ้ำต้องถามยืนยัน · เมนูมีแอดออนต้องเปิดตัวเลือกก่อน · สแกนเมนูที่สองต้องมีทั้งสองรายการ · กดไป Checkout ต้องสั่งต่อได้ตาม guest OTP/logged-in เดิม (ห้ามถือว่า unit/E2E แทนการสแกนเครื่องจริง)
+
+---
+
 ## R206 — 2026-12-12 — เพดานเมนูพรีออเดอร์ต่อวันตั้งค่าได้ 1–7 (เดิมบังคับเป๊ะ 2/วัน) + เตือนเมื่อเกิน
 - **สถานะ:** CODE_CLOSED + GATES PASS (client) · **MIGRATION_PENDING (256 — ไฟล์สร้างแล้ว ยังไม่ apply production รอ Owner backup + `db push`)** · LIVE_TEST_PENDING · แผน `.kilo/plans/1797052073856-preorder-menus-per-day-ceiling-plan.md`
 - **ที่มา/มติ Owner (2026-12-12 ในแชท):** ปฏิทินจองล่วงหน้าเดิมบังคับ 2 เมนู/วันเป๊ะ (migration 123) → เปลี่ยนเป็นเพดานสูงสุดต่อวันที่ตั้งได้ 1–7 โดย (1) เพดาน = ค่าสูงสุด Publish ได้ 1–เพดานรายการ เกิน = เตือน+บล็อก (2) คีย์เดียว `order_policy.preorder_menus_per_day` ทุกวัน default 2 (3) draft ติ๊กเกินได้แต่เตือนสด+Publish ไม่ผ่าน (4) ลดเพดานทีหลังไม่ถอดเผยแพร่เดิม แค่เตือนในปฏิทิน

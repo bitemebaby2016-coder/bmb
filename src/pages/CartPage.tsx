@@ -125,6 +125,10 @@ export function CartPage() {
         </div>
       )}
 
+      <div className="mb-4">
+        <Link to="/menu" className="btn btn-outline w-full" data-testid="cart-add-more">＋ เพิ่มเมนูอื่นลงตะกร้า</Link>
+      </div>
+
       {/* ปุ่มยืนยันสั่งซื้อ — เหลือเพียงปุ่มเดียว (R10: คูปอง/สรุปราคาอยู่หน้า checkout) */}
       <div className="card">
         <Link to="/checkout" data-testid="go-checkout" aria-disabled={hasStalePreOrder} onClick={(e) => { if (hasStalePreOrder) e.preventDefault() }} className={`btn btn-primary w-full text-lg${hasStalePreOrder ? ' btn-locked' : ''}`}>

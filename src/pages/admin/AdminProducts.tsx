@@ -11,6 +11,7 @@ import { slugifyCategory, blankCategoryForm } from '@/lib/adminUi'
 import { customerVisibilityIssue, CUSTOMER_VISIBILITY_LABEL } from '@/lib/catalogStructure'
 import { toAddonDrafts, type AddonDraft } from '@/components/admin/AddonsEditor'
 import { ProductAddonChips } from '@/components/admin/ProductAddonChips'
+import { ProductQrPanel } from '@/components/admin/ProductQrPanel'
 import { writeAuditLog } from '@/lib/auditLog'
 import type { Product, ProductCategory } from '@/types'
 // R21 Phase 2 (Owner 2026-10-29): Gross Margin / Net Profit real-time จากต้นทุนที่แอดมินกรอก
@@ -43,6 +44,9 @@ export function AdminProducts() {
     prep_minutes: 10
   })
   const [addons, setAddons] = useState<AddonDraft[]>([])
+  // QR-to-Order: เมนูที่เลือกในแผง QR + จุดเลื่อนไปหาแผง (กดปุ่มบนการ์ด = เลื่อนขึ้นแผงทันที)
+  const [qrProductId, setQrProductId] = useState('')
+  const qrPanelRef = useRef<HTMLDivElement>(null)
   // R21 Phase 3: โหลดล้มเหลว ≠ ไม่มีเมนู
   const [loadError, setLoadError] = useState('')
 
@@ -745,6 +749,9 @@ async function handleDeleteProduct(id: string) {
           ? '📋 สินค้าทั้งหมด'
           : `📋 ${adminCats.find((c) => c.id === catTab)?.icon ?? ''} ${adminCats.find((c) => c.id === catTab)?.name ?? ''}`}
       </h2>
+      <div ref={qrPanelRef} className="scroll-mt-20">
+        <ProductQrPanel products={products} selectedId={qrProductId} onSelect={setQrProductId} />
+      </div>
       {/* การ์ดขนาดเท่ากันทุกใบ (min-h + flex + auto-rows-fr) — ไม่มีใบที่ใหญ่/เล็กกว่าเพื่อน */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 auto-rows-fr">
         {(catTab === 'all' ? products : products.filter((p) => p.category_id === catTab)).map((product) => (
@@ -788,6 +795,11 @@ async function handleDeleteProduct(id: string) {
                 {adminCats.find(c => c.id === product.category_id)?.name ?? categories.find(c => c.id === product.category_id)?.name ?? '—'} • ⏱️ {product.prep_minutes} นาที
               </div>
             <div className="flex gap-2 mt-auto pt-2">
+              <button
+                onClick={() => { setQrProductId(product.id); qrPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
+                className="btn btn-outline text-sm flex-1"
+                data-testid={`admin-qr-open-${product.id}`}
+              >📷 QR</button>
               <button onClick={() => handleEditProduct(product)} className="btn btn-outline text-sm flex-1">✏️ แก้ไข</button>
               <button onClick={() => (product.archived ? handleRestoreProduct(product.id) : handleArchiveProduct(product.id))} className="btn btn-outline text-sm text-red-500 flex-1">{product.archived ? '↩ กู้คืน' : '📦 จัดเก็บ'}</button>
               <button onClick={() => handleDeleteProduct(product.id)} className="btn btn-outline text-sm text-red-500" data-testid={`admin-delete-product-${product.id}`}>🗑️ ลบ</button>
