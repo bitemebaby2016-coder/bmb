@@ -47,7 +47,7 @@
 | AM-UI-01 | ยุบแท็บ AdminMarketing เหลือ 4 แท็บ รวม การตลาด AI + วางแผน & สร้าง | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · legacy deep-link mapping |
 | AM-UI-02 | เพิ่ม 5 inner tabs + แก้ Content Pillars ให้รวม 100% | DONE · READY_FOR_TEST | `AdminMarketing.tsx` · `MarketingFoundationPanel.tsx` · tenant-scoped pillars |
 | AM-REC-01 | Recovery verification matrix | DONE | `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md` |
-| AM-REC-02 | P0-1/P0-2 AI Manager schema recovery | IMPLEMENTED · TESTED_LOCAL | worker + migration 251 · migration not applied |
+| AM-REC-02 | P0-1/P0-2 AI Manager schema recovery | SET A APPROVED 2026-12-12 · IN PROGRESS (migration-only) | worker (source fixed ใน commit `d98a4e74`, prod ยังเป็น v1 เก่า 2026-12-03) + migration 251 · ชุด A: apply 251 ปิดช่องว่าง ledger เท่านั้น · ชุด B (แก้ `invokeWorker`/cron/P0-4 + deploy worker) รออนุมัติแยก |
 | AM-REC-03 | P0-3 Meta Ads authorized path | IMPLEMENTED · TESTED_LOCAL | UI calls `meta-ads-worker` |
 | AM-REC-04 | P0-4 tenant isolation | BLOCKED · PHASE 2 | cross-tenant worker paths open |
 | AM-REC-05 | Phase 1 gates | DONE | tsc 0 · lint OK · vitest 294/3319 · build OK |
@@ -55,6 +55,8 @@
 | AM-WP4-01..07 | Video integration | PARTIAL | R175: WP4-01 (chain+worker+refs/overlay) READY_FOR_TEST · WP4-02..07 pending |
 | AM-WP4-TMPL-01 | Template-based promo (storyboard + ffmpeg) | IMPLEMENTED · TESTED_LOCAL · DEPLOY_PENDING | R177 · migration 253 APPLIED (ledger ครบ, ไม่มี drift) · `_shared/videoCompose.ts` builder + ffprobe helpers · `video-compose-worker` (compose.ts + index.ts + poll.ts + Dockerfile; ffprobe auto-detect; fail-closed no FFMPEG_PATH) · `VideoTemplatePanel` · gates 298/3,373 · BLOCKED: infra deploy (ffmpeg host) เท่านั้น |
 | AM-WP5-01..06 | Meta Ads governance | DRAFT_ONLY | WP5 integration pending approval |
+
+> **การตัดสินใจ 2026-12-12 (Gate 0 — ชุด A-only):** Owner อนุมัติเฉพาะ **ชุด A** = ปิดช่องว่าง migration 251 ให้ ledger ต่อเนื่อง 001–256 ตามกฎ `BMB_MIGRATION_RULES.md` ทุกขั้น (Gate 1 contract/CI → Gate 2 fresh replay → Gate 3 backup สด+restore test → Gate 4 probe → Gate 5 Owner `db push` → Gate 6 verify → Gate 7 บันทึก) โดยห้ามข้ามด่านและหยุดทันทีถ้าด่านใดไม่ผ่าน · **ชุด B** (แก้ `invokeWorker` ที่ไม่มีนิยามใน `automation-worker/index.ts:771` + แก้ความถี่ cron ทุก 5 นาที + ปิด P0-4 tenant isolation + deploy `marketing-manager-worker`/`automation-worker` ตัวแก้) **ยังไม่ได้รับอนุมัติ ต้องขออนุมัติแยก** — ระหว่างชุด A ห้าม deploy worker และห้ามเรียก RPC บน Production
 
 ---
 

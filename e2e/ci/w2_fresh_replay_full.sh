@@ -256,6 +256,16 @@ if [ $rc -ne 0 ]; then
 fi
 echo "PHASE 2 OCR CONTRACTS 233 ALL GREEN"
 
+# ---- Recovery contract (251) — marketing manager draft RPC v2 + tenant guards ----
+echo "===== RECOVERY CONTRACT TESTS (251) ====="
+out=$(psql -X -v ON_ERROR_STOP=1 -f e2e/contracts_251_marketing_manager_recovery.sql 2>&1); rc=$?
+printf '%s\n' "$out"
+if [ $rc -ne 0 ]; then
+  echo "CONTRACT251_FAIL"
+  exit 1
+fi
+echo "CONTRACT 251 ALL GREEN"
+
 # ---- R206 contract (256) — PRE_ORDER menus-per-day ceiling ----
 echo "===== R206 CONTRACT TESTS (256) ====="
 out=$(psql -X -v ON_ERROR_STOP=1 -f e2e/contracts_256_preorder_menus_per_day.sql 2>&1); rc=$?
