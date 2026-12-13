@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-13T00:45:47.792Z",
+  "steps": [
+    {
+      "step": "automation-worker:marketing_manager",
+      "http": 200,
+      "json": {
+        "event_id": "manual-live-test-2026-12-12-setb",
+        "execution_id": "d292238c-b1fb-45fc-b85e-5d97e642bcea",
+        "status": "succeeded",
+        "results": {
+          "marketing_manager": {
+            "skipped": "already_ran_this_week",
+            "week": "manager-week-2026-W50"
+          }
+        },
+        "errors": []
+      }
+    }
+  ]
+}

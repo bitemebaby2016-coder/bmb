@@ -4,6 +4,16 @@
 
 ---
 
+## AM-REC-02 Set B — 2026-12-13 — เปิดใช้งาน AI Marketing Manager (invokeWorker + รายสัปดาห์ + tenant-scope + LIVE_TEST ผ่าน)
+- **สถานะ:** DEPLOYED + LIVE_VERIFIED · รอ Owner ตรวจดราฟต์ในคิวอนุมัติบนไลฟ์ (ไม่มี auto-publish)
+- **การแก้ (commit `d9883b73`):** automation-worker นิยาม `invokeWorker` (เดิมเรียกแต่ไม่เคยนิยาม → failed 288/วัน) + weekly dedupe `manager-week-<ISO week>` · cron-tick ยิง manager เฉพาะอาทิตย์ 00:00–00:59 UTC · marketing-manager-worker loop ต่อ tenant (products/pillars/campaigns/media กรอง `tenant_id`; promotions ไม่มีคอลัมน์ tenant บน prod + posts/approvals คิวร่วม = global โดยบันทึก — P0-4 ปิดเฉพาะเส้นทาง manager, measurement/video workers เป็นงานแยก) · deploy ตามลำดับ cron-tick v15 → automation v83 → manager v2 (CI #1281 + Contract Tests #855 เขียวก่อน deploy)
+- **LIVE_TEST ระหว่างทาง (หลักฐานสดทุกขั้น):** auth 401 (token จาก secrets store ไม่ตรงตัวจริง — ใช้ค่าจาก `supabase/secrets.local.env` ตามแพทเทิร์นเดิม ไม่ได้ rotate) → โมเดล `:free` เกษียณ 404 → เปลี่ยน slug เสียเงินเฉพาะ manager (`10cce758`) → reasoning กินงบ 2400 หมด (`finish=length`, reasoning 2401) → เพิ่มงบ 3000 + `reasoning effort: low` (`de09eda4`) → JSON ถูกตัดที่ 3000 (reasoning 2005) → ขยายเฉพาะงานนี้เป็น 8000 tokens / 120s + cron manager timeout 300s พร้อมข้อยกเว้นใน aiRouting.test (`1098c725`) → **รอบ tick อัตโนมัติ 2026-12-13 00:45 UTC สำเร็จ**: tenant-bmb-001 สร้าง 6 ดราฟต์, tenant-crymebaby สร้าง 0 (skipped 2), blocked 0; ยิงมือซ้ำถูก weekly dedupe กัน (`already_ran_this_week`)
+- **ผลใน DB:** content_approvals pending (post) 6 + marketing_posts `pending_approval` 6 (baseline ก่อนยิง = 0/0) — ทุกสถานะเป็น pending เท่านั้น ไม่มีการ publish
+- **เวอร์ชันสุดท้าย:** marketing-manager-worker v7, automation-worker v83, cron-tick v16
+- **Follow-up แยก (ไม่แตะในรอบนี้):** งานอื่นที่ใช้ `MODEL_FB_PRIMARY` (`:free`) ยังพัง 404 เหมือนกัน (social_post_draft ACTIVE ฯลฯ) — ต้องตัดสินใจโมเดล/ค่าใช้จ่ายแยก · P0-4 ของ marketing-measurement-worker และ video-gen ยังเปิดตามเอกสารเดิม
+
+---
+
 ## AM-REC-02 Set A — 2026-12-12 — Migration 251 ปิดช่องว่าง ledger (001–256 ต่อเนื่อง)
 - **สถานะ:** MIGRATION_APPLIED (251 production) + LEDGER CLOSED · LIVE_TEST_PENDING (Owner, หลังชุด B) · ชุด B (เปิดใช้งาน worker) รออนุมัติแยก — ไม่แตะในรอบนี้
 - **มติ Gate 0 (Owner 2026-12-12):** อนุมัติเฉพาะชุด A: apply 251 ปิดช่องว่าง ledger ตาม `BMB_MIGRATION_RULES` ทุกขั้น ห้ามข้ามด่าน (Gate 1 contract/CI → 2 replay → 3 backup+restore → 4 probe → 5 apply → 6 verify → 7 บันทึก)
