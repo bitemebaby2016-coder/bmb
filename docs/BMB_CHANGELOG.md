@@ -4,6 +4,16 @@
 
 ---
 
+## AM-REC-04 — 2026-12-13 — ปิด P0-4 ที่เหลือ (measurement/video) + ซ่อมโมเดล FB :free
+- **สถานะ:** CLOSED (DEPLOYED + LIVE_PROBED) · commit โค้ด `f5067dce` · CI #1286 + Contract Tests #860 เขียวก่อน deploy
+- **FB model:** `MODEL_FB_PRIMARY` เปลี่ยนจาก `baidu/ernie-5.5-flash-preview:free` (เกษียณโดย OpenRouter — 404 live proof) เป็น slug เสียเงินของโมเดลเดียวกัน `baidu/ernie-5.5-flash-preview` (verified 200) — ซ่อม `content_automation`/`social_post_draft`/`social_comment_classify`/`social_reply_draft` พร้อมกัน; deploy ai-proxy v91, social-ai-worker v94, social-post-worker v77; พิสูจน์สด `content_automation` ผ่าน ai-proxy ตอบ 200 ด้วยโมเดลนี้
+- **Measurement (v2):** collect path ตรวจ canonical data ก่อน insert — tenant มีจริง+`active`, brand/campaign (ถ้าส่งมา) ต้องตรง tenant, event allowlist เฉพาะ `landing_view` (ตัวเดียวที่ storefront ส่งจริง), utm/metadata cap 8KB, `event_source` allowlist, **ทิ้ง `pixel_id` จาก body** (ไม่มี per-tenant pixel config ให้เทียบ — เก็บเป็น null/`skipped` เสมอ); เหลือ residual ที่บันทึกไว้: tenant id จริงเดาได้บน anonymous endpoint แยกจากผู้เยี่ยมชมจริงไม่ได้ (ผลกระทบจำกัดที่เมตริก landing ของ tenant นั้น)
+- **Video-gen (v4):** `callerContext` อ่าน role+`profiles.tenant_id` จาก JWT ที่ gateway verify แล้ว; ไม่มี tenant context = 403 fail-closed; job lookup เพิ่ม `.eq('tenant_id', caller.tenantId)` (ข้าม tenant = 404 ไม่รั่วการมีอยู่) — admin ปัจจุบัน 3 รายมี tenant ครบทุกคน ข้อมูลเดิม 8 งานไม่มี tenant ว่าง
+- **LIVE_PROBE (ไม่เปลืองเครดิต, `e2e/_p04_probe.cjs`):** fake tenant→400 `ERR_TENANT_NOT_FOUND` · brand ข้าม tenant→400 `ERR_BRAND_TENANT_MISMATCH` · event แปลก→400 `ERR_EVENT_NOT_ALLOWED` · pixel spoof→200 (เซิร์ฟเวอร์ทิ้ง pixel) + ลบแถวทดสอบทิ้ง ยืนยัน DB สะอาด · video งาน completed ของ tenant ตัวเอง→200 cached (ไม่ generate), job ปลอม→404 (cross-tenant ตรง ๆ ทดสอบไม่ได้เพราะ prod ไม่มีงานของอีก tenant) · ai-proxy FB→200
+- **คงเหลือจากรอบก่อน:** Owner ตรวจดราฟต์ 6 รายการ (Set B) ในคิวอนุมัติบนไลฟ์
+
+---
+
 ## AM-REC-02 Set B — 2026-12-13 — เปิดใช้งาน AI Marketing Manager (invokeWorker + รายสัปดาห์ + tenant-scope + LIVE_TEST ผ่าน)
 - **สถานะ:** DEPLOYED + LIVE_VERIFIED · รอ Owner ตรวจดราฟต์ในคิวอนุมัติบนไลฟ์ (ไม่มี auto-publish)
 - **การแก้ (commit `d9883b73`):** automation-worker นิยาม `invokeWorker` (เดิมเรียกแต่ไม่เคยนิยาม → failed 288/วัน) + weekly dedupe `manager-week-<ISO week>` · cron-tick ยิง manager เฉพาะอาทิตย์ 00:00–00:59 UTC · marketing-manager-worker loop ต่อ tenant (products/pillars/campaigns/media กรอง `tenant_id`; promotions ไม่มีคอลัมน์ tenant บน prod + posts/approvals คิวร่วม = global โดยบันทึก — P0-4 ปิดเฉพาะเส้นทาง manager, measurement/video workers เป็นงานแยก) · deploy ตามลำดับ cron-tick v15 → automation v83 → manager v2 (CI #1281 + Contract Tests #855 เขียวก่อน deploy)
