@@ -109,12 +109,19 @@ describe('T-G5-05/06: server-side model selection + fallback policy', () => {
   it('every ACTIVE task has a bounded timeout and maxTokens cap', () => {
     for (const [task, p] of Object.entries(TASK_POLICY)) {
       expect(p.timeoutMs, `timeout for ${task}`).toBeGreaterThan(0)
-      expect(p.timeoutMs, `timeout for ${task}`).toBeLessThanOrEqual(60_000)
+      // Manager-only exception (Set B live proof 2026-12-12): weekly long-form
+      // plan needs 120s generation; the 60s bound still applies to every other task.
+      const timeoutCap = task === 'marketing_manager_plan' ? 120_000 : 60_000
+      expect(p.timeoutMs, `timeout for ${task}`).toBeLessThanOrEqual(timeoutCap)
       expect(p.maxTokens, `maxTokens for ${task}`).toBeGreaterThan(0)
       // cap 3000 (was 1000): MODEL_A_* are REASONING models — the thinking
       // pass consumes budget before content; 2026-10-16 AI_EMPTY_CONTENT fix.
       // The cap stays bounded on purpose (cost control).
-      expect(p.maxTokens, `maxTokens for ${task}`).toBeLessThanOrEqual(3000)
+      // Manager-only exception: long-form weekly plan JSON truncated at 3000
+      // (reasoning 2005 tokens, finish=length — live proof 2026-12-12);
+      // weekly × per-tenant cadence bounds the real cost.
+      const tokenCap = task === 'marketing_manager_plan' ? 8000 : 3000
+      expect(p.maxTokens, `maxTokens for ${task}`).toBeLessThanOrEqual(tokenCap)
     }
   })
 })

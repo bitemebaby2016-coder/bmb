@@ -179,7 +179,18 @@ Deno.serve(async (req) => {
     try {
       plan = extractJson(text)
     } catch {
-      return json({ error: 'ai_invalid_json' }, 502)
+      console.error(
+        'marketing-manager ai_invalid_json: finish=', data?.choices?.[0]?.finish_reason,
+        'content_len=', text.length,
+        'head=', text.slice(0, 120),
+      )
+      return json({
+        error: 'ai_invalid_json',
+        finish_reason: data?.choices?.[0]?.finish_reason ?? null,
+        content_len: text.length,
+        content_head: text.slice(0, 200),
+        usage: data?.usage ?? null,
+      }, 502)
     }
 
     const checked = factCheckManagerPlan(plan, products, pillars, assets, promotions)

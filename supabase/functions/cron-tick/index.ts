@@ -68,7 +68,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
           'x-automation-token': TOKEN,
         },
         body: JSON.stringify({ job: 'marketing_manager', eventId: `tick-mm-${bucket}` }),
-        signal: AbortSignal.timeout(120000),
+        // Set B: manager chain = 2 tenants × up to 120s AI each — 300s ceiling
+        signal: AbortSignal.timeout(300000),
       })
       managerText = await managerRes.text().catch(() => '')
     }

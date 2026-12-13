@@ -105,9 +105,12 @@ export const TASK_POLICY: Record<AiTask, AiTaskPolicy> = {
   // by OpenRouter (chat completions HTTP 404 "unavailable for free — use slug
   // baidu/ernie-5.5-flash-preview"). Manager-only change to the paid slug of the
   // SAME model (verified HTTP 200); other MODEL_FB_PRIMARY tasks unchanged.
-  // maxTokens 3000 (cap): live proof 2026-12-12 — ernie reasoning consumed the
-  // full 2400 budget (reasoning_tokens=2401, finish=length, empty content).
-  marketing_manager_plan: { primary: 'baidu/ernie-5.5-flash-preview', fallback: MODEL_FB_FALLBACK, maxTokens: 3000, timeoutMs: 60_000, status: 'RESERVED' },
+  // maxTokens 8000 / timeout 120s (manager-only exception to the 3000/60s caps,
+  // covered in aiRouting.test): live proofs 2026-12-12 — at 2400 the ernie
+  // reasoning ate the whole budget (reasoning_tokens=2401, empty content); at
+  // 3000 reasoning took 2005 and the long-form Thai plan JSON still truncated
+  // (finish=length). Weekly cadence × 2 tenants bounds the cost (~$0.01/week).
+  marketing_manager_plan: { primary: 'baidu/ernie-5.5-flash-preview', fallback: MODEL_FB_FALLBACK, maxTokens: 8000, timeoutMs: 120_000, status: 'RESERVED' },
 }
 
 export const DEFAULT_TASK: AiTask = 'chat'
