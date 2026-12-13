@@ -54,6 +54,22 @@ describe('marketing growth source contracts', () => {
     expect(video).toContain('overlay')
   })
 
+  it('P0-4: measurement collector validates tenant/brand/campaign and drops body pixel', () => {
+    expect(measurement).toContain('ERR_TENANT_NOT_FOUND')
+    expect(measurement).toContain('ERR_BRAND_TENANT_MISMATCH')
+    expect(measurement).toContain('ERR_CAMPAIGN_TENANT_MISMATCH')
+    expect(measurement).toContain('ALLOWED_EVENTS')
+    expect(measurement).toContain('pixel_id: null')
+    expect(measurement).not.toContain('pixel_id: body.pixel_id')
+  })
+
+  it('P0-4: video-gen scopes job lookup to caller tenant, fail-closed', () => {
+    expect(video).toContain('callerContext')
+    expect(video).toContain("eq('tenant_id', caller.tenantId)")
+    expect(video).toContain('ERR_TENANT_CONTEXT_MISSING')
+    expect(video).not.toContain('async function isAdmin')
+  })
+
   it('migration 252 adds WP4 columns without touching WP3/WP5 tables', () => {
     expect(migration252).toContain('ADD COLUMN IF NOT EXISTS reference_image_urls')
     expect(migration252).toContain('ADD COLUMN IF NOT EXISTS background_video_url')

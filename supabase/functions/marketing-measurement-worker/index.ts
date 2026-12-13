@@ -56,19 +56,55 @@ Deno.serve(async (req) => {
   const tenantId = String(body.tenant_id || '').trim()
   const eventName = String(body.event_name || '').trim()
   if (!tenantId || !eventName) return json({ error: 'ERR_EVENT_REQUIRED' }, 400)
+
+  // P0-4 (follow-up closure 2026-12-13): this collector is anonymous
+  // (verify_jwt=false), so body tenant is NOT trusted blindly — every field
+  // is validated against canonical data before insert:
+  //   - tenant must exist and be active
+  //   - brand / campaign (when sent) must belong to that tenant
+  //   - event_name allowlisted to what the storefront actually emits
+  //   - utm/metadata size-capped; event_source allowlisted
+  //   - body pixel_id DROPPED (no per-tenant pixel config exists to validate
+  //     it against; honoring it let anyone aim CAPI sends at any pixel)
+  // Residual (documented): guessing a real tenant id with a valid
+  // landing_view is indistinguishable from a real visit on an anonymous
+  // endpoint — impact bounded to that tenant's landing metrics.
+  const ALLOWED_EVENTS = new Set(['landing_view'])
+  if (!ALLOWED_EVENTS.has(eventName)) return json({ error: 'ERR_EVENT_NOT_ALLOWED' }, 400)
+  const utm = (body.utm && typeof body.utm === 'object') ? body.utm : {}
+  const metadata = (body.metadata && typeof body.metadata === 'object') ? body.metadata : {}
+  if (JSON.stringify(utm).length > 8192 || JSON.stringify(metadata).length > 8192) {
+    return json({ error: 'ERR_EVENT_TOO_LARGE' }, 400)
+  }
+  const eventSourceRaw = String(body.event_source || '')
+  const eventSource = (eventSourceRaw === 'first_party' || eventSourceRaw === 'utm') ? eventSourceRaw : 'first_party'
+  const brandId = body.brand_id ? String(body.brand_id) : null
+  const campaignId = body.campaign_id ? String(body.campaign_id) : null
+
   const admin = createClient(SB_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
+  const { data: tenant } = await admin.from('tenants').select('id,status').eq('id', tenantId).maybeSingle()
+  if (!tenant || tenant.status !== 'active') return json({ error: 'ERR_TENANT_NOT_FOUND' }, 400)
+  if (brandId) {
+    const { data: brand } = await admin.from('brands').select('id,tenant_id').eq('id', brandId).maybeSingle()
+    if (!brand || brand.tenant_id !== tenantId) return json({ error: 'ERR_BRAND_TENANT_MISMATCH' }, 400)
+  }
+  if (campaignId) {
+    const { data: camp } = await admin.from('marketing_campaigns').select('id,tenant_id').eq('id', campaignId).maybeSingle()
+    if (!camp || camp.tenant_id !== tenantId) return json({ error: 'ERR_CAMPAIGN_TENANT_MISMATCH' }, 400)
+  }
+
   const id = `event-${crypto.randomUUID()}`
   const { error } = await admin.from('marketing_events').insert({
     id,
     tenant_id: tenantId,
-    brand_id: body.brand_id || null,
-    campaign_id: body.campaign_id || null,
+    brand_id: brandId,
+    campaign_id: campaignId,
     event_name: eventName,
-    event_source: String(body.event_source || 'first_party'),
-    utm: body.utm || {},
-    pixel_id: body.pixel_id || null,
-    metadata: body.metadata || {},
-    capi_status: body.pixel_id ? 'pending' : 'skipped',
+    event_source: eventSource,
+    utm,
+    pixel_id: null,
+    metadata,
+    capi_status: 'skipped',
   })
   if (error) return json({ error: 'db_insert_failed' }, 500)
   return json({ ok: true, id })

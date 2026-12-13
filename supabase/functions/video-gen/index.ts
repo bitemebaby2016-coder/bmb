@@ -3,6 +3,8 @@
 // async submit → poll → download → store permanently in bmb-images.
 // Model chain: bytedance/seedance-2.5-flash -> minimax/hailuo-3.
 // Updates marketing_video_jobs; never publishes.
+// P0-4 (follow-up closure 2026-12-13): job lookup is scoped to the caller's
+// tenant (profiles.tenant_id from the verified admin JWT) — fail-closed.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const SB_URL = Deno.env.get('SUPABASE_URL') || ''
@@ -28,19 +30,24 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 }
 
-async function isAdmin(jwt: string): Promise<boolean> {
+// Caller identity from the platform-verified JWT (verify_jwt=true in
+// config.toml — the gateway validated the signature before this handler
+// runs, so `sub` is trustworthy). Returns role + tenant context; null = deny.
+async function callerContext(jwt: string): Promise<{ role: string; tenantId: string | null } | null> {
   try {
     const payload = jwt.split('.')[1] || ''
     const b64 = payload.replace(/-/g, '+').replace(/_/g, '/')
     const claims = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))) as { sub?: string }
-    if (!claims.sub) return false
-    const res = await fetch(`${SB_URL}/rest/v1/profiles?select=role&id=eq.${encodeURIComponent(claims.sub)}`, {
+    if (!claims.sub) return null
+    const res = await fetch(`${SB_URL}/rest/v1/profiles?select=role,tenant_id&id=eq.${encodeURIComponent(claims.sub)}`, {
       headers: { apikey: SERVICE, Authorization: `Bearer ${jwt}` },
     })
-    if (!res.ok) return false
-    const rows = await res.json() as Array<{ role?: string }>
-    return rows[0]?.role === 'admin' || rows[0]?.role === 'owner'
-  } catch { return false }
+    if (!res.ok) return null
+    const rows = await res.json() as Array<{ role?: string; tenant_id?: string | null }>
+    const row = rows[0]
+    if (!row || (row.role !== 'admin' && row.role !== 'owner')) return null
+    return { role: row.role, tenantId: row.tenant_id || null }
+  } catch { return null }
 }
 
 interface VideoStatus {
@@ -121,18 +128,25 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
-  if (!jwt || !(await isAdmin(jwt))) return json({ error: 'ERR_FORBIDDEN' }, 403)
+  const caller = jwt ? await callerContext(jwt) : null
+  if (!caller) return json({ error: 'ERR_FORBIDDEN' }, 403)
   if (!KEY) return json({ error: 'ERR_VIDEO_UNCONFIGURED' }, 503)
 
   const body = await req.json().catch(() => ({})) as { job_id?: string }
   if (!body.job_id) return json({ error: 'ERR_JOB_REQUIRED' }, 400)
   const admin = createClient(SB_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
 
+  // P0-4: job lookup scoped to the caller's tenant. Fail closed when the
+  // admin profile carries no tenant context; another tenant's job reads as
+  // not-found (404 below) so existence never leaks across tenants.
+  if (!caller.tenantId) return json({ error: 'ERR_TENANT_CONTEXT_MISSING' }, 403)
+
   // WP4 (additive): new columns may be absent on legacy rows.
   const { data: job, error: jobErr } = await admin
     .from('marketing_video_jobs')
-    .select('id,prompt,model,status,output_url,provider_job_id,mode,reference_image_urls,background_video_url,overlay')
+    .select('id,tenant_id,prompt,model,status,output_url,provider_job_id,mode,reference_image_urls,background_video_url,overlay')
     .eq('id', body.job_id)
+    .eq('tenant_id', caller.tenantId)
     .maybeSingle()
   if (jobErr || !job) return json({ error: 'ERR_JOB_NOT_FOUND' }, 404)
 
