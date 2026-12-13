@@ -8,6 +8,16 @@
 
 ---
 
+## R208 — Delivery Tiers (2026-12-13) — LIVE_TEST_PENDING (รอ apply 257)
+
+| Task ID | งาน | สถานะ | Evidence |
+|---|---|---|---|
+| R208-CODE | ไทร์ 3.5/10 + ศูนย์ขนส่งหน้าเดียว + Checkout ป๊อบอัพ + Tier2 record (client + migration 257 เขียนไฟล์) | CODE_CLOSED | vitest เต็ม 325/3,640 · tsc 0 · lint OK · build OK |
+| R208-APPLY | Owner apply migration 257 บน production (`supabase db push` หรือ SQL Editor) + ตรวจ ledger | LIVE_TEST_PENDING | 257 ยังไม่ apply — server production ยังเป็น 255 (ไทร์ไกลสั่งจริงยังไม่ได้) |
+| R208-LIVE | ทดสอบไลฟ์หลัง apply: (1) ศูนย์ขนส่งตั้ง radius 3.5/เพดาน 10/ราคาโซน (2) สั่งที่พิกัดขอบ 3.4 (ไรเดอร์ร้าน+ส่งฟรีได้), 3.6 และ 5 กม. (ป๊อบอัพ→เลือกเรียกไรเดอร์ให้→ค่าส่ง=ราคาโซนเป๊ะ ไม่ส่งฟรีแม้ครบยอด), 10 กม. (ส่งได้), เกิน 10 (ส่งไม่ได้ ต้องรับที่ร้าน) (3) คิว dispatch เห็นป้าย Tier2•เรียกเอง + บันทึกผู้ให้บริการ/เลขงาน/ค่าจ้างจริงได้ | LIVE_TEST_PENDING | หลัง apply 257 เท่านั้น; ก่อน apply ห้ามสั่งเทสต์ไทร์ไกลด้วยออเดอร์จริง |
+
+---
+
 ## AI Marketing Manager Roadmap (2026-12-03) — RECOVERY PHASE 1 IN PROGRESS
 
 > Recovery directive: `docs/RECOVERY_VERIFICATION_MATRIX_2026-12-04.md`

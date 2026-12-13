@@ -60,13 +60,18 @@ export function parseHeroConfig(value: unknown): HeroConfig {
 }
 
 export interface DeliveryConfig {
-  /** Canonical: delivery_policy.bite_drive_radius_km + branch override branches.service_radius_km (hydrated — FC-3) */
+  /** Canonical: delivery_policy.bite_drive_radius_km + branch override branches.service_radius_km (hydrated — FC-3)
+   *  R208: รัศมีไรเดอร์ร้าน (Bite Drive) — เกินค่านี้ร้านเรียกไรเดอร์นอกให้ (Tier 2) */
   biteDriveMaxDistanceKm: number
+  /** Canonical: delivery_policy.max_service_km (hydrated — R208 migration 257)
+   *  เพดานพื้นที่ให้บริการจัดส่งสูงสุด — เกินค่านี้สั่งแบบจัดส่งไม่ได้ ต้องรับที่ร้านเท่านั้น */
+  maxServiceKm: number
   /** Canonical: delivery_policy.bite_drive_enabled — server gate (ERR_BITE_DRIVE_DISABLED, FC-5) */
   biteDriveEnabled: boolean
   /** Display default; ค่าจริง = delivery_zones ผ่าน fetchServerDeliveryFee (DistanceChecker ดึงตอนมีพิกัด) */
   biteDriveFlatFee: number
-  /** Canonical: delivery_policy.tier2_markup_pct (hydrated — migration 114) */
+  /** Canonical: delivery_policy.tier2_markup_pct (hydrated — migration 114)
+   *  R208: เลิกใช้ — ราคา Tier 2 = ราคาโซนที่แอดมินตั้งเป๊ะ ๆ ไม่มีบวก % เพิ่ม (คง field ไว้เพื่อ compat, ค่าเริ่มต้น 0) */
   tier2MarkupPct: number
   /** Canonical: delivery_policy.free_shipping_threshold (hydrated — migration 114) */
   freeShippingThreshold: number
@@ -116,10 +121,12 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   hero: { ...DEFAULT_HERO_CONFIG }, // Overridden by business_settings.hero_config at boot
   currency: 'THB',
   delivery: {
-    biteDriveMaxDistanceKm: 5,
+    // R208 fallback ก่อน hydrate = ค่าสเปกมาตรฐาน (แอดมินแก้ได้ที่ศูนย์ขนส่ง — ค่าจริงมาจาก delivery_policy)
+    biteDriveMaxDistanceKm: 3.5,
+    maxServiceKm: 10,
     biteDriveEnabled: true,
     biteDriveFlatFee: 25,
-    tier2MarkupPct: 12,
+    tier2MarkupPct: 0,
     freeShippingThreshold: 300,
     freeShippingEnforced: false,
     // D14 FIX (2026-10-26): default คัดลอกมาจาก canonical order_policy โดยตรง —

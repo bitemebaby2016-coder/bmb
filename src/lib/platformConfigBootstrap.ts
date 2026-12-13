@@ -68,6 +68,10 @@ export function mapServerConfigToOverrides(
   const radius = branchRadius != null && branchRadius > 0 ? branchRadius : policyRadius
   if (radius != null && radius > 0) delivery.biteDriveMaxDistanceKm = radius
 
+  // R208 (migration 257): เพดานพื้นที่ให้บริการสูงสุด — เกินค่านี้จัดส่งไม่ได้ ต้องรับที่ร้าน
+  const maxService = num(dp.max_service_km)
+  if (maxService != null && maxService > 0) delivery.maxServiceKm = maxService
+
   if (dp.bite_drive_enabled != null) delivery.biteDriveEnabled = Boolean(dp.bite_drive_enabled)
   const markup = num(dp.tier2_markup_pct)
   if (markup != null && markup >= 0) delivery.tier2MarkupPct = markup

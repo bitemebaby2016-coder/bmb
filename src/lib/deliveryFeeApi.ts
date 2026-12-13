@@ -25,10 +25,10 @@ export interface DeliveryZonesRow {
 // is the single authority and its failure is surfaced as an explicit error state.
 // NOTE: admin edits land in `delivery_zones` (AdminSettings) — this mirror can
 // drift from the live table and must not be presented as the admin-set fee.
+// R208: mirror ปรับตามสเปกไทร์ (เดิมมี zone-far 10–20 กม. — เกินเพดานบริการแล้ว เลิกใช้)
 export const SEEDED_DELIVERY_ZONES: DeliveryZonesRow[] = [
-  { id: 'zone-city', name: 'ในเมือง', min_distance_km: 0, max_distance_km: 5, fee: 25, is_active: true, branch_id: 'branch-bite-me-baby-main', tenant_id: 'tenant-bmb-001' },
-  { id: 'zone-suburb', name: 'ชานเมือง', min_distance_km: 5, max_distance_km: 10, fee: 45, is_active: true, branch_id: 'branch-bite-me-baby-main', tenant_id: 'tenant-bmb-001' },
-  { id: 'zone-far', name: 'ไกล', min_distance_km: 10, max_distance_km: 20, fee: 80, is_active: true, branch_id: 'branch-bite-me-baby-main', tenant_id: 'tenant-bmb-001' },
+  { id: 'zone-city', name: 'ในเมือง (ไรเดอร์ร้าน)', min_distance_km: 0, max_distance_km: 3.5, fee: 25, is_active: true, branch_id: 'branch-bite-me-baby-main', tenant_id: 'tenant-bmb-001' },
+  { id: 'zone-suburb', name: 'ไกล (ร้านเรียกไรเดอร์ให้)', min_distance_km: 3.5, max_distance_km: 10, fee: 45, is_active: true, branch_id: 'branch-bite-me-baby-main', tenant_id: 'tenant-bmb-001' },
 ]
 
 /** Pure: pick the zone that contains `distanceKm` and return its flat fee. */

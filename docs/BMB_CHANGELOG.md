@@ -4,6 +4,17 @@
 
 ---
 
+## R208 — 2026-12-13 — ไทร์จัดส่ง 3 ช่วง (≤3.5 ไรเดอร์ร้าน / ≤10 ร้านเรียกไรเดอร์ให้ / เกินรับที่ร้าน) + ศูนย์ขนส่งหน้าเดียว
+
+- **สถานะ:** CODE_CLOSED + GATES PASS · CLIENT + MIGRATION 257 (เขียนไฟล์แล้ว ยังไม่ apply) · LIVE_TEST_PENDING (ดู WORK_QUEUE R208)
+- **สเปก Owner:** แอดมินตั้งราคาโซนเองเป๊ะ ๆ (ไม่มีสูตรอัตโนมัติ/ไม่บวก %) · เตือนตั้งแต่เกิน 3.5 กม. แรก · จัดการทุกอย่างที่ศูนย์ขนส่งที่เดียว · เกิน 10 กม. รับที่ร้านฟรี
+- **server (257, copy 255 patch จุดเดียว):** enum `third_party_rider` · `compute_delivery_fee`: v_max=`max_service_km` (default 10), external เกินเพดาน=`ERR_BEYOND_SERVICE_AREA`, waiver ส่งฟรีเพิ่มเงื่อนไข `v_dist <= v_radius` · `create_order_with_items_core`: อนุญาต method ใหม่ + เลิก hardcode 5.00 (ใช้ policy radius/max) · `record_external_dispatch` (is_admin, audit ค่าจ้างจริง/ผู้บันทึก) · data: policy merge 3.5/10/markup=0, branch default=3.5, ปิดโซนเริ่ม ≥10 (ไม่ลบแถว)
+- **client:** `DeliveryConfig.maxServiceKm` + bootstrap · `deliveryTiers.ts` (classify/validate pure — validate จับช่วงว่าง/ทับซ้อน/เริ่มไม่ตรง 0) · Checkout ป๊อบอัพไทร์ไกลครั้งเดียวต่อแถบระยะ (เลือก external→ถาม/สั่งด้วย `third_party_rider` หรือ pickup ฟรี) + บล็อกเกินเพดานทั้งUI/ submit + FAQ 2 ช่วงตาม config · Admin: DeliveryHub แท็บแรก `center`=`DeliveryHubPage` (policy+โซนหน้าเดียว), PolicyPanel เพิ่มเพดานสูงสุด+ซิงก์ branch radius อัตโนมัติ (ถอด markup), ZonesPanel บันทึกทั้งตารางปุ่มเดียว+เพิ่ม/ลบ/เปิดปิดแถว, Dispatch ป้าย `Tier2•เรียกเอง`+ฟอร์มบันทึกงานไรเดอร์นอก
+- **เทส:** ใหม่ `deliveryTiers` (14) + `r208DeliveryTiers` (11, สัญญา SQL/UI) · ปรับของเดิมที่สเปกเปลี่ยน: `deliveryFeeApi` (mirror+grid 3.5/10), `r199DeliveryCenter` (แท็บ center/เพดาน/ไม่มี markup), `r51NoticePickupPos` (delivery_method ตามไทร์), `deliveryRouterStore` (markup ผ่าน override แทน default 12), `r67Contracts` (fixture maxServiceKm) · gates: **vitest เต็ม 325 ไฟล์/3,640 ผ่าน · tsc 0 · lint OK · build OK (production)**
+- **ไฟล์:** supabase/migrations/257_delivery_tiers_r208.sql · src/config/platformConfig.ts · src/lib/platformConfigBootstrap.ts · src/lib/deliveryTiers.ts (ใหม่) · src/lib/deliveryFeeApi.ts · src/lib/faqContent.ts · src/lib/bmbAdminApi_orders.ts · src/pages/CheckoutPage.tsx · src/components/admin/{AdminHubs,DeliveryHubPage(ใหม่),DeliveryPolicyPanel,DeliveryZonesPanel}.tsx · src/pages/admin/{DeliveryManagement,AdminSettings}.tsx
+
+---
+
 ## R205-FIX — 2026-12-13 — แท็บ 🪧 โฆษณาลอยพังทั้งแท็บ (React #310 hooks order ใน FloatingAdTab)
 
 - **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่แตะ migration/EF/DB) · LIVE_TEST_PENDING (Owner เปิดแท็บโฆษณาลอยบนไลฟ์หลัง deploy ยืนยันว่าไม่ขึ้นหน้าจอผิดพลาดอีก)

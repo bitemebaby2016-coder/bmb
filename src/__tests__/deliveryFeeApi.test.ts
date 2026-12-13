@@ -8,9 +8,9 @@ import { zoneFeeForDistance, localZoneFee, feeUiState, summaryFeeState, SEEDED_D
 describe('zoneFeeForDistance (DEL-01 — fee จาก delivery_zones)', () => {
   it('picks the zone that contains the distance', () => {
     expect(zoneFeeForDistance(3)).toBe(25)
-    expect(zoneFeeForDistance(5)).toBe(25) // inclusive min of next zone boundary handled by ordering
+    expect(zoneFeeForDistance(3.5)).toBe(25) // ขอบบนโซนไรเดอร์ร้าน (R208: 3.5 กม.)
     expect(zoneFeeForDistance(7)).toBe(45)
-    expect(zoneFeeForDistance(15)).toBe(80)
+    expect(zoneFeeForDistance(15)).toBeNull() // R208: เกินเพดาน 10 กม. ไม่มีโซนจัดส่ง — รับที่ร้านเท่านั้น
   })
 
   it('returns null when no zone covers the distance', () => {
@@ -18,20 +18,19 @@ describe('zoneFeeForDistance (DEL-01 — fee จาก delivery_zones)', () => {
     expect(zoneFeeForDistance(-1)).toBeNull()
   })
 
-  it('§18 tier grid: <1 / 1 / 4.99 / 5 / >5 km (server-zone mirror)', () => {
+  it('R208 tier grid: ≤3.5 ไรเดอร์ร้าน / 3.5–10 ร้านเรียกไรเดอร์ให้ / >10 ไม่มีโซน', () => {
     expect(zoneFeeForDistance(0.99)).toBe(25) // <1 km → city
     expect(zoneFeeForDistance(1)).toBe(25) // 1 km → city
-    expect(zoneFeeForDistance(4.99)).toBe(25) // just under the city boundary
-    expect(zoneFeeForDistance(5)).toBe(25) // 5 km inclusive → city (first band by max_distance)
-    expect(zoneFeeForDistance(5.01)).toBe(45) // >5 km → suburb
+    expect(zoneFeeForDistance(3.49)).toBe(25) // just under the own-rider boundary
+    expect(zoneFeeForDistance(3.5)).toBe(25) // 3.5 km inclusive → city (first band by max_distance)
+    expect(zoneFeeForDistance(3.51)).toBe(45) // >3.5 km → external tier zone
     expect(zoneFeeForDistance(9.99)).toBe(45)
-    expect(zoneFeeForDistance(10.01)).toBe(80) // >10 km → far
-    expect(zoneFeeForDistance(19.99)).toBe(80)
+    expect(zoneFeeForDistance(10.01)).toBeNull() // >10 km → pickup only (R208 เลิกโซน 20 กม.)
   })
 
   it('honours is_active=false zones (admin disables a zone → fallthrough to next)', () => {
     const zones = SEEDED_DELIVERY_ZONES.map((z) => (z.id === 'zone-city' ? { ...z, is_active: false } : z))
-    // city (0-5) disabled → a 6 km drop falls into suburb (5-10)
+    // city (0-3.5) disabled → a 6 km drop falls into suburb (3.5-10)
     expect(zoneFeeForDistance(6, zones)).toBe(45)
     // and the disabled city band is NOT served anymore
     expect(zoneFeeForDistance(2, zones)).toBeNull()

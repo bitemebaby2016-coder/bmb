@@ -58,6 +58,9 @@ import { DeliveryMapPicker } from '@/components/delivery/DeliveryMapPicker'
 // N-8 (Owner 2026-11-05): เส้นทาง "รับที่ร้าน" — ตำแหน่งร้าน/รูปหน้าร้านแทนที่อยู่จัดส่ง
 import { getStoreFront, getStoreLocation, storeDirectionsUrl, type StoreFrontInfo, type StoreLocation } from '@/lib/storeFront'
 import type { OrderMode } from '@/config/platformConfig'
+import { usePlatformConfig } from '@/config/platformConfig'
+// R208: ไทร์ระยะจัดส่ง (ไรเดอร์ร้าน ≤รัศมี / ร้านเรียกไรเดอร์นอก ≤เพดาน / เกินเพดานรับที่ร้าน)
+import { classifyDeliveryTier, deliveryMethodForTier, EXTERNAL_DELIVERY_METHOD } from '@/lib/deliveryTiers'
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10)
@@ -161,6 +164,14 @@ export function CheckoutPage() {
   const [codEnabled, setCodEnabled] = useState(false)
   // ✅ 127 pickup fulfillment: 'delivery' (เดิม) | 'pickup' (รับที่ร้าน, ค่าส่ง 0)
   const [fulfillment, setFulfillment] = useState<'delivery' | 'pickup'>('delivery')
+  // R208: ค่ากลางจากแอดมิน (delivery_policy ผ่าน platformConfig) — ห้าม hardcode 3.5/10 ในหน้านี้
+  const platformConfig = usePlatformConfig()
+  const biteRadiusKm = platformConfig.delivery.biteDriveMaxDistanceKm
+  const maxServiceKm = platformConfig.delivery.maxServiceKm ?? 10
+  // R208: ลูกค้าเลือก "ให้ร้านเรียกไรเดอร์ให้" ในป๊อบอัพแล้ว (จำเป็นก่อนยืนยันสั่งไทร์ external)
+  const [externalDeliveryAck, setExternalDeliveryAck] = useState(false)
+  // R208: ป๊อบอัพโผล่ครั้งเดียวต่อ "แถบระยะ+พิกัด" — ปิดแล้วไม่เด้งซ้ำจนกว่าจะย้ายหมุดข้ามแถบ
+  const [tierPopupDismissedKey, setTierPopupDismissedKey] = useState('')
   // R65 (Owner 2026-11-03): นอกเวลาเปิดร้าน + pickup = กรณีพิเศษที่ "ลูกค้าแจ้งเป็น notice"
   // ตอนสั่ง → ติ๊กยืนยันก่อนส่ง + แนบเข้า special_instructions (พิมพ์ช่อง Notice สติกเกอร์)
   const [pickupOutsideAck, setPickupOutsideAck] = useState(false)
@@ -205,6 +216,21 @@ export function CheckoutPage() {
       confirmed: false, // saved point still needs an explicit confirmation
     }
   })
+  // R208: ไทร์ระยะจากหมุดที่ลูกค้ายืนยัน (haversine จากจุดครัว — ตัวเลขฝั่ง client เป็น display/gate
+  // เท่านั้น เซิร์ฟเวอร์ตัดสินไทร์+ค่าส่งซ้ำตอนสร้างออเดอร์เสมอ)
+  const deliveryDistanceKm =
+    deliveryAddress.latitude != null && deliveryAddress.longitude != null
+      ? haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, deliveryAddress.latitude, deliveryAddress.longitude)
+      : null
+  const deliveryTier = deliveryDistanceKm != null ? classifyDeliveryTier(deliveryDistanceKm, biteRadiusKm, maxServiceKm) : 'own'
+  const tierBandKey =
+    deliveryDistanceKm != null
+      ? `${deliveryTier}:${deliveryDistanceKm.toFixed(1)}:${deliveryAddress.latitude},${deliveryAddress.longitude}`
+      : ''
+  // ย้ายหมุดออกจากไทร์ external = ล้างคำยืนยันเดิม (ต้องเลือกใหม่ถ้ากลับเข้าไทร์ไกลอีกครั้ง)
+  useEffect(() => {
+    if (deliveryTier !== 'external') setExternalDeliveryAck(false)
+  }, [deliveryTier])
   const [locating, setLocating] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [daySchedule, setDaySchedule] = useState<MenuScheduleRow[]>([]) // CAT-02: published schedule mirror for the selected date
@@ -361,6 +387,12 @@ export function CheckoutPage() {
       setFeeSource(null)
       return
     }
+    // R208: เกินเพดานพื้นที่ให้บริการ = ส่งไม่ได้ตั้งแต่ต้น — ไม่ต้องถามค่าส่ง (กัน error state หลอกตา)
+    if (deliveryTier === 'pickup_only') {
+      setServerFee(null)
+      setFeeSource(null)
+      return
+    }
     let active = true
     if (feeTimerRef.current) clearTimeout(feeTimerRef.current)
     feeTimerRef.current = setTimeout(() => {
@@ -371,7 +403,8 @@ export function CheckoutPage() {
         const q = await fetchServerDeliveryFee({
           dropoffLatitude: deliveryAddress.latitude,
           dropoffLongitude: deliveryAddress.longitude,
-          deliveryMethod: 'self_delivery',
+          // R208: ไทร์ไกลถามราคาด้วย method ของไรเดอร์นอก — server คืนราคาโซนที่แอดมินตั้งเป๊ะ ๆ
+          deliveryMethod: deliveryTier === 'external' ? EXTERNAL_DELIVERY_METHOD : 'self_delivery',
           itemsCount: itemCount,
           // R199: ส่งยอดรวมสินค้าไปด้วย — ครบเกณฑ์ส่งฟรีที่แอดมินตั้ง (enforced) server คืน 0 ให้ตรงกับตอนสร้างออเดอร์ถาวร
           subtotal,
@@ -391,7 +424,7 @@ export function CheckoutPage() {
       active = false
       if (feeTimerRef.current) clearTimeout(feeTimerRef.current)
     }
-  }, [deliveryAddress.latitude, deliveryAddress.longitude, itemCount, subtotal, customer, feeRetry, fulfillment])
+  }, [deliveryAddress.latitude, deliveryAddress.longitude, itemCount, subtotal, customer, feeRetry, fulfillment, deliveryTier])
 
   // order_policy display values (cutoff_hours = ปิดรอบพรีออเดอร์ ก่อนส่ง — โชว์/mirror ฝั่ง client).
   useEffect(() => {
@@ -563,6 +596,17 @@ export function CheckoutPage() {
     // ✅ 127: pickup orders collect at the store — no delivery point required.
     if (fulfillment === 'delivery' && !deliveryPointStatus(deliveryAddress).orderable) {
       showToast('กรุณาระบุและยืนยันตำแหน่งจัดส่งบนแผนที่ก่อนสั่งซื้อ', 'error')
+      return
+    }
+    // R208 gates (เซิร์ฟเวอร์ตัดสินซ้ำตอนสร้างออเดอร์ — นี่คือกันลูกค้าเสียรอบก่อนยิง RPC):
+    // เกินเพดานสูงสุด = ส่งไม่ได้เลย ต้องรับที่ร้าน · ไทร์ไกลต้องเลือก "ร้านเรียกไรเดอร์ให้" ในป๊อบอัพก่อน
+    if (fulfillment === 'delivery' && deliveryTier === 'pickup_only') {
+      showToast(`จุดนี้ห่างเกิน ${maxServiceKm} กม. — อยู่นอกพื้นที่จัดส่ง กรุณาเลือก "รับที่ร้าน" (ฟรี) แทน`, 'error')
+      return
+    }
+    if (fulfillment === 'delivery' && deliveryTier === 'external' && !externalDeliveryAck) {
+      showToast(`ระยะ ${deliveryDistanceKm?.toFixed(1) ?? ''} กม. เกินรัศมีไรเดอร์ร้าน (${biteRadiusKm} กม.) — กรุณาเลือกในป๊อบอัพว่าจะให้ร้านเรียกไรเดอร์ให้ หรือรับที่ร้านฟรี`, 'error')
+      setTierPopupDismissedKey('')
       return
     }
     // Owner 2026-10-27: server trigger validate_pre_order_delivery ปฏิเสธพรีออเดอร์ที่
@@ -751,7 +795,8 @@ export function CheckoutPage() {
         fulfillment === 'pickup' && orderMode === 'SAME_DAY' && pickupOutsideAck && outsideShopHours ? 'รับนอกเวลาเปิดร้าน' : '',
       ].filter(Boolean).join(' · '),
       // ✅ 127: pickup => dedicated canonical path (create_pickup_order_i, fee=0)
-      delivery_method: fulfillment === 'pickup' ? 'pickup' : 'self_delivery',
+      // R208: ไทร์ไกล = third_party_rider (ร้านเรียกไรเดอร์นอกให้, ค่าส่งราคาโซนเป๊ะ ๆ ฝั่ง server)
+      delivery_method: fulfillment === 'pickup' ? 'pickup' : (deliveryMethodForTier(deliveryTier) ?? 'self_delivery'),
       // Owner 2026-10-27: พรีออเดอร์ต้องมีที่อยู่ไม่ว่าง (server
       // validate_pre_order_delivery) — ถ้ายังไม่พิมพ์รายละเอียด ใช้ "หมุดปัก" ที่
       // ลูกค้ายืนยันบนแผนที่แล้ว (ไม่บล็อกการสั่ง — อาการเดิมคือ "สร้างออเดอร์ล้มเหลว")
@@ -1190,6 +1235,58 @@ export function CheckoutPage() {
         )}
       </div>
 
+      {/* R208: ป๊อบอัพไทร์ไกล — เกินรัศมีไรเดอร์ร้านแต่ยังอยู่ในเพดานให้บริการ (ครั้งแรกต่อแถบระยะ/พิกัด) */}
+      {fulfillment === 'delivery' && deliveryTier === 'external' && tierBandKey !== '' && tierPopupDismissedKey !== tierBandKey && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" data-testid="tier-external-popup">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl">
+            <h3 className="font-bold text-brand-accent mb-2">🛵 จุดจัดส่งอยู่ไกลกว่ารัศมีไรเดอร์ร้าน</h3>
+            <p className="text-sm text-slate-700 mb-1">
+              จุดที่คุณปักอยู่ห่างจากร้านประมาณ <b>{deliveryDistanceKm?.toFixed(1)} กม.</b> — เกินรัศมีส่งของร้านเรา ({biteRadiusKm} กม.)
+              แต่ยังอยู่ในพื้นที่ให้บริการ (ไม่เกิน {maxServiceKm} กม.)
+            </p>
+            <p className="text-sm text-slate-700 mb-4">
+              เลือกได้ 2 วิธี: <b>ให้ร้านเรียกไรเดอร์นอกส่งให้</b> (ค่าส่งตามโซนที่ร้านตั้ง จ่ายรวมตอนสั่งครั้งเดียว)
+              หรือ <b>รับที่ร้านฟรี</b>
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                className="btn btn-primary w-full"
+                data-testid="tier-choose-external"
+                onClick={() => { setExternalDeliveryAck(true); setTierPopupDismissedKey(tierBandKey) }}
+              >
+                ให้ร้านเรียกไรเดอร์ให้ — จ่ายค่าส่งตามโซนตอนสั่ง
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline w-full"
+                data-testid="tier-choose-pickup"
+                onClick={() => { setFulfillment('pickup'); setTierPopupDismissedKey(tierBandKey) }}
+              >
+                รับที่ร้าน — ฟรี
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* R208: ไทร์ไกลที่ยืนยันแล้ว — โชว์สถานะไว้บนฟอร์ม (กันลูกค้าลืมว่าเลือกอะไรไป) */}
+      {fulfillment === 'delivery' && deliveryTier === 'external' && externalDeliveryAck && tierPopupDismissedKey === tierBandKey && (
+        <div className="card mb-6 text-sm text-slate-700 bg-blue-50 border-blue-200" data-testid="tier-external-note">
+          🛵 ระยะ {deliveryDistanceKm?.toFixed(1)} กม. — <b>ร้านเรียกไรเดอร์นอกให้</b> ค่าส่งคิดตามโซนที่ร้านตั้ง (ชำระรวมตอนสั่ง)
+          {' '}<button type="button" className="underline text-brand-primary" data-testid="tier-change-to-pickup" onClick={() => setFulfillment('pickup')}>เปลี่ยนเป็นรับที่ร้านฟรี</button>
+        </div>
+      )}
+
+      {/* R208: เกินเพดานสูงสุด — ส่งไม่ได้ บังคับรับที่ร้าน */}
+      {fulfillment === 'delivery' && deliveryTier === 'pickup_only' && deliveryDistanceKm != null && (
+        <div className="card mb-6 text-sm text-red-800 bg-red-50 border-red-200" data-testid="tier-pickup-only-note">
+          ⚠️ จุดนี้ห่างจากร้านประมาณ <b>{deliveryDistanceKm.toFixed(1)} กม.</b> — เกินพื้นที่ให้บริการจัดส่ง ({maxServiceKm} กม.)
+          จึงเลือก “จัดส่งถึงที่” ให้ไม่ได้ กรุณารับที่ร้าน (ฟรี)
+          {' '}<button type="button" className="underline font-bold" data-testid="tier-pickup-only-switch" onClick={() => setFulfillment('pickup')}>เปลี่ยนเป็นรับที่ร้าน</button>
+        </div>
+      )}
+
       {/* ✅ 127: Fulfillment mode — Delivery vs Customer Pickup */}
       <div className="card mb-6">
         <h3 className="font-bold text-brand-accent mb-4">🛵 วิธีรับสินค้า</h3>
@@ -1201,7 +1298,13 @@ export function CheckoutPage() {
             className={`p-3 rounded-lg border-2 text-left transition-colors ${fulfillment === 'delivery' ? 'border-brand-primary bg-orange-50' : 'border-brand-border hover:border-brand-primary/50'}`}
           >
             <div className="font-medium text-slate-900">จัดส่งถึงที่</div>
-            <div className="text-xs text-slate-600">ค่าจัดส่งตามระยะทาง</div>
+            <div className="text-xs text-slate-600">
+              {deliveryTier === 'external'
+                ? `ร้านเรียกไรเดอร์ให้ • ค่าส่งตามโซน จ่ายตอนสั่ง`
+                : deliveryTier === 'pickup_only'
+                  ? `อยู่นอกพื้นที่จัดส่ง (เกิน ${maxServiceKm} กม.) — ต้องรับที่ร้าน`
+                  : `ไรเดอร์ร้านของเรา (ในรัศมี ${biteRadiusKm} กม.)${platformConfig.delivery.freeShippingEnforced ? ' • ส่งฟรีเมื่อสั่งครบยอด' : ''}`}
+            </div>
           </button>
           <button
             type="button"

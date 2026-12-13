@@ -11,14 +11,15 @@
 //     updateOrderStatus — never a direct status write.
 // The old client-side "route optimizer assignment" + external-provider mock UI
 // were removed (they manufactured dispatch state without backend authority).
-// External rider providers (Grab/Lineman/Foodpanda) remain FROZEN — not shown,
-// not implemented.
+// External rider providers (Grab/Lineman/Foodpanda): R208 — ระบบไม่เรียก API ให้อัตโนมัติ
+// (ไม่มี auto-dispatch) แต่แอดมินเรียกเองนอกระบบแล้วกดบันทึกกลับมาที่คิวนี้ได้
+// (record_external_dispatch, migration 257) ติดออเดอร์ทุกครั้ง — ห้ามโชว์สถานะงานปลอม
 // NO cost/supplier/inventory fields are displayed here.
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { getOrdersByStatuses, getDeliveryAssignmentsFor } from '@/lib/bmbAdminApi_orders'
+import { getOrdersByStatuses, getDeliveryAssignmentsFor, recordExternalDispatch } from '@/lib/bmbAdminApi_orders'
 import { resolveOrderDeliveryAddress } from '@/lib/orderAddress'
 import type { OrderForm, DeliveryAssignmentLiteRow } from '@/lib/bmbAdminApi_orders'
 import { adminListDrivers, assignDriver, adminAdvanceDelivery, upsertDriver, linkDriverUser, getDriverAccounts, driverErrorText, adminCancelAssignment, getPodSignedUrl, dispatchOrder, adminCancelOffer, getRouteHistory, type RoutePoint, type AdminDriverRow, type DriverAccountRow } from '@/lib/driverService'
@@ -59,6 +60,8 @@ export function DeliveryManagement() {
   const [loadError, setLoadError] = useState('')
   const [acting, setActing] = useState<string | null>(null)
   const [pending, setPending] = useState<Record<string, string>>({}) // order_number -> driver_id
+  // R208: ฟอร์มบันทึกไรเดอร์นอกที่แอดมินเรียกเอง (Tier 2) — order_number -> ฟิลด์ฟอร์ม
+  const [extForm, setExtForm] = useState<Record<string, { provider: string; ref: string; cost: string }>>({})
   // รูปสถานที่จัดส่งของลูกค้า (Owner feature 2026-10-08) — user_id -> photo URL
   const [photoByUser, setPhotoByUser] = useState<Record<string, string>>({})
   // Provision ไรเดอร์ (Owner Decision 06 / F-06) — Admin สร้าง driver + ผูกบัญชี login เอง
@@ -110,6 +113,32 @@ export function DeliveryManagement() {
       if (!silent) setLoading(false)
     }
   }, [])
+
+  // R208: บันทึกไรเดอร์นอกที่แอดมินเรียกเองติดออเดอร์ (RPC 257 — ห้าม update orders ตรง)
+  async function handleRecordExternal(orderNumber: string): Promise<void> {
+    const f = extForm[orderNumber]
+    const provider = f?.provider?.trim() ?? ''
+    if (!provider) {
+      showToast('กรุณากรอกชื่อผู้ให้บริการไรเดอร์นอกก่อนบันทึก', 'error')
+      return
+    }
+    const costRaw = f?.cost?.trim() ?? ''
+    const cost = costRaw === '' ? null : Number(costRaw)
+    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
+      showToast('ค่าจ้างจริงต้องเป็นตัวเลข 0 ขึ้นไป', 'error')
+      return
+    }
+    setActing(orderNumber)
+    const ok = await recordExternalDispatch({
+      orderNumber,
+      providerName: provider,
+      externalRefId: f?.ref?.trim() || null,
+      actualCost: cost,
+    })
+    setActing(null)
+    showToast(ok ? `บันทึกไรเดอร์นอก (${provider}) ติดออเดอร์ ${orderNumber} แล้ว` : 'บันทึกไม่สำเร็จ — ลองใหม่', ok ? 'success' : 'error')
+    if (ok) await load(true)
+  }
 
   // รายชื่อบัญชีผู้ใช้สำหรับผูกไรเดอร์ (public_profiles; READ-ONLY, admin RLS)
   useEffect(() => {
@@ -526,6 +555,12 @@ export function DeliveryManagement() {
                       {a?.driver_id ? <span className="badge badge-info">👤 {driverName(a.driver_id)}</span> : null}
                       {o.order_mode ? <span className="badge badge-primary">{o.order_mode}</span> : null}
                       {o.payment_status ? <span className={'badge ' + (o.payment_status === 'paid' ? 'badge-success' : o.payment_status === 'void' ? 'badge-primary' : 'badge-warning')}>{o.payment_status === 'void' ? 'ยกเลิก (ไม่เก็บเงิน)' : o.payment_status}</span> : null}
+                      {/* R208: ป้าย Tier 2 — ออเดอร์นอกวงไรเดอร์ร้าน ร้านต้องเรียกไรเดอร์นอกเองแล้วบันทึกกลับ */}
+                      {o.delivery_method && !['self_delivery', 'pickup'].includes(o.delivery_method) ? (
+                        <span className="badge badge-warning" data-testid={`tier2-badge-${o.order_number}`}>
+                          Tier2•เรียกเอง{o.provider_name ? ` • ${o.provider_name}` : ''}
+                        </span>
+                      ) : null}
                     </div>
                     <span className="text-xs text-brand-muted flex items-center gap-1">
                       {o.customer_ref && photoByUser[o.customer_ref] ? (
@@ -619,6 +654,43 @@ export function DeliveryManagement() {
                       <span className="text-xs text-red-500">เหตุผลที่ยกเลิก: {(a as any).cancel_reason || '(ไม่ได้ระบุ)'}</span>
                     )}
                   </div>
+                  {/* R208: ฟอร์มบันทึกไรเดอร์นอก (เฉพาะออเดอร์ Tier 2 — ระบบไม่เรียก API ให้ แอดมินเรียกเองแล้วจดกลับ) */}
+                  {o.delivery_method && !['self_delivery', 'pickup'].includes(o.delivery_method) && (
+                    <div className="mt-2 flex gap-2 flex-wrap items-center rounded-lg border border-dashed border-brand-border p-2" data-testid={`tier2-record-${o.order_number}`}>
+                      <span className="text-xs font-bold text-brand-accent">🛵 เรียกไรเดอร์นอกเอง:</span>
+                      <input
+                        className="input text-sm w-40"
+                        placeholder="ผู้ให้บริการ (เช่น Grab)"
+                        value={extForm[o.order_number]?.provider ?? ''}
+                        data-testid={`tier2-provider-${o.order_number}`}
+                        onChange={(e) => setExtForm((p) => ({ ...p, [o.order_number]: { provider: e.target.value, ref: p[o.order_number]?.ref ?? '', cost: p[o.order_number]?.cost ?? '' } }))}
+                      />
+                      <input
+                        className="input text-sm w-40"
+                        placeholder="เลขงาน/ลิงก์ติดตาม (ถ้ามี)"
+                        value={extForm[o.order_number]?.ref ?? ''}
+                        data-testid={`tier2-ref-${o.order_number}`}
+                        onChange={(e) => setExtForm((p) => ({ ...p, [o.order_number]: { provider: p[o.order_number]?.provider ?? '', ref: e.target.value, cost: p[o.order_number]?.cost ?? '' } }))}
+                      />
+                      <input
+                        className="input text-sm w-28"
+                        placeholder="ค่าจ้างจริง (฿)"
+                        inputMode="decimal"
+                        value={extForm[o.order_number]?.cost ?? ''}
+                        data-testid={`tier2-cost-${o.order_number}`}
+                        onChange={(e) => setExtForm((p) => ({ ...p, [o.order_number]: { provider: p[o.order_number]?.provider ?? '', ref: p[o.order_number]?.ref ?? '', cost: e.target.value } }))}
+                      />
+                      <button
+                        onClick={() => { void handleRecordExternal(o.order_number) }}
+                        disabled={acting === o.order_number}
+                        className="btn btn-outline text-sm disabled:opacity-50"
+                        data-testid={`tier2-save-${o.order_number}`}
+                      >
+                        {acting === o.order_number ? '⏳…' : '💾 บันทึกงานไรเดอร์นอก'}
+                      </button>
+                      {o.provider_name && <span className="text-xs text-brand-muted">บันทึกแล้ว: {o.provider_name}{o.external_ref_id ? ` • งาน ${o.external_ref_id}` : ''}</span>}
+                    </div>
+                  )}
                   {/* E4 (2026-10-22): แอดมินเห็นทุกขั้น — timeline จาก timestamps จริงของ assignment */}
                   {a && (
                     <div className="mt-2 text-xs text-brand-muted flex flex-wrap gap-x-3 gap-y-1" data-testid={`asg-timeline-${o.order_number}`}>

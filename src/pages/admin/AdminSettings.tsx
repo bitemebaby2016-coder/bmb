@@ -406,7 +406,7 @@ export function AdminSettings() {
         <div className="flex items-center justify-between">
           <div className="text-sm">
             <div className="font-semibold">🚚 ค่าส่ง/โซน + ตั้งค่าขนส่ง</div>
-            <div className="text-xs text-brand-muted">จัดการโซน อัตราค่าส่ง เงื่อนไขส่งฟรี และ Bite Drive ที่ศูนย์ขนส่ง (แท็บ “ตั้งค่าขนส่ง”)</div>
+            <div className="text-xs text-brand-muted">จัดการโซน อัตราค่าส่ง เงื่อนไขส่งฟรี รัศมีไรเดอร์ร้าน และเพดานพื้นที่ให้บริการ ที่ศูนย์ขนส่งหน้าเดียว (R208)</div>
           </div>
           <Link to="/admin/delivery" className="btn btn-outline btn-sm">ไปที่ศูนย์ขนส่ง</Link>
         </div>

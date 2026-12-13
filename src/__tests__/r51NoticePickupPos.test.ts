@@ -67,7 +67,8 @@ describe('R51 ① Notice/หมายเหตุ + ช้อนส้อม ใ
     // R65: special_instructions เป็น array join — ช้อนส้อม (R51 เดิม) + นอกเวลา pickup (R65)
     expect(checkoutSrc).toContain("useCartStore.getState().cutlery ? 'รับช้อนส้อม' : ''")
     expect(checkoutSrc).toContain("fulfillment === 'pickup' && orderMode === 'SAME_DAY' && pickupOutsideAck && outsideShopHours ? 'รับนอกเวลาเปิดร้าน' : ''")
-    expect(checkoutSrc).toContain("delivery_method: fulfillment === 'pickup' ? 'pickup' : 'self_delivery'")
+    // R208: ไทร์ไกลเปลี่ยนจาก self_delivery ตายตัวเป็นตาม deliveryMethodForTier (third_party_rider)
+    expect(checkoutSrc).toContain("delivery_method: fulfillment === 'pickup' ? 'pickup' : (deliveryMethodForTier(deliveryTier) ?? 'self_delivery')")
     expect(checkoutSrc).toContain('data-testid="fulfillment-pickup"')
     // R65: pickup = ไม่ผูกกับรอบ — auto-select แยก branch + ข้าม bookability gate
     expect(checkoutSrc).toContain("if (fulfillment === 'pickup' && orderMode !== 'PRE_ORDER')")

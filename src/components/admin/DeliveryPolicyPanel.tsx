@@ -12,13 +12,15 @@ import {
   getBusinessSettings,
   setBusinessSetting,
 } from '@/lib/bmbAdminApi_settings'
+import { supabase } from '@/lib/supabase'
 
 interface DeliveryPolicyForm {
   freeShippingThreshold: number
   freeShippingEnforced: boolean
   biteDriveEnabled: boolean
   biteDriveRadiusKm: number
-  tier2MarkupPct: number
+  /** R208: เพดานพื้นที่ให้บริการสูงสุด (กม.) — เกินค่านี้จัดส่งไม่ได้ ต้องรับที่ร้าน */
+  maxServiceKm: number
 }
 
 function numOr(v: unknown, def: number): number {
@@ -32,8 +34,8 @@ function normalizeDeliveryPolicy(raw: unknown): DeliveryPolicyForm {
     freeShippingThreshold: numOr(r.free_shipping_threshold, 300),
     freeShippingEnforced: r.free_shipping_enforced === true,
     biteDriveEnabled: r.bite_drive_enabled !== false,
-    biteDriveRadiusKm: numOr(r.bite_drive_radius_km, 5),
-    tier2MarkupPct: numOr(r.tier2_markup_pct, 0),
+    biteDriveRadiusKm: numOr(r.bite_drive_radius_km, 3.5),
+    maxServiceKm: numOr(r.max_service_km, 10),
   }
 }
 
@@ -55,11 +57,15 @@ export function DeliveryPolicyPanel() {
       return
     }
     if (!Number.isFinite(policy.biteDriveRadiusKm) || policy.biteDriveRadiusKm <= 0) {
-      showToast('รัศมีให้บริการต้องมากกว่า 0 กม.', 'error')
+      showToast('รัศมีไรเดอร์ร้านต้องมากกว่า 0 กม.', 'error')
       return
     }
-    if (!Number.isFinite(policy.tier2MarkupPct) || policy.tier2MarkupPct < 0) {
-      showToast('ส่วนเพิ่มราคาชั้น 2 ต้องเป็นตัวเลข 0 ขึ้นไป', 'error')
+    if (!Number.isFinite(policy.maxServiceKm) || policy.maxServiceKm <= 0) {
+      showToast('เพดานพื้นที่ให้บริการต้องมากกว่า 0 กม.', 'error')
+      return
+    }
+    if (policy.maxServiceKm < policy.biteDriveRadiusKm) {
+      showToast('เพดานสูงสุดต้องไม่น้อยกว่ารัศมีไรเดอร์ร้าน', 'error')
       return
     }
     // R199: เปิดกฎส่งฟรี = เงินจริงหายทันทีตอนลูกค้าสั่งครบยอด — ยืนยันอีกครั้งกันพลาด
@@ -80,11 +86,28 @@ export function DeliveryPolicyPanel() {
         free_shipping_enforced: policy.freeShippingEnforced,
         bite_drive_enabled: policy.biteDriveEnabled,
         bite_drive_radius_km: policy.biteDriveRadiusKm,
-        tier2_markup_pct: policy.tier2MarkupPct,
+        max_service_km: policy.maxServiceKm,
+        // R208 (Owner 2026-12-13): ราคา Tier 2 = ราคาโซนที่แอดมินตั้งเป๊ะ ๆ — เลิกบวก % เพิ่ม
+        tier2_markup_pct: 0,
       }
       const ok = await setBusinessSetting('delivery_policy', merged)
-      showToast(ok ? 'บันทึกค่าขนส่งแล้ว' : 'บันทึกไม่สำเร็จ — ลองใหม่', ok ? 'success' : 'error')
-      if (ok) setPolicy(normalizeDeliveryPolicy(merged))
+      if (!ok) {
+        showToast('บันทึกไม่สำเร็จ — ลองใหม่', 'error')
+        return
+      }
+      // R208 single-source: ซิงก์รัศมีไปสาขาหลัก (branches.service_radius_km) ให้ตรงกับ policy
+      // — เดิม branch ทับ policy ตอน hydrate ทำให้แก้ที่หนึ่งอีกที่ไม่อัปเดต
+      const { error: branchError } = await supabase
+        .from('branches')
+        .update({ service_radius_km: policy.biteDriveRadiusKm })
+        .eq('is_default', true)
+      showToast(
+        branchError
+          ? 'บันทึกค่าขนส่งแล้ว (แต่ซิงก์รัศมีไปสาขาหลักไม่สำเร็จ — ตรวจตาราง branches)'
+          : 'บันทึกค่าขนส่ง + ซิงก์รัศมีสาขาหลักแล้ว',
+        branchError ? 'error' : 'success',
+      )
+      setPolicy(normalizeDeliveryPolicy(merged))
     } finally {
       setSaving(false)
     }
@@ -138,7 +161,7 @@ export function DeliveryPolicyPanel() {
         </div>
         {policy.freeShippingEnforced ? (
           <p className="text-xs rounded-lg bg-green-50 border border-green-200 text-green-800 px-3 py-2" data-testid="free-shipping-active-note">
-            ตอนนี้กฎเปิดใช้อยู่: สั่งครบ ฿{policy.freeShippingThreshold} ขึ้นไป = ค่าส่ง 0 บาท (ไบ๊และแถบตะกร้าจะเชียร์ยอดที่เหลือให้อัตโนมัติ)
+            ตอนนี้กฎเปิดใช้อยู่: สั่งครบ ฿{policy.freeShippingThreshold} ขึ้นไป = ค่าส่ง 0 บาท เฉพาะระยะไม่เกินรัศมีไรเดอร์ร้าน {policy.biteDriveRadiusKm} กม. (ไกลกว่านั้นจ่ายค่าส่งตามโซน — R208)
             <span className="block mt-1 text-amber-800">ต้อง apply migration <code>255_free_shipping_enforced</code> บนฐานข้อมูลก่อนเปิดใช้ — ถ้ายังไม่ apply เซิร์ฟเวอร์ยังคิดตามโซนอยู่</span>
           </p>
         ) : (
@@ -162,7 +185,7 @@ export function DeliveryPolicyPanel() {
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="text-sm">
-            <span className="font-medium text-slate-800">รัศมีให้บริการ (กม.)</span>
+            <span className="font-medium text-slate-800">รัศมีไรเดอร์ร้าน (กม.)</span>
             <input
               type="number"
               className="input mt-1"
@@ -173,22 +196,22 @@ export function DeliveryPolicyPanel() {
               onChange={(e) => setPolicy({ ...policy, biteDriveRadiusKm: Number(e.target.value) })}
             />
             <span className="block text-xs text-brand-muted mt-1">
-              เกินรัศมีนี้สั่งแบบส่งเองไม่ได้ (รัศมีเฉพาะสาขาใน AdminSettings มีสิทธิ์ทับค่านี้)
+              สเปก R208: ภายในรัศมีนี้ไรเดอร์ร้านส่งให้ (ใช้สิทธิ์ส่งฟรีได้) — เกินกว่านี้ลูกค้าเลือก “ร้านเรียกไรเดอร์ให้” (จ่ายตามโซน) หรือรับที่ร้านฟรี
             </span>
           </label>
           <label className="text-sm">
-            <span className="font-medium text-slate-800">ส่วนเพิ่มราคาชั้น 2 (%)</span>
+            <span className="font-medium text-slate-800">เพดานพื้นที่ให้บริการสูงสุด (กม.)</span>
             <input
               type="number"
               className="input mt-1"
-              step="1"
+              step="0.5"
               min={0}
-              value={policy.tier2MarkupPct}
-              data-testid="tier2-markup"
-              onChange={(e) => setPolicy({ ...policy, tier2MarkupPct: Number(e.target.value) })}
+              value={policy.maxServiceKm}
+              data-testid="max-service-radius"
+              onChange={(e) => setPolicy({ ...policy, maxServiceKm: Number(e.target.value) })}
             />
             <span className="block text-xs text-brand-muted mt-1">
-              ปรับราคาสินค้าชั้นที่ 2 ของ Bite Drive ตามเปอร์เซ็นต์ที่ตั้ง (0 = ไม่บวกเพิ่ม)
+              ไกลกว่านี้อยู่นอกพื้นที่จัดส่ง — สั่งแบบส่งไม่ได้ ต้องรับที่ร้าน ราคาชั้นไกลตั้งในตารางโซนด้านล่าง (ไม่มีบวก % อัตโนมัติ)
             </span>
           </label>
         </div>

@@ -22,6 +22,7 @@ const e2eSrc = readFileSync(resolve(__dirname, '../../e2e/runE2E.cjs'), 'utf8')
 
 const DELIVERY: DeliveryConfig = {
   biteDriveMaxDistanceKm: 5,
+  maxServiceKm: 10, // R208
   biteDriveEnabled: true,
   biteDriveFlatFee: 25,
   tier2MarkupPct: 12,

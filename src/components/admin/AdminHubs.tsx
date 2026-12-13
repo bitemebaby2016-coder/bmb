@@ -28,8 +28,8 @@ import { StoreFrontSettingsPage } from '@/pages/admin/StoreFrontSettingsPage'
 import { HeroSettingsPage } from '@/pages/admin/HeroSettingsPage'
 import { BackgroundMusicSettingsPage } from '@/pages/admin/BackgroundMusicSettingsPage'
 import { AdminRounds } from '@/pages/admin/AdminRounds'
-import { DeliveryZonesPanel } from '@/components/admin/DeliveryZonesPanel'
-import { DeliveryPolicyPanel } from '@/components/admin/DeliveryPolicyPanel'
+// R208: ศูนย์ขนส่งหน้าเดียว (DeliveryHubPage รวม policy + โซน) — แท็บ policy/fees เดิมยุบเข้าหน้านี้
+import { DeliveryHubPage } from '@/components/admin/DeliveryHubPage'
 import { TransportAvailabilityBoard } from '@/components/admin/TransportAvailabilityBoard'
 import { SupplierPage } from '@/pages/admin/SupplierPage'
 import { SupplierProductMappingPage } from '@/pages/admin/SupplierProductMappingPage'
@@ -112,14 +112,13 @@ export function DeliveryHub() {
       title="การจัดการขนส่ง"
       storageKey="bmb-hub-delivery"
       tabs={[
-        // D2 (2026-10-25): ศูนย์ขนส่งเดียว — ใช้ logic/API เดิมทั้งหมด
-        // R199: แท็บตั้งค่าขนส่ง (ส่งฟรี/Bite Drive) มาก่อน — ค่าชุดเดียวกับที่ server อ่านตอนคิดค่าส่ง
-        { key: 'policy', label: 'ตั้งค่าขนส่ง', icon: '⚙️', render: () => <DeliveryPolicyPanel /> },
+        // R208 (Owner 2026-12-13): ศูนย์ขนส่งหน้าเดียว — policy/รัศมี/ส่งฟรี/โซน อยู่หน้านี้ทั้งหมด
+        // (แท็บ policy + fees เดิมยุบรวมแล้ว; ลิงก์เก่า ?tab=policy|fees จะตกไปแท็บแรก = ศูนย์ขนส่ง)
+        { key: 'center', label: 'ศูนย์ขนส่ง', icon: '🚚', render: () => <DeliveryHubPage /> },
         { key: 'rounds', label: 'รอบจัดส่ง & แพทเทิร์น', icon: '🕒', render: () => <AdminRounds /> },
         { key: 'availability', label: 'ความพร้อมรับออเดอร์', icon: '✅', render: () => <TransportAvailabilityBoard /> },
         { key: 'dispatch', label: 'จัดส่ง/มอบหมายงาน', icon: '🛵', render: () => <DeliveryManagement /> },
         { key: 'routes', label: 'วางแผนเส้นทาง', icon: '🗺️', render: () => <RouteOptimizationPage /> },
-        { key: 'fees', label: 'ค่าส่ง/โซน', icon: '💰', render: () => <DeliveryZonesPanel /> },
       ]}
     />
   )

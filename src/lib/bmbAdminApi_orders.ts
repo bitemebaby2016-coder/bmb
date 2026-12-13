@@ -423,6 +423,32 @@ export async function createOrder(input: OrderInput): Promise<OrderResult | null
 // `transition_order_status` (allow-list validated server-side + trigger guard).
 // Direct `orders.update({status})` from the client is no longer possible:
 // RLS denies non-admin updates and the guard trigger rejects illegal jumps.
+/**
+ * R208 (migration 257): แอดมินบันทึกไรเดอร์นอกที่ร้านเรียกเองติดออเดอร์
+ * (ผู้ให้บริการ/เลขงาน/ค่าจ้างจริงติด audit log) — ผ่าน RPC is_admin เท่านั้น
+ * ห้าม direct orders.update (RLS/guard trigger บล็อก) เหมือน updateOrderStatus
+ */
+export async function recordExternalDispatch(input: {
+  orderNumber: string
+  providerName: string
+  externalRefId?: string | null
+  providerId?: string | null
+  actualCost?: number | null
+}): Promise<boolean> {
+  const { error } = await supabase.rpc('record_external_dispatch', {
+    p_order_number: input.orderNumber,
+    p_provider_name: input.providerName,
+    p_external_ref_id: input.externalRefId ?? null,
+    p_provider_id: input.providerId ?? null,
+    p_actual_cost: input.actualCost ?? null,
+  })
+  if (error) {
+    console.error('[recordExternalDispatch] RPC error:', error)
+    return false
+  }
+  return true
+}
+
 export async function updateOrderStatus(orderNumber: string, status: string): Promise<OrderForm | null> {
   const oldOrder = await getOrder(orderNumber)
 

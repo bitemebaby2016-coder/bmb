@@ -24,6 +24,9 @@ describe('useDeliveryRouter — reactive two-tier hub', () => {
   })
 
   it('evaluates a far drop to the third-party tier', () => {
+    // R208: ค่าเริ่มต้น markup = 0 (เลิกบวก % อัตโนมัติ — ราคาโซนเป๊ะ ๆ) แต่กลไกแสดงผล
+    // ยังคำนวณตามค่าที่แอดมินตั้งได้ — ทดสอบกลไกด้วย override 12% ชัด ๆ
+    usePlatformConfigStore.getState().setDeliveryOverrides({ tier2MarkupPct: 12 })
     const r = useDeliveryRouter.getState()
     r.setOrigin({ latitude: 12.61, longitude: 102.1 }) // kitchen (Chanthaburi)
     r.setDestination({ latitude: 13.75, longitude: 100.5 }) // ~Bangkok
