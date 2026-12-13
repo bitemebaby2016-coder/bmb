@@ -141,6 +141,10 @@ Deno.serve(async (req) => {
           ],
           max_tokens: policy.policy.maxTokens,
           temperature: 0.4,
+          // Live proof 2026-12-12: reasoning consumed the whole token budget
+          // (finish=length, empty content). Ask the provider for low reasoning
+          // effort; providers that ignore the knob still get the raised cap.
+          reasoning: { effort: 'low' },
           response_format: { type: 'json_object' },
         }),
       }, policy.policy.timeoutMs)
@@ -152,7 +156,24 @@ Deno.serve(async (req) => {
 
     const data = await upstream.json().catch(() => ({}))
     const text: string | undefined = data?.choices?.[0]?.message?.content
-    if (!upstream.ok || !text) return json({ error: 'ai_failed', status: upstream.status }, 502)
+    if (!upstream.ok || !text) {
+      // Diagnostics (bounded, no prompt/key data): distinguishes provider
+      // errors, length-truncated reasoning (finish=length), and empty choices.
+      console.error(
+        'marketing-manager ai_failed:',
+        upstream.status,
+        'finish=', data?.choices?.[0]?.finish_reason,
+        'upstream_error=', typeof data?.error?.message === 'string' ? data.error.message.slice(0, 200) : null,
+      )
+      return json({
+        error: 'ai_failed',
+        status: upstream.status,
+        finish_reason: data?.choices?.[0]?.finish_reason ?? null,
+        upstream_error: typeof data?.error?.message === 'string' ? data.error.message.slice(0, 300) : null,
+        choices: Array.isArray(data?.choices) ? data.choices.length : null,
+        usage: data?.usage ?? null,
+      }, 502)
+    }
 
     let plan: ManagerPlan
     try {
