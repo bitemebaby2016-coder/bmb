@@ -311,18 +311,20 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     setEditingItem((prev) => (prev ? { ...prev, [field]: value } : null))
   }, [editingItem])
 
+  // R205 เฟส F: Preview ใช้ resolver ตัวเดียวกับหน้าร้าน (เดิมประกอบจาก config.items ล้วน
+  // → เห็นการ์ดใน Preview ทั้งที่หน้าร้านไม่แสดงเพราะยังไม่อนุมัติ/โปรปิด/หมดช่วงเวลา)
+  // FIX React #310: hook ต้องเรียกก่อน early return… ด้านล่าง — เดิม useMemo นี้อยู่หลัง
+  // `if (isLoading) return` ทำให้ render รอบโหลดเสร็จเรียก hook เพิ่ม 1 ตัว → หน้าแอดมินพังทั้งแท็บ
+  const approvedApprovalIds = useMemo(
+    () => new Set([...approvalById].filter(([, s]) => s === 'approved').map(([id]) => id)),
+    [approvalById],
+  )
+
   if (isLoading) return <div className="text-center py-8 text-brand-muted">กำลังโหลดข้อมูลโฆษณาลอย…</div>
 
   const displayItems = getDisplayItems()
   const typeLabels: Record<FloatingAdSourceType, string> = { promotion: 'โปรโมชั่น', post: 'กิจกรรม', product: 'เมนูแนะนำ', menu: 'ภาพเมนู AI', ai: 'ภาพ AI เจน' }
   const typeIcons: Record<FloatingAdSourceType, string> = { promotion: '🎁', post: '📝', product: '🍽️', menu: '🍳', ai: '🖼️' }
-
-  // R205 เฟส F: Preview ใช้ resolver ตัวเดียวกับหน้าร้าน (เดิมประกอบจาก config.items ล้วน
-  // → เห็นการ์ดใน Preview ทั้งที่หน้าร้านไม่แสดงเพราะยังไม่อนุมัติ/โปรปิด/หมดช่วงเวลา)
-  const approvedApprovalIds = useMemo(
-    () => new Set([...approvalById].filter(([, s]) => s === 'approved').map(([id]) => id)),
-    [approvalById],
-  )
   const resolvedLive = resolveFloatingAdCards({
     config,
     catalog: { promotions: allPromotions, products: allProducts, posts: allPosts, menu: menuCatalog, ai: aiCatalog },

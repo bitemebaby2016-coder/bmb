@@ -4,6 +4,19 @@
 
 ---
 
+## R205-FIX — 2026-12-13 — แท็บ 🪧 โฆษณาลอยพังทั้งแท็บ (React #310 hooks order ใน FloatingAdTab)
+
+- **สถานะ:** CODE_CLOSED + GATES PASS · client-only (ไม่แตะ migration/EF/DB) · LIVE_TEST_PENDING (Owner เปิดแท็บโฆษณาลอยบนไลฟ์หลัง deploy ยืนยันว่าไม่ขึ้นหน้าจอผิดพลาดอีก)
+- **อาการ:** เปิด `/admin/marketing` → แท็บ 🪧 โฆษณาลอย แล้วทั้งหน้าแสดง ErrorBoundary “เกิดข้อผิดพลาด” พร้อม `Minified React error #310` · กดลองใหม่/รีเฟรชไม่หาย (พังซ้ำทุกครั้งหลังโหลดเสร็จ)
+- **ต้นเหตุ (พิสูจน์จากโค้ด + git blame):** R205 เฟส F (`6b6eda07`, 2026-12-12) เพิ่ม `approvedApprovalIds = useMemo(...)` ไว้ **หลัง** `if (isLoading) return …` ใน `FloatingAdTab` → render รอบกำลังโหลดไม่เรียก hook ตัวนี้ แต่พอ `setIsLoading(false)` render รอบถัดไปเรียกเพิ่ม 1 ตัว = “Rendered more hooks than during the previous render” (##310) → throw → ErrorBoundary จับทั้งแท็บ · ข้อมูล config ใน DB ไม่เสียหาย (พังตอน render ขั้นอ่านอย่างเดียว) และหน้าร้าน `FloatingAdBanners` ลำดับ hook ปกติไม่เกี่ยว
+- **แก้:** ย้าย `useMemo` ตัวดังกล่าวขึ้นไปเรียกก่อน early return พร้อมคอมเมนต์ FIX #310 กันย้ายกลับ (ลำดับ hook เท่ากันทุก render) · ไม่แตะพฤติกรรมอื่นของแท็บ
+- **เทส:** ใหม่ `floatingAdTabHooksOrder.test.ts` (1) — mount คอมโพเนนต์จริงผ่านช่วง loading → loaded (เทสต์เดิม `r205FloatingTab` เป็น `?raw` string contract ไม่เคย mount จึงจับไม่ได้) · พิสูจน์ย้อนกลับ: สลับลำดับเดิมคืนชั่วคราวเทสต์แดงด้วยข้อความต้นฉบับ “Rendered more hooks…” ชี้ hook ลำดับ 27 = useMemo ตัวปัญหา, คืนตัวแก้แล้วเขียว · gates: **vitest เต็ม 323 ไฟล์/3,615 ผ่าน · tsc 0 · lint OK (eslint + brandNameGuard + languageSanity) · build OK (production)**
+- **ไฟล์:** src/components/admin/FloatingAdTab.tsx, src/__tests__/floatingAdTabHooksOrder.test.ts (ใหม่)
+- **follow-up แยก (ไม่ดึงเข้าชุดนี้):** เปิด `react-hooks/rules-of-hooks` ใน ESLint ทั้ง repo (plugin ยังไม่อยู่ใน deps และ config ปัจจุบันจงใจ minimal) — ต้องเคลียร์ violation เดิมของไฟล์อื่นพร้อมกัน
+- **LIVE_TEST_PENDING (Owner):** หลัง deploy เปิด `/admin/marketing` → แท็บ 🪧 โฆษณาลอย ต้องโหลดผ่านข้อความกำลังโหลดแล้วเห็นสรุป “แสดงจริงตอนนี้ N ใบ” ไม่ขึ้น ErrorBoundary
+
+---
+
 ## AM-REC-04 — 2026-12-13 — ปิด P0-4 ที่เหลือ (measurement/video) + ซ่อมโมเดล FB :free
 - **สถานะ:** CLOSED (DEPLOYED + LIVE_PROBED) · commit โค้ด `f5067dce` · CI #1286 + Contract Tests #860 เขียวก่อน deploy
 - **FB model:** `MODEL_FB_PRIMARY` เปลี่ยนจาก `baidu/ernie-5.5-flash-preview:free` (เกษียณโดย OpenRouter — 404 live proof) เป็น slug เสียเงินของโมเดลเดียวกัน `baidu/ernie-5.5-flash-preview` (verified 200) — ซ่อม `content_automation`/`social_post_draft`/`social_comment_classify`/`social_reply_draft` พร้อมกัน; deploy ai-proxy v91, social-ai-worker v94, social-post-worker v77; พิสูจน์สด `content_automation` ผ่าน ai-proxy ตอบ 200 ด้วยโมเดลนี้
