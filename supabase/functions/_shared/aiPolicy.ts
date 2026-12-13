@@ -101,7 +101,11 @@ export const TASK_POLICY: Record<AiTask, AiTaskPolicy> = {
   social_comment_classify: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 1500, timeoutMs: 30_000, status: 'RESERVED' },
   social_reply_draft: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 1800, timeoutMs: 30_000, status: 'RESERVED' },
   social_post_draft: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 2200, timeoutMs: 60_000, status: 'ACTIVE' },
-  marketing_manager_plan: { primary: MODEL_FB_PRIMARY, fallback: MODEL_FB_FALLBACK, maxTokens: 2400, timeoutMs: 60_000, status: 'RESERVED' },
+  // Set B live-test fix (2026-12-12): MODEL_FB_PRIMARY slug ':free' was retired
+  // by OpenRouter (chat completions HTTP 404 "unavailable for free — use slug
+  // baidu/ernie-5.5-flash-preview"). Manager-only change to the paid slug of the
+  // SAME model (verified HTTP 200); other MODEL_FB_PRIMARY tasks unchanged.
+  marketing_manager_plan: { primary: 'baidu/ernie-5.5-flash-preview', fallback: MODEL_FB_FALLBACK, maxTokens: 2400, timeoutMs: 60_000, status: 'RESERVED' },
 }
 
 export const DEFAULT_TASK: AiTask = 'chat'
