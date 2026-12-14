@@ -6,7 +6,7 @@
 
 ## R208 — 2026-12-13 — ไทร์จัดส่ง 3 ช่วง (≤3.5 ไรเดอร์ร้าน / ≤10 ร้านเรียกไรเดอร์ให้ / เกินรับที่ร้าน) + ศูนย์ขนส่งหน้าเดียว
 
-- **สถานะ:** CODE_CLOSED + GATES PASS · CLIENT + MIGRATION 257 (เขียนไฟล์แล้ว ยังไม่ apply) · LIVE_TEST_PENDING (ดู WORK_QUEUE R208)
+- **สถานะ:** CODE_CLOSED + GATES PASS · CLIENT + MIGRATION 257 **APPLIED production + LEDGER_REPAIRED 2026-12-14** (Owner apply ผ่านดี → probe schema ครบ 3 จุด → repair → Remote 001–257 ต่อเนื่อง) · LIVE_TEST_PENDING เฉพาะทดสอบพฤติกรรมจริง (ดู WORK_QUEUE R208)
 - **สเปก Owner:** แอดมินตั้งราคาโซนเองเป๊ะ ๆ (ไม่มีสูตรอัตโนมัติ/ไม่บวก %) · เตือนตั้งแต่เกิน 3.5 กม. แรก · จัดการทุกอย่างที่ศูนย์ขนส่งที่เดียว · เกิน 10 กม. รับที่ร้านฟรี
 - **server (257, copy 255 patch จุดเดียว):** enum `third_party_rider` · `compute_delivery_fee`: v_max=`max_service_km` (default 10), external เกินเพดาน=`ERR_BEYOND_SERVICE_AREA`, waiver ส่งฟรีเพิ่มเงื่อนไข `v_dist <= v_radius` · `create_order_with_items_core`: อนุญาต method ใหม่ + เลิก hardcode 5.00 (ใช้ policy radius/max) · `record_external_dispatch` (is_admin, audit ค่าจ้างจริง/ผู้บันทึก) · data: policy merge 3.5/10/markup=0, branch default=3.5, ปิดโซนเริ่ม ≥10 (ไม่ลบแถว)
 - **client:** `DeliveryConfig.maxServiceKm` + bootstrap · `deliveryTiers.ts` (classify/validate pure — validate จับช่วงว่าง/ทับซ้อน/เริ่มไม่ตรง 0) · Checkout ป๊อบอัพไทร์ไกลครั้งเดียวต่อแถบระยะ (เลือก external→ถาม/สั่งด้วย `third_party_rider` หรือ pickup ฟรี) + บล็อกเกินเพดานทั้งUI/ submit + FAQ 2 ช่วงตาม config · Admin: DeliveryHub แท็บแรก `center`=`DeliveryHubPage` (policy+โซนหน้าเดียว), PolicyPanel เพิ่มเพดานสูงสุด+ซิงก์ branch radius อัตโนมัติ (ถอด markup), ZonesPanel บันทึกทั้งตารางปุ่มเดียว+เพิ่ม/ลบ/เปิดปิดแถว, Dispatch ป้าย `Tier2•เรียกเอง`+ฟอร์มบันทึกงานไรเดอร์นอก
