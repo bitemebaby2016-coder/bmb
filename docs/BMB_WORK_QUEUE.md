@@ -8,6 +8,33 @@
 
 ---
 
+## 🔍 RECONCILIATION 2026-12-14 — ป้ายคิวเทียบความจริง (ตรวจจาก ledger + EF list + secrets + โค้ด)
+
+> วิธีตรวจ: `supabase migration list --linked` (Remote **001–257 ต่อเนื่อง**), `supabase functions list` (เวอร์ชัน deployed จริงวันนี้), รายชื่อ secret (เฉพาะชื่อ ไม่เปิดค่า), อ่านโค้ด worker แต่ละตัว · ข้อความเดิมในไฟล์ข้างล่างคือประวัติ ณ วันเขียน — ถ้าขัดกับสรุปนี้ ให้ถือสรุปนี้
+
+**ป้ายที่แก้แล้ววันนี้ (3 จุด MIGRATION_PENDING ทั้งหมด stale):**
+- **R154:** หัวข้อ `MIGRATION_PENDING` → **MIGRATION_APPLIED (238)** — เนื้อความเดิมในบล็อกก็เขียนเองว่า apply 238 แล้วตั้งแต่ 2026-11-30 + ledger 238 อยู่จริง · เหลือแค่ LIVE_TEST + ขั้น “นำเข้าจาก products.addons เข้าคลัง” ที่ยังไม่ยืนยันว่า Owner กดไปแล้วหรือยัง
+- **R74:** `migration 236 PENDING APPLY` → **APPLIED (236 ใน ledger ต่อเนื่อง)** · เหลือ LIVE_TEST พิมพ์สติกเกอร์จริงเท่านั้น
+- **R199:** `(รอ db push)` → **255 APPLIED แล้ว** (เนื้อความเดิมระบุ Owner apply ผ่านดี + ledger มี 255) · เหลือ LIVE_TEST สั่งจริงยอดถึงเกณฑ์ค่าส่ง 0฿
+- **R206 หมายเหตุเดิม** "(251 ไม่ repair — schema ไม่อยู่ใน prod)" เป็นสถานะ ณ 2026-12-12 — **ภายหลัง 251 APPLIED แล้ว** (ledger Remote มี 251 · MASTER_STATUS บันทึก apply + repair ไว้แล้ว) อ่านข้อความประวัติประกอบหมายเหตุนี๊
+- **ตารางสรุปเดิม (2026-11-26)** และแถว `DONE/READY_FOR_TEST` ในตาราง Roadmap ด้านล่างเป็น snapshot ณ วันนั้น — เวอร์ชัน EF จริงวันนี้: automation-worker **v83** · cron-tick **v16** · ai-proxy **v91** · marketing-manager-worker **v7** · social-ai-worker **v94** · social-post-worker **v77** · image-gen **v35** · video-gen **v4** · marketing-measurement-worker **v2** · meta-ads-worker **v1** · video-compose-worker **v1** · social-publish-worker **v43** (ทุกตัว ACTIVE)
+
+**ตรวจรายบล็อก PARTIAL/BLOCKED (งานอะไร / เสร็จแค่ไหน / ทำไมยังไม่ปิด / ปลดบล็อกยังไง):**
+
+| รหัส | งานอะไร | เสร็จแค่ไหน (หลักฐาน) | ทำไมยังไม่ปิดสนิท | ปลดบล็อกโดย |
+|---|---|---|---|---|
+| **AM-WP0-04** | เช็ก Meta Page/token แบบ read-only (เพจไหน/token ใช้ได้ไหม) | โค้ดพร้อม: `social-publish-worker` ใช้ `META_PAGE_ACCESS_TOKEN` ยิง Graph `/feed` จริง + EF deployed v43 · secret ชื่อ META_APP_ID/APP_SECRET/PAGE_ID/PAGE_ACCESS_TOKEN **มีครบแล้ว** (เหตุบล็อกเดิม “ไม่มี secret access” หมดอายุ) | **ยังไม่เคยรันเช็ก read-only จริง** — ไม่รู้ token ยัง valid/ไม่หมดอายุและผูกเพจถูกใบไหม (page token หมดอายุได้) | รันเช็กครั้งเดียว: debug_token หรือยิงอ่านเพจแบบ read-only ด้วย token ที่มี → บันทึกผลในคิวนี้ แล้วปิด AM-WP0-04 |
+| **AM-WP4-TMPL-01** | วิดีโอโปรโมชันจากเทมเพลต (storyboard + ffmpeg ตัดต่อ) | โค้ดครบ + EF `video-compose-worker` deployed v1 แล้ว · `compose.ts`+`poll.ts`+`Dockerfile` (คอนเทนเนอร์ `bmb-video`) พร้อม · fail-closed ไม่พังเงียบ | **ไม่มีเครื่องรัน ffmpeg** — Supabase Edge Functions ส่งไบนารี ffmpeg ไปไม่ได้ คอมโพสจึงรันบน EF ไม่ได้ ต้องโฮสต์คอนเทนเนอร์แยก (VPS/container) ที่ยังไม่มีเครื่อง/ยังไม่ตัดสินใจว่าจะวางที่ไหน | จัดโฮสต์ 1 เครื่อง (VPS เล็ก ๆ) รัน `bmb-video` + ตั้ง `FFMPEG_PATH`/`FFPROBE_PATH` + ให้ poll งานจาก Supabase → ทดสอบเจน 1 คลิปจบ |
+| **AM-WP3-01..07** | UTM/Pixel/CAPI + ผูกผลลัพธ์ออเดอร์/รายได้ | schema 250 applied · `marketing-measurement-worker` deployed v2 · tenant isolation ปิดแล้ว (AM-REC-04) | **ขอบเขตงานที่เหลือยังไม่ได้ทำ:** ไม่มี attribution เชื่อม UTM→order/revenue (วัดได้แค่ landing) — เป็นงานสร้างใหม่ ไม่ใช่ของพัง | อนุมัติสโคป attribution (เก็บ utm ลงออเดอร์ + รายงาน) แล้วทำเป็นงานแยก |
+| **AM-WP5-01..06** | Meta Ads (สร้างแคมเปญ/งบผ่าน Meta) | `meta-ads-worker` deployed v1 · โหมดปัจจุบัน **DRAFT_ONLY** โดยตั้งใจ (สร้างดราฟต์ รอคนอนุมัติ ไม่ยิงเงินเอง) | การเปิดยิงโฆษณาจริงต้องใช้เงินโฆษณาและการอนุมัติแยก — ยังไม่ได้รับอนุมัติ งานจึงหมิ่นอยู่ชั้นดราฟต์ | Owner อนุมัติเปิดเส้นทาง Ads จริง (งบ/เพจ/สิทธิ์) เป็นงานแยก |
+| **AM-WP4-02..07** | งานวิดีโอที่เหลือต่อจาก WP4-01 (chain+worker เสร็จแล้วที่ R175/video-gen v4) | WP4-01 เสร็จ: model chain seedance→hailuo + menu refs + overlay 9:16 ใช้ได้ | ข้อ 02–07 เป็นสโคปที่ยังไม่เคยแตกงาน/อนุมัติรายข้อ (ไม่ใช่โค้ดพัง) | แตกสโคปทีละข้อแล้วอนุมัติเป็นงาน ๆ ไป |
+| **§T: T-A/T-D/T-E** | เทสต์รันไทม์บน production: เดินออเดอร์ครบวงจร / ไรเดอร์ POD+GPS จริง / แอดมินปิดวงจรครบ | โค้ดทุกเส้นทางมีจริงและเคยผ่านบางส่วนแล้ว (กลุ่ม E/H ไรเดอร์+แผนที่+สติกเกอร์ LIVE_VERIFIED) | ขาด **คน+อุปกรณ์+ข้อมูลจริง** (มือถือ/บัญชีไรเดอร์/GPS จริง) — เป็นงานลงมือทดสอบ ไม่ใช่งานโค้ด | Owner นัดรันตามแพ็กเทสต์ด้วยอุปกรณ์จริง (ระบุใน Test Execution Log ด้านล่าง) |
+| **§T: CAP-10/11/13/14/18** | โหลด/ความจุ (concurrency, stress) | ไม่เคยรัน | นโยบายปัจจุบันคือ **production-first ไม่มี staging** — ยิงโหลดใส่ production เสี่ยงกระทบร้านจริง จึงไม่มีสภาพแวดล้อมให้ทดสอบ | Owner ตัดสิน: สร้าง staging ครั้งเดียวแล้วรัน CAP ที่นั่น หรือยอมรับว่าไม่รัน CAP (บันทึกเป็น accepted risk) |
+
+**กลุ่ม LIVE_TEST_PENDING ที่เหลือทั้งไฟล์ (~50 บล็อก R-xxx + กลุ่ม E/F/G/H/I)** = โค้ดปิดแล้ว (CODE_CLOSED + gates ผ่าน ณ วันนั้น) เหลือ **Owner ทดสอบด้วยอุปกรณ์/ตา/เครื่องพิมพ์จริงเท่านั้น** ไม่ใช่งานโค้ดค้าง — ยกเว้นที่ระบุในตารางด้านบนว่าเป็น PARTIAL จริง (WP3 attribution / WP5 โหมดดราฟต์ / WP4-02..07)
+
+---
+
 ## R208 — Delivery Tiers (2026-12-13) — MIGRATION_APPLIED (257) + LEDGER_REPAIRED · LIVE_TEST_PENDING (ทดสอบฟังก์ชัน)
 
 | Task ID | งาน | สถานะ | Evidence |
@@ -29,7 +56,7 @@
 | AM-WP0-01 | Bootstrap 6 เอกสาร + Git/HEAD | DONE | WP0 report §1 |
 | AM-WP0-02 | Audit Marketing Hub/approval/scheduler/publisher/media/AI | DONE | WP0 report §2 |
 | AM-WP0-03 | Credential name matrix (ไม่มี value) | DONE | WP0 report §3 |
-| AM-WP0-04 | Meta page/token read-only check | BLOCKED | ยังไม่มี production/secret access |
+| AM-WP0-04 | Meta page/token read-only check | PARTIAL (ตรวจ 2026-12-14) | secret META_* มีครบ + social-publish-worker v43 deployed (โค้ดพร้อม) — เหลือรัน read-only check พิสูจน์ token valid/ถูกเพจครั้งเดียว (ดูตาราง RECONCILIATION ด้านบน) |
 | AM-WP0-05 | Scheduler/cron/publish code check | DONE | WP0 report §4 |
 | AM-WP0-06 | WP0 verification report | DONE | `docs/EXISTING_SYSTEM_VERIFICATION_WP0.md` |
 | AM-WP0-07 | Update work queue | DONE | ตารางนี้ |
@@ -45,7 +72,7 @@
 | AM-WP2-03 | marketing-manager-worker | DONE | `supabase/functions/marketing-manager-worker/index.ts` |
 | AM-WP2-04 | fact check | DONE | `src/lib/marketingFactCheck.ts` |
 | AM-WP2-05 | draft RPC 249 | APPLIED · REMOTE VERIFIED | `supabase/migrations/249_marketing_manager_draft_rpc.sql` |
-| AM-WP2-06 | automation/cron job | DONE · EFs DEPLOYED | `automation-worker` v82 · `cron-tick` v14 · `ai-proxy` v90 · `marketing-manager-worker` v1 |
+| AM-WP2-06 | automation/cron job | DONE · EFs DEPLOYED | เวอร์ชันปัจจุบัน (ตรวจ 2026-12-14): `automation-worker` v83 · `cron-tick` v16 · `ai-proxy` v91 · `marketing-manager-worker` v7 |
 | AM-WP2-07 | Admin gap/status UI | DONE | `MarketingFoundationPanel` |
 | AM-WP2-08 | Tests/lint/build | DONE | vitest 292/3306 · lint OK · build OK |
 | AM-WP3-01 | UTM/Pixel/CAPI/analytics schema + API + UI | IMPLEMENTED · PARTIAL | `migration 250` · `MarketingGrowthPanel` · no order/revenue linkage |
@@ -63,7 +90,7 @@
 | AM-REC-05 | Phase 1 gates | DONE | tsc 0 · lint OK · vitest 294/3319 · build OK |
 | AM-WP3-01..07 | UTM/Pixel/CAPI/analytics | PARTIAL | WP3 recovery pending |
 | AM-WP4-01..07 | Video integration | PARTIAL | R175: WP4-01 (chain+worker+refs/overlay) READY_FOR_TEST · WP4-02..07 pending |
-| AM-WP4-TMPL-01 | Template-based promo (storyboard + ffmpeg) | IMPLEMENTED · TESTED_LOCAL · DEPLOY_PENDING | R177 · migration 253 APPLIED (ledger ครบ, ไม่มี drift) · `_shared/videoCompose.ts` builder + ffprobe helpers · `video-compose-worker` (compose.ts + index.ts + poll.ts + Dockerfile; ffprobe auto-detect; fail-closed no FFMPEG_PATH) · `VideoTemplatePanel` · gates 298/3,373 · BLOCKED: infra deploy (ffmpeg host) เท่านั้น |
+| AM-WP4-TMPL-01 | Template-based promo (storyboard + ffmpeg) | IMPLEMENTED · TESTED_LOCAL · EF_DEPLOYED_v1 · INFRA_HOST_PENDING | ตรวจ 2026-12-14: `video-compose-worker` ACTIVE v1 บน Supabase แล้ว (ไม่ใช่รอ deploy อีก) — ที่ยังขาดคือ **โฮสต์รัน ffmpeg** (คอนเทนเนอร์ `bmb-video` จาก Dockerfile ยังไม่มีเครื่องรัน · EF ส่งไบนารี ffmpeg ไม่ได้ · fail-closed ไม่มี FFMPEG_PATH) · migration 253 APPLIED · gates ณ วันทำ 298/3,373 · ปลดบล็อกโดยจัด VPS/container ให้คอนเทนเนอร์ (ดูตาราง RECONCILIATION) |
 | AM-WP5-01..06 | Meta Ads governance | DRAFT_ONLY | WP5 integration pending approval |
 
 > **การตัดสินใจ 2026-12-12 (Gate 0 — ชุด A-only):** Owner อนุมัติเฉพาะ **ชุด A** = ปิดช่องว่าง migration 251 ให้ ledger ต่อเนื่อง 001–256 ตามกฎ `BMB_MIGRATION_RULES.md` ทุกขั้น (Gate 1 contract/CI → Gate 2 fresh replay → Gate 3 backup สด+restore test → Gate 4 probe → Gate 5 Owner `db push` → Gate 6 verify → Gate 7 บันทึก) โดยห้ามข้ามด่านและหยุดทันทีถ้าด่านใดไม่ผ่าน · **ชุด B** (แก้ `invokeWorker` ที่ไม่มีนิยามใน `automation-worker/index.ts:771` + แก้ความถี่ cron ทุก 5 นาที + ปิด P0-4 tenant isolation + deploy `marketing-manager-worker`/`automation-worker` ตัวแก้) **ยังไม่ได้รับอนุมัติ ต้องขออนุมัติแยก** — ระหว่างชุด A ห้าม deploy worker และห้ามเรียก RPC บน Production
@@ -81,7 +108,7 @@
 ## R195 — แอดมินไม่แสดงผลบนมือถือ/แท็บเลต — Shell flex-col stacking + HubShell padding — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING**
 > ต้นเหตุ: AdminNav Shell เป็น flex แถวเดียวทุกจอ แถบเมนูมือถือ `w-full` อยู่ข้างเนื้อหา `flex-1` (basis 0%) บนจอ <1024px เนื้อหากว้าง 0px หายทั้งจอ (มือถือ+แท็บเลตแนวตั้ง) · แก้เป็น `flex-col lg:flex-row` + เนื้อหา `lg:flex-1` และ HubShell `px-4 lg:px-0` (หัวข้อ Hub ถูกตัดขอบจอ) · QA จริง 23 หน้า `/admin` × 6 ขนาดจอ 138/138 + Playwright spec `e2e/admin-shell-mobile.spec.ts` 3/3 · gates บน HEAD 2053f3b8: vitest 310/3,506 · build/lint ผ่าน · commits `2a2937ba` `7909b2e9` `856f8722` `165f0788` · **LIVE_TEST_PENDING:** Owner เปิด /admin บนมือถือจริง (hard-refresh ล้าง SW) → เนื้อหาเต็มจอใต้แถบ ☰ เมนู, drawer นำทางได้, ≥1024px sidebar ปกติ
 
-## R181 — Structured error logging + Admin API helpers + Apply to 3 admin APIs — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING: NO (internal refactor)**
+## R181 — Structured error logging + Admin API helpers + Apply to 3 admin APIs — **CLOSED (internal refactor · ไม่มี LIVE_TEST_PENDING)** (เก็บไว้เป็นหลักฐานอ้างอิง ไม่ใช่งานค้าง)
 > ใหม่ `src/lib/structuredError.ts` (`createStructuredError`, `handleAdminApiError`, `handleRpcError`, `logAndReturn`, `logAndThrow`) แทน `console.error` ด้วย `auditLog` + structured error object · ใหม่ `src/lib/adminApiHelpers.ts` (`singleQuery`, `maybeSingleQuery`, `rpcCall`, `paginatedQuery`, `storageUpload/Delete/GetSignedUrl`, `createAdminApiWrapper`) boilerplate ลดซ้ำ error handling ใน 20+ admin API · นำไปใช้ `bmbAdminApi_branches.ts`, `bmbAdminApi_ocr.ts`, `bmbAdminApi_inventory.ts` — ลบ `console.error` ~50 จุด · gates: tsc 0 / lint OK 742 ไฟล์ / vitest 300/3,414 / build OK (PWA v1.3.0) · **ไม่มี LIVE_TEST_PENDING** (refactor internal, ไม่มี UI/UX/DB change)
 
 ## R180 — ลากเรียงกลุ่มแอดออนไม่เคยบันทึก (drop ไม่ยิง) + ช่วงราคากลุ่ม +10-15 — **CODE_CLOSED + GATES PASS · DATA_REPAIR_DONE · LIVE_TEST_PENDING**
@@ -171,7 +198,7 @@
 
 ---
 
-## R154 — Add-on Library (relational) + ชิปผูกแอดออนเข้าเมนู — **CODE_CLOSED + GATES PASS · MIGRATION_PENDING · LIVE_TEST_PENDING**
+## R154 — Add-on Library (relational) + ชิปผูกแอดออนเข้าเมนู — **CODE_CLOSED + GATES PASS · MIGRATION_APPLIED (238) · LIVE_TEST_PENDING** (ป้ายแก้ 2026-12-14: เดิมเขียน MIGRATION_PENDING ทั้งที่ 238 apply แล้วตั้งแต่ 2026-11-30)
 - **Owner test:** ① `/admin/products` การ์ด “➕ จิ้มแอดออน” → popover ชิปกลุ่มจากคลัง กดผูก/ถอดได้ (มี ✓ เมื่อผูก) ② แท็บ “➕ แอดออน & อัพเซล” → เลือกเมนู → ชิปกลุ่มจากคลัง + “สร้างกลุ่มใหม่ในคลัง” + “นำเข้าจาก products.addons” ③ ส่วน “คลังแอดออน” สร้าง/แก้/ทำซ้ำ/ลบ (ลบแบบ soft เมื่อมีลิงก์) ④ หลังผูก/แก้กลุ่ม ราคาหน้าร้าน (OrderBuilder/Cross-sell) ตรงกับ products.addons ที่ compose เขียน (237 snapshot) ⑤ kitchen/inventory = อ่านอย่างเดียว (ชิป/บันทึกปิด)
 - **ต้องทำ:** migration 238 **apply แล้ว (Owner 2026-11-30)** · backup daily-backup #48 OK · apply แล้วกด “นำเข้าจาก products.addons” ครั้งเดียวเพื่อย้าย JSON เดิมเข้าคลัง
 - **Evidence:** `docs/BMB_CHANGELOG.md` R154 · gates 4/4 (vitest 278 ไฟล์/3,205) · fresh replay 001→238 ALL GREEN · เทส `r154AddonCompose.test.ts` (9) · `r154AddonLibrary.test.ts` (7)
@@ -191,10 +218,10 @@
 - **ต้องทำ:** ✅ migration 237 applied ผ่าน `supabase db push` (2026-11-30) + `migration list --linked` = 237/237 (ไม่มี gap/dup) · รัน `e2e/contracts_237_addon_pricing.sql` บน DB เป้าหมายเมื่อมี ephemeral DB (CI replay)
 - **Evidence:** `docs/BMB_CHANGELOG.md` R151 · gates 4/4 (vitest 275 ไฟล์/3,174) · เทสใหม่ `r151AddonClosure.test.ts` (12) · contract `e2e/contracts_237_addon_pricing.sql` (9 เคส)
 
-## R74 — Sticker: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป — **CODE_CLOSED + GATES PASS · LIVE_TEST_PENDING · migration 236 PENDING APPLY**
+## R74 — Sticker: บรรทัดสถานะรอบ + NOTICE 2 บรรทัด + คิวพิมพ์เรียงตัว + สถานะสติกเกอร์ในหน้าสรุป — **CODE_CLOSED + GATES PASS · MIGRATION_APPLIED (236) · LIVE_TEST_PENDING** (ป้ายแก้ 2026-12-14: 236 อยู่ใน ledger ต่อเนื่อง 001–257 แล้ว เหลือพิมพ์จริงเท่านั้น)
 - **Owner test:** ① รับออเดอร์ที่มีรอบจัดส่ง → สติกเกอร์ต้องติ๊ก ● ตรงรอบ (รอบเช้า/กลางวัน/เย็น) และ NOTICE พิมพ์ได้ 2 บรรทัด (ยาวเกินตัด …) ② รับออเดอร์/พิมพ์หลายใดต่อเนื่องพร้อมกัน → สติกเกอร์พิมพ์ทีละใบ ไม่ค้าง/ไม่เอ๋อ (คิวเรียงตัว) ③ `/admin/orders` การ์ดออเดอร์โชว์ป้าย "🖨 พิมพ์สติกเกอร์แล้ว / ⏳ ส่งไปยังเครื่อง / ❌ ล้มเหลว / — ยังไม่พิมพ์"
 - **ยืนยัน:** QR เหลือพื้นที่ ~94px (จาก 150) ยังสแกนได้ · POS ออเดอร์ pickup ไม่มีรอบ = ไม่ติ๊กรอบ · สถานะสติกเกอร์บันทึกใน `print_jobs` (job_type='sticker') แบบถาวร ข้ามเครื่อง
-- **ต้องทำ:** apply migration 236 ลง prod (`supabase db push` / Management API) แล้ว `supabase migration list --linked` ยืนยัน ledger 236/236
+- **ต้องทำ:** ✅ migration 236 อยู่ใน ledger production แล้ว (ยืนยัน 2026-12-14) · เหลือ Owner พิมพ์สติกเกอร์จริงตามหัวข้อ Owner test ด้านบน
 - **Evidence:** `docs/BMB_CHANGELOG.md` R74 · gates 4/4 (vitest 274 ไฟล์/3,162) · เทสใหม่ `r74StickerShiftStatus.test.ts` (7)
 
 ## R205 — จัดระเบียบสถานะโปรให้ตรงกันทุกหน้า (เฟส 0-1) + Floating หมวดเฉพาะ (เฟส F) + Push UI (เฟส 2) — **เฟส 0-1 CODE_CLOSED · LIVE_TEST_PENDING**
@@ -221,7 +248,7 @@
 
 > Owner สั่งกลับมาเรื่องเจนภาพ+พรอมป์ล็อก UI ที่สับสน (แพกเกจอยู่แค่สตูดิโอ/ตำแหน่งวางคืออะไร/โพสต์สื่ออะไรขนาดเท่าไร) · ตรวจ taxonomy จริงจาก engine (`unifiedImageGeneration`) แล้วรวมฟอร์มเจนภาพซ้ำ 2 สำเนา (AdminMarketing + ContentTab) เป็น `ImageStudioPanel` ตัวเดียวเรียงขั้น ① ประเภทภาพ+ทางลัดวิดีโอ ② ต้นแบบจากเมนูทั้งหมด+ไฟล์เครื่อง+ชุดภาพ ③ รายละเอียดเฉพาะประเภท (แพกเกจเฉพาะตัดพื้นหลัง/ตำแหน่งวาง=คำบอก AI พร้อมที่เปิดใช้จริง) ④ ฉาก/ขนาด px จริง ⑤ พรีวิวพรอมป์ล็อก→เจน→อัลบั้ม→โพสต์ · แก้บั๊ก Studio extra ซ้ำ 2 จุดเหลือ 1 · engine/EF/migration ไม่แตะ · vitest เต็ม 312/3,537 ผ่าน · tsc 0 · lint OK · build OK · **LIVE_TEST_PENDING:** เปิด `/admin/marketing` แท็บ 🎨 สร้างภาพ และ `/admin/marketing-promotions?tab=content` ไล่ขั้น ①-⑤ (เลือกเมนูต้นแบบ → โหมดตัดพื้นหลังเห็นแพกเกจ+โน้ต 1024 โปร่งใส → พรีวิวพรอมป์ตรงที่ส่ง → เจนโปรไม่กรอกเงื่อนไขถูก guard → สร้างโพสต์เข้าคิวอนุมัติ) + คำถามค้างข้อ 9 ในแผน (ปุ่มตั้งเป็นโฆษณาลอยเขียน legacy key vs canonical / ตัดตัวเลือกแบนเนอร์เมนูที่ไม่มีกลไกจริงไหม — รอ Owner ตัดสิน ไม่บล็อก R200)
 
-## R199 — ส่งฟรีครบยอดบังคับใช้จริง + ศูนย์ขนส่งรวมตั้งค่า + ไบท์เชียร์เมนูจริง — **CODE_CLOSED · LIVE_TEST_PENDING (รอ db push)**
+## R199 — ส่งฟรีครบยอดบังคับใช้จริง + ศูนย์ขนส่งรวมตั้งค่า + ไบท์เชียร์เมนูจริง — **CODE_CLOSED · MIGRATION_APPLIED (255) · LIVE_TEST_PENDING** (ป้ายแก้ 2026-12-14: 255 apply แล้วตามเนื้อความเดิมในบล็อกนี้)
 > Owner สั่ง 3 ก้อน: ไบท์ Stage2 เปิดตลอดเชียร์เมนูจริงห้ามคิดเอง · กฎ 199 ส่งฟรีบังคับใช้จริง+แอดมินตั้งได้ (บอกตำแหน่ง UI) · รวมตั้งค่าขนส่งไว้ศูนย์ขนส่งผูกกัน · ทำครบ: migration 255 (waiver ใน compute_delivery_fee + create_order ส่งยอดรวม) · แท็บ "ตั้งค่าขนส่ง" แรกใน DeliveryHub (threshold/enforced/Bite Drive ฟอร์มเดียว merge delivery_policy) · ไบท์เลือกเมนูจริงจากแคตตาล็อกเท่านั้น · targeted ผ่านหมด · **Owner apply 255 แล้วผ่านดี + gate ชุดเต็มเทียบโปรดักชั่นผ่านครบ (vitest 311/3,529 · lint+brandNameGuard · build)** · **LIVE_TEST_PENDING:** ศูนย์ขนส่งตั้ง 199+เปิดสวิตช์ → สั่งจริงยอดถึงเกณฑ์ค่าส่งต้อง 0฿ + ไบท์เชียร์ชื่อเมนูจริง
 
 ## R198 — แถบ cross-sell ในตะกร้าไม่ชวนซื้อของฟรี (กลุ่ม 0฿) — **CODE_CLOSED · LIVE_TEST_PENDING**
