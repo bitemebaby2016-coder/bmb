@@ -43,6 +43,7 @@ import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
   setVoiceReplyEnabled,
+  speakableText,
   type AIVoiceService,
 } from '@/lib/aiVoice'
 import { getOrdersByCustomer } from '@/lib/bmbAdminApi_orders'
@@ -59,6 +60,32 @@ import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { UPSELL_CONFIG_KEY, parseUpsellConfig } from '@/lib/upsellConfig'
 import { buildUpsellContext } from '@/lib/aiUpsellContext'
 import type { Product } from '@/types'
+
+/** Strip markdown for chat display (keep plain text only) */
+function stripMarkdown(text: string): string {
+  if (!text) return text
+  return text
+    .replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-z]*\n?/gi, '').replace(/```/g, ' '))
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/_([^_]+)_/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/^\s*\|.*\|\s*$/gm, (m) => m.replace(/\|/g, ' '))
+    .replace(/^>\s?/gm, '')
+    .replace(/[*_~`#>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Apply brand normalization + markdown stripping for chat display */
+function sanitizeForDisplay(text: string): string {
+  return normalizeBrandNames(stripMarkdown(text))
+}
+
 import {
   applyOrderModify,
   attachCustomizersToDraft,
@@ -252,7 +279,7 @@ export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landing
     // Auto-TTS full voice loop: every Bite reply is voiced when voice is on.
     // Content is ALWAYS also shown as text (subtitles) — never voice-only.
     // Entry greeting is seeded via setMessages (not this) so there is NO autoplay.
-    if (voiceReply && ttsSupported && content) void voiceRef.current?.speak(speakable(content))
+    if (voiceReply && ttsSupported && content) void voiceRef.current?.speak(speakableText(content))
   }
 
   function pushUser(content: string) {
@@ -1214,7 +1241,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
                       : 'bg-brand-bg border border-brand-border text-brand-text'
                   }`}
                 >
-                  {normalizeBrandNames(m.content)}
+                  {sanitizeForDisplay(m.content)}
                 </div>
               </div>
             )
@@ -1225,7 +1252,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
             // not a generic chat transcript. Same canonical add path.
             return (
               <div key={m.id} className="space-y-2" data-testid="ttb-products">
-                <p className="text-xs text-brand-muted">{normalizeBrandNames(m.intro)}</p>
+                <p className="text-xs text-brand-muted">{sanitizeForDisplay(m.intro)}</p>
                 <div className="theater-strip" role="list" aria-label="เมนูที่ Bite นำเสนอ">
                   {m.products.map((p) => (
                     <div key={p.id} role="listitem">
@@ -1254,7 +1281,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           }
           return (
             <div key={m.id} className="card bg-brand-surface p-3 space-y-2">
-              <p className="text-sm text-brand-text">{normalizeBrandNames(m.intro)}</p>
+              <p className="text-sm text-brand-text">{sanitizeForDisplay(m.intro)}</p>
               <ul className="space-y-1">
                 {m.draft.map((d) => (
                   <li key={d.product.id} className="flex flex-col gap-0.5 text-sm">
@@ -1404,20 +1431,4 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       </div>
     </div>
   )
-}
-
-function speakable(text: string): string {
-  // TTS safety: ห้ามอ่านชื่อแบรนด์เป็นภาษาอังกฤษ — แปลงเป็นชื่อไทยที่ถูกต้องเสมอ
-  // แทนที่เฉพาะตอนส่งเสียง ข้อความบนหน้ายังคงรูปแบบเดิม
-  // ชื่อไทยทุกรูปสะกด (Bite / Bite / Bite) → "Bite": วรรณยุกต์ ๊ ติดไม้หัวอากาศ ท์ ทำให้
-  // แก้ชื่อมาสคอตให้ถูกต้อง (owner report: เคยออกเสียงผิด) — sanitizer บังคับชื่อที่ถูกต้อง
-  const thai = /[\u0E00-\u0E7F]/.test(text)
-  let t = text.replace(/[#*`_~]/g, '').slice(0, 800)
-  if (thai) {
-    t = t
-      .replace(/Bite Me Baby/gi, 'ไบ๊มีเบบี้')
-      .replace(/\bBite\b/g, 'ไบ๊')
-      .replace(/ไบ๊|ไบ๊|ไบ๊|ไบ๊/g, 'ไบ๊')
-  }
-  return t
 }

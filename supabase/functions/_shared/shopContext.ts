@@ -211,6 +211,25 @@ function msOfDayOf(value: string | null | undefined): number | null {
   return h * 3_600_000 + m * 60_000
 }
 
+/** Bangkok date key YYYY-MM-DD (UTC+7) */
+function bkkDateKey(utcMs: number): string {
+  return new Date(utcMs + 7 * 60 * 60_000).toISOString().slice(0, 10)
+}
+
+/** Bangkok date label: "วัน<ชื่อวัน>ที่ <วัน> <เดือน> <ปีพ.ศ.>" — ใช้เป็น anchor วันที่สำหรับ AI */
+function bkkDateLabelThai(utcMs: number): string {
+  const d = new Date(utcMs + 7 * 60 * 60_000)
+  const dayNames = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์']
+  const monthNames = [
+    'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+    'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
+  ]
+  const day = d.getUTCDate()
+  const month = monthNames[d.getUTCMonth()]
+  const year = d.getUTCFullYear() + 543 // พ.ศ.
+  return `วัน${dayNames[d.getUTCDay()]}ที่ ${day} ${month} ${year}`
+}
+
 /** Bangkok ms-of-day จาก UTC instant (UTC getters เท่านั้น — mirror bangkokTime) */
 function bkkMsOfDay(utcMs: number): number | null {
   if (!Number.isFinite(utcMs)) return null
@@ -236,13 +255,19 @@ export function buildStoreStatusLines(
   settings: Array<{ key: string; value: unknown }> | null | undefined,
   now: Date = new Date(),
 ): string[] {
+  const utcMs = now.getTime()
+  const bkk = new Date(utcMs + 7 * 3_600_000)
+  const today = bkkDateKey(utcMs)
+  const nowHm = bkk.toISOString().slice(11, 16)
+  const thaiDateAnchor = bkkDateLabelThai(utcMs)
+
   const head = 'STORE STATUS (สด — คำนวณจาก delivery_rounds + business_settings ณ เวลานี้ · ถ้าขัดกับบรรทัด "เวลาเปิดร้าน" ข้างบน ให้ใช้บรรทัดนี้เสมอ):'
   const rule = '- กติกาตอบ: ถ้า sameDayOpen = false → ห้ามบอกว่า "สั่งวันนี้ได้ / เปิดถึงเวลาปิดร้าน" ให้ชวนสั่งพรีออเดอร์และบอกรอบถัดไป (ชื่อรอบ + วัน + ปิดรับ HH:MM) เท่านั้น · ถ้าทุกอย่างปิด = บอกปิดตามจริง · RULE (Owner 2026-11-08): เมนูพรีออเดอร์ที่เลยรอบไปแล้ว → ตอบตามจริงว่า "ปิดรับแล้ว" (บอกปิดรับ HH:MM ของวันนั้น) แล้วแนะนำเมนูอื่นที่ยังสั่งได้บนเว็บ = เซมเดย์ที่ยังเปิด + พรีออเดอร์วันถัดไปในปฎิทิน — ห้ามแนบลิงก์ตะกร้าของเมนูที่เลยรอบ · ทุกครั้งที่พูดถึงเวลา/รอบ/การจัดส่งต้องระบุ ประเภทออเดอร์ ให้ถูก (ส่งวันนี้ หรือ พรีออเดอร์)'
   const catalogRule = '- ชื่อสินค้า/เมนูที่พูดถึง ต้องมาจากบรรทัด MENU ด้านล่างเป๊ะ — ห้ามแต่งชื่อสินค้าใหม่ (ไม่พบในรายการ = บอกว่าไม่พบในเมนูปัจจุบันตามจริง)'
   if (!rounds) {
     return [
       head,
-      '- ดึงข้อมูลรอบจัดส่งไม่ได้ในตอนนี้ — ห้ามเดาสถานะเปิด/ปิด ให้ตอบว่าเช็คสถานะเปิดร้านไม่ได้ในตอนนี้ และชวนดูเมนูที่ biteme-baby.com/shop',
+      `- แถบสถานะ ณ ${thaiDateAnchor} ${nowHm} น.: ดึงข้อมูลรอบจัดส่งไม่ได้ — ห้ามเดา ให้ตอบว่าเช็คสถานะไม่ได้ในตอนนี้`,
       rule,
       catalogRule,
     ]
@@ -274,16 +299,12 @@ export function buildStoreStatusLines(
     const s = String(r.status || '').toLowerCase()
     return s === 'active' || s === 'open'
   })
-  const utcMs = now.getTime()
-  const bkk = new Date(utcMs + 7 * 3_600_000)
-  const today = bkk.toISOString().slice(0, 10)
   const nowMs = bkkMsOfDay(utcMs)
-  const nowHm = bkk.toISOString().slice(11, 16)
 
   if (live.length === 0) {
     return [
       head,
-      `- สถานะ ${nowHm} น.: ปิดรับออเดอร์ (ไม่มีรอบจัดส่งที่เปิดรับอยู่)`,
+      `- แถบสถานะ ณ ${thaiDateAnchor} ${nowHm} น.: ปิดรับออเดอร์ (ไม่มีรอบจัดส่งที่เปิดรับอยู่)`,
       '- sameDayOpen: false',
       rule,
       catalogRule,
@@ -368,12 +389,14 @@ export function buildStoreStatusLines(
     const t = cutoffAtUtc(nextPre)
     const cutoffLabel = t === null ? 'ไม่มีข้อมูลปิดรับ' : `${new Date(t + 7 * 3_600_000).toISOString().slice(11, 16)} น.`
     const day = nextPre.scheduled_date ? String(nextPre.scheduled_date).slice(0, 10) : ''
-    return `${nextPre.display_name || 'รอบถัดไป'}${day ? ` ${day}` : ''} (ปิดรับ ${cutoffLabel})`
+    const dayLabel = day ? `วัน ${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : ''
+    const roundName = nextPre.display_name || 'รอบถัดไป'
+    return `${roundName} ${dayLabel} (ปิดรับ ${cutoffLabel})`
   })()
 
   return [
     head,
-    `- สถานะ ${nowHm} น.: ${stateText}`,
+    `- แถบสถานะ ณ ${thaiDateAnchor} ${nowHm} น.: ${stateText}`,
     `- sameDayOpen: ${sameDayOpen ? 'true' : 'false'} · เวลาเปิดร้านที่ตั้งไว้: ${hoursLabel}`,
     `- รอบวันนี้:\n${todayList}`,
     `- รอบถัดไป (พรีออเดอร์): ${preLabel}`,

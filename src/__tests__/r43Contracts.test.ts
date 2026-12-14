@@ -67,7 +67,10 @@ describe('R43 B4 — buildStoreStatusLines (mirror สถานะร้าน�
     expect(lines).toContain('sameDayOpen: false')
     expect(lines).toContain('เปิดรับพรีออเดอร์เท่านั้น')
     expect(lines).toContain('ห้ามบอกว่า "สั่งวันนี้ได้')
-    expect(lines).toContain('2026-11-01')
+    // Thai date anchor = current time (2026-10-31 = วันเสาร์ที่ 31 ตุลาคม 2569)
+    expect(lines).toContain('วันเสาร์ที่ 31 ตุลาคม 2569')
+    // Next round shows date as DD/MM/YYYY
+    expect(lines).toContain('วัน 01/11/2026')
   })
   it('ในเวลาเปิดร้าน + รอบวันนี้ว่าง → sameDayOpen true (Same-Day สั่งได้)', () => {
     const lines = buildStoreStatusLines(
@@ -89,7 +92,10 @@ describe('R43 B4 — buildStoreStatusLines (mirror สถานะร้าน�
     ).join('\n')
     expect(lines).toContain('sameDayOpen: false')
     expect(lines).toContain('เปิดรับพรีออเดอร์เท่านั้น')
-    expect(lines).toContain('2026-11-01')
+    // Thai date anchor = current time (2026-10-31 = วันเสาร์ที่ 31 ตุลาคม 2569)
+    expect(lines).toContain('วันเสาร์ที่ 31 ตุลาคม 2569')
+    // Next round shows date as DD/MM/YYYY
+    expect(lines).toContain('วัน 01/11/2026')
   })
   it('ZERO-FAKE: ดึง rounds ไม่ได้ = บอกดึงไม่ได้ห้ามเดา · [] = ไม่มีรอบจริง = ปิด', () => {
     expect(buildStoreStatusLines(null, null, new Date('2026-10-31T05:00:00Z')).join('\n')).toContain('ดึงข้อมูลรอบจัดส่งไม่ได้')

@@ -79,10 +79,10 @@ describe('brand name — mascotNameRule prompt', () => {
 })
 
 describe('N-3 (Owner 2026-11-05) — จุดแสดงผลแชทต้องผ่าน sanitizer (ล้าง "ไบ๊" ที่เหลือก่อนขึ้นจอ)', () => {
-  it('TalkToBite render ทุกจุด (content + intro) ผ่าน normalizeBrandNames', () => {
+  it('TalkToBite render ทุกจุด (content + intro) ผ่าน sanitizeForDisplay (wrap normalizeBrandNames + stripMarkdown)', () => {
     expect(talkSrc).toContain("from '@/lib/brandName'")
-    expect(talkSrc).toContain('normalizeBrandNames(m.content)')
-    expect(talkSrc).toContain('normalizeBrandNames(m.intro)')
+    expect(talkSrc).toContain('sanitizeForDisplay(m.content)')
+    expect(talkSrc).toContain('sanitizeForDisplay(m.intro)')
   })
   it('ข้อความ AI ที่หลุด "ไบ๊"/"ไบ๊มีเบบี้" มา = แสดงเป็น Bite / Bite Me Baby เสมอ', () => {
     expect(normalizeBrandNames('ให้ ไบ๊ ช่วยแนะนำเมนูนะครับ')).toBe('ให้ Bite ช่วยแนะนำเมนูนะครับ')

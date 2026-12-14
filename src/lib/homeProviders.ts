@@ -302,8 +302,8 @@ export function getStoreStatusFromRounds(rounds: Array<{
           if (key === 'midday' && op.midday_open === false) return false
           if (key === 'evening' && op.evening_open === false) return false
         }
-        // แสดงรอบถัดไปตามเวลาเริ่มส่ง (delivery_start) — ไม่ filter โดย cutoff
-        // หาเวลา delivery_start ใน UTC ของวัน scheduled_date
+        // แสดงรอบถัดไปที่ยังไม่เลย cutoff (pre_order_cutoff หรือ delivery_start − 2 ชม.)
+        // ห้ามโชว์รอบที่ปิดรับไปแล้ว (Owner 2026-12-14: cutoff ถูกต้อง)
         const day = String(r.scheduled_date ?? '').slice(0, 10)
         if (!day) return false
         const startMs = msOfDay(r.delivery_start)
@@ -311,6 +311,12 @@ export function getStoreStatusFromRounds(rounds: Array<{
         const base = Date.parse(`${day}T00:00:00+07:00`)
         if (Number.isNaN(base)) return false
         const deliveryStartUtc = base + startMs
+        // ตรวจสอบ cutoff (pre_order_cutoff หรือ delivery_start − 2 ชม.)
+        const cutoffMs = roundCutoffMs(r, 'PRE_ORDER', 2)
+        if (cutoffMs !== null) {
+          const cutoffUtc = base + cutoffMs
+          if (now.getTime() >= cutoffUtc) return false // cutoff ผ่านแล้ว = ไม่โชว์
+        }
         return deliveryStartUtc > now.getTime()
       })
       .sort((a, b) => {

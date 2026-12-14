@@ -308,11 +308,11 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
   // DIRECTLY into the conversation (existing initialPhase="conversation" path).
   function handleTap() {
     if (dragRef.current?.moved) { dragRef.current.moved = false; return }
-    const name = userName ?? readHistoryName() ?? 'คุณ'
+    const name = userName ?? readHistoryName()
     const line = pageContextLine(section, { cartCount, cartTotal })
-    const context = line
-      ? `ลูกค้าชื่อ ${name} อยู่หน้า ${section} (${location.pathname}) · ${line}`
-      : `ลูกค้าชื่อ ${name} อยู่หน้า ${section} (${location.pathname}) มีของในตะกร้า ${cartCount} รายการ รวม ${cartTotal} บาท`
+    const context = name
+      ? `ลูกค้าชื่อ ${name} อยู่หน้า ${section} (${location.pathname})${line ? ` · ${line}` : ''}`
+      : `ลูกค้าอยู่หน้า ${section} (${location.pathname})${line ? ` · ${line}` : ` มีของในตะกร้า ${cartCount} รายการ รวม ${cartTotal} บาท`}`
     openChat(context)
     setChatVisible(true)
     cyclePose() // Cycle to next pose on tap

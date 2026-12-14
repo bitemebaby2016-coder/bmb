@@ -122,44 +122,89 @@ export function isVoiceSupported(): boolean {
 // ============================================
 // WS-2c: กรองข้อความก่อนพูด — ตัด markdown/emoji/สัญลักษณ์ที่อ่านไม่ได้
 // ============================================
+function formatThaiTime(text: string): string {
+  // แปลงเวลา HH:MM เป็นภาษาไทยที่อ่านออกเสียงได้
+  // 00:00-05:59 → "ตี X", 06:00-11:59 → "X โมงเช้า", 12:00-12:59 → "เที่ยง", 13:00-15:59 → "บ่าย X โมง", 16:00-18:59 → "เย็น X โมง", 19:00-23:59 → "X โมงเย็น"
+  return text.replace(/(\d{1,2}):(\d{2})\b/g, (_, hStr, mStr) => {
+    const h = parseInt(hStr, 10)
+    const m = parseInt(mStr, 10)
+    if (m !== 0) return `${h} โมง ${m} นาที`
+    if (h === 0) return 'เที่ยงคืน'
+    if (h === 12) return 'เที่ยง'
+    if (h >= 1 && h <= 5) return `ตี ${h}`
+    if (h >= 6 && h <= 11) return `${h} โมงเช้า`
+    if (h >= 13 && h <= 15) return `บ่าย ${h - 12} โมง`
+    if (h >= 16 && h <= 18) return `เย็น ${h - 12} โมง`
+    return `${h - 12} โมงเย็น` // 19-23
+  })
+}
+
+function formatThaiCurrency(text: string): string {
+  // แปลงเงิน X฿ หรือ X บาท เป็นตัวเลขไทยที่อ่านออกเสียงได้
+  // แค่แทนที่สัญลักษณ์ ให้ TTS อ่านตัวเลขตามปกติ
+  return text
+    .replace(/(\d+)฿/g, '$1 บาท')
+    .replace(/(\d+)บาท/g, '$1 บาท')
+}
+
+function formatThaiSymbols(text: string): string {
+  // แปลงสัญลักษณ์อื่น ๆ ที่ TTS อาจอ่านไม่ถูก
+  return text
+    .replace(/#/g, ' หมายเลข ')
+    .replace(/@/g, ' แอท ')
+    .replace(/&/g, ' แอนด์ ')
+    .replace(/\+/g, ' บวก ')
+    .replace(/=/g, ' เท่ากับ ')
+    .replace(/~/g, ' ประมาณ ')
+    .replace(/\//g, ' ทับ ')
+    .replace(/\\/g, ' ทับ ')
+}
+
 export function speakableText(text: string): string {
-  return (
-    text
-      // code blocks / inline code → เก็บเฉพาะข้อความใน code
-      .replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-z]*\n?/gi, '').replace(/```/g, ' '))
-      .replace(/`([^`]+)`/g, '$1')
-      // markdown: headers, bold/italic, links (เก็บ label), bullets, blockquote, tables
-      .replace(/^#{1,6}\s*/gm, '')
-      .replace(/\*\*([^*]+)\*\*/g, '$1')
-      .replace(/\*([^*]+)\*/g, '$1')
-      .replace(/__([^_]+)__/g, '$1')
-      .replace(/_([^_]+)_/g, '$1')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/^\s*[-*•]\s+/gm, '')
-      .replace(/^\s*\|.*\|\s*$/gm, (m) => m.replace(/\|/g, ' '))
-      .replace(/^>\s?/gm, '')
-      // emoji / pictographs / สัญลักษณ์ตกแต่ง (อ่าน TTS ได้แปลกหรือไม่อ่าน)
-      // หมายเหตุ: variation selectors (U+FE00-FE0F) แยก replace เพราะ eslint
-      // no-misleading-character-class ห้ามใส่ combining char ใน character class
-      .replace(/\uFE0F/g, '')
-      .replace(
-        /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}\u{2500}-\u{25FF}]/gu,
-        ''
-      )
-      // markdown residue
-      .replace(/[*_~`#>|]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-  )
-    // TTS safety: ถ้าข้อความมีภาษาไทย ห้ามมี Latin "Bite"/"Bite Me Baby" หลงเหลือ —
-    // กัน TTS อ่านชื่อแบรนด์เป็นอังกฤษ — แปลงเป็นชื่อไทยที่ถูกต้องเสมอ
-    // รูปชื่อไทยทุกเวอร์ชัน (ไบ๊ / ไบ๊ / ไบ๊) → "ไบ๊": วรรณยุกต์ ๊ ติดไม้หัวอากาศ ท์
-    // แก้ชื่อมาสคอตให้ถูกต้อง (owner report: เคยออกเสียงผิด) — บังคับชื่อที่ถูกต้องเสมอ
+  let out = text
+    // code blocks / inline code → เก็บเฉพาะข้อความใน code
+    .replace(/```[\s\S]*?```/g, (m) => m.replace(/```[a-z]*\n?/gi, '').replace(/```/g, ' '))
+    .replace(/`([^`]+)`/g, '$1')
+    // markdown: headers, bold/italic, links (เก็บ label), bullets, blockquote, tables
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/_([^_]+)_/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/^\s*\|.*\|\s*$/gm, (m) => m.replace(/\|/g, ' '))
+    .replace(/^>\s?/gm, '')
+    // emoji / pictographs / สัญลักษณ์ตกแต่ง (อ่าน TTS ได้แปลกหรือไม่อ่าน)
+    // หมายเหตุ: variation selectors (U+FE00-FE0F) แยก replace เพราะ eslint
+    // no-misleading-character-class ห้ามใส่ combining char ใน character class
+    .replace(/\uFE0F/g, '')
+    .replace(
+      /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}\u{2500}-\u{25FF}]/gu,
+      ''
+    )
+    // markdown residue
+    .replace(/[*_~`#>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  // Thai speech formatting: time, currency, symbols
+  out = formatThaiTime(out)
+  out = formatThaiCurrency(out)
+  out = formatThaiSymbols(out)
+
+  // TTS safety: ถ้าข้อความมีภาษาไทย ห้ามมี Latin "Bite"/"Bite Me Baby" หลงเหลือ —
+  // กัน TTS อ่านชื่อแบรนด์เป็นอังกฤษ — แปลงเป็นชื่อไทยที่ถูกต้องเสมอ
+  // รูปชื่อไทยทุกเวอร์ชัน (ไบ๊ / ไบ๊ / ไบ๊) → "ไบ๊": วรรณยุกต์ ๊ ติดไม้หัวอากาศ ท์
+  // แก้ชื่อมาสคอตให้ถูกต้อง (owner report: เคยออกเสียงผิด) — บังคับชื่อที่ถูกต้องเสมอ
+  out = out
     .replace(/Bite Me Baby/gi, (m, _offset, whole: string) =>
       /[\u0E00-\u0E7F]/.test(whole) ? 'ไบ๊มีเบบี้' : m)
     .replace(/\bBite\b/g, (m, _offset, whole: string) =>
       /[\u0E00-\u0E7F]/.test(whole) ? 'ไบ๊' : m)
     .replace(/ไบ๊|ไบ๊|ไบ๊|ไบ๊/g, 'ไบ๊')
+
+  return out
 }
 
 // WS-2c: จำการตั้งค่าเปิด/ปิดเสียงตอบ (localStorage — aiMemory ไม่มี key นี้)
