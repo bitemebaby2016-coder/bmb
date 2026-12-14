@@ -122,19 +122,32 @@ export const useBiteAIStore = create<BiteAIStore>((set) => ({
     if (cartTotal > 0) {
       if (cartTotal < freeShippingThreshold) {
         const remaining = freeShippingThreshold - cartTotal
-        // R199: เชียร์เมนูจริงจากแคตตาล็อกเท่านั้น (ห้ามคิดชื่อเมนูเอง) — ไม่มีผู้สมัคร = บอกยอดขาดอย่างเดียว
-        const message = suggestion
-          ? `อีก ${fmtBaht(remaining)} บาทส่งฟรีเลยครับ · เพิ่ม ${suggestion.name} ฿${fmtBaht(suggestion.price)} ไหมครับ 🍊`
-          : `อีก ${fmtBaht(remaining)} บาทก็ส่งฟรีแล้วครับผม 🍊`
-        set({
-          stage: 'personalization',
-          upsell: {
-            remaining,
-            message,
-            suggestion: suggestion ?? null,
-          },
-          bubble: message,
-        })
+        // R199: เชียร์เมนูจริงจากแคตตาล็อกเท่านั้น (ห้ามคิดชื่อเมนูเอง)
+        // Owner 2026-12-14: bubble พูดเรื่องส่งฟรีเฉพาะเมื่อเมนูที่เชียร์ปิดยอดได้จริง
+        // (ราคา >= ยอดขาด) — ถ้าไม่ปิดยอดหรือไม่มีเมนูเชียร์ ให้ bubble เงียบ (null)
+        // เพราะแถบตะกร้า (FloatingCart) บอกยอดขาดอยู่แล้ว ไม่พูดซ้ำและไม่สัญญาเกินจริง
+        if (suggestion && suggestion.price >= remaining) {
+          const message = `เพิ่ม ${suggestion.name} ฿${fmtBaht(suggestion.price)} ก็ส่งฟรีเลยครับ 🍊`
+          set({
+            stage: 'personalization',
+            upsell: {
+              remaining,
+              message,
+              suggestion,
+            },
+            bubble: message,
+          })
+        } else {
+          set({
+            stage: 'personalization',
+            upsell: {
+              remaining,
+              message: '',
+              suggestion: suggestion ?? null,
+            },
+            bubble: null,
+          })
+        }
       } else {
         // Cart meets or exceeds free shipping threshold
         set({

@@ -96,7 +96,7 @@ function playGreetingSound() {
 }
 
 export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps) {
-  const { bubble, upsell, stage, greetingPlayed, chatOpen } = useBiteAIStore()
+  const { bubble, stage, greetingPlayed, chatOpen } = useBiteAIStore()
   const firstInteraction = useBiteAIStore((s) => s.firstInteraction)
   const evaluateUpsell = useBiteAIStore((s) => s.evaluateUpsell)
   const triggerMicroHook = useBiteAIStore((s) => s.triggerMicroHook)
@@ -327,7 +327,6 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
   const mascotUrl: string | null = overrideUrl ?? (getOverrideUrl(currentPose) ?? null)
   // R44: คำนวณเงื่อนไขรอบเดียว (กัน TS narrowing error จากการเช็ค stage ซ้ำใน JSX)
   const showBubble = Boolean(bubble) && stage !== 'fullchat' && section !== 'checkout'
-  const showUpsell = Boolean(delivery.freeShippingEnforced && upsell && upsell.remaining > 0 && stage === 'personalization')
 
   return (
     <>
@@ -348,25 +347,23 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
               (right-0 + ความกว้างคอนเทนเนอร์ = ปุ่ม 64px เท่านั้น) — เดิม wrapper กว้างเท่า bubble
               แล้ว positioned ด้วย left ของปุ่ม → ล้นขอบขวาจอ โดนตัดเหลือคอลัมน์ตั้ง + ทับ ♪ music
               (พิสูจน์จากภาพ Owner) */}
-          {showBubble || showUpsell ? (
+          {/* Owner 2026-12-14: ลบบรรทัดเล็ก "ส่งฟรีเมื่อครบ ฿{remaining}" ใต้ bubble —
+              ค่านั้นคือยอดขาด ไม่ใช่เกณฑ์ (พิมพ์ป้ายครบยอดด้วยยอดขาดทำให้เข้าใจผิดว่าเกณฑ์คือยอดนั้น)
+              เรื่องยอดขาดให้แถบตะกร้าบอกที่เดียว (FloatingCart) ส่วนกฎใช้ delivery_policy ชุดเดิม */}
+          {showBubble ? (
             <div
               className="absolute right-full top-1/2 -translate-y-1/2 mr-1 flex flex-col items-end gap-1 w-max max-w-[min(220px,calc(100vw-56px))]"
               data-testid="bite-bubble-stack"
             >
-              {showBubble && (
-                <GlassCard
-                  className="px-3 py-1.5 text-xs animate-bounce cursor-pointer"
-                  role="button"
-                  title="แตะเพื่อซ่อนข้อความ"
-                  aria-label="ซ่อนข้อความจากน้อง Bite"
-                  onClick={() => setBubble(null)}
-                >
-                  {bubble}
-                </GlassCard>
-              )}
-              {showUpsell && upsell && (
-                <p className="text-[10px] text-amber-700">ส่งฟรีเมื่อครบ ฿{upsell.remaining}</p>
-              )}
+              <GlassCard
+                className="px-3 py-1.5 text-xs animate-bounce cursor-pointer"
+                role="button"
+                title="แตะเพื่อซ่อนข้อความ"
+                aria-label="ซ่อนข้อความจากน้อง Bite"
+                onClick={() => setBubble(null)}
+              >
+                {bubble}
+              </GlassCard>
             </div>
           ) : null}
           <button

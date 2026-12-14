@@ -31,12 +31,12 @@ describe('useBiteAIStore — 4-Stage Mascot Service', () => {
     expect(useBiteAIStore.getState().greetingPlayed).toBe(true)
   })
 
-  it('Stage 2: pushes an upsell prompt when below the free-shipping margin', () => {
+  it('Stage 2 (Owner 2026-12-14): below margin without closing suggestion = bubble เงียบ (แถบตะกร้าบอกยอดขาด)', () => {
     useBiteAIStore.getState().evaluateUpsell(250, 300)
     const s = useBiteAIStore.getState()
     expect(s.stage).toBe('personalization')
     expect(s.upsell?.remaining).toBe(50)
-    expect(s.bubble).toContain('50')
+    expect(s.bubble).toBeNull()
   })
 
   it('Stage 2: congrats when the cart already meets the free-shipping margin', () => {
@@ -60,17 +60,32 @@ describe('useBiteAIStore — 4-Stage Mascot Service', () => {
     useBiteAIStore.getState().evaluateUpsell(180, 199, sug)
     const s = useBiteAIStore.getState()
     expect(s.upsell?.suggestion?.name).toBe('ไข่ต้มยางมะตูม')
+    // Owner 2026-12-14: เมนูเชียร์ปิดยอดได้จริง (25 >= ยอดขาด 19) → bubble พูดตรงว่าเติมชิ้นนี้แล้วส่งฟรี
     expect(s.bubble).toContain('ไข่ต้มยางมะตูม')
-    expect(s.bubble).toContain('19')
+    expect(s.bubble).toContain('25')
+    expect(s.bubble).toContain('ส่งฟรี')
     expect(s.bubble).not.toContain('ขนมหวาน')
   })
 
-  it('Stage 2 R199: ไม่มีเมนูแนะนำได้ = บอกยอดขาดอย่างเดียว ไม่แต่งชื่อเมนู', () => {
+  it('Stage 2 R199 (Owner 2026-12-14): ไม่มีเมนูแนะนำได้ = bubble เงียบ ไม่แต่งชื่อเมนู (แถบตะกร้าบอกยอดขาด)', () => {
     useBiteAIStore.getState().evaluateUpsell(180, 199, null)
     const s = useBiteAIStore.getState()
     expect(s.upsell?.suggestion).toBeNull()
-    expect(s.bubble).toContain('19')
-    expect(s.bubble).not.toContain('ขนมหวาน')
+    expect(s.bubble).toBeNull()
+  })
+
+  it('Stage 2 (Owner 2026-12-14): เมนูเชียร์ไม่ปิดยอด (100 < ยอดขาด 120) = bubble เงียบ ไม่สัญญาส่งฟรีจากเมนูนั้น', () => {
+    const sug = pickFreeShippingSuggestion(
+      [{ id: 'curry', name: 'แกงคั่วทะเลชะอม', price: 100 }],
+      new Set<string>(),
+      120,
+    )
+    expect(sug?.name).toBe('แกงคั่วทะเลชะอม')
+    useBiteAIStore.getState().evaluateUpsell(79, 199, sug)
+    const s = useBiteAIStore.getState()
+    expect(s.upsell?.remaining).toBe(120)
+    expect(s.upsell?.suggestion?.name).toBe('แกงคั่วทะเลชะอม')
+    expect(s.bubble).toBeNull()
   })
 
   it('Stage 3: triggerMicroHook switches stage and sets a quota warning bubble', () => {

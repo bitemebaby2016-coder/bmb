@@ -37,6 +37,9 @@ describe('R44 — มุมขวา: ไม่มีปุ่มทับซ้
     expect(mascotSrc).toContain('max-w-[min(220px,calc(100vw-56px))]')
     // เดิม: wrapper กว้างเท่า bubble (max-w-[220px] + mr-4 ใน flow) = ต้องหายไปแล้ว
     expect(mascotSrc).not.toContain('max-w-[220px] cursor-pointer')
+    // Owner 2026-12-14: บรรทัดเล็ก "ส่งฟรีเมื่อครบ ฿{remaining}" ใต้ bubble ต้องไม่กลับมา
+    // (remaining คือยอดขาดไม่ใช่เกณฑ์ — ติดป้าย "ครบ" ทำให้เข้าใจเกณฑ์ผิด; แถบตะกร้าเป็นผู้บอกยอดขาด)
+    expect(mascotSrc).not.toContain('ส่งฟรีเมื่อครบ ฿{upsell.remaining}')
   })
   it('AmbientMusicToggle: ย้ายมาเป็นปุ่มใน Header ข้าง Theme Toggle แล้ว (ไม่ใช่ floating pill ซ้ายล่าง)', () => {
     // ไม่ใช้ useCartStore / clusterClear offset อีกต่อไป
