@@ -278,6 +278,8 @@ export function GoodsReceivingPage() {
                 <div><span className="text-brand-muted">วันที่รับ</span><div>{detail.header.receipt_date}</div></div>
                 <div><span className="text-brand-muted">PO</span><div>{detail.header.po_id}</div></div>
               </div>
+              {/* UXSWEEP P2-2: ตารางใน modal ต้องเลื่อนแนวนอนได้บนจอแคบ ไม่ดัน modal ล้นจอ */}
+              <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-brand-bg"><tr><th className="p-2">วัตถุดิบ</th><th className="p-2">รับ</th><th className="p-2">ดี</th><th className="p-2">ปฏิเสธ</th><th className="p-2">ราคาจริง</th></tr></thead>
                 <tbody>
@@ -292,6 +294,7 @@ export function GoodsReceivingPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>

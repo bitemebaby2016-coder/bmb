@@ -197,7 +197,6 @@ export function RiderPwaPage() {
           const stillExists = r.assignments.some((a) => a.order_number === activeOrder.order_number)
             || (r.offers ?? []).some((o) => o.order_number === activeOrder.order_number)
           if (!stillExists) {
-            console.log(`[refresh] activeOrder ${activeOrder.order_number} ไม่มีใน server แล้ว — clear activeOrder`)
             setActiveOrder(null)
           }
         }
@@ -383,7 +382,6 @@ export function RiderPwaPage() {
   async function completeDelivery(orderNumber: string, photo: File, coords: { latitude: number; longitude: number }) {
     if (!driver || deliverBusy) return
     const startTime = Date.now()
-    console.log(`[completeDelivery] เริ่มต้น order=${orderNumber} driver=${driver.id} step=upload`)
     setDeliverBusy(true)
     setActionError(null)
     lastPhotoRef.current = { order: orderNumber, file: photo, coords }
@@ -394,26 +392,18 @@ export function RiderPwaPage() {
       if (podAttachDoneRef.current !== orderNumber) {
         setDeliverStep('upload')
         const up = await uploadPodPhoto(photo, driver.id, orderNumber)
-        const upPath = up.ok ? up.path : 'none'
-        const upKind = up.ok ? 'none' : up.kind
-        console.log(`[completeDelivery] uploadPodPhoto result order=${orderNumber} ok=${up.ok} path=${upPath} kind=${upKind} duration=${Date.now() - startTime}ms`)
         if (!up.ok) { showActionError(orderNumber, up); return }
         podPath = up.path
         setDeliverStep('attach')
         att = await driverAttachPod(orderNumber, podPath, coords)
-        const attKind = att.ok ? 'none' : att.kind
-        console.log(`[completeDelivery] driverAttachPod result order=${orderNumber} ok=${att.ok} kind=${attKind} duration=${Date.now() - startTime}ms`)
         if (!att.ok) { showActionError(orderNumber, att); return }
         // Mark POD attached for this order (idempotent retry safety)
         podAttachDoneRef.current = orderNumber
       } else {
-        console.log(`[completeDelivery] ข้าม upload+attach — POD แนบแล้ว order=${orderNumber}`)
         att = { ok: true, kind: 'none' }
       }
       setDeliverStep('finalize')
       const del = await driverUpdateDeliveryStatus(orderNumber, 'delivered', coords)
-      const delKind = del.ok ? 'none' : del.kind
-      console.log(`[completeDelivery] driverUpdateDeliveryStatus result order=${orderNumber} ok=${del.ok} kind=${delKind} duration=${Date.now() - startTime}ms`)
       if (!del.ok) { showActionError(orderNumber, del); return }
       setNotice(`🏠 ส่งมอบ ${orderNumber} สำเร็จ (บันทึกรูป POD แล้ว) — จบงานแล้ว กลับหน้าหลัก`)
       setActiveOrder(null)
@@ -422,7 +412,6 @@ export function RiderPwaPage() {
       // R13 (Owner 2026-10-28): จบลูป = ออกไปหน้าจอหลักอัตโนมัติ (เลื่อนกลับบนสุด)
       window.scrollTo({ top: 0, behavior: 'smooth' })
       void refresh({ silent: true })
-      console.log(`[completeDelivery] สำเร็จทั้งหมด order=${orderNumber} totalDuration=${Date.now() - startTime}ms`)
     } catch (e) {
       // R10 (Owner 2026-10-27): เดิมไม่มี catch — error ระหว่าง upload/attach/ปิดงาน
       // หายเงียบ (unhandled rejection) = อาการ "กดยืนยันแล้วไม่มีอะไรเกิดขึ้น สถานะค้าง"

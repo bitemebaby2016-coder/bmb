@@ -18,7 +18,7 @@
 //   live cart → mount snapshot → bmb:cart-resume (TTL 30 นาที)
 // ============================================
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInAppBrowser } from '@/hooks/useInAppBrowser'
 import { useCartStore } from '@/store/cartStore'
 import { normalizeCartParam, encodeLiveCartParam } from '@/lib/cartDeepLink'
@@ -280,11 +280,28 @@ export function InAppBrowserBanner({ children }: { children: React.ReactNode }) 
     : (cartHandoff?.count ?? 0)
   const displayLineCount = liveCart.length > 0 ? liveCart.length : (cartHandoff?.count ?? 0)
 
+  // UXSWEEP P2-4 (R210): spacer วัดความสูงจริงของแบนเนอร์ — เดิมค่าตาย h-20 (80px) สั้นกว่า
+  // ความสูงจริงบนมือถือ (แถวข้อความ 2 ชั้น + ปุ่ม 2 แถว ≈150px+) เนื้อหาใต้แบนเนอร์จึงโดนทับ
+  // (hooks อยู่ก่อน early return ตามกฎ R90-hotfix ของไฟล์นี้ ห้ามย้ายลงหลัง return)
+  const bannerRef = useRef<HTMLDivElement>(null)
+  const [bannerH, setBannerH] = useState(0)
+
+  useEffect(() => {
+    const el = bannerRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const measure = () => setBannerH(el.offsetHeight)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [isFB, dismissed, guideOpen])
+
   if (!isFB || dismissed) return <>{children}</>
 
   return (
     <>
       <div
+        ref={bannerRef}
         className="fixed top-0 left-0 right-0 z-50 bg-amber-600 text-white px-4 py-3 animate-slide-down"
         role="banner"
         aria-live="polite"
@@ -318,7 +335,7 @@ export function InAppBrowserBanner({ children }: { children: React.ReactNode }) 
             <PwaInstallButton canInstall={canInstall} />
             <button
               type="button"
-              className="text-white opacity-80 hover:opacity-100 text-sm underline"
+              className="text-white opacity-80 hover:opacity-100 text-sm underline min-h-[44px] px-3"
               onClick={dismiss}
               data-testid="inapp-dismiss"
             >
@@ -384,7 +401,8 @@ export function InAppBrowserBanner({ children }: { children: React.ReactNode }) 
         )}
       </div>
 
-      <div className="h-20 lg:h-24" aria-hidden="true" />
+      {/* UXSWEEP P2-4: สูงเท่าความสูงจริงที่วัดได้ (fallback ค่าตายเฉพาะก่อนวัดครั้งแรก กันวูบ) */}
+      <div className={bannerH > 0 ? undefined : 'h-20 lg:h-24'} style={bannerH > 0 ? { height: bannerH } : undefined} aria-hidden="true" data-testid="inapp-banner-spacer" />
 
       {children}
     </>

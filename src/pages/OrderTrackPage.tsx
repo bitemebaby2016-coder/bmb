@@ -46,6 +46,9 @@ export function OrderTrackPage() {
   const [order, setOrder] = useState<OrderForm | null>(null)
   const [intents, setIntents] = useState<Array<Record<string, any>>>([])
   const [missing, setMissing] = useState(false)
+  // UXSWEEP P2-5: โหลดออเดอร์พัง (เครือข่าย/RPC) — เดิมแช่ข้อความ "กำลังโหลด…" ตลอดกาลเพราะ
+  // loaded=true แต่ !order ตกเงื่อนไข loading ไม่มีทางออกให้ผู้ใช้
+  const [loadError, setLoadError] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   // W5-H1: anon direct reads on `orders` are closed (migration 050).
@@ -105,9 +108,11 @@ export function OrderTrackPage() {
         // whether the order exists until the pair matches)
         setPhoneGate(true)
         setMissing(false)
+        setLoadError(false)
         return
       }
       setPhoneGate(false)
+      setLoadError(false)
       setOrder(o)
       // RPC path already carries receipt_url; payment_intents stay anon-denied
       // R3 (D-08): read ผ่าน RPC แล้ว — error ต้อง log ไม่เงียบ (หน้า track ยังแสดง
@@ -120,6 +125,12 @@ export function OrderTrackPage() {
         }
       }
       setMissing(false)
+    } catch (e) {
+      // UXSWEEP P2-5: เดิมไม่มี catch — โหลดพัง = unhandled rejection แล้วหน้าแช่ "กำลังโหลด…"
+      // เก็บ error ให้กดลองใหม่ได้ (poll เบื้องหลังยังทำงานต่อ · ถ้ามีออเดอร์แสดงอยู่แล้ว
+      // การ render จะยังโชว์ออเดอร์เดิม ไม่ซ่อนเพราะ error รอบ poll)
+      console.error('[OrderTrack] load failed:', e)
+      setLoadError(true)
     } finally {
       setLoaded(true)
     }
@@ -242,6 +253,26 @@ export function OrderTrackPage() {
         <h1 className="text-2xl font-bold text-brand-accent mb-2">ไม่พบออเดอร์</h1>
         <p className="text-brand-muted mb-6">เลขที่ #{orderNumber} ไม่มีในระบบ หรือไม่ใช่ของคุณ</p>
         <Link to="/orders" className="btn btn-primary">ดูออเดอร์ของฉัน</Link>
+      </div>
+    )
+  }
+
+  // UXSWEEP P2-5: โหลดครั้งแรกพังและยังไม่มีออเดอร์ให้โชว์ → บอกเหตุ + ปุ่มลองใหม่
+  // (เดิมตกเงื่อนไข !loaded||!order ด้านล่างแล้วแช่ "กำลังโหลด…" ไม่รู้จบ)
+  if (loadError && !order) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-12 text-center" data-testid="track-load-error">
+        <div className="text-6xl mb-4">📡</div>
+        <h1 className="text-2xl font-bold text-brand-accent mb-2">โหลดสถานะออเดอร์ไม่สำเร็จ</h1>
+        <p className="text-brand-muted mb-6">การเชื่อมต่ออาจขัดข้องชั่วคราว — ออเดอร์ #{orderNumber} ยังไม่ได้หายไปไหน ลองโหลดใหม่อีกครั้งได้เลย</p>
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-testid="track-retry"
+          onClick={() => { setLoadError(false); setLoaded(false); void load() }}
+        >
+          🔄 ลองโหลดใหม่
+        </button>
       </div>
     )
   }

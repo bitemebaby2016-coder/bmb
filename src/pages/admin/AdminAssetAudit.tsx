@@ -119,6 +119,8 @@ export function AdminAssetAudit() {
           <div className="px-4 py-2 bg-brand-bg border-b border-brand-border font-bold text-brand-accent">
             รายการสินค้าที่ขาดรูป — ไปเติมใน Admin → สินค้า (แก้ไขรายการ → เพิ่มภาพ → save)
           </div>
+          {/* UXSWEEP P2-2: การ์ดเดิม overflow-hidden ตัดตารางขาดบนจอแคบ → ให้เลื่อนแนวนอนแทน */}
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-brand-muted text-xs border-b border-brand-border">
               <tr>
@@ -155,6 +157,7 @@ export function AdminAssetAudit() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
       {/* Mascot asset manifest (reference — Admin Override from bucket Bite_Mascot) */}

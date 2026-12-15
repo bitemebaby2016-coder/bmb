@@ -27,6 +27,8 @@ export function RewardsPage() {
   // [G&R 156] รายการแลกจริงจาก rewards_catalog (แอดมินจัดการ)
   const [catalog, setCatalog] = useState<RewardsCatalogItem[] | null>(null)
   const [catalogLoaded, setCatalogLoaded] = useState(false)
+  // UXSWEEP P2-5: retryKey — โหลดสถานะ/แคตตาล็อกพังเดิมมีแค่ข้อความบอก ไม่มีทางลองใหม่ในหน้า
+  const [retryKey, setRetryKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -42,7 +44,7 @@ export function RewardsPage() {
       setCatalogLoaded(true)
     })
     return () => { active = false }
-  }, [customer])
+  }, [customer, retryKey])
 
   function handleRedeem(reward: RewardsCatalogItem) {
     // ZERO-FAKE: แคตตาล็อกมาจากระบบจริง แต่การแลก/ออกคูปองจริง = ยังไม่เปิด —
@@ -65,7 +67,13 @@ export function RewardsPage() {
         {!loaded ? (
           <p className="text-sm text-indigo-800">⏳ กำลังโหลดระดับสมาชิก…</p>
         ) : !customer || !status ? (
-          <p className="text-sm text-indigo-800">{describeLoyaltyIssue(customer ? 'load_failed' : 'signed_out')}</p>
+          <div>
+            <p className="text-sm text-indigo-800">{describeLoyaltyIssue(customer ? 'load_failed' : 'signed_out')}</p>
+            {/* UXSWEEP P2-5: โหลดพัง (ล็อกอินอยู่แต่ status ว่าง) → ลองใหม่ในหน้าได้เลย (signed_out ไม่โชว์ปุ่ม) */}
+            {customer && !status && (
+              <button type="button" className="btn btn-outline btn-sm mt-2" data-testid="loyalty-retry" onClick={() => { setLoaded(false); setRetryKey((k) => k + 1) }}>🔄 ลองโหลดใหม่</button>
+            )}
+          </div>
         ) : !status.tiers_enabled ? (
           <p className="text-sm text-indigo-800">{describeLoyaltyIssue('disabled_tiers')}</p>
         ) : (
@@ -157,9 +165,10 @@ export function RewardsPage() {
       {!catalogLoaded ? (
         <p className="text-sm text-brand-muted">⏳ กำลังโหลดรายการรางวัล…</p>
       ) : catalog === null ? (
-        <p className="text-sm text-brand-muted" data-testid="catalog-load-error">
-          โหลดรายการรางวัลไม่สำเร็จ — กรุณาลองใหม่อีกครั้งค่ะ
-        </p>
+        <div data-testid="catalog-load-error">
+          <p className="text-sm text-brand-muted mb-2">โหลดรายการรางวัลไม่สำเร็จ</p>
+          <button type="button" className="btn btn-outline btn-sm" data-testid="catalog-retry" onClick={() => { setCatalogLoaded(false); setRetryKey((k) => k + 1) }}>🔄 ลองโหลดใหม่</button>
+        </div>
       ) : catalog.length === 0 ? (
         <p className="text-sm text-brand-muted" data-testid="catalog-empty">
           ยังไม่มีรายการรางวัลให้แลกในขณะนี้ค่ะ

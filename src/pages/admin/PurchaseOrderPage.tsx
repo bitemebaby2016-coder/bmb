@@ -349,6 +349,8 @@ export function PurchaseOrderPage() {
                 <div><span className="text-brand-muted">ยอดรวม</span><div className="font-bold">฿{detail.header.total_amount}</div></div>
                 <div><span className="text-brand-muted">เวอร์ชัน</span><div>{detail.header.version}</div></div>
               </div>
+              {/* UXSWEEP P2-2: ตารางใน modal ต้องเลื่อนแนวนอนได้บนจอแคบ ไม่ดัน modal ล้นจอ */}
+              <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-brand-bg"><tr><th className="p-2">วัตถุดิบ</th><th className="p-2">จำนวน</th><th className="p-2">หน่วย</th><th className="p-2">ราคา</th><th className="p-2">รวม</th></tr></thead>
                 <tbody>
@@ -363,6 +365,7 @@ export function PurchaseOrderPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>

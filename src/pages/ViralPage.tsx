@@ -28,6 +28,9 @@ export function ViralPage() {
   const [spinning, setSpinning] = useState(false)
   const [spinStatus, setSpinStatus] = useState<SpinStatus | null>(null)
   const [spinLoaded, setSpinLoaded] = useState(false)
+  // UXSWEEP P2-5: โหลดสถานะล้อสุ่มไม่สำเร็จ (null) เดิมมีแค่ข้อความ + ปุ่มหมุนปิดตายตลอดกาล
+  // → retryKey ให้กดลองโหลดใหม่ได้เหมือน RandomMenuPage (fetchSpinStatus ไม่เคย throw คืน null)
+  const [retryKey, setRetryKey] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -37,7 +40,7 @@ export function ViralPage() {
       setSpinLoaded(true)
     })
     return () => { active = false }
-  }, [])
+  }, [retryKey])
 
   async function handleSpinWheel() {
     if (spinning) return
@@ -94,7 +97,10 @@ export function ViralPage() {
           {!spinLoaded ? (
             <p className="text-brand-muted mb-4">⏳ กำลังโหลดสถานะรางวัล…</p>
           ) : spinStatus === null ? (
-            <p className="text-brand-muted mb-4">โหลดสถานะรางวัลไม่สำเร็จ — ยังไม่สัญญาแต้มค่ะ</p>
+            <div className="mb-4" data-testid="viral-spin-load-error">
+              <p className="text-brand-muted mb-2">โหลดสถานะรางวัลไม่สำเร็จ — ยังไม่สัญญาแต้มค่ะ</p>
+              <button type="button" className="btn btn-outline btn-sm" data-testid="viral-spin-retry" onClick={() => { setSpinLoaded(false); setRetryKey((k) => k + 1) }}>🔄 ลองโหลดใหม่</button>
+            </div>
           ) : !spinStatus.enabled ? (
             <p className="text-brand-muted mb-4">รางวัลล้อสุ่มยังไม่เปิดใช้งานค่ะ</p>
           ) : (

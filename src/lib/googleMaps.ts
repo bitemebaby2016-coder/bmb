@@ -212,9 +212,8 @@ export function getGoogleMapsLoadError(): string | null {
 export function loadGoogleMapsJS(): Promise<void> {
   if (googleMapsLoaded) return Promise.resolve()
   if (googleMapsPromise) return googleMapsPromise
-  // Debug: log key state at runtime (masked)
-  const maskedKey = MAPS_KEY ? MAPS_KEY.slice(0, 8) + '…' + MAPS_KEY.slice(-4) : 'EMPTY'
-  console.log('[GoogleMaps] loadGoogleMapsJS called, MAPS_KEY:', maskedKey, 'length:', MAPS_KEY.length)
+  // UXSWEEP P2-1 (R210): เลิก console.log คีย์แฝงทุกครั้งที่โหลดแผนที่ (noise บนโปรดักชัน)
+  // เหลือเฉพาะ console.warn ตอนไม่มีคีย์จริงด้านล่าง + getGoogleMapsLoadError() ให้ UI อ่าน
   // Owner 2026-10-18: MAP_ID ต้องไม่บังคับ — ใช้แค่ key ก็โหลดแผนที่ได้ (Map ID เป็นคนละเรื่อง
   // กับการโหลด SDK เดิมบังคับทั้งคู่ → ถ้า env ฝั่ง prod ไม่ได้ตั้ง MAP_ID แผนที่จะว่างเงียบ ๆ)
   if (!MAPS_KEY || MAPS_KEY.length < 10) {

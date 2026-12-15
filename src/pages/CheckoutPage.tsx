@@ -10,7 +10,7 @@
 // the hardcoded morning/round-1 mapping is gone.
 // ============================================
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useCartStore, deriveCartMode } from '@/store/cartStore'
 import { useAuthStore } from '@/store/authStore'
@@ -95,6 +95,42 @@ async function ensureReplaySafeIntent(
     return (await createPaymentIntent(orderNumber, amount, paymentMethod, metadata)) ?? first
   }
   return first
+}
+
+// UXSWEEP P2-3 (R210): แถบยืนยันสั่งซื้อมือถือ — ปุ่มยืนยันหลักอยู่ท้ายฟอร์มยาวมาก
+//   ลูกค้าบนมือถือต้องเลื่อนสุดจึงกดได้ · แถบนี้ (จอ <lg) โชว์ยอดรวม + ปุ่ม handler/
+//   disabled/label ชุดเดียวกับปุ่มหลักเป๊ะ (ส่ง label จาก parent คำนวณครั้งเดียว) และ
+//   publish ความสูงเข้า --bmb-sticky-h แบบ StickyCartBar เพื่อให้ Footer clearance
+//   หลบแถบนี้อัตโนมัติ · pr-24 กันมาสคอตลอย (Layout, z-95 มุมขวาล่าง) ทับปลายปุ่ม
+function CheckoutStickyBar({ total, disabled, label, onPlaceOrder }: { total: number; disabled: boolean; label: ReactNode; onPlaceOrder: () => void }) {
+  const barRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const el = barRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const publish = () => document.documentElement.style.setProperty('--bmb-sticky-h', `${el.offsetHeight}px`)
+    publish()
+    const ro = new ResizeObserver(publish)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      document.documentElement.style.removeProperty('--bmb-sticky-h')
+    }
+  }, [])
+
+  return (
+    <div ref={barRef} className="lg:hidden fixed inset-x-0 z-40 border-t border-brand-border bg-brand-surface/95 backdrop-blur" style={{ bottom: 'var(--bmb-bottom-nav-h, 0px)' }} data-testid="checkout-sticky-bar">
+      <div className="flex items-center gap-3 px-4 py-3 pr-24 max-w-7xl mx-auto">
+        <div className="min-w-0 shrink-0">
+          <p className="text-xs text-brand-muted leading-tight">รวมทั้งหมด</p>
+          <p className="font-bold text-brand-primary truncate" data-testid="checkout-sticky-total">฿{total.toFixed(2)}</p>
+        </div>
+        <button type="button" onClick={onPlaceOrder} data-testid="checkout-sticky-place-order" disabled={disabled} className="btn btn-primary flex-1 min-h-[48px] disabled:opacity-50 disabled:cursor-not-allowed">
+          {label}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export function CheckoutPage() {
@@ -1617,6 +1653,14 @@ export function CheckoutPage() {
       >
         {isProcessing ? '⏳ กำลังยืนยัน...' : !selectedRoundId ? (fulfillment === 'pickup' ? (rounds.length > 0 ? '⚠️ รอบวันนี้เต็มทุกรอบ' : '⚠️ แอดมินปิดรับออเดอร์วันนี้แล้ว') : (rounds.length > 0 ? '⚠️ ยังไม่มีรอบที่เปิดรับสำหรับวันนี้' : '⚠️ เลือกรอบจัดส่งก่อน')) : `✅ ยืนยันสั่งซื้อ${orderMode === 'PRE_ORDER' ? ' (จองล่วงหน้า)' : ''}`}
       </button>
+
+      {/* UXSWEEP P2-3: แถบยืนยันมือถือ (จอ <lg) — handler/disabled/label ชุดเดียวกับปุ่มหลักด้านบน */}
+      <CheckoutStickyBar
+        total={total}
+        disabled={isProcessing || !selectedRoundId}
+        label={isProcessing ? '⏳ กำลังยืนยัน...' : !selectedRoundId ? (fulfillment === 'pickup' ? (rounds.length > 0 ? '⚠️ รอบวันนี้เต็มทุกรอบ' : '⚠️ แอดมินปิดรับออเดอร์วันนี้แล้ว') : (rounds.length > 0 ? '⚠️ ยังไม่มีรอบที่เปิดรับสำหรับวันนี้' : '⚠️ เลือกรอบจัดส่งก่อน')) : `✅ ยืนยันสั่งซื้อ${orderMode === 'PRE_ORDER' ? ' (จองล่วงหน้า)' : ''}`}
+        onPlaceOrder={() => void handlePlaceOrder()}
+      />
     </div>
   )
 }
