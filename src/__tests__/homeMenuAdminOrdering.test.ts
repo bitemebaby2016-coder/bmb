@@ -110,6 +110,7 @@ describe('Feature C — admin auto-scroll (rule 12.3) + category tabs + uniform 
   it('การ์ดสินค้าขนาดเท่ากันทุกใบ (ไม่มีใบที่ใหญ่กว่าเพื่อน)', () => {
     expect(adminProductsSrc).toContain('card flex flex-col min-h-[430px]')
     expect(adminProductsSrc).toContain('auto-rows-fr')
-    expect(adminProductsSrc).toContain('flex gap-2 mt-auto pt-2')
+    // UXSWEEP P0-1 (R210): แถวปุ่มเปลี่ยน flex แถวเดียว → grid 2x2 กันปุ่มเกยข้ามใบ (ดู r210AdminProductsFit)
+    expect(adminProductsSrc).toContain('grid grid-cols-2 gap-2 mt-auto pt-2')
   })
 })

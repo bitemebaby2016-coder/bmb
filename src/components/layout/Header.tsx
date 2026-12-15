@@ -83,11 +83,13 @@ export function Header() {
           </nav>
         )}
 
-        <div className="flex items-center gap-3">
+        {/* UXSWEEP P0-1c: gap-3 เดิม + ปุ่ม 44px (P1-4) ดันคลัสเตอร์ขวาล้นจอ 6px ที่ 390px
+            (โลโก้ถูกดันออกนอกจอซ้าย) → gap-2 คืน 24px ให้โลโก้แสดงได้โดยปุ่มยัง 44px ครบ */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleCycleTheme}
-            className="px-2 py-1 rounded-lg border border-brand-border text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors text-sm"
+            className="w-11 h-11 flex items-center justify-center shrink-0 rounded-lg border border-brand-border text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors text-sm"
             aria-label={`เปลี่ยนธีม (ปัจจุบัน: ${THEME_LABELS[theme]})`}
             title={`ธีมปัจจุบัน: ${THEME_LABELS[theme]} — คลิกเพื่อเปลี่ยน`}
             data-testid="theme-toggle"
@@ -100,18 +102,18 @@ export function Header() {
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
               <NotificationDropdown />
               {shouldShowAdminLink(role, customer.email) && (
-                <Link to="/admin" className="text-brand-primary font-medium hover:underline">Admin</Link>
+                <Link to="/admin" className="text-brand-primary font-medium hover:underline inline-flex items-center min-h-[44px] px-1">Admin</Link>
               )}
               <div className="w-9 h-9 bg-brand-secondary rounded-full flex items-center justify-center text-brand-accent font-bold">
                 {customer.name?.charAt(0) || 'U'}
               </div>
-              <button onClick={handleLogout} className="text-brand-muted hover:text-brand-primary text-sm">ออก</button>
+              <button onClick={handleLogout} className="text-brand-muted hover:text-brand-primary text-sm px-3">ออก</button>
             </div>
           ) : (
-            <Link to="/login" className="text-brand-primary font-medium hover:underline">เข้าสู่ระบบ</Link>
+            <Link to="/login" className="text-brand-primary font-medium hover:underline inline-flex items-center min-h-[44px] px-1">เข้าสู่ระบบ</Link>
           )}
 
-          <Link to="/cart" className="relative p-2" aria-label={`ตะกร้าสินค้า${cartCount > 0 ? ` ${cartCount} รายการ` : ''}`}>
+          <Link to="/cart" className="relative p-2 min-w-[44px] min-h-[44px] flex items-center justify-center" aria-label={`ตะกร้าสินค้า${cartCount > 0 ? ` ${cartCount} รายการ` : ''}`}>
             <svg className="w-6 h-6 text-brand-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
@@ -126,7 +128,7 @@ export function Header() {
           {!isAdminArea && (
           <button
             type="button"
-            className="md:hidden p-2 rounded-lg text-brand-accent hover:bg-brand-bg transition-colors"
+            className="md:hidden p-2 w-11 h-11 flex items-center justify-center rounded-lg text-brand-accent hover:bg-brand-bg transition-colors"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="เปิดเมนู"
             aria-expanded={mobileMenuOpen}
@@ -156,7 +158,7 @@ export function Header() {
               <h2 id="mobile-menu-title" className="font-display font-bold text-brand-accent text-lg">เมนูหลัก</h2>
               <button
                 type="button"
-                className="p-2 rounded-lg text-brand-muted hover:bg-brand-bg transition-colors"
+                className="p-2 w-11 h-11 flex items-center justify-center rounded-lg text-brand-muted hover:bg-brand-bg transition-colors"
                 onClick={closeMobileMenu}
                 aria-label="ปิดเมนู"
               >

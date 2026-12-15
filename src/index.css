@@ -160,6 +160,18 @@ p { color: var(--color-brand-text-secondary); }
   color: white;
 }
 
+/* UXSWEEP P0-1 (2026-12-15): .btn-sm/.btn-danger/.btn-secondary/.btn-warning ถูกใช้ในโค้ด 40+ จุด
+   แต่ไม่มีนิยามใน CSS จริง — ปุ่ม sm กลับไปขนาด .btn เต็ม และปุ่มลบ (btn-danger) โปร่งใสไร้สีอันตราย
+   นิยามที่นี่: specificity ของ .btn.btn-sm (0,2,0) ชนะ .btn และ global touch floor (button = 0,0,1)
+   โดยพื้น touch ของ sm = 44px ตามมาตรฐาน ไม่ใช้ padding utility ทับ .btn เพราะ unlayered CSS ชนะ layered utilities */
+.btn-sm { padding: 0.5rem 1rem; font-size: 0.8125rem; gap: 0.375rem; min-height: 44px; min-width: 44px; }
+.btn-danger { background: transparent; border: 2px solid #DC2626; color: #DC2626; }
+.btn-danger:hover { background: #DC2626; color: white; }
+.btn-secondary { background: var(--color-brand-surface); border: 2px solid var(--color-brand-border); color: var(--color-brand-primary); }
+.btn-secondary:hover { border-color: var(--color-brand-primary); color: var(--color-brand-primary-dark); }
+.btn-warning { background: linear-gradient(135deg, var(--color-brand-warning), #D97706); color: white; box-shadow: 0 4px 6px -1px rgba(245, 158, 11, 0.3); }
+.btn-warning:hover { transform: translateY(-1px); box-shadow: 0 6px 8px -1px rgba(245, 158, 11, 0.4); }
+
 .btn-disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 /* L-8 (N-4 #8 · Owner 2026-10-26): ปุ่มจองที่กดไม่ได้ (ยังไม่ลงปฏิทิน/เลยรอบสั่ง)
    = สีเทาชัดเจน + ชี้แล้วไม่ใช้มือ — ใช้เฉพาะจุดพรีออเดอร์ที่ถูกล็อก */
@@ -1896,7 +1908,10 @@ html[data-theme='dark'] .sched-cal-corner, html[data-theme='graphite'] .sched-ca
   }
 }
 .main-scroll {
-  padding-bottom: calc(var(--bmb-bottom-nav-h, 0px) + var(--bmb-sticky-h, 0px) + 1rem);
+  /* UXSWEEP P1-1: clearance จริงอยู่ที่ท้าย Footer (.nav-visible > footer ด้านบน)
+     padding ที่นี่เดิมสร้างแถบว่างระหว่างเนื้อหากับ Footer บนทุกหน้า public
+     โดยไม่ได้ช่วยพ้น BottomNav เพราะตัวเลื่อนจริงคือ window ไม่ใช่ <main> */
+  padding-bottom: 0;
 }
 
 /* Order Builder Modal — upsell / add-on / topping sheet (Grab & 7-Eleven style) */
@@ -1915,6 +1930,8 @@ html[data-theme='dark'] .sched-cal-corner, html[data-theme='graphite'] .sched-ca
   width: 100%;
   max-width: 560px;
   max-height: 88vh;
+  /* UXSWEEP P2-1: dvh จริงบนมือถือ (แถบ URL ไม่กินพื้นที่ชีต) — คง vh เป็น fallback ก่อน */
+  max-height: 88dvh;
   background: #fff;
   border-radius: 20px 20px 0 0;
   box-shadow: 0 18px 40px rgba(28, 25, 23, 0.35);
@@ -1925,7 +1942,7 @@ html[data-theme='dark'] .sched-cal-corner, html[data-theme='graphite'] .sched-ca
 }
 @media (min-width: 768px) {
   .ob-backdrop { align-items: center; }
-  .ob-sheet { max-height: 86vh; border-radius: 20px; }
+  .ob-sheet { max-height: 86vh; max-height: 86dvh; border-radius: 20px; }
 }
 @keyframes obSlideUp {
   from { transform: translateY(40px); opacity: 0.6; }
@@ -1946,8 +1963,8 @@ html[data-theme='dark'] .sched-cal-corner, html[data-theme='graphite'] .sched-ca
   flex-shrink: 0;
 }
 .ob-qty-btn {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid rgba(255, 94, 30, 0.4);
   background: #fff;
@@ -1961,8 +1978,8 @@ html[data-theme='dark'] .sched-cal-corner, html[data-theme='graphite'] .sched-ca
   font-weight: 800;
 }
 .ob-close {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: none;
   background: rgba(28, 25, 23, 0.08);
@@ -2063,7 +2080,8 @@ html[data-theme='dark'] .ob-close, html[data-theme='graphite'] .ob-close {
 .floating-cart {
   position: fixed;
   right: 16px;
-  bottom: 84px;
+  /* UXSWEEP P1-2: ลอยเหนือ BottomNav ด้วยความสูงวัดจริงแทนค่าตาย 84px */
+  bottom: calc(var(--bmb-bottom-nav-h, 64px) + 16px);
   z-index: 71; /* above bottom nav (50) AND floating ad banners (70) so it stays tappable */
   display: flex;
   align-items: center;
@@ -2077,6 +2095,12 @@ html[data-theme='dark'] .ob-close, html[data-theme='graphite'] .ob-close {
 }
 .floating-cart:hover { transform: scale(1.06); }
 .floating-cart:focus-visible { outline: 3px solid rgba(255, 94, 30, 0.5); outline-offset: 3px; }
+/* UXSWEEP P1-2: บนมือถือ (<768px) StickyCartBar (md:hidden) ทำหน้าที่ตะกร้าแทนวงกลมนี้แล้ว
+   วงกลมเดิม (bottom เดิม 84px) ซ้อนทับปลายขวาปุ่ม "ไปชำระเงิน" ของแถบนั้นพอดี → ซ่อนเฉพาะจอแคบ
+   (FloatingCart ใช้เฉพาะ HomePage ซึ่ง mount StickyCartBar คู่กันเสมอ) */
+@media (max-width: 767px) {
+  .floating-cart { display: none; }
+}
 .floating-cart-badge {
   position: absolute;
   top: -4px; right: -4px;

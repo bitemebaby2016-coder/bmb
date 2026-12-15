@@ -630,9 +630,9 @@ async function handleDeleteProduct(id: string) {
 
       {/* ── ระบบ "หัวข้อเมนู" เดียว (2026-10-17) — เพิ่ม/แก้/เรียง/ซ่อน/ลบ + ย้ายเมนู ── */}
       <div className="card mb-6 bg-brand-bg">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-bold text-brand-accent">🍜 หัวข้อเมนู (แสดงทั้งหน้าแรกและเมนูรวม)</h3>
-          <button onClick={() => openCategoryForm()} className="btn btn-primary text-sm">+ เพิ่มหัวข้อเมนู</button>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-lg font-bold text-brand-accent min-w-0">🍜 หัวข้อเมนู (แสดงทั้งหน้าแรกและเมนูรวม)</h3>
+          <button onClick={() => openCategoryForm()} className="btn btn-primary text-sm shrink-0 whitespace-nowrap">+ เพิ่มหัวข้อเมนู</button>
         </div>
 
         {showCatForm && (
@@ -693,28 +693,30 @@ async function handleDeleteProduct(id: string) {
               </div>
             </div>
           )}
+          {/* UXSWEEP P0-1b: แถวหัวข้อเมนูเดิม flex แถวเดียวไม่ห่อ + กลุ่มชื่อไม่มี min-w-0 — บนมือถือ
+              ปุ่ม 4 ปุ่มถูกบีบเป็นวงกลมล้นขวาจอและชื่อหัวข้อแตกคำทีละตัว → ห่อได้ + btn-sm (ดูแถวด้านล่าง) */}
           {adminCats.map((cat) => {
             const count = products.filter((p) => p.category_id === cat.id).length
             return (
-              <div key={cat.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-white">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">{cat.icon || '🍽️'}</span>
-                  <span className="font-medium text-brand-accent">{cat.name}</span>
-                  <span className="text-xs text-brand-muted">({count} dishes)</span>
-                  {!cat.is_active && <span className="badge badge-warning text-xs">Hidden</span>}
-                  {cat.archived && <span className="badge badge-danger text-xs">Archived</span>}
+              <div key={cat.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1 basis-56">
+                  <span className="text-xl shrink-0">{cat.icon || '🍽️'}</span>
+                  <span className="font-medium text-brand-accent min-w-0 break-words">{cat.name}</span>
+                  <span className="text-xs text-brand-muted shrink-0 whitespace-nowrap">({count} dishes)</span>
+                  {!cat.is_active && <span className="badge badge-warning text-xs shrink-0">Hidden</span>}
+                  {cat.archived && <span className="badge badge-danger text-xs shrink-0">Archived</span>}
                   <span
-                    className={`text-xs font-medium ${cat.is_active && !cat.archived ? 'text-green-600' : 'text-red-500'}`}
+                    className={`text-xs font-medium shrink-0 whitespace-nowrap ${cat.is_active && !cat.archived ? 'text-green-600' : 'text-red-500'}`}
                     data-testid={`cat-customer-visibility-${cat.id}`}
                   >
                     {cat.is_active && !cat.archived ? 'ลูกค้าเห็น' : 'ซ่อนจากลูกค้า'}
                   </span>
                 </div>
-                <div className="flex gap-2">
-                  <button onClick={() => openCategoryForm(cat)} className="btn btn-outline text-xs">✏️ Edit</button>
-                  <button onClick={() => { setMoveFrom(cat.id); setMoveTarget('') }} className="btn btn-outline text-xs" data-testid={`admin-move-products-${cat.id}`}>ย้ายสินค้า</button>
-                  <button onClick={() => (cat.archived ? handleRestoreCategory(cat) : handleArchiveCategory(cat))} className="btn btn-outline text-xs text-red-500">📦 Archive</button>
-                  <button onClick={() => handleDeleteCategory(cat)} className="btn btn-outline text-xs text-red-500" data-testid={`admin-delete-category-${cat.id}`}>🗑️ ลบถาวร</button>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => openCategoryForm(cat)} className="btn btn-outline btn-sm whitespace-nowrap">✏️ Edit</button>
+                  <button onClick={() => { setMoveFrom(cat.id); setMoveTarget('') }} className="btn btn-outline btn-sm whitespace-nowrap" data-testid={`admin-move-products-${cat.id}`}>ย้ายสินค้า</button>
+                  <button onClick={() => (cat.archived ? handleRestoreCategory(cat) : handleArchiveCategory(cat))} className="btn btn-outline btn-sm whitespace-nowrap">📦 Archive</button>
+                  <button onClick={() => handleDeleteCategory(cat)} className="btn btn-outline btn-sm btn-danger whitespace-nowrap" data-testid={`admin-delete-category-${cat.id}`}>🗑️ ลบถาวร</button>
                 </div>
               </div>
             )
@@ -753,9 +755,12 @@ async function handleDeleteProduct(id: string) {
         <ProductQrPanel products={products} selectedId={qrProductId} onSelect={setQrProductId} />
       </div>
       {/* การ์ดขนาดเท่ากันทุกใบ (min-h + flex + auto-rows-fr) — ไม่มีใบที่ใหญ่/เล็กกว่าเพื่อน */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 auto-rows-fr">
+      {/* UXSWEEP P0-1 (2026-12-15): เดิม lg:grid-cols-3 ที่ 1024px โผล่พร้อม sidebar 256px
+          ทำให้การ์ดเหลือ ~237px แต่แถวปุ่ม 4 ปุ่มแบบเต็มต้องการ ~390px ปุ่มจึงเกยข้ามใบ
+          (ภาพ Owner: iPad Pro 13 1032px) → 3 คอลัมน์เฉพาะจอ ≥1536px (2xl) ส่วนแท็บเล็ต/แล็ปท็อปเล็กเป็น 2 คอลัมน์ */}
+      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 auto-rows-fr">
         {(catTab === 'all' ? products : products.filter((p) => p.category_id === catTab)).map((product) => (
-          <div key={product.id} className="card flex flex-col min-h-[430px]">
+          <div key={product.id} className="card flex flex-col min-h-[430px] min-w-0">
             <div className="aspect-video bg-brand-bg rounded-xl mb-3 overflow-hidden">
               {product.image_url ? (
                 <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
@@ -763,8 +768,8 @@ async function handleDeleteProduct(id: string) {
                 <div className="w-full h-full flex items-center justify-center text-4xl">🍽️</div>
               )}
             </div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-bold text-brand-accent">{product.name}</h3>
+            <div className="flex flex-wrap items-center gap-1.5 mb-2">
+              <h3 className="font-bold text-brand-accent min-w-0 break-words">{product.name}</h3>
               {product.archived && <span className="badge badge-danger text-xs">📦 Archived</span>}
               {customerVisibilityIssue(product, adminCats) && (
                 <span className="badge badge-warning text-xs" data-testid="admin-product-customer-hidden">
@@ -794,15 +799,19 @@ async function handleDeleteProduct(id: string) {
               <div className="text-sm text-brand-muted mb-3">
                 {adminCats.find(c => c.id === product.category_id)?.name ?? categories.find(c => c.id === product.category_id)?.name ?? '—'} • ⏱️ {product.prep_minutes} นาที
               </div>
-            <div className="flex gap-2 mt-auto pt-2">
+            {/* UXSWEEP P0-1: แถวปุ่มเดิมเป็น flex แถวเดียว 4 ปุ่มขนาดเต็ม — min-content รวม ~390px
+                เกินการ์ดแทบทุกขนาดจอ จึงเกยใบข้างเคียง → grid 2x2 ปุ่ม btn-sm (นิยามจริงใน index.css)
+                อยู่ในใบเดียวทุกขนาดจอ + touch 44px · ปุ่มลบใช้ btn-danger (สีแดงจริง ไม่พึ่ง text-red-500
+                ที่ unlayered .btn-outline ทับ utility อยู่ก่อน) */}
+            <div className="grid grid-cols-2 gap-2 mt-auto pt-2">
               <button
                 onClick={() => { setQrProductId(product.id); qrPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
-                className="btn btn-outline text-sm flex-1"
+                className="btn btn-outline btn-sm w-full"
                 data-testid={`admin-qr-open-${product.id}`}
               >📷 QR</button>
-              <button onClick={() => handleEditProduct(product)} className="btn btn-outline text-sm flex-1">✏️ แก้ไข</button>
-              <button onClick={() => (product.archived ? handleRestoreProduct(product.id) : handleArchiveProduct(product.id))} className="btn btn-outline text-sm text-red-500 flex-1">{product.archived ? '↩ กู้คืน' : '📦 จัดเก็บ'}</button>
-              <button onClick={() => handleDeleteProduct(product.id)} className="btn btn-outline text-sm text-red-500" data-testid={`admin-delete-product-${product.id}`}>🗑️ ลบ</button>
+              <button onClick={() => handleEditProduct(product)} className="btn btn-outline btn-sm w-full">✏️ แก้ไข</button>
+              <button onClick={() => (product.archived ? handleRestoreProduct(product.id) : handleArchiveProduct(product.id))} className="btn btn-outline btn-sm w-full">{product.archived ? '↩ กู้คืน' : '📦 จัดเก็บ'}</button>
+              <button onClick={() => handleDeleteProduct(product.id)} className="btn btn-outline btn-sm btn-danger w-full" data-testid={`admin-delete-product-${product.id}`}>🗑️ ลบ</button>
             </div>
           </div>
         ))}
