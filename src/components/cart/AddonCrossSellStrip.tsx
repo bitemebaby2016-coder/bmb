@@ -60,9 +60,10 @@ export function AddonCrossSellStrip() {
   }, [loaded])
 
   const hasMainDish = items.length > 0
-  if (!policy.enabled || !policy.crossSellEnabled) return null
-  if (policy.mainDishRequired && !hasMainDish) return null
 
+  // UXSWEEP P1-5 (R210): useMemo ต้องอยู่ก่อน early return ทุกจุด — เดิมอยู่หลัง return
+  // 2 บรรทัด ทำให้จำนวน hook เปลี่ยนตาม policy ที่โหลด async (เสี่ยง React error #310
+  // แบบ R199/R205-FIX) · คำนวณ list เสมอก่อน แล้วค่อย return null ทีหลัง
   const list: CrossItem[] = useMemo(() => {
     const seen = new Map<string, CrossItem>()
     for (const line of items) {
@@ -99,6 +100,8 @@ export function AddonCrossSellStrip() {
     return sortAddonsByMargin(Array.from(seen.values()))
   }, [items, upsell])
 
+  if (!policy.enabled || !policy.crossSellEnabled) return null
+  if (policy.mainDishRequired && !hasMainDish) return null
   if (list.length === 0) return null
 
   function openWithPreselect(x: CrossItem) {

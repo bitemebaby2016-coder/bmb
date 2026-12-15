@@ -6,6 +6,7 @@
 // ============================================
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
+import reactHooks from 'eslint-plugin-react-hooks'
 
 export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**', 'supabase/**', 'e2e/**', '**/*.cjs', '**/*.mjs', 'scripts/**', 'vite.config.ts', 'vitest.config.ts', '.kilo/**', 'src/.kilo/**'] },
@@ -20,7 +21,15 @@ export default tseslint.config(
         ecmaFeatures: { jsx: true },
       },
     },
+    plugins: {
+      'react-hooks': reactHooks,
+    },
     rules: {
+      // UXSWEEP P1-5 (R210): rules-of-hooks เป็น error — บั๊ก hooks-after-return ระดับ #310
+      // เกิดซ้ำ 2 ครั้ง (R199-FIX superset, R205-FIX) เพราะไม่มีตัวจับใน CI · exhaustive-deps
+      // เป็น warn ไว้เห็น dependency array ไม่ครบโดยไม่บล็อก build (หลายจุดตั้งใจตามคอมเมนต์เดิม)
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
       // --- error rules (syntax-level, guaranteed-safe on code that already passes tsc strict)
       'no-var': 'error',
       'no-dupe-keys': 'error',
