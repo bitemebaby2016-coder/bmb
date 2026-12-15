@@ -21,3 +21,5 @@ account_id = "b89501b69eef20998a9d3dae480c52af"
 ORIGIN = "https://biteme-baby.com"
 # ค่าเริ่มต้นเมื่อ lookup ไม่เจอ = ร้านหลัก (ไม่เดาเป็นร้านอื่น)
 DEFAULT_TENANT_ID = "tenant-bmb-001"
+SUPABASE_URL = "https://ivkdfognyiwjcmrhcnwz.supabase.co"
+SUPABASE_ANON_KEY = "sb_publishable_Q7AHrjSYOrysDjxS9_ZB-g_NMmytLOH"
