@@ -276,5 +276,15 @@ if [ $rc -ne 0 ]; then
 fi
 echo "CONTRACT 256 ALL GREEN"
 
+# ---- Brand PWA icons contract (258) — single-default authority ----
+echo "===== BRAND PWA ICONS CONTRACT TESTS (258) ====="
+out=$(psql -X -v ON_ERROR_STOP=1 -f e2e/contracts_258_brand_pwa_icons.sql 2>&1); rc=$?
+printf '%s\n' "$out"
+if [ $rc -ne 0 ]; then
+  echo "CONTRACT258_FAIL"
+  exit 1
+fi
+echo "CONTRACT 258 ALL GREEN"
+
 echo "===== FINAL ====="
-echo "REPLAY_ALL_GREEN migrations=$ok_count + phase1_contracts PASS + phase2_contracts PASS + wp2_contracts PASS + wp4_contracts PASS + wp6_contracts PASS + wp7wp8_contracts PASS + ocr233_contracts PASS + contract256 PASS"
+echo "REPLAY_ALL_GREEN migrations=$ok_count + phase1_contracts PASS + phase2_contracts PASS + wp2_contracts PASS + wp4_contracts PASS + wp6_contracts PASS + wp7wp8_contracts PASS + ocr233_contracts PASS + contract256 PASS + contract258 PASS"

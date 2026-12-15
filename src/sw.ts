@@ -43,6 +43,7 @@ interface PushPayload {
   url?: string
   tag?: string
   notificationId?: string
+  icon?: string
 }
 
 /** Coerce an unknown push payload into a displayable shape (never trust the wire). */
@@ -58,6 +59,9 @@ function readPayload(event: PushEvent): PushPayload {
         url: typeof p.url === 'string' ? p.url : undefined,
         tag: typeof p.tag === 'string' ? p.tag : undefined,
         notificationId: typeof p.notificationId === 'string' ? p.notificationId : undefined,
+        // m258: push-send resolves the default brand's generated 192 icon
+        // server-side; full-colour logo belongs in `icon`, never in `badge`.
+        icon: typeof p.icon === 'string' && p.icon ? p.icon : undefined,
       }
     }
   } catch {
@@ -73,7 +77,7 @@ self.addEventListener('push', (event: PushEvent) => {
   // but not in lib.dom's NotificationOptions yet — cast so the browser still honours them.
   const options: NotificationOptions & { renotify?: boolean; vibrate?: number[]; requireInteraction?: boolean } = {
     body: payload.body || '',
-    icon: '/pwa-192x192.png',
+    icon: payload.icon || '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
     tag: payload.tag || 'bmb-notification',
     // An order number changes as the order progresses — each state is its own

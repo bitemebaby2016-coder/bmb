@@ -24,32 +24,36 @@ import { useCartStore } from '@/store/cartStore'
 import { normalizeCartParam, encodeLiveCartParam } from '@/lib/cartDeepLink'
 
 // ============================================
-// Global beforeinstallprompt capture — shared across all banner instances
-// One listener total; all PWA buttons share _promptRef
+// beforeinstallprompt capture — owned by the early inline script in
+// index.html (window.__bmbDeferredInstallPrompt). No module listener here
+// anymore: a second capture raced the first and could miss the event.
 // ============================================
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[]
-  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
-  prompt(): Promise<void>
-}
-const _promptRef = { value: null as BeforeInstallPromptEvent | null }
-
-if (typeof window !== 'undefined' && !(window as unknown as Record<string, unknown>)['bmb-pwa-listener-added']) {
-  ;(window as unknown as Record<string, unknown>)['bmb-pwa-listener-added'] = true
-  const _handler = (e: Event) => {
-    e.preventDefault()
-    _promptRef.value = e as unknown as BeforeInstallPromptEvent
-  }
-  window.addEventListener('beforeinstallprompt', _handler)
-}
-
-async function _triggerInstall(): Promise<void> {
-  const p = _promptRef.value
+function _triggerInstall(): void {
+  const p = typeof window !== 'undefined' ? window.__bmbDeferredInstallPrompt : null
   if (!p || typeof p.prompt !== 'function') return
   try {
-    await p.prompt()
-    _promptRef.value = null
+    void p.prompt()
+    window.__bmbDeferredInstallPrompt = null
   } catch { /* fall through */ }
+}
+
+/** ขั้นตอนติดตั้งแบบ manual ใช้ร่วมเว็บแบนเนอร์ (iOS Safari) — แหล่งข้อความเดียว */
+export function PwaInstallGuideSteps({ isIOS }: { isIOS: boolean }) {
+  if (isIOS) {
+    return (
+      <>
+        <li>แตะปุ่ม <b>แชร์ (ช่องสี่เหลี่ยมมีลูกศรขึ้น)</b></li>
+        <li>เลื่อนลง → เลือก <b>"เพิ่มบนหน้าจอโฮม"</b></li>
+        <li>แตะ <b>"เพิ่ม"</b></li>
+      </>
+    )
+  }
+  return (
+    <>
+      <li>แตะ <b>⋯ (สามจุดมุมบนขวา)</b></li>
+      <li>เลือก <b>"ติดตั้งแอปนี้"</b> หรือ <b>"เพิ่มในหน้าหลัก"</b></li>
+    </>
+  )
 }
 
 const CART_RESUME_KEY = 'bmb:cart-resume'
@@ -94,9 +98,9 @@ function PwaInstallButton({ canInstall }: { canInstall: boolean }) {
       <button
         type="button"
         className="bg-green-600 text-white font-bold px-4 py-2 rounded-lg shadow hover:bg-green-700 transition-colors"
-        onClick={() => {
+          onClick={() => {
           if (canInstall) {
-            void _triggerInstall()
+            _triggerInstall()
           } else {
             setShowGuide(true)
           }
@@ -109,18 +113,7 @@ function PwaInstallButton({ canInstall }: { canInstall: boolean }) {
         <div className="absolute bottom-0 left-0 right-0 bg-white border border-gray-200 rounded-t-xl p-3 shadow-xl z-50">
           <p className="font-semibold text-sm mb-2">ติดตั้ง Bite Me Baby เป็นแอป (PWA)</p>
           <ol className="list-decimal pl-5 text-xs space-y-1">
-            {isIOS ? (
-              <>
-                <li>แตะปุ่ม <b>แชร์ (ช่องสี่เหลี่ยมมีลูกศรขึ้น)</b></li>
-                <li>เลื่อนลง → เลือก <b>"เพิ่มบนหน้าจอโฮม"</b></li>
-                <li>แตะ <b>"เพิ่ม"</b></li>
-              </>
-            ) : (
-              <>
-                <li>แตะ <b>⋯ (สามจุดมุมบนขวา)</b></li>
-                <li>เลือก <b>"ติดตั้งแอปนี้"</b> หรือ <b>"เพิ่มในหน้าหลัก"</b></li>
-              </>
-            )}
+            <PwaInstallGuideSteps isIOS={isIOS} />
           </ol>
           <button
             type="button"

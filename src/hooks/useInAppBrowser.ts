@@ -6,13 +6,7 @@
 // เพิ่ม: PWA install prompt handling
 
 import { useEffect, useState, useCallback, useRef } from 'react'
-
-// Type for BeforeInstallPromptEvent (not in standard lib.dom.d.ts)
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[]
-  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
-  prompt(): Promise<void>
-}
+import type { DeferredInstallPromptLike } from '@/lib/pwaInstall'
 
 export type InAppPlatform = 'facebook' | 'line' | 'instagram' | 'other'
 
@@ -53,8 +47,11 @@ function detectPlatform(ua: string): InAppPlatform {
 export function useInAppBrowser() {
   const [isFB, setIsFB] = useState(false)
   const [dismissed, setDismissed] = useState(false)
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-  const installPromptRef = useRef<BeforeInstallPromptEvent | null>(null)
+  // m258/Phase5: capture เป็นของ early inline script (index.html) —
+  // hook นี้แค่ subscribe การเปลี่ยนผ่าน custom events (state จริง ไม่ใช่ ref อ่านตอน render)
+  const [installPrompt, setInstallPrompt] = useState<DeferredInstallPromptLike | null>(
+    () => (typeof window !== 'undefined' ? window.__bmbDeferredInstallPrompt ?? null : null),
+  )
 
   // lazy initializer: sync ก่อน effect ใด ๆ — Layout strip ?cart= หลัง fetch เสมอ
   // จึงการันตีว่าเห็น param ก่อนหาย (ใช้กำหนด "สิทธิ์แจ้ง" ของลิงก์ตะกร้าใหม่)
@@ -85,21 +82,15 @@ export function useInAppBrowser() {
       setDismissed(isDismissed())
     }
 
-    // PWA install prompt handling
-    const handleBeforeInstallPrompt = (e: BeforeInstallPromptEvent) => {
-      e.preventDefault()
-      installPromptRef.current = e
-      setInstallPrompt(e)
-    }
-    const handleAppInstalled = () => {
-      installPromptRef.current = null
-      setInstallPrompt(null)
-    }
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt as EventListener)
-    window.addEventListener('appinstalled', handleAppInstalled)
+    // PWA install prompt handling — subscribe from the early capture script
+    const syncPrompt = () => setInstallPrompt(window.__bmbDeferredInstallPrompt ?? null)
+    const handleAppInstalled = () => setInstallPrompt(null)
+    window.addEventListener('bmb:install-prompt', syncPrompt)
+    window.addEventListener('bmb:app-installed', handleAppInstalled)
+    syncPrompt()
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt as EventListener)
-      window.removeEventListener('appinstalled', handleAppInstalled)
+      window.removeEventListener('bmb:install-prompt', syncPrompt)
+      window.removeEventListener('bmb:app-installed', handleAppInstalled)
     }
   }, [])
 
@@ -136,13 +127,13 @@ export function useInAppBrowser() {
   }, [])
 
   const installApp = useCallback(async () => {
-    const prompt = installPromptRef.current
+    const prompt = typeof window !== 'undefined' ? window.__bmbDeferredInstallPrompt : null
     if (!prompt) return false
     try {
       await prompt.prompt()
       const result = await prompt.userChoice
       if (result.outcome === 'accepted') {
-        installPromptRef.current = null
+        window.__bmbDeferredInstallPrompt = null
         setInstallPrompt(null)
         return true
       }
@@ -152,5 +143,5 @@ export function useInAppBrowser() {
     }
   }, [])
 
-  return { isFB, dismissed, dismiss, openExternally, installPrompt: installPromptRef.current, installApp, canInstall: !!installPromptRef.current, platform }
+  return { isFB, dismissed, dismiss, openExternally, installPrompt, installApp, canInstall: installPrompt !== null, platform }
 }

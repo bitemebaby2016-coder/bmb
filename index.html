@@ -12,8 +12,25 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Bite Me Baby" />
-    <link rel="apple-touch-icon" href="/Head Logo.webp" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Early beforeinstallprompt capture (Phase 5): store the deferred prompt
+      // before the app bundle loads so no event is ever missed, then let the
+      // in-web install banner (PwaInstallBanner) own prompting. In FB/LINE/IG
+      // WebViews this event never fires (no SW by design in main.tsx).
+      window.__bmbDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__bmbDeferredInstallPrompt = e;
+        try { window.dispatchEvent(new CustomEvent('bmb:install-prompt')); } catch (err) {}
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__bmbDeferredInstallPrompt = null;
+        try { localStorage.setItem('bmb:pwa-installed', '1'); } catch (err) {}
+        try { window.dispatchEvent(new CustomEvent('bmb:app-installed')); } catch (err) {}
+      });
+    </script>
     <!-- Meta Domain Verification (facebook-domain-verification) -->
     <meta name="facebook-domain-verification" content="hb1g366z66y96vsxzmmyarkqk6a2ef" />
 

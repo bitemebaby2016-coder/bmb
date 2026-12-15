@@ -206,6 +206,8 @@
 - **Safe Area:** iOS notch/Android cutout (env-safe-area-inset)
 - **Offline:** SW precache 165 entries, offline-first
 - **Manifest:** `display: 'standalone'`, Apple PWA meta tags
+- **Brand icons (canonical ตั้งแต่ R209/m258, 2026-12-15):** ไอคอนติดตั้งมาจากชุด PNG ที่เจนจากโลโก้แบรนด์ค่าเริ่มต้นของ tenant (192 any / 512 any / 512 maskable 80% safe zone / apple-touch 180) เก็บ URL ใน `brands.logo_url_icon_192/_512/_512_maskable/logo_apple_touch_180` · แอดมินแก้โลโก้เองที่ `/admin/tenants?tab=brands` (อัปโหลด PNG/WebP ด้าน ≥192px, ห้าม SVG) โดยไม่ต้อง deploy ใหม่ · `/manifest.webmanifest` และ `/apple-touch-icon.png` เสิร์ฟจากเซิร์ฟเวอร์ (Pages Functions‑โดเมนหลัก / tenant-proxy Worker‑โดเมนลูกค้า) จากแบรนด์ค่าเริ่มต้น, ล้มเหลวทุกกรณีตกไปไฟล์นิ่งใน build (`public/pwa-*.png`, เจนจาก `Logo/Head Logo.png` ด้วย `scripts/generate-pwa-icons.mjs`), identity ของ manifest (`name/short_name/start_url/scope/display`) ห้ามเปลี่ยน ไม่งั้นแอปที่ติดตั้งแล้วแตกเป็นคนละตัว ·
+- **Install prompt (canonical R209):** banner ติดตั้งในเว็บเองเฉพาะเบราว์เซอร์จริง (Chromium: ต้องจับ `beforeinstallprompt` ได้ + ผู้ใช้แตะ/คลิกแล้ว · iOS Safari: guide แชร์→เพิ่มหน้าจอโฮมเมื่อใช้งาน ≥30 วิหรือ ≥2 หน้า) · ปิดแล้วซ่อน 14 วัน, ติดตั้งแล้วซ่อนถาวร, ไม่โชว์ใน standalone/in-app/admin/rider/auth/checkout/payment และไม่ทับ push-permission prompt · ใน FB/LINE/IG WebView ใช้ banner เดิม (คัดลอกลิงก์ไปเปิด Chrome) เพราะ WebView ไม่มี SW โดยตั้งใจ · ไอคอนหน้าจอโฮมที่ติดตั้งไปแล้วไม่เปลี่ยนเองตามโลโก้ใหม่ — ต้องถอนและติดตั้งใหม่ (ข้อจำกัดแพลตฟอร์ม)
 
 ### 4.5 Localization
 - **Primary:** Thai (th-TH)

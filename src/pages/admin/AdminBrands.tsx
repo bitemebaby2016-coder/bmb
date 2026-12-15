@@ -7,6 +7,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { MASCOT_BUCKET } from '@/lib/mascotService'
+import { generateBrandIconSet, type BrandIconSet } from '@/lib/brandIconGen'
+import { hydratePlatformConfigFromServer } from '@/lib/platformConfigBootstrap'
 import { showToast } from '@/components/ui/ToastContainer'
 // R21d backlog: โหลดแบรนด์ไม่สำเร็จต้องฟ้อง (ห้ามโชว์ "No brands found." ปลอม)
 import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
@@ -24,6 +26,11 @@ interface BrandRow {
   is_default: boolean
   is_published: boolean
   theme_tokens: any
+  // m258 generated PWA icon URLs (undefined until migration 258 is applied)
+  logo_url_icon_192?: string | null
+  logo_url_icon_512?: string | null
+  logo_url_icon_512_maskable?: string | null
+  logo_apple_touch_180?: string | null
   created_at: string
   updated_at: string
 }
@@ -47,9 +54,48 @@ export function AdminBrands() {
   const [formDataIsPublished, setFormDataIsPublished] = useState(true)
   const [logoUploading, setLogoUploading] = useState(false)
   const logoRef = useRef<HTMLInputElement>(null)
+  // m258: generated PWA icon set (from this session's upload) + previews
+  const [generatedUrls, setGeneratedUrls] = useState<Record<string, string> | null>(null)
+  const [iconPreviewUrls, setIconPreviewUrls] = useState<{ maskable?: string; icon512?: string }>({})
+  const [initialLogoUrl, setInitialLogoUrl] = useState('')
+  const [editingWasDefault, setEditingWasDefault] = useState(false)
+
+  /** อัปโหลดชุดไอคอน PWA ที่เจนแล้ว (192/512/maskable/apple-touch) ชื่อไฟล์เฉพาะต่อรอบเวลา
+      (ห้าม upsert ทับชื่อเดิม — cache ของ Chrome/iOS จะได้ bust ตาม URL ใหม่เอง) */
+  async function uploadIconSet(set: BrandIconSet): Promise<Record<string, string>> {
+    const ts = Date.now()
+    const parts: { column: string; blob: Blob; file: string }[] = [
+      { column: 'logo_url_icon_192', blob: set.icon192, file: `${ts}-192.png` },
+      { column: 'logo_url_icon_512', blob: set.icon512, file: `${ts}-512.png` },
+      { column: 'logo_url_icon_512_maskable', blob: set.icon512Maskable, file: `${ts}-512-maskable.png` },
+      { column: 'logo_apple_touch_180', blob: set.appleTouch180, file: `${ts}-apple-touch-180.png` },
+    ]
+    const out: Record<string, string> = {}
+    for (const p of parts) {
+      const path = `brand-logos/${formTenantId}/icons/${p.file}`
+      const { error } = await supabase.storage.from(MASCOT_BUCKET).upload(path, p.blob, {
+        contentType: 'image/png',
+        upsert: false,
+      })
+      if (error) throw new Error(`อัปโหลดไอคอน PWA ไม่สำเร็จ (${p.column}): ${error.message}`)
+      const { data: pub } = supabase.storage.from(MASCOT_BUCKET).getPublicUrl(path)
+      out[p.column] = pub.publicUrl
+    }
+    return out
+  }
+
+  function clearIconPreviews() {
+    setIconPreviewUrls((prev) => {
+      if (prev.maskable) URL.revokeObjectURL(prev.maskable)
+      if (prev.icon512) URL.revokeObjectURL(prev.icon512)
+      return {}
+    })
+  }
 
   /** อัปโหลดไฟล์โลโก้เข้าซีเกต Supabase Storage แล้วใส่ลิงก์รูปโดยตรงให้อัตโนมัติ
-      (กันแอดมินต้องมานั่งคัดลอก URL Dashboard ซึ่งไม่ใช่ลิงก์รูปภาพโดยตรง) */
+      (กันแอดมินต้องมานั่งคัดลอก URL Dashboard ซึ่งไม่ใช่ลิงก์รูปภาพโดยตรง)
+      + เจนชุดไอคอน PWA 192/512/maskable/apple-touch จากไฟล์เดียวกัน (m258)
+      ไฟล์ใช้ไม่ได้ (SVG/เล็กเกินไป) → โชว์เหตุผลภาษาไทยและไม่บันทึกอะไรเลย */
   async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -57,6 +103,7 @@ export function AdminBrands() {
     setLogoUploading(true)
     setLogoError('')
     try {
+      const iconSet = await generateBrandIconSet(file)
       const ext = file.name.split('.').pop() ?? 'webp'
       const path = `brand-logos/${formTenantId}/logo-${Date.now()}.${ext}`
       const { error: upErr } = await supabase.storage.from(MASCOT_BUCKET).upload(path, file, {
@@ -66,8 +113,15 @@ export function AdminBrands() {
       if (upErr) throw upErr
       const { data: pub } = supabase.storage.from(MASCOT_BUCKET).getPublicUrl(path)
       setFormLogoUrlIcon(pub.publicUrl)
+      const urls = await uploadIconSet(iconSet)
+      setGeneratedUrls(urls)
+      clearIconPreviews()
+      setIconPreviewUrls({
+        maskable: URL.createObjectURL(iconSet.icon512Maskable),
+        icon512: URL.createObjectURL(iconSet.icon512),
+      })
     } catch (err: any) {
-      setLogoError('อัปโหลดภาพโลโก้ไม่สำเร็จ: ' + (err?.message ?? String(err)))
+      setLogoError(err?.message ?? String(err))
     } finally {
       setLogoUploading(false)
       e.target.value = ''
@@ -110,14 +164,51 @@ export function AdminBrands() {
   // (หน้านี้ค้าง "กำลังโหลด..." กดปุ่ม/ฟอร์มไม่ตอบสนอง) → ต้องโหลดตอน mount
   useEffect(() => { void loadAll() }, [])
 
+  /** ชุดคอลัมน์ไอคอน PWA สำหรับ payload: คงชุดเดิม (skip) / ล้างทั้งหมด (clear)
+      / ชุดที่เพิ่งเจน (urls) — โลโก้ที่เปลี่ยนจากเดิมโดยไม่มีชุดเจนในเซสชันนี้
+      (เช่น วาง URL เอง) จะถูก fetch กลับมาเจนให้ตรงไฟล์ ไม่ปล่อย manifest ใช้ไอคอนเก่า */
+  async function resolveGeneratedColumns(): Promise<Record<string, string | null> | null> {
+    const url = formLogoUrlIcon.trim()
+    if (!url) {
+      return {
+        logo_url_icon_192: null, logo_url_icon_512: null,
+        logo_url_icon_512_maskable: null, logo_apple_touch_180: null,
+      }
+    }
+    if (generatedUrls) return generatedUrls
+    if (editingId && url === initialLogoUrl) return null // โลโก้เดิม ไม่แตะชุดไอคอนเดิม
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`โหลดรูปจากลิงก์ไม่ได้ (HTTP ${res.status})`)
+      const blob = await res.blob()
+      const set = await generateBrandIconSet(blob)
+      return await uploadIconSet(set)
+    } catch (err: any) {
+      throw new Error(
+        `เจนไอคอน PWA จากลิงก์โลโก้ไม่สำเร็จ: ${err?.message ?? String(err)} — กรุณาใช้ปุ่ม "อัปโหลดรูปโลโก้จากเครื่อง" แทนการวาง URL ครับ`,
+      )
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!isValidLogoUrl(formLogoUrlIcon)) {
       setLogoError('Logo URL ต้องเป็นลิงก์รูปภาพจริง (ขึ้นต้น https://) — ห้ามใช้ URL หน้า Supabase Dashboard')
       return
     }
+    if (formDataIsDefault && formDataStatus !== 'active') {
+      setLogoError('ตั้งเป็นแบรนด์ค่าเริ่มต้นได้เฉพาะสถานะ "ใช้งาน" — เปลี่ยนสถานะเป็นใช้งานก่อนครับ')
+      return
+    }
     setLogoError('')
-    const brandData = {
+    let generatedCols: Record<string, string | null> | null
+    try {
+      generatedCols = await resolveGeneratedColumns()
+    } catch (err: any) {
+      setLogoError(err.message || String(err))
+      return
+    }
+    const brandData: Record<string, any> = {
       name: formName.trim(),
       slug: formName.trim().toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-'),
       display_name: formDisplayName || formName.trim(),
@@ -126,24 +217,62 @@ export function AdminBrands() {
       logo_url_icon: formLogoUrlIcon.trim() || null,
       tenant_id: formTenantId,
       status: formDataStatus,
-      is_default: formDataIsDefault,
+      // is_default ตั้งผ่าน tenant_set_default_brand RPC เท่านั้น (m258: ถอนตัวอื่นใน tenant
+      // + ตั้ง tenants.default_brand_id ใน tx เดียว) — ห้ามเขียนตรง ไม่งั้นชน partial unique index
+      is_default: false,
       is_published: formDataIsPublished,
       theme_tokens: JSON.parse(JSON.stringify({
         primary_color: '#FF5E1E', secondary_color: '#FBBF24', accent_color: '#92400E',
         bg_base: '#FFF7ED', surface_color: '#FFFFFF', text_base: '#1C1917',
         font_display: 'Nunito', font_body: 'Quicksand'
-      }))
+      })),
+      ...(generatedCols ?? {}),
     }
+    const isColumnMissing = (m: string) =>
+      /logo_url_icon_192|logo_url_icon_512|logo_apple_touch_180/.test(m) && /column|does not exist|42703/i.test(m)
     try {
+      let brandId = editingId ?? ''
+      let usedFallback = false
       if (editingId) {
-        const { error } = await supabase.from('brands').update(brandData).eq('id', editingId)
+        let { error } = await supabase.from('brands').update(brandData).eq('id', editingId)
+        if (error && generatedCols && isColumnMissing(error.message ?? '')) {
+          // คอลัมน์ไอคอนยังไม่มีใน DB (migration 258 ยังไม่ apply) — บันทึกส่วนอื่นต่อแล้วเตือนชัด
+          const stripped = { ...brandData }
+          delete stripped.logo_url_icon_192; delete stripped.logo_url_icon_512
+          delete stripped.logo_url_icon_512_maskable; delete stripped.logo_apple_touch_180
+          ;({ error } = await supabase.from('brands').update(stripped).eq('id', editingId))
+          usedFallback = !error
+        }
         if (error) throw error
         showToast('อัปเดตแบรนด์แล้ว', 'success')
       } else {
         const id = `brand-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-        const { error } = await supabase.from('brands').insert({ ...brandData, id })
+        let { error } = await supabase.from('brands').insert({ ...brandData, id })
+        if (error && generatedCols && isColumnMissing(error.message ?? '')) {
+          const stripped = { ...brandData }
+          delete stripped.logo_url_icon_192; delete stripped.logo_url_icon_512
+          delete stripped.logo_url_icon_512_maskable; delete stripped.logo_apple_touch_180
+          ;({ error } = await supabase.from('brands').insert({ ...stripped, id }))
+          usedFallback = !error
+        }
         if (error) throw error
+        brandId = id
         showToast('สร้างแบรนด์แล้ว', 'success')
+      }
+      if (formDataIsDefault && brandId) {
+        const { error: rpcErr } = await supabase.rpc('tenant_set_default_brand', {
+          p_tenant_id: formTenantId,
+          p_brand_id: brandId,
+        })
+        if (rpcErr) {
+          showToast(`บันทึกข้อมูลแบรนด์แล้ว แต่ตั้งเป็นค่าเริ่มต้นไม่สำเร็จ: ${rpcErr.message}`, 'error')
+        } else {
+          // ให้โลโก้หัวเว็บ/favicon ในเครื่องนี้เปลี่ยนทันทีโดยไม่ต้อง hard-reload
+          void hydratePlatformConfigFromServer()
+        }
+      }
+      if (usedFallback) {
+        showToast('บันทึกแล้ว — เซ็ตไอคอน PWA ยังไม่เข้าสู่ระบบจนกว่า migration 258 จะถูก apply (รัน supabase db push)', 'error')
       }
       resetForm(); await loadAll()
     } catch (err: any) {
@@ -157,6 +286,8 @@ export function AdminBrands() {
     setFormName(''); setFormDisplayName(''); setFormTagline(''); setFormDescription('')
     setFormLogoUrlIcon(''); setFormTenantId('tenant-bmb-001')
     setLogoError('')
+    setGeneratedUrls(null); clearIconPreviews()
+    setInitialLogoUrl(''); setEditingWasDefault(false)
     setFormDataStatus('active'); setFormDataIsDefault(false); setFormDataIsPublished(true)
   }
 
@@ -164,6 +295,9 @@ export function AdminBrands() {
     setEditingId(b.id); setFormName(b.name); setFormDisplayName(b.display_name)
     setFormTagline(b.tagline); setFormDescription(b.description)
     setFormLogoUrlIcon(b.logo_url_icon); setFormTenantId(b.tenant_id!)
+    setInitialLogoUrl(b.logo_url_icon ?? '')
+    setEditingWasDefault(b.is_default)
+    setGeneratedUrls(null); clearIconPreviews()
     setFormDataStatus(b.status); setFormDataIsDefault(b.is_default); setFormDataIsPublished(b.is_published)
     setShowForm(true)
   }
@@ -194,6 +328,9 @@ export function AdminBrands() {
           <div key={b.id} className="card"><div className="flex items-start justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-2">
+                {b.logo_url_icon_512_maskable && (
+                  <img src={b.logo_url_icon_512_maskable} alt="" className="w-8 h-8 rounded-full border border-brand-border object-cover shrink-0" />
+                )}
                 <span className="font-bold text-lg">{b.display_name}</span>
                 <span className={`px-2 py-0.5 rounded-full text-xs ${b.status==='active'?'bg-green-100 text-green-800':b.status==='suspended'?'bg-red-100 text-red-800':'bg-gray-100'}`}>{b.status}</span>
                 {b.is_published ? <span className="px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-800">เผยแพร่แล้ว</span> : <span className="px-2 py-0.5 rounded-full text-xs bg-yellow-100 text-yellow-800">ยังไม่เผยแพร่</span>}
@@ -232,7 +369,7 @@ export function AdminBrands() {
                   <label className="block text-sm font-medium mb-1 shrink-0">Logo URL Icon</label>
                   <button
                     type="button"
-                    onClick={() => { setFormLogoUrlIcon(''); setLogoError('') }}
+                    onClick={() => { setFormLogoUrlIcon(''); setLogoError(''); setGeneratedUrls(null); clearIconPreviews() }}
                     disabled={!formLogoUrlIcon}
                     className="btn btn-outline btn-xs shrink-0"
                   >
@@ -242,7 +379,7 @@ export function AdminBrands() {
                 <input
                   type="url"
                   value={formLogoUrlIcon}
-                  onChange={(e) => { setFormLogoUrlIcon(e.target.value); setLogoError('') }}
+                  onChange={(e) => { setFormLogoUrlIcon(e.target.value); setLogoError(''); setGeneratedUrls(null); clearIconPreviews() }}
                   className="input w-full"
                   placeholder="https://cdn.example.com/logo.png"
                 />
@@ -269,6 +406,23 @@ export function AdminBrands() {
                     className="w-24 h-24 object-cover rounded-lg border border-brand-border"
                     onError={(e) => { (e.target as HTMLImageElement).src = ''; setLogoError('ไม่สามารถโหลดภาพจากลิงก์นี้ได้ — ตรวจสอบว่าเป็นลิงก์รูปภาพโดยตรง') }}
                   />
+                )}
+                {iconPreviewUrls.maskable && (
+                  <div className="flex items-center gap-3" data-testid="brand-icon-previews">
+                    <img src={iconPreviewUrls.maskable} alt="ตัวอย่างไอคอนติดตั้งแบบ maskable" data-testid="brand-icon-preview-maskable" className="w-16 h-16 rounded-full border border-brand-border object-cover" />
+                    <img src={iconPreviewUrls.icon512} alt="ตัวอย่างไอคอนติดตั้ง 512" data-testid="brand-icon-preview-512" className="w-16 h-16 rounded-lg border border-brand-border object-cover" />
+                    <p className="text-xs text-brand-muted">ตัวอย่างไอคอนหน้าจอโฮมที่จะใช้ติดตั้งจริง (วงกลม = พื้นที่ปลอดภัยของ Android)</p>
+                  </div>
+                )}
+                {editingId && !editingWasDefault && !formDataIsDefault && formLogoUrlIcon.trim() && (
+                  <p data-testid="brand-logo-not-default-warning" className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2">
+                    แบรนด์นี้ยังไม่ใช่ “ค่าเริ่มต้น” — โลโก้นี้จะมีผลกับหน้าเว็บจริงและไอคอนติดตั้ง PWA ก็ต่อเมื่อติ๊ก “แบรนด์ค่าเริ่มต้น” ด้านล่างด้วยครับ
+                  </p>
+                )}
+                {formDataIsDefault && (
+                  <p data-testid="brand-logo-default-note" className="text-xs rounded-lg bg-green-50 border border-green-200 text-green-800 px-3 py-2">
+                    แบรนด์นี้จะเป็นโลโก้หัวเว็บและไอคอนติดตั้ง PWA ที่ใช้จริงทันทีหลังบันทึก (เครื่องที่ติดตั้งไว้แล้วต้องถอนและติดตั้งใหม่เพื่อเห็นไอคอนใหม่)
+                  </p>
                 )}
               </div>
               <div><label className="block text-sm font-medium mb-1">Tenant *</label>

@@ -16,6 +16,7 @@
 
 import { getBusinessSettings } from './bmbAdminApi_settings'
 import { supabase } from './supabase'
+import { resolveTenantByHostname, DEFAULT_TENANT_ID } from './hostnameTenant'
 import {
   usePlatformConfigStore,
   DEFAULT_PLATFORM_CONFIG,
@@ -111,15 +112,42 @@ export function mapServerConfigToOverrides(
   return overrides
 }
 
+const BRAND_SELECT = 'display_name, name, tenant_id, logo_url_icon, theme_tokens'
+
+/** m258: default brand ของ tenant นี้เท่านั้น (เดิม query is_default ทั่วระบบแบบ maybeSingle
+ *  พังเงียบเมื่อมี default เกินหนึ่งแถว) — order+limit(1) ทนทานเสมอ ไม่มีแถว = null จริง
+ *  fallback: tenants.default_brand_id ชี้ไปแบรนด์ไหน เอาตัวนั้น (ตรรกะเดียวกับ manifest endpoint) */
+async function fetchDefaultBrand(tenantId: string): Promise<Record<string, any> | null> {
+  const byFlag = await supabase
+    .from('brands').select(BRAND_SELECT)
+    .eq('is_default', true).eq('tenant_id', tenantId)
+    .order('created_at', { ascending: true }).limit(1)
+  if (byFlag.error) {
+    console.error('[platformConfigBootstrap] default brand query failed:', byFlag.error.message)
+    return null
+  }
+  if (byFlag.data && byFlag.data.length > 0) return byFlag.data[0] as Record<string, any>
+  const tenantRes = await supabase.from('tenants').select('default_brand_id').eq('id', tenantId).limit(1)
+  const pointer = tenantRes.data?.[0]?.default_brand_id as string | null | undefined
+  if (!pointer) return null
+  const byId = await supabase.from('brands').select(BRAND_SELECT).eq('id', pointer).limit(1)
+  if (byId.error) {
+    console.error('[platformConfigBootstrap] brand by pointer failed:', byId.error.message)
+    return null
+  }
+  return (byId.data?.[0] as Record<string, any> | undefined) ?? null
+}
+
 /** ยิงตอน boot (main.tsx) — ดึงค่าปกครองจาก server แล้วทับ config store. */
 export async function hydratePlatformConfigFromServer(): Promise<void> {
   try {
-    const [settings, brandRes, branchRes] = await Promise.all([
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : ''
+    const tenantId = (await resolveTenantByHostname(hostname)) ?? DEFAULT_TENANT_ID
+    const [settings, brand, branchRes] = await Promise.all([
       getBusinessSettings(),
-      supabase.from('brands').select('display_name, name, tenant_id, logo_url_icon, theme_tokens').eq('is_default', true).maybeSingle(),
+      fetchDefaultBrand(tenantId),
       supabase.from('branches').select('service_radius_km').eq('is_default', true).eq('status', 'active').maybeSingle(),
     ])
-    const brand = brandRes.error ? null : brandRes.data
     const branch = branchRes.error ? null : branchRes.data
     const overrides = mapServerConfigToOverrides(settings, brand, branch)
     const store = usePlatformConfigStore.getState()
@@ -136,7 +164,8 @@ export async function hydratePlatformConfigFromServer(): Promise<void> {
       store.setTenant(overrides.tenantId, identity)
     }
     if (hasDelivery) store.setDeliveryOverrides(overrides.delivery!)
-  } catch {
-    // เงียบ — bootstrap fallback ยังใช้งานได้
+  } catch (err) {
+    // fallback ยังใช้งานได้ แต่ห้ามเงียบ — error นี้เคยกลืน brand ทั้งก้อนจนโลโก้ไม่เปลี่ยน
+    console.error('[platformConfigBootstrap] hydrate failed, using bootstrap fallback:', err)
   }
 }

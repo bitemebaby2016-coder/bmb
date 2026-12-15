@@ -193,6 +193,23 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (targets.length === 0) return json({ ok: true, sent: 0, skipped: 'no_subscriptions' })
 
+  // m258: notification icon follows the default brand's generated 192 icon
+  // (server-derived, never from the request body). Missing column/pre-258
+  // DB simply yields null and the SW falls back to the static asset.
+  let brandIcon: string | null = null
+  try {
+    const { data: brandRow } = await supabase
+      .from('brands')
+      .select('logo_url_icon_192')
+      .eq('is_default', true)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    brandIcon = (brandRow as { logo_url_icon_192?: string | null } | null)?.logo_url_icon_192 ?? null
+  } catch {
+    brandIcon = null
+  }
+
   // 3) send to each device; a dead endpoint is pruned, a transient one is counted
   const payload = JSON.stringify({
     title,
@@ -200,6 +217,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     url: body.url || '/notifications',
     tag: body.tag || 'bmb-notification',
     notificationId: body.notificationId || null,
+    icon: brandIcon || undefined,
   })
 
   let sent = 0

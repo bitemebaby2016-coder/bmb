@@ -12,6 +12,7 @@ import { SeoHelmet, TrackOrderSeo, ReviewDetailSeo, PaymentSeo } from './compone
 import { getHomeMeta, getShopMeta, getMenuMeta, getCartMeta, getCheckoutMeta, getOrdersMeta, getNotificationsMeta, getReviewsMeta, getAboutMeta, getFaqMeta, getBlogMeta, getContactMeta, getPrivacyMeta, getTermsMeta, getPromotionsMeta, getRewardsMeta, getVoteMeta, getRandomMenuMeta, getShareMeta, getViralMeta, getProfileMeta, getAdminMeta, getLoginMeta, getResetPasswordMeta, getTrackIndexMeta, getTalkToBiteMeta, getVoiceDemoMeta, getRiderMeta } from './lib/seo'
 import { BrandProvider } from './components/BrandProvider'
 import { RuntimeBrandIcons } from './components/RuntimeBrandIcons'
+import { PwaInstallBanner } from './components/PwaInstallBanner'
 import { subscribeSeoSettings, getSeoSettingsVersion } from './lib/seoSettings'
 import { subscribeSocialLinks, getSocialVersion } from './lib/socialLinks'
 import { useAdminTenantContextStore } from './lib/adminTenantContext'
@@ -232,6 +233,8 @@ export default function App() {
         <AuthSessionSync />
         {/* R137: ไอคอนแท็บ/apple-touch/PWA ตามโลโก้แอดมิน (แทน "B" สีส้ม) */}
         <RuntimeBrandIcons />
+        {/* Phase 5: in-web PWA install banner (real browsers; self-hides per gates) */}
+        <PwaInstallBanner />
         {/* SEO Helmet — per-page meta tags */}
         <Routes>
         <Route path="/" element={<SeoHelmet seo={getHomeMeta()} />} />

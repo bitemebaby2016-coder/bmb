@@ -12,11 +12,26 @@
 //   Cloudflare dashboard ชี้เข้า worker นี้ (ขั้น Owner — บันทึกใน changelog)
 // ============================================
 
+import {
+  buildPwaManifest,
+  resolveBrandIcons,
+  PWA_MANIFEST_CACHE_CONTROL,
+} from '../../../src/lib/pwaManifest'
+
 export interface Env {
   ORIGIN: string
   DEFAULT_TENANT_ID: string
   SUPABASE_URL?: string
   SUPABASE_SERVICE_ROLE_KEY?: string
+  SUPABASE_ANON_KEY?: string
+}
+
+const DEFAULT_SUPABASE_URL = 'https://ivkdfognyiwjcmrhcnwz.supabase.co'
+
+async function fetchJson(url: string, headers: Record<string, string>): Promise<unknown> {
+  const res = await fetch(url, { headers })
+  if (!res.ok) throw new Error(`PostgREST ${res.status}`)
+  return res.json()
 }
 
 function normalizeHost(host: string): string {
@@ -48,6 +63,52 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const incoming = new URL(request.url)
     const tenantId = (await lookupTenant(incoming.hostname, env)) || env.DEFAULT_TENANT_ID
+
+    // PWA brand assets (m258): serve this tenant's manifest/apple-touch from
+    // the default brand's generated icons. On any miss, manifest falls back
+    // to the static identity inside buildPwaManifest; apple-touch falls
+    // through to the normal origin proxy (Pages Function/static asset).
+    if (request.method === 'GET' && incoming.pathname === '/manifest.webmanifest') {
+      const apiKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY
+      const icons = apiKey
+        ? await resolveBrandIcons({
+            fetchJson,
+            supabaseUrl: env.SUPABASE_URL || DEFAULT_SUPABASE_URL,
+            apiKey,
+            tenantId,
+          })
+        : null
+      return new Response(JSON.stringify(buildPwaManifest(icons)), {
+        headers: {
+          'Content-Type': 'application/manifest+json',
+          'Cache-Control': PWA_MANIFEST_CACHE_CONTROL,
+          'X-BMB-Tenant-Id': tenantId,
+        },
+      })
+    }
+    if (request.method === 'GET' && incoming.pathname === '/apple-touch-icon.png') {
+      const apiKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY
+      const icons = apiKey
+        ? await resolveBrandIcons({
+            fetchJson,
+            supabaseUrl: env.SUPABASE_URL || DEFAULT_SUPABASE_URL,
+            apiKey,
+            tenantId,
+          })
+        : null
+      if (icons?.appleTouch180) {
+        const upstream = await fetch(icons.appleTouch180)
+        if (upstream.ok) {
+          return new Response(upstream.body, {
+            headers: {
+              'Content-Type': 'image/png',
+              'Cache-Control': PWA_MANIFEST_CACHE_CONTROL,
+              'X-BMB-Tenant-Id': tenantId,
+            },
+          })
+        }
+      }
+    }
 
     const target = new URL(request.url)
     const originUrl = new URL(env.ORIGIN)
