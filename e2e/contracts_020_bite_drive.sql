@@ -59,6 +59,10 @@ BEGIN
   -- W-2: เดิม assert ค่าตายตัว 25/45 (พิกัดกรุงเทพฯ + 8 กม.) — ปัจจุบัน (a) fixture ใช้พิกัดครัว
   --   (เดิมห่าง ~212 กม. → SELF_DELIVERY_EXCEEDS_5KM_LIMIT) (b) รัศมี self_delivery = 5 กม.
   --   (delivery_policy) (c) มีโซนทับซ้อนจาก 112 (0-3 = 35 · 3-6 = 55) → ทดสอบแบบอิงโซนจริง
+  -- R209 fix (2026-12-15): migration 257 (R208) เปลี่ยนรัศมี self_delivery เริ่มต้น 5 → 3.5 กม.
+  --   (tier: ≤รัศมีร้าน = self_delivery · เกินรัศมี..≤10 กม. = third_party_rider) ทำให้ probe เดิม
+  --   "4 กม. self_delivery" ต้อง RAISE SELF_DELIVERY_EXCEEDS_* (CI แดงตั้งแต่ 2026-12-14) →
+  --   เปลี่ยน probe ในรัศมีเป็น 2 กม. และ assert การ raise ที่ 4 กม. เป็นพฤติกรรมสเปกใหม่โดยตรง
   v_fee := public.compute_delivery_fee(12.615659, 102.098063, 'self_delivery', 1, NULL, NULL);
   IF v_fee IS NULL OR v_fee <= 0
      OR v_fee NOT IN (SELECT z.fee FROM public.delivery_zones z
@@ -67,13 +71,24 @@ BEGIN
   END IF;
   RAISE NOTICE 'near-kitchen (0 km) fee = %', v_fee;
 
-  v_fee := public.compute_delivery_fee(NULL, NULL, 'self_delivery', 1, 4, NULL);
+  v_fee := public.compute_delivery_fee(NULL, NULL, 'self_delivery', 1, 2, NULL);
   IF v_fee IS NULL OR v_fee <= 0
      OR v_fee NOT IN (SELECT z.fee FROM public.delivery_zones z
-                       WHERE z.is_active AND 4 >= z.min_distance_km AND 4 < z.max_distance_km) THEN
-    RAISE EXCEPTION 'FAIL 4km fee not from covering zone: %', v_fee;
+                       WHERE z.is_active AND 2 >= z.min_distance_km AND 2 < z.max_distance_km) THEN
+    RAISE EXCEPTION 'FAIL 2km fee not from covering zone: %', v_fee;
   END IF;
-  RAISE NOTICE '4 km fee = %', v_fee;
+  RAISE NOTICE '2 km fee = %', v_fee;
+
+  -- R209: 257 tier rule — self_delivery เกินรัศมีร้าน (เริ่มต้น 3.5 กม.) ต้องถูกปฏิเสธ
+  BEGIN
+    v_fee := public.compute_delivery_fee(NULL, NULL, 'self_delivery', 1, 4, NULL);
+    RAISE EXCEPTION 'FAIL 4km self_delivery should exceed radius';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE '%SELF_DELIVERY_EXCEEDS%' THEN
+      RAISE EXCEPTION 'FAIL 4km self_delivery wrong error: %', SQLERRM;
+    END IF;
+  END;
+  RAISE NOTICE '4 km self_delivery correctly rejected beyond 3.5 km radius (257)';
 
   -- 2) DEL-02: driver login (identity = JWT + drivers row ที่ admin provisioning ไว้)
   v_result := public.driver_login('QA Rider');

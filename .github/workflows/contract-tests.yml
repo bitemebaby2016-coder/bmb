@@ -197,6 +197,18 @@ jobs:
             exit 1
           fi
 
+      - name: Contract 258 — brand PWA icons + single-default authority (258-260, transaction ROLLBACK)
+        run: |
+          set +e
+          out=$(psql -v ON_ERROR_STOP=1 -f e2e/contracts_258_brand_pwa_icons.sql 2>&1); rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            msg=$(printf '%s\n' "$out" | grep -m1 'ERROR:' || echo "rc=$rc")
+            echo "::error file=e2e/contracts_258_brand_pwa_icons.sql::$msg"
+            exit 1
+          fi
+          echo "Contract 258 OK — generated icon columns + single-default RPC (258-260) hold"
+
       - name: Apply migration 124 — idempotency (isolated only, NOT production)
         run: |
           set +e
