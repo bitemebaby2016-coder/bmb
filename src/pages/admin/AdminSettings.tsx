@@ -45,7 +45,11 @@ export function AdminSettings() {
   const [showJson, setShowJson] = useState(false)
   const [jsonKey, setJsonKey] = useState('')
   const [jsonValue, setJsonValue] = useState('')
-  const [branchHours, setBranchHours] = useState<any>(null)
+  // UXSWEEP P0-3: ข้อความดิบในช่อง JSON เวลาเปิด-ปิด + ข้อความผิดพลาด (เดิม textarea ผูก JSON.stringify
+  // ของ state ตรง ๆ และกลืน parse error เงียบ ๆ ทำให้ทุกคีย์สโตรกที่ยังไม่สมบูรณ์เด้งกลับหาย)
+  // parse จริงเฉพาะตอนบันทึก (handleBranchSave) จากข้อความนี้เท่านั้น — ไม่มี state object ค้างเก่า
+  const [branchHoursText, setBranchHoursText] = useState('')
+  const [branchHoursError, setBranchHoursError] = useState<string | null>(null)
   const [branchRadius, setBranchRadius] = useState<number>(0)
   const [branchConfigLoaded, setBranchConfigLoaded] = useState(false)
   const [searchParams] = useSearchParams()
@@ -66,7 +70,7 @@ export function AdminSettings() {
         .order('is_default', { ascending: false })
       const defaultBranch = (branches || []).find((b: any) => b.is_default) || branches?.[0]
       if (defaultBranch) {
-        setBranchHours(defaultBranch.operating_hours || {})
+        setBranchHoursText(JSON.stringify(defaultBranch.operating_hours || {}, null, 2))
         setBranchRadius(defaultBranch.service_radius_km ?? 0)
       }
       setBranchConfigLoaded(true)
@@ -127,6 +131,16 @@ export function AdminSettings() {
   }
 
   async function handleBranchSave() {
+    // UXSWEEP P0-3: บันทึกจากข้อความจริงในช่องเสมอ — JSON ไม่สมบูรณ์ห้ามบันทึกค่าค้างเก่าเงียบ ๆ
+    let parsedHours: unknown
+    try {
+      parsedHours = JSON.parse(branchHoursText)
+    } catch {
+      setBranchHoursError('JSON ยังไม่สมบูรณ์ — แก้เวลาเปิด-ปิดให้เป็น JSON ที่ถูกต้องก่อนบันทึก')
+      showToast('บันทึกไม่สำเร็จ: เวลาเปิด-ปิด (JSON) ยังไม่สมบูรณ์', 'error')
+      return
+    }
+    setBranchHoursError(null)
     const { data: branches } = await supabase
       .from('branches')
       .select('id')
@@ -139,7 +153,7 @@ export function AdminSettings() {
     }
     const { error } = await supabase
       .from('branches')
-      .update({ service_radius_km: branchRadius, operating_hours: branchHours, updated_at: new Date().toISOString() })
+      .update({ service_radius_km: branchRadius, operating_hours: parsedHours, updated_at: new Date().toISOString() })
       .eq('id', defaultBranch.id)
     const ok = !error
     showToast(ok ? 'บันทึกตั้งค่าสาขาแล้ว' : 'บันทึกไม่สำเร็จ', ok ? 'success' : 'error')
@@ -433,7 +447,17 @@ export function AdminSettings() {
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">เวลาเปิด-ปิด (JSON)</span>
-            <textarea className="input font-mono text-xs min-h-[100px]" value={JSON.stringify(branchHours, null, 2)} onChange={(e) => { try { setBranchHours(JSON.parse(e.target.value)) } catch {} }} placeholder='{"mon":{"open":"08:00","close":"22:00"},"tue":...}' />
+            <textarea className="input font-mono text-xs min-h-[100px]" data-testid="branch-hours-textarea" aria-invalid={!!branchHoursError} value={branchHoursText} onChange={(e) => {
+              const text = e.target.value
+              setBranchHoursText(text)
+              try {
+                JSON.parse(text)
+                setBranchHoursError(null)
+              } catch {
+                setBranchHoursError('JSON ยังไม่สมบูรณ์ — แก้ให้ครบก่อนบันทึก (ค่าที่พิมพ์ค้างจะไม่ถูกบันทึก)')
+              }
+            }} placeholder='{"mon":{"open":"08:00","close":"22:00"},"tue":...}' />
+            {branchHoursError && <p className="text-sm text-red-600" role="alert" data-testid="branch-hours-error">{branchHoursError}</p>}
           </label>
         </div>
         <button className="btn btn-primary btn-sm" onClick={handleBranchSave} disabled={!branchConfigLoaded} data-testid="save-branch-config">
