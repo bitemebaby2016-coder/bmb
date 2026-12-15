@@ -36,7 +36,7 @@ export function BranchSwitcher() {
       <select
         value={activeBranchId || ''}
         onChange={(e) => setActiveBranchId(e.target.value || null)}
-        className="bg-transparent border border-brand-border rounded px-2 py-1 text-xs font-medium text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-accent cursor-pointer min-w-[80px]"
+        className="bg-transparent border border-brand-border rounded px-2 py-1 min-h-[44px] text-xs font-medium text-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-accent cursor-pointer min-w-[80px]"
         aria-label="เลือกสาขา"
       >
         <option value="">ทุกสาขา</option>

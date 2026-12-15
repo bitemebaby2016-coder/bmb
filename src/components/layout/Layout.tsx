@@ -31,8 +31,28 @@ interface LayoutProps {
 
 export function Layout({ children, hideBottomNav = false, activeSection = 'home' }: LayoutProps) {
   const [headerHidden, setHeaderHidden] = useState(false)
-  const [lastScrollY, setLastScrollY] = useState(0)
+  // UXSWEEP P1-1: header เป็น sticky + ยุบด้วย negative margin ตามความสูงจริง (วัดด้วย ResizeObserver)
+  // แทน translate เดิมที่ทิ้งแถบว่างค้างไว้ใน layout · lastY เก็บใน ref ไม่ใช่ state
+  // (เดิม effect depend [lastScrollY] → ถอด/ต่อ scroll listener ทุกครั้งที่เลื่อน)
+  const lastScrollRef = useRef(0)
+  const headerWrapRef = useRef<HTMLDivElement>(null)
+  const [headerH, setHeaderH] = useState(0)
   const mainRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const el = headerWrapRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    // วัดความสูงของ Header ตัวใน (คงที่แม้ wrapper ยุบเป็น 0 แล้ว) — วัด wrapper ตรง ๆ
+    // จะอ่านได้ 0 ตอนยุบแล้วเปิดไม่กลับ
+    const measure = () => {
+      const inner = el.firstElementChild as HTMLElement | null
+      setHeaderH(inner?.offsetHeight || el.offsetHeight)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const location = useLocation()
   const navigate = useNavigate()
   // [QR-to-Cart] รายการรอยืนยันสแกนซ้ำ (Owner: ถามก่อน +qty ห้ามบวกเงียบ)
@@ -45,6 +65,9 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   const showBottomNav = !hideBottomNav && !isAdminArea
   // Mascot + chat bubble แสดงหลังเข้าร้าน — ซ่อนบนหน้า login/register
   const isLoginArea = location.pathname === '/login' || location.pathname === '/register'
+  // UXSWEEP P1-2: ห้ามมาสคอตลอยทับพื้นที่ทำงานปฏิบัติการ — เดิมโชว์ทุกหน้านอกจากสองหน้า auth
+  // ทำให้บับเบิ้ล/ปุ่มลอย (z-95) ทับ drawer แอดมิน (z-50) และปุ่มกดงานของไรเดอร์
+  const isOpsArea = isAdminArea || location.pathname.startsWith('/rider')
 
   // [G&R 154] Deep-link แชร์: `/?ref=CODE` → เก็บโค้ดแนะนำเพื่อนเข้าตะกร้า (ครั้งเดียว
   // ตอนเข้าหน้า) แล้ว strip พารามิเตอร์ออกจาก address bar — ใช้ได้ทุก path
@@ -379,37 +402,38 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
     showToast('ยกเลิกการเพิ่มรายการจาก QR แล้ว — ตะกร้าไม่เปลี่ยนแปลง', 'info')
   }
 
-  // Header hide-on-scroll — listen on the ACTUAL scroll container (`main` has
-  // overflow-y-auto, so window.scrollY never moves on long pages) → this makes
-  // the behavior work again without changing any page's scroll architecture.
+  // Header hide-on-scroll — UXSWEEP P1-1: ตัวเลื่อนจริงคือ window (Layout ไม่มี
+  // definite-height ancestor ให้ <main> overflow-y-auto เลื่อนได้จริง · เดิม listener
+  // ผูกแค่ <main> ซึ่ง scrollTop ไม่เคยขยับ ฟีเจอร์นี้จึงไม่ทำงานมาตลอด) → ฟังทั้ง window
+  // และ <main> (เผื่อโมเดล definite-height ในอนาคต) ใช้ค่า max ของทั้งคู่
   useEffect(() => {
     const el = mainRef.current
-    if (!el) return
     let ticking = false
 
     const handleScroll = () => {
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const currentScrollY = el.scrollTop
-          const threshold = 100
-
-          // Hide header when scrolling down
-          if (currentScrollY > lastScrollY && currentScrollY > threshold) {
-            setHeaderHidden(true)
-          } else {
-            setHeaderHidden(false)
-          }
-
-          setLastScrollY(currentScrollY)
-          ticking = false
-        })
-        ticking = true
-      }
+      if (ticking) return
+      ticking = true
+      window.requestAnimationFrame(() => {
+        ticking = false
+        const y = Math.max(el?.scrollTop ?? 0, typeof window !== 'undefined' ? window.scrollY : 0)
+        const threshold = 100
+        // Hide header when scrolling down past threshold; show again on scroll up
+        if (y > lastScrollRef.current && y > threshold) {
+          setHeaderHidden(true)
+        } else if (y < lastScrollRef.current) {
+          setHeaderHidden(false)
+        }
+        lastScrollRef.current = y
+      })
     }
 
-    el.addEventListener('scroll', handleScroll, { passive: true })
-    return () => el.removeEventListener('scroll', handleScroll)
-  }, [lastScrollY])
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    el?.addEventListener('scroll', handleScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      el?.removeEventListener('scroll', handleScroll)
+    }
+  }, [])
 
   // R12 (Owner 2026-10-27): ทุกหน้าขึ้นจากด้านบนเส เว้นแต่ติดเงื่อนไข deep-link —
   // `#hash` ที่มี element จริงบนหน้า = ลิ้งไป section นั้น (ความลึกใช้ได้จริง) ·
@@ -436,16 +460,19 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
       {/* Site background layer — Stage C: z-0 fixed, pointer-events none,
           content/overlays below stay above it via the relative z-10 wrapper */}
       <BackgroundLayer />
-      <div className={`relative z-10 flex flex-col flex-1 min-h-0${showBottomNav ? '' : ' nav-visible'}`}>
-        {/* Header - hidden when scrolling down */}
-        <div className={`transition-transform duration-300 ${headerHidden ? '-translate-y-full' : 'translate-y-0'} relative z-50`}>
+      {/* UXSWEEP P1-1: nav-visible ต้องติดเมื่อ BottomNav แสดง (เดิมกลับด้าน: ติดตอนไม่มี BottomNav
+          ทำให้ padding ท้าย Footer ไม่เคยทำงานบนหน้า public และบรรทัดลิขสิทธิ์จมหายหลัง BottomNav) */}
+      <div className={`relative z-10 flex flex-col flex-1 min-h-0${showBottomNav ? ' nav-visible' : ''}`}>
+        {/* Header: sticky ปักบนจอ + ยุบเมื่อเลื่อนลงด้วยการยุบความสูง wrapper เป็น 0
+            (พิสูจน์ runtime: negative margin บน sticky ถูก sticky constraint ดึงกลับขอบบนเสมอ
+            และ translate เดิมทิ้งแถบว่างค้างใน layout — ยุบ height + overflow-hidden คือทางที่ทำงานจริง) */}
+        <div ref={headerWrapRef} className="sticky top-0 z-50 overflow-hidden transition-[height] duration-300" style={{ height: headerHidden && headerH > 0 ? 0 : undefined }}>
           <Header />
         </div>
 
-        {/* Main content - scroll window, not main.
-            D02: bottom clearance = measured BottomNav + StickyCartBar heights
-            (set as --bmb-bottom-nav-h / --bmb-sticky-h), so content can always
-            scroll fully above both fixed bars on any viewport/safe-area. */}
+        {/* Main content — window เป็นตัวเลื่อนจริงวันนี้ (ดู scrollTo.ts)
+            D02 clearance อยู่ท้าย Footer ผ่านกฎ .nav-visible > footer (index.css)
+            = measured BottomNav + StickyCartBar heights (--bmb-bottom-nav-h / --bmb-sticky-h) */}
         <main ref={mainRef} className="flex-1 min-h-0 overflow-y-auto main-scroll">
           {children}
         </main>
@@ -467,8 +494,8 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
           />
         )}
         <OrderModeNoticeModal />
-        {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register */}
-        {!isLoginArea && <BiteMascot activeSection={activeSection} />}
+        {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register/พื้นที่ปฏิบัติการ (admin/rider) */}
+        {!isLoginArea && !isOpsArea && <BiteMascot activeSection={activeSection} />}
       </div>
     </div>
   )

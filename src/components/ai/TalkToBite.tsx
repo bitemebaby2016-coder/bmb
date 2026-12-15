@@ -1067,7 +1067,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           <button
             type="button"
             onClick={handleCycleTheme}
-            className="w-9 h-9 rounded-full border border-brand-border text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors"
+            className="w-11 h-11 rounded-full border border-brand-border text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors"
             aria-label={`เปลี่ยนธีม (ปัจจุบัน: ${THEME_LABELS[theme]})`}
             title={`ธีมปัจจุบัน: ${THEME_LABELS[theme]} — แตะเพื่อเปลี่ยน`}
             data-testid="ttb-theme-toggle"
@@ -1192,7 +1192,7 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           <button
             type="button"
             onClick={handleCycleTheme}
-            className="w-8 h-8 rounded-full border border-brand-border text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors text-sm"
+            className="w-11 h-11 rounded-full border border-brand-border text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors text-sm"
             aria-label={`เปลี่ยนธีม (ปัจจุบัน: ${THEME_LABELS[theme]})`}
             title={`ธีม: ${THEME_LABELS[theme]}`}
             data-testid="ttb-theme-toggle-2"

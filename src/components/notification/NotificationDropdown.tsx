@@ -125,7 +125,7 @@ export function NotificationDropdown() {
       {/* Bell Button */}
       <button
         onClick={() => setOpen(!open)}
-        className="relative w-10 h-10 rounded-full bg-brand-bg hover:bg-brand-warm transition-colors flex items-center justify-center"
+        className="relative w-11 h-11 rounded-full bg-brand-bg hover:bg-brand-warm transition-colors flex items-center justify-center"
       >
         <span className="text-xl">🔔</span>
         {visibleUnreadCount > 0 && (
@@ -139,7 +139,10 @@ export function NotificationDropdown() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-12 w-80 max-h-96 overflow-y-auto bg-brand-surface rounded-xl shadow-2xl border border-brand-border z-50">
+          {/* UXSWEEP P1-3: เดิม absolute right-0 w-80 ยึดกับปุ่มกระดิ่งซึ่งอยู่ห่างขอบขวาจอ ~130px
+              บนมือถือ 360px แผงจึงล้นซ้ายจอและถูก body overflow-x:clip ตัดทิ้ง → จอแคบใช้ fixed
+              เต็มความกว้างจอลบขอบ 12px ใต้ header เสมอ, จอ ≥sm กลับเป็น dropdown ชิดขวาเดิม */}
+          <div className="fixed inset-x-3 top-[4.25rem] max-h-[70dvh] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-80 sm:max-h-96 overflow-y-auto bg-brand-surface rounded-xl shadow-2xl border border-brand-border z-50">
             {/* Header */}
             <div className="sticky top-0 bg-brand-surface border-b border-brand-border p-4 flex items-center justify-between gap-2 rounded-t-xl">
               <h3 className="font-bold text-brand-accent">การแจ้งเตือน ({visibleUnreadCount} อันอ่าน)</h3>
@@ -150,11 +153,11 @@ export function NotificationDropdown() {
                   title={soundOn ? 'ปิดเสียงแจ้งเตือน' : 'เปิดเสียงแจ้งเตือน'}
                   aria-pressed={soundOn}
                   data-testid="notif-sound-toggle"
-                  className={`text-xs px-2 py-1 rounded-full border transition-colors ${soundOn ? 'border-brand-primary text-brand-primary bg-brand-primary/10' : 'border-brand-border text-brand-muted'}`}
+                  className={`text-xs px-3 min-h-[44px] rounded-full border transition-colors ${soundOn ? 'border-brand-primary text-brand-primary bg-brand-primary/10' : 'border-brand-border text-brand-muted'}`}
                 >
                   {soundOn ? '🔊 เสียง' : '🔇 เงียบ'}
                 </button>
-                <button onClick={() => void handleMarkAllRead()} className="text-xs text-brand-primary hover:underline">
+                <button onClick={() => void handleMarkAllRead()} className="text-xs text-brand-primary hover:underline min-h-[44px] px-2 inline-flex items-center">
                   อ่านทั้งหมดแล้ว ✓
                 </button>
               </div>

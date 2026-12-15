@@ -113,7 +113,8 @@ export function PushPermissionPrompt() {
       data-testid="push-permission-prompt"
       role="dialog"
       aria-label="ขอสิทธิ์การแจ้งเตือน"
-      className="fixed left-1/2 -translate-x-1/2 bottom-24 z-[70] w-[min(92vw,400px)]"
+      className="fixed left-1/2 -translate-x-1/2 z-[70] w-[min(92vw,400px)]"
+      style={{ bottom: 'calc(var(--bmb-bottom-nav-h, 0px) + var(--bmb-sticky-h, 0px) + 16px)' }}
     >
       <div
         className="rounded-[28px] p-4 flex gap-3 items-center border-[3px] border-white"
@@ -143,7 +144,7 @@ export function PushPermissionPrompt() {
               onClick={accept}
               disabled={busy}
               data-testid="push-permission-accept"
-              className="btn btn-primary btn-sm flex-1 !min-h-0 py-1.5 text-[13px] disabled:opacity-60"
+              className="btn btn-primary btn-sm flex-1 text-[13px] disabled:opacity-60"
             >
               {busy ? 'กำลังเปิด…' : 'เปิดการแจ้งเตือน'}
             </button>
@@ -151,7 +152,7 @@ export function PushPermissionPrompt() {
               type="button"
               onClick={later}
               data-testid="push-permission-later"
-              className="btn btn-outline btn-sm !min-h-0 py-1.5 text-[13px] bg-white/70"
+              className="btn btn-outline btn-sm text-[13px] bg-white/70"
             >
               ไว้ทีหลัง
             </button>

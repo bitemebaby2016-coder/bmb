@@ -6,10 +6,12 @@
 // - หน้าแรกเลื่อนไป section เป้าหมาย (ถ้ามีจริง) ไม่งั้น = ด้านบนของหน้า
 // - แท็บ/ลิงก์ที่เปลี่ยน query บนหน้าเดิม (?) = Layout scroll-to-top (pathname+search)
 // - จิ้มลิงก์ที่เป็นหน้าปัจจุบันอยู่แล้ว (ไม่มีการ navigate) = ต้องเลื่อนขึ้นบนเอง
-// scroll window จริง = <main> (overflow-y-auto) ไม่ใช่ window — ดู Layout.tsx
+// UXSWEEP P1-1 (2026-12-15): ตัวเลื่อนจริงวันนี้คือ window — Layout ไม่มี definite-height
+// ancestor (root เป็น min-h-screen) ทำให้ <main class="overflow-y-auto"> โตตามเนื้อหา
+// และไม่เคยเลื่อนเอง · scrollMainToTop จึงเลื่อนทั้ง <main> และ window ให้ทำงานใต้โมเดลใดก็ได้
 // ============================================
 
-/** scroller จริงของแอป = <main> (fallback: window สำหรับ environment ที่ยังไม่มี Layout) */
+/** scroller ใน Layout = <main> (เลื่อนควบคู่ window เสมอ ดู scrollMainToTop) */
 export function getMainScroller(): HTMLElement | null {
   if (typeof document === 'undefined') return null
   return document.querySelector('main')
@@ -21,12 +23,15 @@ export function getMainScroller(): HTMLElement | null {
  */
 export function scrollMainToTop(): void {
   const el = getMainScroller()
-  if (!el) {
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top: 0 })
-    return
+  if (el) {
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0 })
+    else el.scrollTop = 0
   }
-  if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0 })
-  else el.scrollTop = 0
+  // UXSWEEP P1-1: เลื่อน window ด้วยเสมอ — เป็นตัวเลื่อนจริงของแอปวันนี้ ไม่งั้นจิ้มลิงก์
+  // หน้าเดิมจาก BottomNav/Header/Footer แล้วนิ่งสนิท (ผิดเกณฑ์ L-3 "จิ้มแล้วต้องเลื่อน")
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    try { window.scrollTo({ top: 0 }) } catch { /* สภาพแวดล้อมพิเศษ (jsdom บางตัว) — <main> ดูแลไปก่อน */ }
+  }
 }
 
 /**

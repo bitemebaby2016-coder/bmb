@@ -43,7 +43,7 @@ export function AmbientMusicToggle() {
       aria-pressed={state.playing}
       aria-label={state.playing ? 'หยุดเพลงบรรเลง' : 'เปิดเพลงบรรเลง'}
       title={state.playing ? 'หยุดเพลง' : emptyBucket ? 'ไม่มีเพลงใน bucket — โปรดอัปโหลดในแอดมิน' : 'เปิดเพลงบรรเลง'}
-      className={`w-9 h-9 rounded-full flex items-center justify-center text-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary ${
+      className={`w-11 h-11 rounded-full flex items-center justify-center text-lg transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary ${
         state.playing
           ? 'bg-brand-primary text-white'
           : emptyBucket

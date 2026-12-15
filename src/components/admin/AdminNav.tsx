@@ -40,7 +40,7 @@ function NavItem({
       onClick={onNavigate}
       title={collapsed ? label : undefined}
       aria-current={active ? 'page' : undefined}
-      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary ${
+      className={`flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-xl text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary ${
         active
           ? 'bg-brand-primary text-white shadow-sm'
           : 'text-brand-muted hover:text-brand-primary hover:bg-brand-bg'
@@ -157,7 +157,7 @@ export function AdminNav({ children }: { children?: ReactNode }) {
             onClick={toggleCollapsed}
             aria-expanded={!collapsed}
             aria-label={collapsed ? 'ขยายเมนูด้านข้าง' : 'ย่อเมนูด้านข้าง'}
-            className="p-1.5 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary"
+            className="p-1.5 w-11 h-11 flex items-center justify-center shrink-0 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary"
             data-testid="admin-sidebar-collapse"
           >
             <span aria-hidden="true">{collapsed ? '▶' : '◀'}</span>
@@ -213,7 +213,7 @@ export function AdminNav({ children }: { children?: ReactNode }) {
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="ปิดเมนูแอดมิน"
-                className="p-1.5 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary"
+                className="p-1.5 w-11 h-11 flex items-center justify-center shrink-0 rounded-lg text-brand-muted hover:text-brand-primary hover:bg-brand-bg transition-colors focus-visible:outline-2 focus-visible:outline-brand-primary"
                 data-testid="admin-drawer-close"
               >
                 ✕

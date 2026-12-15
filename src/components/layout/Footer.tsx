@@ -157,7 +157,7 @@ export function Footer() {
               href={social.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-10 h-10 rounded-full bg-brand-bg flex items-center justify-center text-xl hover:bg-brand-primary hover:text-white transition-all"
+              className="w-11 h-11 rounded-full bg-brand-bg flex items-center justify-center text-xl hover:bg-brand-primary hover:text-white transition-all"
               aria-label={social.label}
             >
               {/* R34 (Owner): โลโก้จริงจาก public/ (Facebook/LINE) — ไม่มีรูป = ใช้ emoji เดิม */}

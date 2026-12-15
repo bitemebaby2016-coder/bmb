@@ -68,7 +68,7 @@ export function PwaInstallBanner() {
   return (
     <div
       className="fixed inset-x-0 bottom-0 z-40 pointer-events-none"
-      style={{ paddingBottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
+      style={{ paddingBottom: 'calc(var(--bmb-bottom-nav-h, 0px) + var(--bmb-sticky-h, 0px) + 16px)' }}
     >
       <div className="mx-auto w-[min(94vw,430px)] px-3">
         <section
