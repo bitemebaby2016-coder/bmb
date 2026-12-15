@@ -31,7 +31,7 @@ Before doing ANY project work:
 17. After Attempt 2 fails: STOP and produce the Mandatory Halt Report.
 18. After meaningful work, update **ALL affected canonical docs** per **Mandatory Documentation Synchronization Protocol** (BMB_AI_WORKING_STATE.md §0):
    - `docs/BMB_MASTER_STATUS.md` — latest verified state
-   - `docs/BMB_WORK_QUEUE.md` — remove completed, retain unfinished, record live tests
+   - `docs/BMB_WORK_QUEUE.md` — remove completed, retain unfinished, record live tests. **ก่อนเพิ่มบล็อกใหม่ต้องค้นรหัส+ชื่อเรื่องใน WORK_QUEUE และ CHANGELOG ก่อน — มีเรื่องเดียวกันให้แก้บล็อกเดิม ห้ามสร้างคู่ซ้ำ และต้องรัน `node scripts/workQueueGuard.cjs` ให้ผ่านก่อนปิดงาน (ตัวตรวจอยู่ใน `npm run lint` อัตโนมัติ: รหัสซ้ำ/บล็อกขาดช่องบังคับ/งานปิดค้างในคิว/สารบัญไม่ตรงบล็อก จะเด้งแดงทันที)**
    - `docs/BMB_CHANGELOG.md` — append development record
    - `docs/BMB_AI_WORKING_STATE.md` — when architecture/rules/context changes
    - `docs/BMB_MASTER_PRODUCT_SPEC.md` — ONLY when Owner explicitly approves requirement change

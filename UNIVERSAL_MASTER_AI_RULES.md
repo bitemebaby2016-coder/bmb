@@ -311,6 +311,11 @@ SECTION 4: TASK & WORK-STATE MANAGEMENT (Mandatory Atomic Tracking)
     - Before creating a task, check whether an equivalent task already exists.
     - If an existing task covers the same objective, update that task instead.
     - Do not create duplicate implementation tracks.
+    - โปรเจกต์นี้บังคับข้อนี้ด้วยสคริปต์ตรวจเอกสาร ไม่ใช่พึ่งการอ่านกฎอย่างเดียว: งานค้างอยู่ใน
+      `docs/BMB_WORK_QUEUE.md` บล็อกเดียวต่อหนึ่งเรื่อง (มีสารบัญกำกับ) และตัวตรวจ
+      `scripts/workQueueGuard.cjs` (รันใน `npm run lint` / CI) จะเด้งแดงเมื่อรหัสงานซ้ำ
+      บล็อกขาดช่องบังคับ หรือสารบัญไม่ตรงบล็อกจริง — ห้ามปิดงาน/จบ session ขณะตัวตรวจแดง
+      และห้ามสร้างไฟล์คิวงานคู่ขนานแยกตามบทบาท (งานข้ามฝั่งต้องอยู่บล็อกเดียวในไฟล์หลัก)
 
 4.4 TASK STATES
     Use only:
