@@ -36,7 +36,7 @@ import type { Product, ProductCategory } from '@/types'
 /** ชุดภาพโพสต์สูงสุด (เดิม AdminMarketing MAX_POST_IMAGES — ย้ายมาแหล่งเดียวที่ panel นี้) */
 export const MAX_POST_IMAGES = 5
 
-type AiAlbumItem = { name: string; url: string; path: string; kind: string; disabled: boolean }
+type AiAlbumItem = { name: string; url: string; path: string; kind: string; disabled: boolean; created_at?: string | null }
 type GenStatus = { phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents }
 
 export interface ImageStudioPanelProps {
@@ -152,7 +152,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   const [aiAlbum, setAiAlbum] = useState<AiAlbumItem[]>([])
   const [aiAlbumTab, setAiAlbumTab] = useState<'all' | 'menu' | 'studio' | 'promo' | 'festival' | 'disabled' | 'legacy'>('all')
   const [albumLoading, setAlbumLoading] = useState(false)
-  const loadAiAlbum = useCallback(async () => {
+      const loadAiAlbum = useCallback(async () => {
     setAlbumLoading(true)
     try {
       const s = supabase.storage.from('bmb-images')
@@ -166,17 +166,37 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
           if (error || !data) continue
           for (const f of data) {
             if (!f.name || f.name.startsWith('.')) continue
-            const p = `${dir}/${f.name}`
-            out.push({ name: f.name, path: p, kind, disabled, url: s.getPublicUrl(p).data.publicUrl })
+            // R202: เก็บ created_at จากรายการเพื่อใช้เรียงลำดับข้ามประเภท
+            const item: AiAlbumItem = {
+              name: f.name,
+              path: `${dir}/${f.name}`,
+              kind,
+              disabled,
+              url: s.getPublicUrl(`${dir}/${f.name}`).data.publicUrl,
+              created_at: f.created_at,
+            }
+            out.push(item)
           }
         }
       }
+      // R202: เรียงภาพทั้งหมดตามวันที่เจนล่าสุด (รวมทุก kind)
+      out.sort((a, b) => {
+        const aDate = new Date(a.created_at ?? 0).getTime()
+        const bDate = new Date(b.created_at ?? 0).getTime()
+        return bDate - aDate
+      })
       const { data: root } = await s.list('ai-generated', { limit: 60, sortBy: { column: 'created_at', order: 'desc' } })
       for (const f of root || []) {
         if (!f.name || f.name.startsWith('.') || f.id == null) continue
         const p = `ai-generated/${f.name}`
-        out.push({ name: f.name, path: p, kind: 'legacy', disabled: false, url: s.getPublicUrl(p).data.publicUrl })
+        out.push({ name: f.name, path: p, kind: 'legacy', disabled: false, url: s.getPublicUrl(p).data.publicUrl, created_at: f.created_at })
       }
+      // รี-sort ทั้งชุดหลังจากเพิ่มรูปlegacy เข้าไป
+      out.sort((a, b) => {
+        const aDate = new Date(a.created_at ?? 0).getTime()
+        const bDate = new Date(b.created_at ?? 0).getTime()
+        return bDate - aDate
+      })
       setAiAlbum(out)
     } catch { /* เงียบ — list ไม่ได้ = โชว์ข้อความว่ายังไม่มีภาพ */ }
     finally { setAlbumLoading(false) }
@@ -947,7 +967,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
                   data-testid={`mk-ai-item-${a.name}`}
                 >
                   <div className="relative">
-                    <img src={a.url} alt={a.name} className="w-full h-20 object-cover" />
+                    <img src={a.url} alt="ภาพที่ AI สร้าง" className="w-full h-20 object-cover" />
+                    {a.disabled && (
+                      <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
+                        <span className="text-white text-[10px] font-bold bg-black/60 px-1 rounded">ไม่ผ่านเงื่อนไข</span>
+                      </div>
+                    )}
                     {isSelected && albumPickMode === 'toggle' && (
                       <div className="absolute inset-0 bg-black/30 flex items-center justify-center pointer-events-none">
                         <span className="text-white text-xl font-bold">✓</span>

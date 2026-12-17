@@ -170,12 +170,13 @@ export async function applyBrandWatermark(srcUrl: string, kind: string, mascotCh
     if (!ctx) return srcUrl
     ctx.drawImage(img, 0, 0)
     const minSide = Math.min(w, h)
-    const pad = Math.round(minSide * 0.03)
+    // เพิ่มระยะห่างจากขอบภาพเป็น 5% กันมาสคอตชิดขอบเกินไป (R203)
+    const pad = Math.round(minSide * 0.05)
     const pillH = Math.round(minSide * 0.13)
     const pillW = Math.round(pillH * 4.6)
     // R184: มุมลายน้ำเลือกได้ (กันทับเนื้อหาป้าย) — ค่าเริ่มต้นเดิมล่างขวา
     const px = position.endsWith('left') ? pad : w - pad - pillW
-    const py = position.startsWith('top') ? pad : h - pad - pillH
+    const py = position.startsWith('top') ? pad + pillH * 0.4 : h - pad - pillH * 1.4
     ctx.save()
     ctx.globalAlpha = 0.88
     ctx.fillStyle = '#FFFFFF'
