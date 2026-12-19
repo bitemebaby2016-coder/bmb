@@ -1468,6 +1468,10 @@ export interface FloatingAdItem {
   image?: string
   order: number
   enabled: boolean
+  /** R215: ขนาดมาสคอตประกอบบนรูป (% ของความสูงช่องรูป 12–80) — ไม่ระบุ = 46% เดิม */
+  mascotSizePct?: number
+  /** R215: ตำแหน่งมาสคอต 0=ขวาล่าง 1=ซ้ายล่าง 2=ขวาบน 3=ซ้ายบน — ไม่ระบุ = สลับตามลำดับโพสเดิม */
+  mascotPos?: number
 }
 
 export interface FloatingAdConfig {

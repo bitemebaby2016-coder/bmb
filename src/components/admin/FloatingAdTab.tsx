@@ -311,6 +311,15 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     setEditingItem((prev) => (prev ? { ...prev, [field]: value } : null))
   }, [editingItem])
 
+  // R215: ช่องตัวเลขมาสคอต (ขนาด/ตำแหน่ง) — เว้นว่าง = ค่าอัตโนมัติเดิม (undefined)
+  const handleEditMascotNumber = useCallback((field: 'mascotSizePct' | 'mascotPos', raw: string) => {
+    if (!editingItem) return
+    const trimmed = raw.trim()
+    const n = trimmed === '' ? NaN : Math.trunc(Number(trimmed))
+    const value = Number.isFinite(n) ? n : undefined
+    setEditingItem((prev) => (prev ? { ...prev, [field]: value } : null))
+  }, [editingItem])
+
   // R205 เฟส F: Preview ใช้ resolver ตัวเดียวกับหน้าร้าน (เดิมประกอบจาก config.items ล้วน
   // → เห็นการ์ดใน Preview ทั้งที่หน้าร้านไม่แสดงเพราะยังไม่อนุมัติ/โปรปิด/หมดช่วงเวลา)
   // FIX React #310: hook ต้องเรียกก่อน early return… ด้านล่าง — เดิม useMemo นี้อยู่หลัง
@@ -341,6 +350,8 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
     href: c.href,
     coupon: c.coupon,
     mascot: c.mascot,
+    mascotSizePct: c.mascotSizePct,
+    mascotPos: c.mascotPos,
   }))
   const liveCardIds = new Set(resolvedLive.map((c) => c.id))
   const cardIdOf = (item: FloatingAdItem) =>
@@ -633,6 +644,39 @@ export function FloatingAdTab({ load }: FloatingAdTabProps) {
                   className="w-full px-3 py-2 border border-brand-border rounded text-sm text-brand-text bg-brand-surface"
                   placeholder="ใช้รูปต้นฉบับ"
                 />
+              </div>
+              {/* R215 (Owner): มาสคอตที่ประกอบบนรูป — กำหนดขนาด/ตำแหน่งให้พอดีกับภาพที่เจนต่อการ์ด */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm text-brand-text mb-1">ขนาดมาสคอตบนรูป (%)</label>
+                  <input
+                    type="number"
+                    min={12}
+                    max={80}
+                    value={editingItem.mascotSizePct ?? ''}
+                    onChange={(e) => handleEditMascotNumber('mascotSizePct', e.target.value)}
+                    className="w-full px-3 py-2 border border-brand-border rounded text-sm text-brand-text bg-brand-surface"
+                    placeholder="46 = ค่าเดิม"
+                    data-testid="floating-edit-mascot-size"
+                  />
+                  <p className="text-[11px] text-brand-muted mt-1">12–80 · เว้นว่าง = 46% เดิม</p>
+                </div>
+                <div>
+                  <label className="block text-sm text-brand-text mb-1">ตำแหน่งมาสคอต</label>
+                  <select
+                    value={editingItem.mascotPos ?? ''}
+                    onChange={(e) => handleEditMascotNumber('mascotPos', e.target.value)}
+                    className="w-full px-3 py-2 border border-brand-border rounded text-sm text-brand-text bg-brand-surface"
+                    data-testid="floating-edit-mascot-pos"
+                  >
+                    <option value="">สลับอัตโนมัติ (เดิม)</option>
+                    <option value="0">ขวาล่าง</option>
+                    <option value="1">ซ้ายล่าง</option>
+                    <option value="2">ขวาบน</option>
+                    <option value="3">ซ้ายบน</option>
+                  </select>
+                  <p className="text-[11px] text-brand-muted mt-1">ปกติสลับมุมตามลำดับการ์ด — เลือกตรึงมุมได้</p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <input

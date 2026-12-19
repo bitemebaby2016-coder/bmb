@@ -32,6 +32,10 @@ export interface ResolvedFloatingAd {
   coupon?: string
   href: string
   mascot?: string
+  /** R215: ขนาดมาสคอตประกอบบนรูป (% ความสูงช่องรูป) — undefined = 46% เดิม */
+  mascotSizePct?: number
+  /** R215: ตำแหน่งมาสคอต 0-3 — undefined = สลับตามลำดับโพสเดิม */
+  mascotPos?: number
 }
 
 export interface ResolveFloatingAdArgs {
@@ -64,10 +68,41 @@ function prefixOf(type: FloatingAdSourceType): string {
           : 'post'
 }
 
-/** R143: ลิงก์ปลายทางของการ์ดภาพ AI — รูปเมนู/สตูดิโอ → เมนู, ที่เหลือ (โปร/เทศกาล/รูต) → โปรโมชั่น */
+/** R215: ลิงก์ปลายทางของการ์ดภาพ AI — รูปเมนู/สตูดิโอ → เมนู, ที่เหลือ (โปร/เทศกาล/รูต) → โปรโมชั่น */
 function aiHref(idOrPath: string): string {
   const p = String(idOrPath || '')
   return p.includes('/menu/') || p.includes('/studio/') ? '/menu' : '/promotions'
+}
+
+/** R215 (Owner: โฟลตติ้งภาพเจนห้ามโชว์ชื่อไฟล์): ชื่อไฟล์ภาพ (wm-xxx.webp / gen-xxx.png)
+ *  ที่แอดมินยังไม่ตั้งหัวข้อเอง ต้องไม่ถูกใช้เป็นหัวข้อการ์ดลูกค้า — คืน '' ให้การ์ดใช้หัวข้อเริ่มต้น
+ *  (หัวข้อที่แอดมินตั้งเองจริง ๆ คงอยู่เหมือนเดิม) */
+export function cleanAiAdTitle(rawTitle: string | undefined, fileName: string): string {
+  const t = String(rawTitle ?? '').trim()
+  if (!t) return ''
+  if (t === String(fileName || '').trim()) return ''
+  if (/\.(png|jpe?g|webp|avif|gif|svg)$/i.test(t) && !/\s/.test(t)) return ''
+  return t
+}
+
+/** R215 (Owner: มาสคอตประกอบต้องพอดีกับภาพเจน) — pure: บีบขนาดมาสคอตเป็น % ความสูงช่องรูป (12–80)
+ *  ค่าไม่ถูกต้อง/ไม่ระบุ = null → ใช้ขนาดเดิม 46% จาก CSS */
+export function clampMascotSizePct(value: unknown): number | null {
+  const n = Math.trunc(Number(value))
+  if (!Number.isFinite(n)) return null
+  return Math.min(80, Math.max(12, n))
+}
+
+/** R215 (Owner: กดลิงก์จากโฟลตติ้งภาพเจนต้องเห็นตามที่แสดง + ครบทุกใบ): pure — กรองภาพเจน
+ *  หมวดที่การ์ดลอยลิงก์เข้าหน้าโปรโมชั่น (promo/festival + ไฟล์ชั้นรูต) — ไม่รวมเมนู/สตูดิโอ
+ *  (อยู่ /menu) และไม่รวม _disabled · คงลำดับใหม่→เก่าของคลัง */
+export function promoAiBannerFiles<T extends { path?: string }>(files: T[] | null | undefined): T[] {
+  return (files || []).filter((f) => {
+    const p = String(f?.path || '')
+    if (!p || p.includes('_disabled')) return false
+    if (p.startsWith('ai-generated/promo/') || p.startsWith('ai-generated/festival/')) return true
+    return /^ai-generated\/[^/]+\.(png|jpe?g|webp|avif|gif)$/i.test(p)
+  })
 }
 
 function inDateRange(start?: string | null, end?: string | null, todayKey?: string): boolean {
@@ -117,6 +152,8 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
         coupon: p.code ?? undefined,
         href: p.code ? `/menu?coupon=${encodeURIComponent(p.code)}` : '/menu',
         mascot: p.banner_mascot ?? undefined,
+        mascotSizePct: item.mascotSizePct,
+        mascotPos: item.mascotPos,
       })
       continue
     }
@@ -132,6 +169,8 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
         description: item.description ?? String(p.description || ''),
         image: item.image ?? p.image_url ?? undefined,
         href: `/menu?product=${encodeURIComponent(String(p.id))}`,
+        mascotSizePct: item.mascotSizePct,
+        mascotPos: item.mascotPos,
       })
       continue
     }
@@ -143,10 +182,13 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
       out.push({
         id,
         sourceType: 'menu',
-        title: item.title ?? String(m.name || 'เมนูแนะนำ'),
+        // R215: หัวข้อจากแอดมินเท่านั้น — ชื่อไฟล์เจนห้ามโชว์ (ใช้ 'เมนูแนะนำ')
+        title: cleanAiAdTitle(item.title, m.name) || 'เมนูแนะนำ',
         description: item.description ?? '',
         image: item.image ?? m.url,
         href: '/menu',
+        mascotSizePct: item.mascotSizePct,
+        mascotPos: item.mascotPos,
       })
       continue
     }
@@ -158,10 +200,13 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
       out.push({
         id,
         sourceType: 'ai',
-        title: item.title ?? String(a.name || 'ภาพ AI'),
+        // R215 (Owner): โฟลตติ้งภาพเจนห้ามโชว์ชื่อไฟล์ — ว่าง = การ์ดใช้หัวข้อเริ่มต้น
+        title: cleanAiAdTitle(item.title, a.name),
         description: item.description ?? '',
         image: item.image ?? a.url,
         href: aiHref(String(item.id)),
+        mascotSizePct: item.mascotSizePct,
+        mascotPos: item.mascotPos,
       })
       continue
     }
@@ -177,6 +222,8 @@ export function resolveFloatingAdCards(args: ResolveFloatingAdArgs): ResolvedFlo
       description: item.description ?? String(p.body || ''),
       image: item.image ?? (Array.isArray(p.image_urls) && p.image_urls.length > 0 ? p.image_urls[0] : undefined),
       href: '/promotions',
+      mascotSizePct: item.mascotSizePct,
+      mascotPos: item.mascotPos,
     })
   }
 

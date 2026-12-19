@@ -4,6 +4,22 @@
 
 ---
 
+## R215 — 2026-12-19 — โฟลตติ้งภาพเจนสะอาดตา (ไม่ชี้ชื่อไฟล์/ไม่ป้าย "ภาพ AI") + มาสคอตประกอบกำหนดขนาด/ตำแหน่งได้ + หน้าโปรโมชั่นเห็นภาพครบทุกใบ
+
+- **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY (ไม่มี migration/EF — config JSONB เดิม) · LIVE_TEST_PENDING (WORK_QUEUE R215 — ทดสอบบนเว็บจริงตามสั่ง Owner)
+- **สั่งงาน (Owner จากหน้าเว็บจริง biteme-baby.com/shop 3 ข้อ):** (1) โฟลตติ้งที่มีภาพเจน — ไม่ต้องแสดงชื่อภาพที่เจน (wm-…webp / gen-…png) และป้าย "ภาพ AI" (2) มาสคอตที่ประกอบตอนเจน — เพิ่มกำหนดขนาดและตำแหน่งให้เหมาะสมกับภาพที่เจน (3) กดลิงก์ไปต้องเห็นตามที่แสดง + ที่มีทั้งหมด พร้อมให้ใช้ได้
+- **แก้:**
+  - **① ซ่อนชื่อไฟล์+ป้าย AI (การ์ดลูกค้า):** ใหม่ `cleanAiAdTitle()` ใน `floatingAdResolver.ts` — หัวข้อการ์ดที่เป็นชื่อไฟล์ภาพเจน (config เก่าที่ bake ชื่อไฟล์ไว้ด้วย) ถูกตัดออก การ์ดใช้หัวข้อเริ่มต้น "โปรโมชั่นพิเศษจาก Bite Me Baby" (ai) / "เมนูแนะนำ" (menu) · หัวข้อที่แอดมินตั้งเองคงอยู่เหมือนเดิม · ป้ายประเภท "ภาพ AI" บนการ์ดถูกยกเลิก (badge เรนเดอร์เมื่อมีป้ายเท่านั้น — ป้ายอื่น โปรโมชั่น/กิจกรรม/เมนูแนะนำ คงเดิม)
+  - **② มาสคอตประกอบขนาด/ตำแหน่งได้ต่อการ์ด:** `FloatingAdItem` += `mascotSizePct` (% ความสูงช่องรูป 12–80) + `mascotPos` (0 ขวาล่าง/1 ซ้ายล่าง/2 ขวาบน/3 ซ้ายบน) — ไม่ระบุ = พฤติกรรมเดิม 46% สลับมุมตามลำดับโพส · resolver ส่งต่อทุกประเภทการ์ด · `clampMascotSizePct()` บีบค่า · การ์ดใช้ `style=height:%` + มุมตามที่ตั้ง · **แอดมิน:** แท็บโฆษณาลอย → ✏️ แก้ไขการ์ด → ช่อง "ขนาดมาสคอตบนรูป (%)" + "ตำแหน่งมาสคอต" (เว้นว่าง = ค่าเดิม) บันทึกอัตโนมัติ + Preview เห็นตรงกันหน้าร้าน
+  - **③ หน้า /promotions เห็นภาพครบ:** เซกชั่นใหม่ "🖼️ ภาพโปรโมชั่นและกิจกรรมจากร้าน" — ภาพเจนหมวด promo/festival + ไฟล์ชั้นรูต จากคลังจริง (`promoAiBannerFiles()` กรอง pure — ตัด menu/studio/_disabled · ไม่แสดงชื่อไฟล์) ครบทุกใบที่มี และทุกใบมีปุ่ม "สั่งอาหารตามภาพนี้ →" ใช้งานต่อได้ทันที · ล้มเหลวโหลดคลัง = ไม่แสดงเซกชั่น (ไม่เดารูปแทน) · กด "ดูดีลเลย" จากโฟลตติ้งภาพเจนมาถึงหน้านี้ต้องเจอภาพเดิม + ที่เหลือทั้งหมด
+  - **บั๊กข้างเคียงที่ vitest จับระหว่างรอบ gates:** `AdminOrders.tsx` loadOrders chain ยาว setState หลัง unmount คืน unhandled rejection ("window is not defined" — summary vitest มี 1 error แม้เทสผ่านหมด) → เพิ่ม `aliveRef` + เช็คก่อน setState ทุกจุดหลัง await (พฤติกรรม UI ไม่เปลี่ยน · รอบรันซ้ำ summary สะอาด 0 error)
+- **เทส:** ใหม่ `r215FloatingAiPolish.test.ts` 13 เคส (cleanAiAdTitle ชื่อไฟล์จริงจากหน้าเว็บ/override คงเดิม · resolver ai+menu title + mascotSizePct/mascotPos ส่งต่อ/undefined คงพฤติกรรมเดิม · clamp 12–80 · ป้าย ai ว่าง+เรนเดอร์เงื่อนไข · ฟอร์มแอดมินช่องใหม่+preview · promoAiBannerFiles กรองครบ + หน้าโปรโมชั่นห้ามโชว์ชื่อไฟล์และมีปุ่มใช้ต่อ)
+- **ไฟล์:** `src/lib/floatingAdResolver.ts` (cleanAiAdTitle/clampMascotSizePct/promoAiBannerFiles + ส่งต่อ mascot ทุก branch) · `src/types/index.ts` (FloatingAdItem +2 optional) · `src/components/home/FloatingAdBanners.tsx` (ป้าย/มุม/ขนาด) · `src/components/admin/FloatingAdTab.tsx` (ฟอร์ม+preview) · `src/pages/PromotionsPage.tsx` (เซกชั่นคลังภาพ) · `src/pages/admin/AdminOrders.tsx` (aliveRef) · **ไม่แตะ:** DB/migration/EF/R213 ค่าส่ง/R214 คู่มือไบ๊/timeout guards
+- **gates (จริงทั้งหมด 2026-12-19):** `npx tsc --noEmit` 0 error · `npx vitest run` เต็ม **345 ไฟล์ / 3,794 ผ่าน (0 unhandled error)** · `npm run build` OK (4.8s · tolerated เดิม) · `npm run lint` 0 error (brandNameGuard/languageSanity/workQueueGuard 34 บล็อก OK)
+- **NEXT:** Owner LIVE_TEST 3 ข้อตาม WORK_QUEUE R215 (โฟลตติ้งไม่ชี้ชื่อไฟล์/ไม่มีป้าย AI · ตั้งขนาด/ตำแหน่งมาสคอตเห็นผลจริง · กดลิงก์เจอภาพครบใช้ต่อได้)
+
+---
+
 ## R214 — 2026-12-19 — ไบ๊โหมดสอนใช้งานเว็บไซต์ (แอดมิน/ผู้เช่าเท่านั้น) + ไรเดอร์ไม่มีโฟลตติ้ง Talk to Bite
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY (ไม่มี migration/EF) · LIVE_TEST_PENDING (WORK_QUEUE R214 — เทสในโหมดแอดมินตามสั่ง Owner)

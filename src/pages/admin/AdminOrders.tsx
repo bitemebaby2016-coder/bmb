@@ -124,13 +124,24 @@ export function AdminOrders() {
   // (loadOrders เป็น useCallback ที่ไม่ depend `orders` — closure จะค้างค่าเก่าถ้าไม่มี ref)
   const ordersRef = useRef<OrderForm[]>([])
   const chimeBaselineRef = useRef(false)
+  // R215: ธง "ยังติดตั้งอยู่" — ปิดตอน unmount (loadOrders chain ยาว ต้องไม่ setState หลังถอดออก)
+  const aliveRef = useRef(true)
+  useEffect(() => {
+    aliveRef.current = true
+    return () => { aliveRef.current = false }
+  }, [])
 
   const loadOrders = useCallback(async (p: number = page, status: string = filterStatus, mode: 'all' | 'SAME_DAY' | 'PRE_ORDER' = filterMode) => {
     setLoadError('')
+    // R215: setState หลัง await เมื่อคอมโพเนนต์ถูกถอดออกแล้ว คืน unhandled rejection
+    // (vitest จับ "window is not defined" ตอนเทสรื้อ env ก่อน chain ยาวจบ — ทำ summary มี error)
+    // → ทุก setState ท้าย chain เช็คสิทธิ์อัปเดตก่อนเสมอ (พฤติกรรม UI ไม่เปลี่ยน)
+    const isAlive = () => aliveRef.current
     // Owner 2026-11-07: date scope — "วันนี้" (default) หรือเดือนที่กดจากแท็บ (union สองเงื่อนไข
     // scheduled/created ในชั้น API · ห้ามซ่อนออเดอร์จริง) + แท็บเดือน refresh ทุกโหลด
     const dateScope = scope.kind === 'today' ? dateScopeForToday() : dateScopeForMonth(scope.month)
-    setMonthKeys(await getOrderMonthKeys())
+    const monthKeys = await getOrderMonthKeys()
+    if (isAlive()) setMonthKeys(monthKeys)
     const res = await getOrdersPaged({
       page: p,
       pageSize: PAGE_SIZE,
@@ -149,13 +160,15 @@ export function AdminOrders() {
     chimeBaselineRef.current = true
     ordersRef.current = res.orders
     if (freshPending.length > 0) playKitchenChime()
-    setOrders(res.orders)
-    setTotal(res.total)
+    if (isAlive()) {
+      setOrders(res.orders)
+      setTotal(res.total)
+    }
     const numbers = res.orders.map((o) => o.order_number)
     const assignments = await getDeliveryAssignmentsFor(numbers)
     const amap: Record<string, DeliveryAssignmentLiteRow> = {}
     for (const a of assignments) amap[a.order_number] = a
-    setAssignmentByOrder(amap)
+    if (isAlive()) setAssignmentByOrder(amap)
     // A2+M5: intents ของทุกออเดอร์ในหน้า — query เดียว (batch) แล้ว map ตาม order_number
     // R3 (D-08): อ่านไม่ได้ = log + banner ชัด (ไม่เงียบ) — ส่วน orders โหลดต่อได้ตามปกติ
     const imap: Record<string, PaymentIntentLite[]> = {}
@@ -169,7 +182,7 @@ export function AdminOrders() {
       payReadErr = String((e as Error)?.message || e)
       console.error('[AdminOrders] payment intents read failed:', payReadErr)
     }
-    setIntentsByOrder(imap)
+    if (isAlive()) setIntentsByOrder(imap)
     // D-04: แผงตรวจสลิปโหลดรายการ "รอตรวจ" เองต่างหากจากตัวกรองหน้า/สาขา —
     // payment_status='pending' ทั้งหมด (getPaymentExceptionOrders = read-only,
     // RLS admin scope) แล้วเติม intents ของชุดนี้เข้า map เดิม (ยังเป็น
@@ -182,7 +195,7 @@ export function AdminOrders() {
     const review = (await getPaymentExceptionOrders()).filter(
       (o) => o.payment_status === 'pending' && o.status !== 'cancelled',
     )
-    setReviewOrders(review)
+    if (isAlive()) setReviewOrders(review)
     const reviewNumbers = review.map((o) => o.order_number).filter((n) => !imap[n])
     if (reviewNumbers.length > 0) {
       try {
@@ -190,29 +203,32 @@ export function AdminOrders() {
         for (const it of more) {
           ;(imap[it.order_number] ||= []).push(it)
         }
-        setIntentsByOrder({ ...imap })
+        if (isAlive()) setIntentsByOrder({ ...imap })
       } catch (e) {
         payReadErr = payReadErr || String((e as Error)?.message || e)
         console.error('[AdminOrders] payment intents (review set) read failed:', payReadErr)
       }
     }
-    setPaymentReadError(
-      payReadErr
-        ? `โหลดข้อมูลการชำระเงิน/สลิปไม่สำเร็จ: ${payReadErr} — หลักฐานอาจไม่แสดงในแผงตรวจสลิป`
-        : '',
-    )
+    if (isAlive()) {
+      setPaymentReadError(
+        payReadErr
+          ? `โหลดข้อมูลการชำระเงิน/สลิปไม่สำเร็จ: ${payReadErr} — หลักฐานอาจไม่แสดงในแผงตรวจสลิป`
+          : '',
+      )
+    }
     // 3B-2B: rounds for the current page (queue headers read the DB source of truth)
     const roundIds = Array.from(new Set(res.orders.map((o) => o.delivery_round_id).filter(Boolean))) as string[]
     const rounds = await getRoundsByIds(roundIds)
     const rmap: Record<string, RoundLite> = {}
     for (const r of rounds) rmap[(r as any).id] = r as RoundLite
-    setRoundsById(rmap)
+    if (isAlive()) setRoundsById(rmap)
     const products = await getProductsAdmin()
     const map: Record<string, Product> = {}
     for (const p of products || []) map[p.id] = p
-    setProductById(map)
+    if (isAlive()) setProductById(map)
     // R74: สถานะสติกเกอร์ของทุกออเดอร์ในหน้า (batch เดียว) — โชว์ป้าย "พิมพ์แล้ว/ยังไม่พิมพ์/ล้มเหลว"
-    setStickerStatusByOrder(await fetchStickerJobStatuses(numbers))
+    const stickerStatus = await fetchStickerJobStatuses(numbers)
+    if (isAlive()) setStickerStatusByOrder(stickerStatus)
   }, [page, filterStatus, filterMode, scope])
 
   useEffect(() => {

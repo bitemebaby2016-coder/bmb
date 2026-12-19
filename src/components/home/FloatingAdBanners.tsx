@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import { DEFAULT_SITE_COPY } from '@/lib/homePopular'
 import { loadMascotOverrides, getOverrideUrl } from '@/lib/mascotService'
 import { useAuthStore } from '@/store/authStore'
+import { clampMascotSizePct } from '@/lib/floatingAdResolver'
 import type { FloatingAdSourceType } from '@/types'
 
 const DEFAULT_AD_NOTICE = DEFAULT_SITE_COPY.adNotice
@@ -57,6 +58,10 @@ export interface FloatingBannerPromo {
   mascot?: string
   /** ประเภทแหล่งข้อมูล: promotion | post | product */
   sourceType?: FloatingAdSourceType
+  /** R215: ขนาดมาสคอตประกอบบนรูป (% ของความสูงช่องรูป) — ไม่ระบุ = 46% เดิม */
+  mascotSizePct?: number
+  /** R215: ตำแหน่งมาสคอต 0=ขวาล่าง 1=ซ้ายล่าง 2=ขวาบน 3=ซ้ายบน — ไม่ระบุ = สลับตามลำดับโพส */
+  mascotPos?: number
 }
 
 /** R58 (Owner 2026-11-02): เลือกภาพเจน "ด้านการตลาด/โปรโมชั่น (ไม่ใช่รูปเมนู)" จาก image_urls/URL เดียว
@@ -122,7 +127,8 @@ const BADGE_LABELS: Record<FloatingAdSourceType, string> = {
   post: 'กิจกรรม',
   product: 'เมนูแนะนำ',
   menu: 'เมนูแนะนำ',
-  ai: 'ภาพ AI',
+  // R215 (Owner): โฟลตติ้งภาพเจนไม่แสดงป้าย "ภาพ AI" — แสดงเฉพาะป้ายประเภทอื่น
+  ai: '',
 }
 const BADGE_COLORS: Record<FloatingAdSourceType, string> = {
   promotion: 'bg-brand-primary text-white',
@@ -163,14 +169,18 @@ export function FloatingAdCard({ promo, pos, notice, albumImgs, onClose }: Float
   const badgeColor = BADGE_COLORS[sourceType]
   const mascotSrc = mascotForPosition(pos)
   const promoMascot = promo.mascot || mascotSrc
-  const mascotCorner = mascotCornerForPosition(pos)
+  // R215: ตำแหน่ง/ขนาดมาสคอตจากแอดมินต่อการ์ด — ไม่ระบุ = สลับมุม/46% ตามเดิม
+  const mascotCorner = promo.mascotPos != null ? Math.abs(Math.trunc(Number(promo.mascotPos)) || 0) % 4 : mascotCornerForPosition(pos)
+  const mascotSizePct = clampMascotSizePct(promo.mascotSizePct)
   const noticeText = (notice ?? DEFAULT_AD_NOTICE).trim()
 
   return (
     <div className="flad-card" data-testid="floating-ad-banner">
-      <div className={`absolute top-2 left-2 z-10 text-xs px-2 py-0.5 rounded font-medium ${badgeColor}`} data-testid="floating-ad-badge">
-        {badgeLabel}
-      </div>
+      {badgeLabel && (
+        <div className={`absolute top-2 left-2 z-10 text-xs px-2 py-0.5 rounded font-medium ${badgeColor}`} data-testid="floating-ad-badge">
+          {badgeLabel}
+        </div>
+      )}
 
       <div className="flad-media">
         {mediaSrc ? (
@@ -190,7 +200,14 @@ export function FloatingAdCard({ promo, pos, notice, albumImgs, onClose }: Float
               }}
             />
             {promoMascot && (promo.mascot || !mediaSrc.includes('/wm-')) && (
-              <img src={promoMascot} alt="" loading="lazy" className={`flad-mascot-composed flad-mascot-pos-${mascotCorner}`} data-testid="floating-ad-mascot" />
+              <img
+                src={promoMascot}
+                alt=""
+                loading="lazy"
+                className={`flad-mascot-composed flad-mascot-pos-${mascotCorner}`}
+                style={mascotSizePct != null ? { height: `${mascotSizePct}%` } : undefined}
+                data-testid="floating-ad-mascot"
+              />
             )}
           </>
         ) : (

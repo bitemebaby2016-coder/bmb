@@ -6,6 +6,8 @@ import { getPromotionsWithStatus, attachPromotionScope, type PromotionRow } from
 // ขอบเขตเมนูร่วมรายการ (applies_to/scope_product_ids), เพดานส่วนลด (max_discount_amount),
 // สิทธิ์คงเหลือ (usage_limit/usage_count) และสิทธิ์ซ้อน (stackable) — ไม่มีข้อความโกหก
 import { getProducts } from '@/lib/bmbAdminApi_products'
+import { listAiAlbumFiles, type AiAlbumFile } from '@/lib/bmbAdminApi_media'
+import { promoAiBannerFiles } from '@/lib/floatingAdResolver'
 import type { Product } from '@/types'
 
 // ============================================
@@ -61,6 +63,10 @@ function promoExpiryLabel(p: PromotionRow): string | null {
   return `ถึง ${new Date(end).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })}`
 }
 
+// R215 (Owner: กดลิงก์จากโฟลตติ้งภาพเจนต้องเห็นตามที่แสดง + ครบทุกใบ): ภาพเจนหมวด
+// promo/festival + ไฟล์ชั้นรูต — กรองด้วย promoAiBannerFiles (pure) จาก floatingAdResolver
+// (ไม่รวมเมนู/สตูดิโอ — ลิงก์ปลายทางของหมวดนั้นคือ /menu)
+
 export function PromotionsPage() {
   const [rows, setRows] = useState<PromotionRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -69,6 +75,8 @@ export function PromotionsPage() {
   // QA 3.9 (R19): ปุ่ม "ลองใหม่" = refetch รอบนี้แทน location.reload (ไม่ต้องรีโหลดทั้งหน้า)
   const [reloadKey, setReloadKey] = useState(0)
   const navigate = useNavigate()
+  // R215: ภาพโปร/กิจกรรมจากคลังภาพเจน (โฟลตติ้งกดมาต้องเห็นครบ)
+  const [aiBanners, setAiBanners] = useState<AiAlbumFile[]>([])
 
   // R53: ชื่อเมนูจริง (id → name) สำหรับแสดงขอบเขต "เฉพาะเมนู" จากแอดมิน
   const [productNames, setProductNames] = useState<Record<string, string>>({})
@@ -94,6 +102,14 @@ export function PromotionsPage() {
           setProductNames(names)
         } catch {
           /* ชื่อเมนูโหลดไม่ได้ = แสดงจำนวนแทน (ไม่แสร้งชื่อ) */
+        }
+        // R215: ภาพโปร/กิจกรรมจากคลังภาพเจน — โหลดพร้อมกันแต่ล้มเหลวได้ (ไม่ขวางรายการโปร)
+        try {
+          const files = await listAiAlbumFiles()
+          if (!alive) return
+          setAiBanners(promoAiBannerFiles(files))
+        } catch {
+          /* คลังภาพโหลดไม่ได้ = ไม่แสดงเซกชั่น (ไม่เดารูปแทน) */
         }
       } catch {
         if (alive) setLoadFailed(true)
@@ -222,6 +238,29 @@ export function PromotionsPage() {
             )
           })}
         </div>
+      )}
+
+      {/* R215 (Owner): กด "ดูดีลเลย" จากโฟลตติ้งภาพเจนมาต้องเห็นภาพตามที่แสดง + ครบทุกใบที่มี
+          — แสดงจากคลังภาพเจนจริง (ไม่มีชื่อไฟล์) ทุกใบกด "สั่งอาหาร" ใช้งานต่อได้ทันที */}
+      {!loading && aiBanners.length > 0 && (
+        <section className="mt-2" data-testid="promo-ai-gallery">
+          <h2 className="text-xl font-bold text-brand-accent mb-3">🖼️ ภาพโปรโมชั่นและกิจกรรมจากร้าน</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {aiBanners.map((f) => (
+              <div key={f.path} className="card overflow-hidden p-0" data-testid="promo-ai-card">
+                <img
+                  src={f.url}
+                  alt="ภาพโปรโมชั่นและกิจกรรมจากร้าน"
+                  loading="lazy"
+                  className="w-full h-auto object-contain bg-brand-bg"
+                />
+                <div className="p-3 text-right">
+                  <Link to="/menu" className="btn btn-outline text-xs">สั่งอาหารตามภาพนี้ →</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   )
