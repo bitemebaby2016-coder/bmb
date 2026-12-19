@@ -54,7 +54,8 @@ describe('product reads wire brand scope (client + server)', () => {
     expect(count).toBeGreaterThanOrEqual(4)
   })
   it('aiDbContext กรองตาม resolveActiveBrandId (NULL = shared)', () => {
-    expect(aiDbContextSrc).toMatch(/import \{ resolveActiveBrandId \} from '\.\/tenantScopedReads'/)
+    // R213: import ขยายเพิ่ม resolveActiveTenantId (โซนค่าส่ง scope ตาม tenant) — สัญญา brand-scope เดิมคงเดิม
+    expect(aiDbContextSrc).toMatch(/import \{ resolveActiveBrandId, resolveActiveTenantId \} from '\.\/tenantScopedReads'/)
     expect(aiDbContextSrc).toMatch(/const activeBrandId = resolveActiveBrandId\(\)/)
     expect(aiDbContextSrc).toMatch(/!bid \|\| bid === activeBrandId/)
   })

@@ -101,6 +101,14 @@ async function restGet(sbUrl: string, serviceKey: string, path: string): Promise
 // ============================================
 
 import { assessProductWindows, loadOrderWindow } from './orderWindow.ts'
+// R213 (แผน AI Customer Context Rev 2 — Task 4/5): โซนค่าส่งจริงจาก delivery_zones
+// + โปรเข้า context เฉพาะที่ "ใช้ได้จริง ณ วันนี้ (BKK)" และอนุมัติแล้วเท่านั้น (R203)
+// — pure helper ชุดเดียวกับฝั่ง client (aiDbContext.ts)
+import {
+  buildDeliveryZonesLines,
+  type ZoneRow,
+} from './deliveryZonesLines.ts'
+import { filterPromotionsForContext, type PromoContextRow } from './promoContextFilter.ts'
 
 export interface OrderableCatalog {
   /** เมนู Same-Day ที่ส่งวันนี้ได้ (ไม่มีปิดรอบ — สั่งได้ตลอดเวลาที่ร้านเปิด) */
@@ -458,13 +466,15 @@ export async function getShopContext(
   const bkkToday = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10)
   // R166 Phase 7 (F-TEN1): brand-scoped — brand_id NULL = shared (เมนูเดิมไม่หาย)
   const brandOr = brandId ? `&or=(brand_id.eq.${brandId},brand_id.is.null)` : ''
-  const [products, categories, promotions, settings, rounds, schedule] = await Promise.all([
+  const [products, categories, promotions, settings, rounds, schedule, zonesRaw, approvedApprovals] = await Promise.all([
     restGet(deps.sbUrl, deps.serviceKey,
       `/rest/v1/products?select=id,name,price,category_id,is_available,is_featured&order=sort_order.asc&limit=120${brandOr}`),
     restGet(deps.sbUrl, deps.serviceKey,
       '/rest/v1/product_categories?select=id,name&order=sort_order.asc&limit=40'),
+    // R213 (Task 5): +วันเริ่ม/แบนเนอร์/คิวอนุมัติ + เปิดใช้เท่านั้น + กรองวันหมดอายุที่ query
+    // (or null-safe เพื่อไม่ตัดโปรไม่มีวันหมด) — ช่วงวันเต็มตัดสินอีกชั้นที่ filterPromotionsForContext
     restGet(deps.sbUrl, deps.serviceKey,
-      '/rest/v1/promotions?select=name,description,discount_type,discount_value,min_order_amount,end_date&limit=20'),
+      `/rest/v1/promotions?select=name,description,discount_type,discount_value,min_order_amount,start_date,end_date,is_active,is_banner,approval_id&is_active=eq.true&or=(end_date.gte.${bkkToday},end_date.is.null)&limit=20`),
     restGet(deps.sbUrl, deps.serviceKey,
       '/rest/v1/business_settings?select=key,value&limit=40'),
     // R43 B4: รอบจัดส่งจริง → คำนวณ STORE STATUS (สด) (mirror เว็บ · ห้ามตอบจากเวลา static)
@@ -476,9 +486,32 @@ export async function getShopContext(
     // R58: ปฎิทินเมนูจริง (published, วันนี้เป็นต้นไป) → วันพรีออเดอร์ต้องผูกวันจริง
     restGet(deps.sbUrl, deps.serviceKey,
       `/rest/v1/menu_schedule?select=scheduled_date,product_id&is_published=eq.true&scheduled_date=gte.${bkkToday}&order=scheduled_date.asc&limit=200`),
+    // R213 (Task 4): โซนค่าส่งจริงจากแอดมิน (is_active เท่านั้น) — AI ตอบค่าส่งจากตารางนี้เสมอ
+    // (FB/Messenger/LINE ไม่มีพิกัดลูกค้า — ไม่มี per-customer QUOTE, AI ใช้ตาราง + ถามพื้นที่/ที่อยู่)
+    restGet(deps.sbUrl, deps.serviceKey,
+      '/rest/v1/delivery_zones?select=name,min_distance_km,max_distance_km,fee,is_active&is_active=eq.true&order=min_distance_km.asc&limit=20'),
+    // R213 (Task 5): คิวอนุมัติที่ผ่านแล้ว — โปรแบนเนอร์ที่ไม่อยู่ในชุดนี้ถูกตัดจาก context (R203)
+    restGet(deps.sbUrl, deps.serviceKey,
+      '/rest/v1/content_approvals?select=id,status&status=eq.approved&limit=200'),
   ])
 
-  const anyData = products || categories || promotions || settings || rounds || schedule
+  // R213 (Task 6): โซนค่าส่ง scope ตาม tenant ของ brand ที่ worker ส่งมา (branch/tenant ตรง
+  // เท่านั้น · tenant_id NULL = shared) — brand ไม่พบใน DB → ไม่มีโซนที่เชื่อถือได้ (แจ้งตามจริง)
+  let zones: ZoneRow[] | null = zonesRaw as ZoneRow[] | null
+  if (brandId) {
+    const brandRows = await restGet(deps.sbUrl, deps.serviceKey,
+      `/rest/v1/brands?select=tenant_id&id=eq.${brandId}&limit=1`)
+    if (brandRows === null) {
+      // ดึง brand ล้มเหลว → คงโซนทั้งหมดตามที่ RLS/service key ให้เห็น (ไม่เดาว่าว่าง)
+    } else {
+      const tenantId = brandRows.length > 0 && brandRows[0]?.tenant_id ? String(brandRows[0].tenant_id) : null
+      zones = tenantId
+        ? (zonesRaw || []).filter((z: any) => z.tenant_id == null || z.tenant_id === tenantId)
+        : []
+    }
+  }
+
+  const anyData = products || categories || promotions || settings || rounds || schedule || zonesRaw
   if (!anyData) {
     cache = { at: Date.now(), text: '', brandId }
     return ''
@@ -561,9 +594,24 @@ export async function getShopContext(
     lines.push(...buildMenuCalendarLines(rowsWithNames, new Date()))
   }
 
-  if (promotions && promotions.length > 0) {
+  // R213 (Task 5): โปรที่ AI พูดถึงได้ = ใช้ได้จริง ณ วันนี้ (BKK) + โปรแบนเนอร์ต้อง
+  // อนุมัติแล้วเท่านั้น (R203) — ดึงคิวอนุมัติไม่ได้ = ตัดโปรแบนเนอร์ทิ้ง (fail-closed)
+  const approvedApprovalsById: ReadonlyMap<string, string> | null = approvedApprovals
+    ? new Map<string, string>(
+        (approvedApprovals as Array<{ id?: unknown; status?: unknown }>).map((r) => [
+          String(r.id ?? ''),
+          String(r.status ?? ''),
+        ]),
+      )
+    : null
+  const visiblePromotions = filterPromotionsForContext(
+    (promotions || []) as PromoContextRow[],
+    approvedApprovalsById,
+    bkkToday,
+  )
+  if (visiblePromotions.length > 0) {
     lines.push('PROMOTIONS (active):')
-    for (const promo of promotions) {
+    for (const promo of visiblePromotions) {
       const parts = [String(promo.name)]
       if (promo.discount_type === 'percentage' && promo.discount_value != null) parts.push(`ลด ${promo.discount_value}%`)
       else if (promo.discount_type === 'fixed_amount' && promo.discount_value != null) parts.push(`ลด ${promo.discount_value}฿`)
@@ -580,6 +628,10 @@ export async function getShopContext(
       if (brief && brief.length <= 200) lines.push(`  - ${s.key}: ${brief}`)
     }
   }
+
+  // R213 (Task 4): บล็อกค่าส่งจากตารางโซนจริง (ต่อท้ายบล็อก STORE SETTINGS — ลำดับเดียวกับ
+  // ฝั่ง web aiDbContext) · zones = null (ดึงล้มเหลว) → ข้อความห้ามเดา (ZERO-FAKE)
+  lines.push(...buildDeliveryZonesLines(zones, null))
 
   let text = lines.join('\n')
   if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS - 3) + '...'

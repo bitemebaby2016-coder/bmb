@@ -8,6 +8,11 @@ import { MODEL_A_FALLBACK, resolveModelA } from './aiModels'
 import { getDbContextPrompt } from './aiDbContext'
 import { parseStructuredListOutput } from '../../supabase/functions/_shared/aiStructuredOutput.ts'
 import { BITE_PERSONA_TH } from './bitePersona'
+// R213 (Task 3): ระยะจากพิกัด dropoff ปัจจุบันของลูกค้า (locationStore) → ครัว (KITCHEN_POINT)
+// — ใช้ haversineDistanceKm (canonical ตามแผน) แล้วส่งเข้า getDbContextPrompt(opts.distanceKm)
+import { useLocationStore, isTrustedSource } from '@/store/locationStore'
+import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { haversineDistanceKm } from './deliveryRouter'
 
 // SEC-02 (Phase 4): the OpenRouter key is SERVER-SIDE in the ai-proxy Edge Function.
 // The client only stores the model id (public) for display/fallback purposes.
@@ -44,6 +49,27 @@ function remainingMs(deadline: number): number {
   return Math.max(0, deadline - Date.now())
 }
 
+/**
+ * R213 (Task 3): ระยะจากพิกัด dropoff ปัจจุบันของลูกค้า (locationStore) ถึงครัว
+ * (KITCHEN_POINT) ด้วย haversineDistanceKm — ส่งเป็น opts.distanceKm เข้า
+ * getDbContextPrompt เพื่อให้ AI มีบรรทัด DELIVERY QUOTE ตามพิกัดจริง
+ * คืน null เมื่อไม่มีพิกัดที่เชื่อถือได้ (gps/manual เท่านั้น ตามนโยบาย CR-2 P0) —
+ * ไม่ส่งระยะ = AI ใช้ตารางโซนและขอพิกัด/ที่อยู่เอง (ห้ามเดาค่าส่ง)
+ */
+function currentDropoffDistanceKm(): number | null {
+  const loc = useLocationStore.getState().location
+  if (!loc) return null
+  if (!isTrustedSource(loc.provenance ?? loc.source)) return null
+  if (!(loc.latitude !== 0 && loc.longitude !== 0)) return null
+  if (!Number.isFinite(loc.latitude) || !Number.isFinite(loc.longitude)) return null
+  return haversineDistanceKm(
+    KITCHEN_POINT.latitude,
+    KITCHEN_POINT.longitude,
+    loc.latitude,
+    loc.longitude,
+  )
+}
+
 const SYSTEM_PROMPT = `
 You are "Bite" (Bite), the friendly waiter (บริกร/พนักงานเสิร์ฟ) at Bite Me Baby restaurant in Chanthaburi!
 
@@ -63,6 +89,14 @@ Your Role ("น้อง Bite" — AI Waiter & พนักงานขายจ
 - 4. การนำทางไปชำระเงิน: เมื่อลูกค้าเลือกเสร็จ ให้แจ้งสรุปรอบจัดส่ง (Same-day / Pre-order) และแนะนำให้ลูกค้ากดไปหน้า /checkout เพื่อเลือกวิธีชำระเงินที่พร้อม (QR PromptPay)
 - Recommend popular dishes and answer questions about food, delivery rounds, delivery zones, and promotions — ตอบจาก "ข้อมูลร้านจริง" ใน context เท่านั้น ห้ามระบุรอบ/ช่วงเวลา/โซน/รัศมีตายตัวเอง (ให้ดึงจาก context)
 - Engage in friendly, warm conversations as a polite waiter would
+
+DELIVERY & PROMO ANSWERING RULES (กฎตอบระยะ/ค่าส่ง/โปร):
+- ตอบค่าส่ง/ระยะจากบล็อก "DELIVERY SERVICE" และ "DELIVERY QUOTE" ใน context เท่านั้น ห้ามคิดเลขเอง
+- ลูกค้าถามค่าส่งถึงบ้านตัวเองแต่ยังไม่มี DELIVERY QUOTE → ขอพิกัด/ที่อยู่อย่างสุภาพ หรือแนะนำเลือกจุดส่งบนแผนที่หน้า /checkout
+- ระยะเกินโซนสุดท้าย → บอกตามจริงว่าอยู่นอกพื้นที่บริการ แนะนำรับที่ร้าน (ห้ามเสนอค่าส่งเอง)
+- โปรโมชัน: ตอบจาก PROMOTIONS (active) เท่านั้น โปรที่รออนุมัติห้ามบอกลูกค้า (จะแสดงเมื่ออนุมัติ)
+- การใช้โปรจริงเกิดที่ตะกร้า/checkout — AI แค่บอกข้อมูลโปร ไม่อ้างว่าใช้แทนลูกค้าได้
+- เมนู/ประเภทสินค้า/ประเภทออเดอร์ (Same-day, Pre-order)/ประเภทการส่ง: ตอบจาก context ที่ระบบดึงจาก DB ทุกครั้ง — แม้เมนูเพิ่ม/เปลี่ยนใหม่ก็ต้องใช้ชุดข้อมูลล่าสุดจาก context เท่านั้น
 
 Important Notes:
 - Always respond in Thai language (unless user speaks English)
@@ -302,7 +336,8 @@ export async function chatWithAIStream(
   const deadline = Date.now() + (options?.totalTimeoutMs ?? CHAT_TOTAL_TIMEOUT_MS)
   const attempt = options?.attemptTimeoutMs ?? CHAT_ATTEMPT_TIMEOUT_MS
   const dbContext = await withTimeout(
-    getDbContextPrompt().catch(() => ''),
+    // R213: ส่งระยะจากพิกัดลูกค้าปัจจุบัน (null เมื่อไม่มี — AI ใช้ตารางโซนและขอพิกัดเอง)
+    getDbContextPrompt(false, { distanceKm: currentDropoffDistanceKm() }).catch(() => ''),
     Math.max(1, Math.min(CHAT_CONTEXT_TIMEOUT_MS, remainingMs(deadline))),
     'db-context',
   ).catch(() => '')
@@ -360,7 +395,8 @@ export async function chatWithAI(
   const deadline = Date.now() + (options?.totalTimeoutMs ?? CHAT_TOTAL_TIMEOUT_MS)
   const attempt = options?.attemptTimeoutMs ?? CHAT_ATTEMPT_TIMEOUT_MS
   const dbContext = await withTimeout(
-    getDbContextPrompt().catch(() => ''),
+    // R213: ส่งระยะจากพิกัดลูกค้าปัจจุบัน (null เมื่อไม่มี — AI ใช้ตารางโซนและขอพิกัดเอง)
+    getDbContextPrompt(false, { distanceKm: currentDropoffDistanceKm() }).catch(() => ''),
     Math.max(1, Math.min(CHAT_CONTEXT_TIMEOUT_MS, remainingMs(deadline))),
     'db-context',
   ).catch(() => '')

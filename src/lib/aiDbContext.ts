@@ -7,8 +7,12 @@
 // Security:
 //   - อ่านผ่าน public client เดิม (src/lib/supabase.ts) — RLS กรองอยู่แล้ว
 //   - ตารางที่อ่านมี anon SELECT grant (migration 097/100): products,
-//     product_categories, promotions, business_settings
+//     product_categories, promotions, business_settings, delivery_zones (R213)
 //   - READ-ONLY เด็ดขาด (ตาม AI-02 guardrail)
+//
+// R213 (แผน AI Customer Context Rev 2): +โซนค่าส่งจริงจาก delivery_zones (brand/tenant
+// scoped) + DELIVERY QUOTE ตามระยะเมื่อมีพิกัดลูกค้า + โปรเข้า context เฉพาะที่ "ใช้ได้จริง
+// ณ วันนี้ (BKK)" และอนุมัติแล้วเท่านั้น (R203 pending ห้ามหลุด) — ZERO-FAKE ทุกบล็อก
 //
 // Cache: 1 fetch ต่อ ~7 นาที (ไม่ query ทุกข้อความ) + invalidate() สำหรับ invalidate
 // เมื่อเปลี่ยนหน้าเมนู/แก้แคตตาล็อก
@@ -32,7 +36,18 @@ import {
   type WindowRound,
 } from '../../supabase/functions/_shared/orderWindow.ts'
 // R166 Phase 7 (F-TEN1): brand-scoped menu — NULL brand_id = shared (เมนูเดิมไม่หาย)
-import { resolveActiveBrandId } from './tenantScopedReads'
+// R213 (Task 2/6): โซนค่าส่ง scope ตาม tenant ของ brand ที่ resolve (pattern เดียวกับ products)
+import { resolveActiveBrandId, resolveActiveTenantId } from './tenantScopedReads'
+// R213 (Task 1/2): โซนค่าส่งจริงจาก delivery_zones + quote ตามระยะ — pure helper ชุดเดียวกับ server
+import {
+  buildDeliveryZonesLines,
+  type ZoneRow,
+} from '../../supabase/functions/_shared/deliveryZonesLines.ts'
+// R213 (Task 5): โปรที่ "ใช้ได้จริง ณ วันนี้" เท่านั้น (วันที่ + อนุมัติแล้ว) — pure helper ชุดเดียวกับ server
+import {
+  filterPromotionsForContext,
+  type PromoContextRow,
+} from '../../supabase/functions/_shared/promoContextFilter.ts'
 
 // จำกัดขนาด context กันโมเดลโดนทิ้ง (R159: ยก 3,500→4,500 เพื่อรองรับ STORE STATUS +
 // MENU CALENDAR ให้เท่า server shopContext.ts — ยังเผื่อคำตอบในมือ ~1,500 tokens)
@@ -48,7 +63,12 @@ const CACHE_TTL_MS = 7 * 60 * 1000
 
 interface CacheEntry {
   builtAt: number
+  /** false = ดึงไม่ได้เลย (ทุกตารางล้ม) — text คง '' และไม่มีบล็อกค่าส่ง */
+  ok: boolean
+  /** ข้อความ context ฐาน (ยังไม่รวมบล็อก DELIVERY SERVICE / QUOTE / suffix กันมโน) */
   text: string
+  /** แถวโซนค่าส่ง (null = ดึง delivery_zones ล้มเหลว — ZERO-FAKE) · R213 D2: แยกนอก cache เพื่อ quote ต่อเรียก */
+  zones: ZoneRow[] | null
 }
 
 let cache: CacheEntry | null = null
@@ -85,7 +105,16 @@ interface RawPromotion {
   discount_type: string | null
   discount_value: number | null
   min_order_amount: number | null
+  start_date: string | null
   end_date: string | null
+  is_banner: boolean | null
+  approval_id: string | null
+}
+
+/** R213: โซนค่าส่ง (delivery_zones) — scope ตาม tenant/branch ของ brand ที่ resolve */
+interface RawZone extends ZoneRow {
+  branch_id?: string | null
+  tenant_id?: string | null
 }
 
 interface RawSetting {
@@ -114,12 +143,14 @@ interface RawScheduleRow {
 }
 
 export interface DbContextResult {
-  /** ข้อความ context ที่ inject ได้ทันที ('' ถ้าดึงไม่ได้เลย) */
+  /** ข้อความ context ฐาน (ยังไม่รวมบล็อกค่าส่ง/quote/suffix — R213) */
   text: string
   /** true เมื่อดึงสำเร็จอย่างน้อย 1 ตาราง */
   ok: boolean
   /** ตารางที่ดึงล้มเหลว (skip ข้อมูลส่วนนั้น — ไม่ทำให้ทั้ง context พัง) */
   failedTables: string[]
+  /** โซนค่าส่งที่ดึงได้ (null = ดึงล้มเหลว — ZERO-FAKE) */
+  zones: ZoneRow[] | null
 }
 
 /** Read one table; failure of a single table must not break the rest. */
@@ -137,6 +168,39 @@ async function safeSelect<T>(
     failedTables.push(tableName)
     return []
   }
+}
+
+/**
+ * R213 (Task 5): ดึงสถานะอนุมัติของโปรแบนเนอร์ (content_approvals) แล้วกรองโปรที่
+ * "ใช้ได้จริง ณ วันนี้ (BKK)" — โปรแบนเนอร์ที่รออนุมัติ/ยังไม่ส่งตรวจ ห้ามหลุดเข้า context (R203)
+ * อ่านสถานะอนุมัติไม่ได้ (anon/RLS) → โปรแบนเนอร์ถูกตัดทั้งหมด (fail-closed, ZERO-FAKE)
+ */
+async function filterPromotionsWithApprovals(
+  promotions: RawPromotion[],
+  failedTables: string[],
+): Promise<PromoContextRow[]> {
+  const bannerIds = promotions
+    .filter((p) => p.is_banner && p.approval_id)
+    .map((p) => p.approval_id as string)
+  if (bannerIds.length === 0) {
+    return filterPromotionsForContext(promotions, new Map<string, string>(), bkkToday())
+  }
+  let approvalStatusById: ReadonlyMap<string, string> | null = null
+  try {
+    const { data, error } = await supabase
+      .from('content_approvals')
+      .select('id,status')
+      .in('id', bannerIds)
+    if (error) throw error
+    approvalStatusById = new Map((data ?? []).map((r) => [String(r.id), String(r.status)]))
+  } catch (e) {
+    console.warn(
+      '[AI DB Context] อ่านสถานะอนุมัติโปรแบนเนอร์ไม่ได้ — ตัดโปรแบนเนอร์ออกจาก context (fail-closed):',
+      e instanceof Error ? e.message : e,
+    )
+    failedTables.push('content_approvals')
+  }
+  return filterPromotionsForContext(promotions, approvalStatusById, bkkToday())
 }
 
 /** ดึงข้อมูลจาก DB (fresh query เสมอ — caller ควรผ่าน cache wrapper) */
@@ -190,15 +254,18 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     })
   }
 
-  const [categories, promotions, settings, rounds, schedule] = await Promise.all([
+  const [categories, promotions, settings, rounds, schedule, zonesRaw] = await Promise.all([
     safeSelect<RawCategory>('product_categories', failedTables, () =>
       supabase.from('product_categories').select('id,name').limit(50)
     ),
+    // R213 (Task 5): +วันเริ่ม/แบนเนอร์/คิวอนุมัติ + กรองวันหมดอายุที่ query (or null-safe
+    // เพื่อไม่ตัดโปรไม่มีวันหมด) — อนุมัติ/ช่วงวันเต็มตัดสินอีกชั้นที่ filterPromotionsForContext
     safeSelect<RawPromotion>('promotions', failedTables, () =>
       supabase
         .from('promotions')
-        .select('name,description,discount_type,discount_value,min_order_amount,end_date,is_active')
+        .select('name,description,discount_type,discount_value,min_order_amount,start_date,end_date,is_active,is_banner,approval_id')
         .eq('is_active', true)
+        .or(`end_date.gte.${bkkToday()},end_date.is.null`)
         .limit(20)
     ),
     safeSelect<RawSetting>('business_settings', failedTables, () =>
@@ -223,14 +290,38 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
         .order('scheduled_date', { ascending: true })
         .limit(200)
     ),
+    // R213 (Task 2): โซนค่าส่งจริงจากแอดมิน (is_active เท่านั้น) — AI ตอบค่าส่งจากตารางนี้เสมอ
+    safeSelect<RawZone>('delivery_zones', failedTables, () =>
+      supabase
+        .from('delivery_zones')
+        .select('name,min_distance_km,max_distance_km,fee,is_active,branch_id,tenant_id')
+        .eq('is_active', true)
+    ),
   ])
 
   const ok =
     products.length > 0 || categories.length > 0 || promotions.length > 0 || settings.length > 0
   if (!ok) {
     // ทุกตารางล้มเหลว → ไม่มี context (โมเดลใช้ base prompt และบอกตามจริงแทนการมโน)
-    return { text: '', ok: false, failedTables }
+    return { text: '', ok: false, failedTables, zones: null }
   }
+
+  // R213 (Task 6): โซนค่าส่ง scope ตาม tenant ของ brand ที่ resolve (pattern เดียวกับ products R166
+  // — tenant_id NULL = shared) — ผู้เช่าไม่เห็นโซน/ค่าส่งของ tenant อื่น
+  // ดึง delivery_zones ล้มเหลว → zones = null (ไม่ใช่ []) เพื่อให้บล็อกบอกตามจริง "ห้ามเดาค่าส่ง"
+  const zonesFailed = failedTables.includes('delivery_zones')
+  let zones: RawZone[] = zonesFailed ? [] : zonesRaw
+  const activeTenantId = resolveActiveTenantId()
+  if (activeTenantId && !zonesFailed) {
+    zones = zonesRaw.filter((z) => {
+      const zt = (z as { tenant_id?: string | null }).tenant_id
+      return !zt || zt === activeTenantId
+    })
+  }
+
+  // R213 (Task 5): โปรที่ AI พูดถึงได้ = ใช้ได้จริง ณ วันนี้ (BKK) + โปรแบนเนอร์ต้อง
+  // อนุมัติแล้วเท่านั้น (R203) — อ่านสถานะอนุมัติไม่ได้ = ตัดโปรแบนเนอร์ทิ้ง (fail-closed)
+  const visiblePromotions = await filterPromotionsWithApprovals(promotions, failedTables)
 
   const catName = new Map(categories.map((c) => [c.id, c.name]))
   const available = products.filter((p) => p.is_available)
@@ -325,10 +416,10 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     lines.push(...buildMenuCalendarLines(calRows, new Date()))
   }
 
-  // --- โปรโมชันที่ active ---
-  if (promotions.length > 0) {
+  // --- โปรโมชันที่ active (R213: เฉพาะโปรที่ใช้ได้จริง ณ วันนี้ + อนุมัติแล้ว) ---
+  if (visiblePromotions.length > 0) {
     lines.push('PROMOTIONS (active):')
-    for (const promo of promotions) {
+    for (const promo of visiblePromotions) {
       const parts = [promo.name]
       if (promo.discount_type === 'percentage' && promo.discount_value != null) {
         parts.push(`ลด ${promo.discount_value}%`)
@@ -354,29 +445,50 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     }
   }
 
-  return { text: lines.join('\n'), ok: true, failedTables }
+  return {
+    text: lines.join('\n'),
+    ok: true,
+    failedTables,
+    // ดึงล้มเหลว = null (ZERO-FAKE "ห้ามเดา") · ดึงได้แต่ว่าง = [] ("ไม่มีโซนเปิดใช้")
+    zones: zonesFailed ? null : (zones as ZoneRow[]),
+  }
 }
 
 /**
  * ข้อความ context พร้อมคำสั่งกันมโน — พร้อม inject ใน system message.
  * ใช้ cache (TTL 7 นาที); `forceRefresh = true` เพื่อ bypass cache.
  * ถ้าดึงไม่ได้เลย → คืน '' (โมเดลใช้ base prompt + บอกว่าเช็คข้อมูลไม่ได้ ห้ามเดา).
+ *
+ * R213 (Task 2/D2): บล็อก DELIVERY SERVICE ต่อท้ายบล็อก STORE SETTINGS — ตารางโซน
+ * cache ร่วมได้ แต่ DELIVERY QUOTE (ตามพิกัดลูกค้า) คำนวณ "ต่อเรียก" นอก cache เสมอ
+ * เมื่อ caller ส่ง `opts.distanceKm` มา (ไม่ส่ง = ตารางโซนอย่างเดียว AI ขอพิกัดเอง)
  */
-export async function getDbContextPrompt(forceRefresh = false): Promise<string> {
-  if (!forceRefresh && cache && Date.now() - cache.builtAt < CACHE_TTL_MS) {
-    return cache.text
+export async function getDbContextPrompt(
+  forceRefresh = false,
+  opts?: { distanceKm?: number | null },
+): Promise<string> {
+  let entry = cache
+  if (forceRefresh || !entry || Date.now() - entry.builtAt >= CACHE_TTL_MS) {
+    const result = await fetchDbContext(forceRefresh)
+    entry = { builtAt: Date.now(), ok: result.ok, text: result.text, zones: result.zones }
+    cache = entry
   }
-  const result = await fetchDbContext(forceRefresh)
-  let text = result.ok
-    ? result.text + '\n\nห้ามมโน: ตอบจากข้อมูลใน context นี้เท่านั้น ' +
-      '(เฉพาะราคา/เมนู/โปรโมชัน/ตั้งค่าร้าน) ถ้าไม่มีข้อมูลใน context ให้บอกตามจริงและแนะนำถามทางร้าน ' +
-      'ราคาใช้ตัวเลขจาก context เท่านั้น ห้ามปรับราคาเอง'
-    : ''
-  // cap รวม suffix กันมโนด้วย — เพดานต้องรวมทุกอย่างที่จะ inject จริง
+  if (!entry.ok) return ''
+
+  // --- R213: บล็อกค่าส่ง (ต่อท้าย STORE SETTINGS) — ตารางโซน + quote ตามระยะ (ถ้ามี) ---
+  const d = opts?.distanceKm ?? null
+  const validDistance = typeof d === 'number' && Number.isFinite(d) && d >= 0 && entry.zones !== null
+  let text = entry.text + '\n' + buildDeliveryZonesLines(entry.zones, validDistance ? (d as number) : null).join('\n')
+
+  text +=
+    '\n\nห้ามมโน: ตอบจากข้อมูลใน context นี้เท่านั้น ' +
+    '(เฉพาะราคา/เมนู/โปรโมชัน/ตั้งค่าร้าน) ถ้าไม่มีข้อมูลใน context ให้บอกตามจริงและแนะนำถามทางร้าน ' +
+    'ราคาใช้ตัวเลขจาก context เท่านั้น ห้ามปรับราคาเอง ' +
+    'ตอบเรื่องระยะ/ค่าส่งจาก DELIVERY SERVICE/DELIVERY QUOTE เท่านั้น ห้ามเดาค่าส่งเอง โปรที่รออนุมัติห้ามบอกลูกค้า'
+  // cap รวมทุกอย่างที่จะ inject จริง (บล็อกค่าส่ง + suffix กันมโน)
   if (text.length > MAX_CONTEXT_CHARS) {
     text = text.slice(0, MAX_CONTEXT_CHARS - 3) + '...'
   }
-  cache = { builtAt: Date.now(), text }
   return text
 }
 
