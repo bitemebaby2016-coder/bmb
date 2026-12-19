@@ -11,6 +11,9 @@ import { BackgroundLayer } from './BackgroundLayer'
 import { AmbientMusicToggle } from '../audio/AmbientMusicToggle'
 import { PushPermissionPrompt } from '../notification/PushPermissionPrompt'
 import { useCartStore } from '@/store/cartStore'
+// R214 (Owner): พื้นที่แสดงผลของไรเดอร์ไม่มีโฟลตติ้ง Talk to Bite — บัญชี role='rider'
+// ไม่เห็นมาสคอตลอย/ปุ่มเปิดแชท AI ทุกหน้า (กติกาเดิม /admin* + /rider* ซ่อนอยู่แล้ว — R210)
+import { useAuthStore } from '@/store/authStore'
 import { referralCodeFromSearch } from '@/lib/referralClient'
 import { affiliateCodeFromSearch, saveAffiliateClaimCode } from '@/lib/engagementClient'
 import { normalizeCartParam, cartParamFingerprint, type CartDeepItemV2 } from '@/lib/cartDeepLink'
@@ -68,6 +71,9 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   // UXSWEEP P1-2: ห้ามมาสคอตลอยทับพื้นที่ทำงานปฏิบัติการ — เดิมโชว์ทุกหน้านอกจากสองหน้า auth
   // ทำให้บับเบิ้ล/ปุ่มลอย (z-95) ทับ drawer แอดมิน (z-50) และปุ่มกดงานของไรเดอร์
   const isOpsArea = isAdminArea || location.pathname.startsWith('/rider')
+  // R214 (Owner): บัญชีไรเดอร์ (role='rider') ไม่มีโฟลตติ้ง Talk to Bite ทุกหน้า —
+  // ไรเดอร์ใช้แชตต่อออเดอร์ใน /rider เท่านั้น ไม่ใช่ลูกค้าที่ต้องการ AI เสิร์ฟ
+  const isRiderRole = useAuthStore((s) => s.role) === 'rider'
 
   // [G&R 154] Deep-link แชร์: `/?ref=CODE` → เก็บโค้ดแนะนำเพื่อนเข้าตะกร้า (ครั้งเดียว
   // ตอนเข้าหน้า) แล้ว strip พารามิเตอร์ออกจาก address bar — ใช้ได้ทุก path
@@ -494,8 +500,8 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
           />
         )}
         <OrderModeNoticeModal />
-        {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register/พื้นที่ปฏิบัติการ (admin/rider) */}
-        {!isLoginArea && !isOpsArea && <BiteMascot activeSection={activeSection} />}
+        {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register/พื้นที่ปฏิบัติการ (admin/rider)/บัญชีไรเดอร์ (R214) */}
+        {!isLoginArea && !isOpsArea && !isRiderRole && <BiteMascot activeSection={activeSection} />}
       </div>
     </div>
   )

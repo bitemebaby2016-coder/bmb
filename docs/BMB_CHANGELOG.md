@@ -4,6 +4,21 @@
 
 ---
 
+## R214 — 2026-12-19 — ไบ๊โหมดสอนใช้งานเว็บไซต์ (แอดมิน/ผู้เช่าเท่านั้น) + ไรเดอร์ไม่มีโฟลตติ้ง Talk to Bite
+
+- **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY (ไม่มี migration/EF) · LIVE_TEST_PENDING (WORK_QUEUE R214 — เทสในโหมดแอดมินตามสั่ง Owner)
+- **สั่งงาน:** (1) เพิ่มบริบทสอนการใช้งานทุกส่วนของเว็บไซต์ให้ไบ๊ ครอบคลุมรู้ทั้งสาขาหลักและผู้เช่า สอนเฉพาะแอดมินและผู้เช่าใช้งานได้ทั้งหมดทุกฟีเจอร์ (2) พื้นที่แสดงผลของไรเดอร์ไม่มีโฟลตติ้ง Talk to Bite
+- **แก้:**
+  - **คู่มือสอนใช้งาน (ใหม่ `src/lib/aiAdminGuide.ts`):** บริบทภาษาไทยครบทุกหน้า — ฝั่งลูกค้าตามเส้นทางจริง (หน้าแรกเธียเตอร์/เมนู/ตะกร้า/ชำระเงิน/ติดตาม/โปรโมชัน/รางวัล/โหวต/สุ่มเมนู/แชร์/รีวิว/โปรไฟล์/แจ้งเตือน ฯลฯ) + แอดมิน 4 กลุ่มตาม `ADMIN_NAV_GROUPS` จริง (ดำเนินงาน 7 หน้า / ลูกค้าและเนื้อหา 4 / ตั้งค่าระบบ 9 รวมวิซาร์ดเปิดร้านใหม่+งวดบริการ / จัดซื้อ 2) + แท็บตั้งค่าร้าน (เครื่องพิมพ์/มาสคอต/หน้าร้าน/ฮีโร่/เพลง) + แท็บศูนย์ขนส่ง (ไทร์ ≤3.5 / 3.5–10 กม. / รับที่ร้าน) + สาขาหลัก vs ผู้เช่า (RLS แยกข้อมูลอัตโนมัติ · **โปรโมชันปัจจุบันเป็นชุดกลางของแพลตฟอร์ม** ตาม schema จริง — ไม่อ้างว่าแยกต่อผู้เช่า) + สิทธิ์ 11 role + กติกา AI-02 "สอนได้อย่างเดียว ห้ามอ้างว่าแก้แทน + ห้ามมโนหน้าจอ/เมนูที่ไม่มีในระบบ"
+  - **Gating เฉพาะทีมงาน:** `buildAdminGuideContext(role)` คืนคู่มือเฉพาะ 11 role admin-capable (owner/admin/staff/pos/kitchen/inventory/finance/marketing/support/auditor/developer) — ลูกค้า/ไรเดอร์/ผู้เยี่ยมชมได้ `''` เสมอ (ข้อมูลภายในไม่รั่วเข้าบริบทลูกค้า) · `aiService` สายแชทสองเส้นคำนวณจาก `authStore.role` แล้วแนบเป็นบล็อก `--- SITE USAGE GUIDE (teacher mode) ---` ท้าย system message (timeout/fallback guard คงเดิมทุกค่า)
+  - **ไรเดอร์ไม่มีโฟลตติ้ง Talk to Bite (Layout):** เพิ่มการ์ด `isRiderRole` (authStore role === 'rider') — บัญชีไรเดอร์ไม่เห็นมาสคอตลอย/ปุ่มเปิดแชท AI **ทุกหน้า** (กติกาเดิม R210: ซ่อนตามเส้นทาง /admin* + /rider* คงอยู่) · ไรเดอร์ยังใช้แชตต่อออเดอร์ (OrderChatPanel) ในหน้างานได้ตามเดิม · คู่มือไบ๊บอกตรงกันว่าหน้า /rider ไม่มีแชท AI ลอย
+- **เทส:** ใหม่ `r214AiAdminGuide.test.ts` 12 เคส (gating 11 role + rider/customer/null = '' · **ครอบครอบทุกหน้าแอดมินตาม ADMIN_NAV_ITEMS — เพิ่มหน้าใหม่แล้วลืมเติมคู่มือจะแดงทันที** · หน้าลูกค้า 14 เส้นทาง · สาขาหลัก/ผู้เช่า · สิทธิ์ · AI-02 · wiring aiService สองเส้น + guard คงเดิม · Layout isRiderRole) · ปรับสัญญา `r210FloatingStack.test.ts` 1 บรรทัด (นิพจน์ BiteMascot เพิ่ม `!isRiderRole` — พฤติกรรมพื้นที่ปฏิบัติการคงเดิม)
+- **ไฟล์:** `src/lib/aiAdminGuide.ts` (ใหม่) · `src/lib/aiService.ts` (import + buildSystemMessage(adminGuide) + จุดเรียก 2 จุด) · `src/components/layout/Layout.tsx` (isRiderRole + import authStore) · เทส 2 ไฟล์ · **ไม่แตะ:** DB/migration/EF/evaluateCoupon/guardrails/R213 context ค่าส่ง
+- **gates (จริงทั้งหมด 2026-12-19):** `npx tsc --noEmit` 0 error · `npx vitest run` เต็ม **344 ไฟล์ / 3,781 ผ่าน** · `npm run build` OK (6.8s · tolerated เดิม) · `npm run lint` 0 error (30 warning เดิม) · brandNameGuard/languageSanity/workQueueGuard OK
+- **NEXT:** Owner LIVE_TEST ในโหมดแอดมินตาม WORK_QUEUE R214 (สอนครบทุกหน้า + ลูกค้าไม่เห็นคู่มือภายใน + บัญชีไรเดอร์ไม่มีบับเบิ้ลลอย)
+
+---
+
 ## R213 — 2026-12-19 — AI Customer Context Rev 2: ไบ๊ตอบระยะ/ค่าส่งจากตารางโซนจริง + โปรเข้า context เฉพาะที่อนุมัติแล้ว (ทุกช่องทาง)
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT + SHARED EF core (ไม่มี migration · ไม่แตะ RPC คิดเงิน 020/114/186/255/257) · อ้างแผน Owner อนุมัติ `.kilo/plans/1797482232327-ai-customer-context-plan.md` (Rev 2) · LIVE_TEST_PENDING (WORK_QUEUE R213)

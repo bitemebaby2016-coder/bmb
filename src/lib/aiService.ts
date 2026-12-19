@@ -11,6 +11,10 @@ import { BITE_PERSONA_TH } from './bitePersona'
 // R213 (Task 3): ระยะจากพิกัด dropoff ปัจจุบันของลูกค้า (locationStore) → ครัว (KITCHEN_POINT)
 // — ใช้ haversineDistanceKm (canonical ตามแผน) แล้วส่งเข้า getDbContextPrompt(opts.distanceKm)
 import { useLocationStore, isTrustedSource } from '@/store/locationStore'
+// R214 (Owner): บริบทสอนการใช้งานทุกส่วนของเว็บไซต์ — inject เฉพาะแอดมิน/ผู้เช่า
+// (11 role ทีมงาน · ลูกค้า/ผู้เยี่ยมชมไม่ได้รับบริบทนี้) + อ่าน role จาก authStore
+import { buildAdminGuideContext } from './aiAdminGuide'
+import { useAuthStore } from '@/store/authStore'
 import { KITCHEN_POINT } from '@/config/kitchenLocation'
 import { haversineDistanceKm } from './deliveryRouter'
 
@@ -159,12 +163,15 @@ function trimForProxy(messages: ChatMessage[], maxTurns = 10): ChatMessage[] {
  * WS-3: รวม system prompt + LIVE STORE CONTEXT (UI) + DB CONTEXT ไว้ใน
  * system message เดียว เพื่อให้ ai-proxy (ที่ inject guardrail ท้าย) ได้
  * ข้อมูลครบและไม่มีอะไรถูก slice ทิ้ง
+ * R214: adminGuide = บริบทสอนการใช้งานทุกส่วนของเว็บไซต์ — มีค่าเฉพาะเมื่อ
+ * ผู้ใช้เป็นแอดมิน/ผู้เช่า (11 role) · ลูกค้าได้ '' (ไม่รั่วข้อมูลภายใน)
  */
 function buildSystemMessage(
   base: string,
   runtimeContext: string | undefined,
   dbContext: string,
-  voiceMode: boolean
+  voiceMode: boolean,
+  adminGuide = ''
 ): string {
   let content = base
   if (runtimeContext) {
@@ -172,6 +179,9 @@ function buildSystemMessage(
   }
   if (dbContext) {
     content += `\n\n--- RESTAURANT DATA FROM DATABASE (authoritative, answer only from this) ---\n${dbContext}`
+  }
+  if (adminGuide) {
+    content += `\n\n--- SITE USAGE GUIDE (teacher mode — the user is shop staff/tenant; teach, never act for them) ---\n${adminGuide}`
   }
   // Cross-sell prompt based on order mode from context
   const orderMode = inferOrderModeFromContext(runtimeContext)
@@ -342,11 +352,13 @@ export async function chatWithAIStream(
     'db-context',
   ).catch(() => '')
   const messages = [...conversationHistory, { role: 'user' as const, content: userMessage }]
-  if (runtimeContext || dbContext || options?.voiceMode) {
+  // R214: บริบทสอนการใช้งาน — เฉพาะแอดมิน/ผู้เช่า (11 role); ลูกค้าได้ ''
+  const adminGuide = buildAdminGuideContext(useAuthStore.getState().role)
+  if (runtimeContext || dbContext || adminGuide || options?.voiceMode) {
     const base = conversationHistory[0]?.content ?? ''
     messages[0] = {
       role: 'system' as const,
-      content: buildSystemMessage(base, runtimeContext, dbContext, options?.voiceMode ?? false),
+      content: buildSystemMessage(base, runtimeContext, dbContext, options?.voiceMode ?? false, adminGuide),
     }
   }
 
@@ -401,11 +413,13 @@ export async function chatWithAI(
     'db-context',
   ).catch(() => '')
   const messages = [...conversationHistory, { role: 'user' as const, content: userMessage }]
-  if (runtimeContext || dbContext || options?.voiceMode) {
+  // R214: บริบทสอนการใช้งาน — เฉพาะแอดมิน/ผู้เช่า (11 role); ลูกค้าได้ ''
+  const adminGuide = buildAdminGuideContext(useAuthStore.getState().role)
+  if (runtimeContext || dbContext || adminGuide || options?.voiceMode) {
     const base = conversationHistory[0]?.content ?? ''
     messages[0] = {
       role: 'system' as const,
-      content: buildSystemMessage(base, runtimeContext, dbContext, options?.voiceMode ?? false),
+      content: buildSystemMessage(base, runtimeContext, dbContext, options?.voiceMode ?? false, adminGuide),
     }
   }
 

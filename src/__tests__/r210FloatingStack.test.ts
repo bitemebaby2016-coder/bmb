@@ -37,6 +37,7 @@ describe('R210 P1-2 — floating stack ใช้ตัวแปรวัดจ�
 
   it('BiteMascot ไม่ลอยในพื้นที่ปฏิบัติการ /admin/* และ /rider*', () => {
     expect(layoutSrc).toContain("const isOpsArea = isAdminArea || location.pathname.startsWith('/rider')")
-    expect(layoutSrc).toContain('{!isLoginArea && !isOpsArea && <BiteMascot activeSection={activeSection} />}')
+    // R214 (Owner): บัญชีไรเดอร์ (role='rider') ไม่เห็นโฟลตติ้ง Talk to Bite ทุกหน้า — เงื่อนไขเพิ่มจากเดิม
+    expect(layoutSrc).toContain('{!isLoginArea && !isOpsArea && !isRiderRole && <BiteMascot activeSection={activeSection} />}')
   })
 })
