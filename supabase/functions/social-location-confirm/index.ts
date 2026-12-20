@@ -19,6 +19,7 @@
 
 import {
   buildDeliveryCheckCustomerText,
+  feeStateFromError,
   haversineKmPure,
   type GeocodePoint,
 } from '../_shared/geocodePlace.ts'
@@ -94,16 +95,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // --- ค่าส่งจาก server authority (ค่าเดียวกับตอนสั่งจริง — โซน + waiver ตาม config ปัจจุบัน) ---
   let fee: number | null = null
-  const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee_rpc', {
+  let feeMsg: string | null = null
+  const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee', {
     p_dropoff_latitude: lat,
     p_dropoff_longitude: lng,
     p_delivery_method: 'self_delivery',
     p_items_count: 1,
     p_distance_km: null,
+    p_branch_id: null,
     p_subtotal: null,
   })
-  const rf = rpc.j as { delivery_fee?: unknown } | null
-  if (rpc.status === 200 && rf && typeof rf.delivery_fee === 'number') fee = rf.delivery_fee
+  if (rpc.status === 200 && typeof rpc.j === 'number') fee = rpc.j
+  else feeMsg = String((rpc.j as { message?: unknown } | null)?.message ?? null)
 
   // ระยะ (โชว์ประกอบ) + เกณฑ์ส่งฟรี — business_settings (single source เดียวกับ server)
   let distanceKm: number | null = null
@@ -138,7 +141,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     point,
     distanceKm,
     deliveryFee: fee,
-    feeSource: fee !== null ? 'server' : 'unavailable',
+    feeSource: fee !== null ? 'server' : feeStateFromError(feeMsg),
     freeShipping,
   })
 
@@ -169,6 +172,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   return json({
     ok: true,
     delivery_fee: fee,
+    fee_state: fee !== null ? 'server' : feeStateFromError(feeMsg),
     distance_km: distanceKm != null ? Math.round(distanceKm * 100) / 100 : null,
     free_shipping: freeShipping,
     summary: customerText,

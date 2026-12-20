@@ -63,6 +63,14 @@ verify_jwt = false
 [functions.social-ai-worker]
 enabled = true
 verify_jwt = true
+# R216 (Owner 2026-12-20): ยืนยันพิกัดจากหน้า /check-delivery (ลิงก์จากแชท Messenger) —
+# verify_jwt = false เพราะผู้เรียกคือหน้าเว็บสาธารณะ (ลูกค้าที่ยังไม่ล็อกอิน / FB In-App)
+# ตามรูปแบบเดียวกับ channel-webhook/ai-proxy · ความปลอดภัยอยู่ที่ handler เอง:
+# ตรวจ token (opaque, TTL 15 นาที) เอง + ไม่มี write ใด ๆ (อ่าน fee ผ่าน RPC READ-only
+# + ส่งข้อความ Messenger เฉพาะเมื่อ token ยังไม่หมดอายุ)
+[functions.social-location-confirm]
+enabled = true
+verify_jwt = false
 # queue-enqueue: G8-T2 trusted enqueue TRANSPORT (Owner D06 = OPTION A).
 # Called by GitHub Actions with the EXISTING AUTOMATION_TOKEN secret (no new secret).
 # verify_jwt = true (same platform layer as automation-worker).

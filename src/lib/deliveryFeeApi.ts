@@ -68,6 +68,26 @@ export async function fetchServerDeliveryFee(params: {
     if (!error && data && typeof (data as { delivery_fee: number }).delivery_fee === 'number') {
       return { delivery_fee: (data as { delivery_fee: number }).delivery_fee, source: 'server' }
     }
+    // R216 (Owner 2026-12-20): ลูกค้า "ยังไม่ล็อกอิน" เรียก _rpc ไม่ได้ (compute_delivery_fee_rpc
+    // บังคับ auth.uid() — migration 114/255) → fallback ไป scalar `compute_delivery_fee` ที่
+    // GRANT ให้ anon ตาม migration เดิม (114/255 — fee quote สาธารณะโดยตั้งใจ) — ค่าจาก
+    // server ชุดเดียวกัน (wrapper ก็เรียกตัวนี้) รวม waiver ส่งฟรีตาม p_subtotal
+    try {
+      const { data: feeScalar, error: feeErr } = await supabase.rpc('compute_delivery_fee', {
+        p_dropoff_latitude: params.dropoffLatitude ?? null,
+        p_dropoff_longitude: params.dropoffLongitude ?? null,
+        p_delivery_method: params.deliveryMethod ?? 'self_delivery',
+        p_items_count: params.itemsCount ?? 1,
+        p_distance_km: params.distanceKm ?? null,
+        p_branch_id: null,
+        p_subtotal: params.subtotal ?? null,
+      })
+      if (!feeErr && typeof feeScalar === 'number') {
+        return { delivery_fee: feeScalar, source: 'server' }
+      }
+    } catch {
+      /* scalar ล้มด้วย = เข้า error state ด้านล่าง (ZERO-FAKE ห้ามเดา) */
+    }
     // CR-2 P2: an RPC rejection (e.g. out-of-area guard) or malformed response is
     // NOT a zero fee — surface an explicit error state instead of a silent mirror
     // value that the UI could present as a computed price.

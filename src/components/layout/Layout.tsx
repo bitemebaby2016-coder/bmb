@@ -21,7 +21,7 @@ import { normalizeQrParam, resolveQrLanding, findQrExistingLine } from '@/lib/qr
 import { useOrderBuilderStore } from '@/store/orderBuilderStore'
 import { showModeNotice } from '@/lib/orderNotice'
 import { QrDuplicateConfirm } from '../cart/QrDuplicateConfirm'
-import { decodeSocialContextParam, detectSocialSource, saveSocialHandoff } from '@/lib/socialHandoff'
+import { decodeSocialContextParam, detectSocialSource, saveSocialHandoff, saveSocialHandoffContext } from '@/lib/socialHandoff'
 import type { Product } from '@/types'
 import { showToast } from '../ui/ToastContainer'
 
@@ -123,6 +123,19 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
     // copy/paste ข้าม WebView→address bar ได้ด้วย (ค่าปกติไม่มี % = เหมือนเดิมเป๊ะ)
     const searchParams = new URLSearchParams(window.location.search)
     const norm = normalizeCartParam(searchParams.get('cart'))
+
+    // R216fix (e2e live 2026-12-20): ลิงก์ ?s= แบบไม่มี ?cart= (เช่น ลิงก์เช็กระยะ
+    // /check-delivery?s=<token>) — เดิม socialCtx ถูกใช้เฉพาะในกิ่ง cart → token F-B3
+    // ไม่ถูกจับลง handoff → หน้าเช็กระยะอ่าน readSocialHandoff()?.h ไม่เจอ = ยิง
+    // social-location-confirm ไม่ได้ · จับเก็บแยกต่างหาก + strip ?s= ทันที (ใช้ครั้งเดียว)
+    if (socialCtx && !searchParams.has('cart')) {
+      saveSocialHandoffContext(socialCtx.src, socialCtx.summary, socialCtx.h)
+      try {
+        const url = new URL(window.location.href)
+        url.searchParams.delete('s')
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+      } catch { /* IAB strip fail = ปล่อย URL ตามเดิม */ }
+    }
     if (!norm) {
       // R43 B6 (Owner 2026-10-31): decode-fail เคย return เงียบ → ลูกค้าเห็นตะกร้าว่าง
       // ไม่ทราบสาเหตุ (ภาพ 7-8) → ห้ามเงียบ ต้องบอกสาเหตุ + ทางออกเสมอ

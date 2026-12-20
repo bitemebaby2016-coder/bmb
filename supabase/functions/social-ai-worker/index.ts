@@ -75,6 +75,7 @@ import {
   buildDeliveryCheckLines,
   buildDeliveryFooterLink,
   extractPlaceQuery,
+  feeStateFromError,
   geocodePlaceTh,
   haversineKmPure,
 } from '../_shared/geocodePlace.ts'
@@ -629,8 +630,9 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
 
     // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา)
     let fee: number | null = null
+    let feeMsg: string | null = null
     if (point) {
-      const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee_rpc', {
+      const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee', {
         p_dropoff_latitude: point.latitude,
         p_dropoff_longitude: point.longitude,
         p_delivery_method: 'self_delivery',
@@ -638,8 +640,9 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
         p_distance_km: null,
         p_subtotal: null,
       })
-      const rf = rpc.j as { delivery_fee?: unknown } | null
-      if (rpc.status === 200 && rf && typeof rf.delivery_fee === 'number') fee = rf.delivery_fee
+      // scalar returns the fee as a bare JSON number (service_role grant — migration 114/255)
+      if (rpc.status === 200 && typeof rpc.j === 'number') fee = rpc.j
+      else feeMsg = String((rpc.j as { message?: unknown } | null)?.message ?? null)
     }
 
     // เกณฑ์ส่งฟรี + พิกัดครัว (business_settings — single source เดียวกับ server RPC)
@@ -674,7 +677,7 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
       point,
       distanceKm,
       deliveryFee: fee,
-      feeSource: fee !== null ? 'server' : 'unavailable',
+      feeSource: fee !== null ? 'server' : feeStateFromError(feeMsg),
       freeShipping,
     })
 

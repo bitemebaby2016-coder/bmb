@@ -142,6 +142,37 @@ export function saveSocialHandoff(
   } catch { /* บล็อก/โหมดส่วนตั — ไม่มี handoff = AI ใช้บริบทปกติ */ }
 }
 
+/** R216fix: เก็บ handoff จากลิงก์ ?s= ที่ไม่มี ?cart= (เช่น ลิงก์เช็กระยะ /check-delivery?s=…)
+ *  saveSocialHandoff เดิมบล็อก ids ว่าง (สัญญา R91) — token F-B3 จากลิงก์เช็กระยะต้องถูก
+ *  จับลง handoff ให้หน้าเว็บ (readSocialHandoff()?.h) ใช้ยิง social-location-confirm /
+ *  โยง PSID ตอนสั่งซื้อ (linkSocialHandoffAfterOrder) ได้ แม้ลิงก์จะไม่มีรายการเมนู */
+export function saveSocialHandoffContext(
+  src: 'facebook' | 'messenger',
+  summary?: string,
+  h?: string,
+): void {
+  try {
+    const cap = typeof summary === 'string' && summary.trim() && !/https?:\/\//i.test(summary)
+      ? summary.trim().slice(0, SOCIAL_CONTEXT_MAX)
+      : undefined
+    const extendedHandoff: ExtendedSocialHandoff = {
+      source: src === 'messenger' ? 'messenger' : 'facebook',
+      ids: [],
+      at: Date.now(),
+      ...(cap ? { summary: cap } : {}),
+      ...(h ? { h } : {}),
+      timeline: [
+        {
+          channel: src === 'messenger' ? 'messenger' : 'facebook_comment',
+          time: Date.now(),
+          summary: cap || 'ลูกค้าคุยกับ Bite',
+        },
+      ],
+    }
+    sessionStorage.setItem(SOCIAL_HANDOFF_KEY, JSON.stringify(extendedHandoff))
+  } catch { /* บล็อก/โหมดส่วนตัว — ไม่มี handoff หน้าเว็บยังทำงานปกติ */ }
+}
+
 export function readSocialHandoff(): ExtendedSocialHandoff | null {
   try {
     const raw = sessionStorage.getItem(SOCIAL_HANDOFF_KEY)

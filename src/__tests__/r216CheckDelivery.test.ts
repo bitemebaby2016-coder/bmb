@@ -30,6 +30,7 @@ import appSrc from '../App.tsx?raw'
 import aiServiceSrc from '../lib/aiService.ts?raw'
 import aiDbContextSrc from '../lib/aiDbContext.ts?raw'
 import ttbSrc from '../components/ai/TalkToBite.tsx?raw'
+import layoutSrc from '../components/layout/Layout.tsx?raw'
 
 describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล็อก DATA', () => {
   it('extractPlaceQuery: ตัดคำถามออกเหลือชื่อสถานที่ · ไม่เหลือพอ = ไม่ geocode', () => {
@@ -111,11 +112,23 @@ describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล�
     expect(t).not.toContain('DELIVERY CHECK')
   })
 
-  it('buildDeliveryFooterLink: ลิงก์ /check-delivery?s=<token> (F-B3 — ห้าม PSID ดิบ) + ลิงก์ /shop', () => {
-    const withToken = buildDeliveryFooterLink('https://biteme-baby.com', 'abc-123')
-    expect(withToken).toContain('https://biteme-baby.com/check-delivery?s=abc-123')
+  it('buildDeliveryFooterLink: ?s= เป็น b64url JSON {v:1,src,t,h} ตาม decodeSocialContextParam (F-B3 — ห้าม PSID ดิบ) + ลิงก์ /shop', () => {
+    const withToken = buildDeliveryFooterLink('https://biteme-baby.com', 'tok-e2e-12345678')
+    const m = /check-delivery\?s=([A-Za-z0-9_-]+)/.exec(withToken)
+    expect(m).toBeTruthy()
+    const json = JSON.parse(Buffer.from(m![1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')) as {
+      v: number; src: string; t: string; h: string
+    }
+    expect(json.v).toBe(1)
+    expect(json.src).toBe('messenger')
+    expect(json.h).toBe('tok-e2e-12345678')
+    expect(json.t).not.toMatch(/https?:\/\//)
+    expect(json.t.length).toBeLessThanOrEqual(200)
     expect(withToken).toContain('https://biteme-baby.com/shop')
+    expect(withToken).not.toMatch(/psid/i)
+    // ไม่มี token = ลิงก์เช็กระยะเปล่า (ยังใช้หน้าเว็บได้)
     expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).toContain('https://biteme-baby.com/check-delivery')
+    expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).not.toMatch(/check-delivery\?s=/)
   })
 
   it('NO-HARDCODE: ไฟล์ helper ห้ามมีตัวเลขระยะ/ค่าส่ง/เกณฑ์ตายตัว (ทุกค่าจากผู้เรียก)', () => {
@@ -232,5 +245,11 @@ describe('R216 · หน้า /check-delivery — หน้าเดียว�
     expect(pageSrc).toContain('check-delivery-messenger-sent')
     // ไม่มี PSID ดิบ (F-B3) — ใช้ ?s= token เท่านั้น
     expect(pageSrc).not.toMatch(/psid/i)
+  })
+
+  it('Layout: จับ ?s= แบบไม่มี cart ลง handoff (saveSocialHandoffContext) + strip ?s= ทันที (R216fix)', () => {
+    expect(layoutSrc).toContain('saveSocialHandoffContext')
+    expect(layoutSrc).toMatch(/if \(socialCtx && !searchParams\.has\('cart'\)\)/)
+    expect(layoutSrc).toMatch(/searchParams\.delete\('s'\)/)
   })
 })
