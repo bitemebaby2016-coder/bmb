@@ -218,7 +218,14 @@ describe('G6-19/20 Meta boundary + reserved task', () => {
 // ---------- G6-21..24: no business mutation ----------
 describe('G6-21..24 no business mutation anywhere in G6 path', () => {
   it('no order/payment/inventory/delivery mutation in worker', () => {
-    expect(codeOnly).not.toMatch(/orders\b.*PATCH|payments|inventory|delivery/i)
+    // R216 (Owner 2026-12-20): worker อ่าน "ค่าส่ง/เกณฑ์ส่งฟรี" จาก compute_delivery_fee_rpc
+    // (READ-only RPC — โซน/waiver ตาม delivery_policy ที่แอดมินตั้ง ณ เวลานั้น) และอ่าน
+    // business_settings.delivery_policy/kitchen_location ได้แล้ว → สิ่งที่ยังห้ามเด็ดขาด =
+    // MUTATION ฝั่ง delivery/payments/inventory + PATCH orders (นอก social_events)
+    // (เดิมแบนคำ "delivery" เฉย ๆ — ตอนนี้ต้องอ่าน fee จาก config จริงตามสั่ง Owner)
+    expect(codeOnly).not.toMatch(/orders\b.*PATCH|payments|inventory|delivery_(assignments|methods|zones)|delivery_rounds|assign_driver/i)
+    // ห้ามเขียน delivery_zones ทุกรูปแบบ (อ่านได้ผ่าน RPC เท่านั้น)
+    expect(codeOnly).not.toMatch(/(PATCH|DELETE|POST)[^;]*rest\/v1\/delivery_zones/i)
     expect(workerSrc).toMatch(/NEVER mutates business authority/)
   })
   it('scheduler has NO social-ai job registration (G8 owns scheduling — Owner reconciliation 2026-10-03)', () => {

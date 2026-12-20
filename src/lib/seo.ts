@@ -412,3 +412,14 @@ export function getRiderMeta(): SEOMeta {
     ogImage: SITE_CONFIG.ogImage, url: seoUrl('/rider'), schema: {}
   }
 }
+
+/** R216 (Owner 2026-12-20): หน้าเช็กระยะจัดส่ง/ค่าส่ง — ลิงก์จากแชท Messenger
+ *  (ลูกค้าแชร์พิกัดในแชทธุรกิจไม่ได้) — หน้าเดียวจบ ไม่ต้องล็อกอิน/ตะกร้า */
+export function getCheckDeliveryMeta(): SEOMeta {
+  return {
+    title: `เช็คระยะจัดส่งและค่าส่ง | ${SITE_CONFIG.name}`,
+    description: `เช็คระยะทางและค่าจัดส่งของ ${SITE_CONFIG.name} จากพิกัด GPS หรือปักหมุดบนแผนที่ — ค่าส่งตามโซนที่ร้านตั้ง ไม่ต้องล็อกอิน ไม่ต้องมีตะกร้า`,
+    keywords: [...SITE_CONFIG.keywords, 'check delivery', 'เช็คระยะ', 'ค่าส่ง', 'พิกัด', 'ปักหมุด'],
+    ogImage: SITE_CONFIG.ogImage, url: seoUrl('/check-delivery'), schema: {}
+  }
+}

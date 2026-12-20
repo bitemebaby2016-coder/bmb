@@ -167,7 +167,9 @@ describe('R213 aiService — SYSTEM_PROMPT กฎระยะ/ค่าส่ง
   it('SYSTEM_PROMPT มีบล็อก DELIVERY & PROMO ANSWERING RULES ครบทุกกฎตามแผน', () => {
     expect(aiServiceSrc).toContain('DELIVERY & PROMO ANSWERING RULES (กฎตอบระยะ/ค่าส่ง/โปร):')
     expect(aiServiceSrc).toContain('ตอบค่าส่ง/ระยะจากบล็อก "DELIVERY SERVICE" และ "DELIVERY QUOTE" ใน context เท่านั้น ห้ามคิดเลขเอง')
-    expect(aiServiceSrc).toContain('ขอพิกัด/ที่อยู่อย่างสุภาพ หรือแนะนำเลือกจุดส่งบนแผนที่หน้า /checkout')
+    // R216 (Owner 2026-12-20): ขอพิกัดในแชทได้เลย — ปุ่มแชร์ตำแหน่ง GPS + พิมพ์ชื่อสถานที่
+    // (เดิมชี้ไป /checkout — Owner สั่งเลิก "ต้องไปถึง /checkout ก่อนถึงเช็คระยะได้")
+    expect(aiServiceSrc).toContain('บอกให้กดปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ในหน้าแชท')
     expect(aiServiceSrc).toContain('ระยะเกินโซนสุดท้าย → บอกตามจริงว่าอยู่นอกพื้นที่บริการ แนะนำรับที่ร้าน (ห้ามเสนอค่าส่งเอง)')
     expect(aiServiceSrc).toContain('โปรโมชัน: ตอบจาก PROMOTIONS (active) เท่านั้น โปรที่รออนุมัติห้ามบอกลูกค้า (จะแสดงเมื่ออนุมัติ)')
     expect(aiServiceSrc).toContain('การใช้โปรจริงเกิดที่ตะกร้า/checkout — AI แค่บอกข้อมูลโปร ไม่อ้างว่าใช้แทนลูกค้าได้')

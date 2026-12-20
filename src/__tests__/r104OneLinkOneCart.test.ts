@@ -92,9 +92,11 @@ describe('R104-B — worker: prompt + assembly (1 reply = 1 ลิงก์ข�
   })
 
   it('default CTA: ไม่มี footer ใดมีลิงก์ → ระบบแนบ CTA ร้านเดียวเอง (ข้อความ AI อ้างลิงก์ท้ายข้อความได้จริง)', () => {
-    expect(workerSrc).toContain('const hasSystemShopLink = [intakeFooter, orderActionFooter].some((f) => f && f.includes(\'biteme-baby.com\'))')
+    // R216 (Owner 2026-12-20): +deliveryFooter (ลิงก์หน้าเช็กระยะ — ลิงก์ระบบเช่นเดียวกับ
+    // intakeFooter) — กฎ "1 reply = 1 ลิงก์ของระบบ" คงเดิม (AI ยังห้ามเขียนลิงก์เอง)
+    expect(workerSrc).toContain('const hasSystemShopLink = [intakeFooter, orderActionFooter, deliveryFooter].some((f) => f && f.includes(\'biteme-baby.com\'))')
     expect(workerSrc).toMatch(/const defaultShopFooter = hasSystemShopLink \? '' : '🛍️ เมนูทั้งหมดและสั่งซื้อ: https:\/\/biteme-baby\.com\/shop'/)
-    expect(workerSrc).toContain('[draftTextClean, intakeFooter, orderActionFooter, defaultShopFooter].filter(Boolean).join(\'\\n\\n\')')
+    expect(workerSrc).toContain('[draftTextClean, intakeFooter, orderActionFooter, deliveryFooter, defaultShopFooter].filter(Boolean).join(\'\\n\\n\')')
   })
 })
 

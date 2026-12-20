@@ -34,6 +34,12 @@ import { recommendReason } from '@/lib/theaterReasons'
 import { showToast } from '@/components/ui/ToastContainer'
 import { chatWithAI } from '@/lib/aiService'
 import { buildSocialHandoffContext, readSocialHandoffTimeline } from '@/lib/socialHandoff'
+// R216 (Owner 2026-12-20): เช็คระยะ/ค่าส่งในแชทได้เลย (ไม่ต้องพาไป /checkout ก่อน) —
+// (a) ปุ่มแชร์พิกัด GPS ในแชท → locationStore (checkout ใช้ต่ออัตโนมัติ) → AI ตอบด้วย
+//     DELIVERY QUOTE (R213) (b) พิมพ์ชื่อสถานที่ → geocode แปลงเป็นพิกัดก่อนส่ง AI
+import { useLocationStore, isTrustedSource } from '@/store/locationStore'
+import { geocodeAddress } from '@/lib/googleMaps'
+import { extractPlaceQuery } from '../../../supabase/functions/_shared/geocodePlace.ts'
 // R96 Phase 2 (fix 2026-11-15): ประวัติคุยข้ามช่องทาง "จาก server" — เครื่องใหม่/แท็บใหม่
 // ก็รับต่อเนื่องได้ (เดิมมีแค่ sessionStorage ของเครื่องเดียว = บริบทหายข้ามเครื่อง)
 import { buildServerTimelineContext, fetchSocialTimelineForWeb, type SocialTimelineRow } from '@/lib/socialTimelineClient'
@@ -816,6 +822,77 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
 
   // --- Free-text send (real AI via chatWithAI) ---
 
+  // R216 (Owner 2026-12-20): จับคำถาม "ระยะ/ค่าส่ง/จัดส่ง/พิกัด" เพื่อรัน geocode ชื่อสถานที่
+  // เป็นพิกัดก่อนส่ง AI (AI ได้ DELIVERY QUOTE ตามพิกัดจริงจาก R213 เสมอ — ห้ามเดา)
+  const DELIVERY_INTENT_RE =
+    /(ค่าส่ง|ระยะทาง|ระยะส่ง|เช็กระยะ|เช็กค่าส่ง|เช็คระยะ|เช็คค่าส่ง|จัดส่ง|ส่งถึง|ส่งฟรี|โลเคชั่น|ล็อเคชั่น|พิกัด|ปักหมุด)/
+
+  /** R216: ปัจจุบันมีพิกัดที่ระบบไว้ใจ (gps/manual — CR-2 P0) อยู่แล้วหรือยัง */
+  function hasTrustedPointNow(): boolean {
+    const loc = useLocationStore.getState().location
+    if (!loc) return false
+    return isTrustedSource(loc.provenance ?? loc.source) && !(loc.latitude === 0 && loc.longitude === 0)
+  }
+
+  /** R216: ลูกค้ากด "📍 แชร์ตำแหน่งปัจจุบันของฉัน" — ขอพิกัด GPS ในหน้าแชทโดยตรง
+   *  (ไม่บังคับไป /checkout ไม่ต้องมีตะกร้า) → เซฟลง locationStore (trusted 'gps' —
+   *  checkout ดึงค่านี้ใช้ต่ออัตโนมัติ) → ส่งข้อความให้ Bite เช็คค่าส่งตามพิกัดทันที */
+  function handleShareGps(): void {
+    if (!('geolocation' in navigator)) {
+      pushAssistant('เบราว์เซอร์นี้ขอตำแหน่งไม่ได้ครับ — พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ก็ได้นะครับ')
+      return
+    }
+    pushAssistant('รอผมขอพิกัดจากเครื่องคุณนะครับ…')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos?.coords?.latitude
+        const lng = pos?.coords?.longitude
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+          pushAssistant('พิกัดที่ได้ไม่ถูกต้องครับ — พิมพ์ชื่อหมู่บ้าน/จุดสังเกตให้ผมเช็คให้ก็ได้นะครับ')
+          return
+        }
+        useLocationStore.getState().setLocation({
+          latitude: lat,
+          longitude: lng,
+          addressDetail: 'พิกัด GPS ปัจจุบันของฉัน',
+          source: 'gps',
+        })
+        void sendText('📍 เช็คค่าส่งจากพิกัดที่แชร์ไปให้หน่อยครับ')
+      },
+      () => {
+        pushAssistant('ดึงตำแหน่งไม่สำเร็จครับ (สิทธิ์ถูกปิด/ใช้ใน In-App Browser) — พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ หรือปักหมุดเองที่หน้า /check-delivery ก็ได้ครับ')
+      },
+      { timeout: 10000, maximumAge: 60000 },
+    )
+  }
+
+  /**
+   * R216: ก่อนส่ง AI — ถ้าลูกค้าถามเรื่องระยะ/ค่าส่งและยังไม่มีพิกัด trusted แต่พิมพ์
+   * ชื่อสถานที่มาด้วย → geocode แปลงเป็นพิกัด (Google Geocoding ที่ระบบมีอยู่แล้ว
+   * ตาม R81-B5) แล้วเซฟ locationStore (trusted 'manual' เหมือนปักหมุดบนแผนที่) —
+   * AI จะได้ DELIVERY QUOTE ตามพิกัดจริง · geocode ไม่เจอ = ปล่อยผ่าน (AI ถามต่อ
+   * ตามกฎ SYSTEM_PROMPT — ห้ามเดาพิกัด)
+   */
+  async function maybeGeocodeDeliveryPlace(text: string): Promise<void> {
+    if (hasTrustedPointNow()) return
+    if (!DELIVERY_INTENT_RE.test(text)) return
+    const placeQuery = extractPlaceQuery(text)
+    if (!placeQuery) return
+    try {
+      const g = await geocodeAddress(placeQuery)
+      if (!g) return
+      useLocationStore.getState().setLocation({
+        latitude: g.lat,
+        longitude: g.lng,
+        addressDetail: g.formattedAddress,
+        source: 'manual',
+      })
+      pushAssistant(`📍 รับที่อยู่แล้วครับ: ${g.formattedAddress} — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ`)
+    } catch {
+      /* geocode ล้ม = ส่งข้อความเดิมให้ AI ต่อ (AI ขอพิกัดเพิ่มตามกฎ) */
+    }
+  }
+
   // §5 (Owner 2026-10-17): Bite จำบริบทจาก "สถานะจริง" เท่านั้น — รายการ/จำนวนใน
   // Cart จาก cart store (ยืนยันแล้วตอนกดเพิ่ม), route จริง, ช่องทางต้นทาง —
   // ไม่ใช้ memory ของ AI แทนข้อมูล Cart/Order (fresh ทุกครั้งที่ส่ง, แยกตาม session)
@@ -885,11 +962,11 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     return parts.join(' | ')
   }
 
-  async function handleSend() {
-    const text = input.trim()
+  // R216: แยกส่วนส่งออกมาเป็น sendText(text) — handleSend (กล่องพิมพ์) กับ
+  // ปุ่มแชร์พิกัด GPS เรียกใช้เส้นทาง AI เดียวกัน (timeout guard/บริบทเดิมครบ)
+  async function sendText(text: string): Promise<void> {
     if (!text || typing) return
     pushUser(text)
-    setInput('')
     setBiteState('THINKING')
     setTyping(true)
     // 2026-10-17: ทุกอย่างหลัง setTyping(true) ต้องอยู่ใน try/finally — ก่อนหน้านี้
@@ -901,6 +978,8 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       } catch {
         // เสียงพัง ต้องไม่พังแชต
       }
+      // R216: พิมพ์ชื่อสถานที่มาด้วย → แปลงเป็นพิกัดก่อน (AI ได้ QUOTE จริง)
+      await maybeGeocodeDeliveryPlace(text)
       // NL order intent first ("เอาของเมื่อวาน แต่เปลี่ยนน้ำเป็นชาเขียว") — if handled,
       // we stay in Talk to Bite and show a real order-again/modified draft.
       if (await tryOrderIntent(text)) return
@@ -924,6 +1003,13 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     } finally {
       setTyping(false)
     }
+  }
+
+  function handleSend() {
+    const text = input.trim()
+    if (!text || typing) return
+    setInput('')
+    void sendText(text)
   }
 
   // Understand free-text order intent from real data (never fabricated). Only
@@ -1327,6 +1413,11 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       {/* Quick actions — real interactions, not placeholder input */}
       <div className="flex gap-2 px-4 pb-2 overflow-x-auto no-scrollbar shrink-0">
         {[
+          // R216 (Owner): ยังไม่มีพิกัด trusted = โชว์ปุ่มขอพิกัด GPS ในหน้าแชทโดยตรง
+          // (ไม่ต้องพาไป /checkout ไม่ต้องมีตะกร้า) · มีพิกัดแล้ว = ซ่อน (ค่าเดิมใช้ได้อยู่)
+          ...(!hasTrustedPointNow()
+            ? [{ label: '📍 แชร์ตำแหน่งปัจจุบันของฉัน', fn: handleShareGps, id: 'ttb-share-gps' }]
+            : []),
           { label: '🔄 สั่งเหมือนเดิม', fn: () => void handleOrderAgain(), id: 'ttb-again' },
           { label: '🍊 ช่วยเลือกให้หน่อย', fn: () => void handleRecommend(), id: 'ttb-recommend' },
           { label: '🍽️ ดูเมนู', fn: () => void showMenu(), id: 'ttb-menu' },

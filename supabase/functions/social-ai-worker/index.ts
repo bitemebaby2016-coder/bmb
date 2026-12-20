@@ -68,6 +68,16 @@ import { extractSourcePostId, fetchPostMessage, fetchUserPostContext, upsertUser
 // R75 (Owner: "ลิ้งที่เอไอสร้างใช้ไม่ได้เลยสักลิ้ง"): ลิงก์ทุกตัวในคำตอบต้องเป็น https:// URL
 // เต็มรูปแบบก่อนบันทึก/ส่งเสมอ — Facebook ทำลิงก์ให้แตะได้เฉพาะ URL ที่มี scheme
 import { normalizeAiTextLinks, stripBareShopLinks } from '../_shared/socialLinkFormat.ts'
+// R216 (Owner 2026-12-20): เช็กระยะ/ค่าส่ง/สิทธิ์โปรส่งฟรีในแชท — geocode ชื่อสถานที่ +
+// ค่าส่งจาก compute_delivery_fee_rpc (single source of truth เดียวกับที่แอดมินตั้ง) +
+// ลิงก์หน้าเช็กระยะ /check-delivery?s=<token> (opaque token — ห้าม PSID ดิบใน URL ตาม F-B3)
+import {
+  buildDeliveryCheckLines,
+  buildDeliveryFooterLink,
+  extractPlaceQuery,
+  geocodePlaceTh,
+  haversineKmPure,
+} from '../_shared/geocodePlace.ts'
 // R82 (Owner 2026-11-08): ประเมิน "เลยรอบ/ยังสั่งได้" แบบเดียวกับเว็บ (mirror R77) +
 // บล็อก prompt แยก ประเภทออเดอร์/เวลา + กฎแนะนำเมนูเมื่อเลยรอบ
 import {
@@ -97,6 +107,11 @@ import {
 } from '../_shared/orderMemory.ts'
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
+
+// R216 (Owner 2026-12-20): จับคำถาม "ระยะ/ค่าส่ง/โปรส่งฟรี/พิกัด" — เรียก runDeliveryCheck
+// (geocode ชื่อสถานที่ + ค่าส่งจาก compute_delivery_fee_rpc + ลิงก์หน้าเช็กระยะ)
+const DELIVERY_INTENT_RE =
+  /(ค่าส่ง|ระยะทาง|ระยะส่ง|เช็กระยะ|เช็กค่าส่ง|เช็คระยะ|เช็คค่าส่ง|จัดส่ง|ส่งถึง|ส่งฟรี|โลเคชั่น|ล็อเคชั่น|พิกัด|แชร์ที่อยู่|ปักหมุด)/
 
 const SB_URL = Deno.env.get('SUPABASE_URL') || ''
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
@@ -183,6 +198,9 @@ const DRAFT_SYSTEM =
   '   - **ถ้าไม่มีบริบทโพสต์** → ตอบจากข้อมูลร้านจริง (DATA) ที่แนบมาเท่านั้น ' +
   'ห้ามเขียน URL/ลิงก์ใด ๆ ด้วยตัวเองทุกกรณี (รวม biteme-baby.com) ห้ามเขียนลิงก์แบบ markdown ([ข้อความ](ลิงก์)) — ' +
   'ระบบจะแนบลิงก์จริงที่แตะได้ท้ายข้อความให้เสมอ ให้อ้างถึงลิงก์นั้นว่า "ลิงก์ท้ายข้อความ" ' +
+  '8. **ระยะทาง/ค่าส่ง/โปรส่งฟรี (R216 สำคัญ):** ตอบจากบล็อก "DELIVERY SERVICE" และ "DELIVERY CHECK" (DATA) เท่านั้น — ยืนยันสิทธิ์/ค่าส่งให้ลูกค้าได้ทันที ห้ามตอบว่า "ต้องถามทีมงานก่อน" หรือ "ขอเวลาตรวจสอบ" เมื่อมีข้อมูลใน DATA แล้ว ' +
+  '· ลูกค้าส่งพิกัดผ่านแชทไม่ได้ → เสนอ 2 ทางเลือกที่สะดวกที่สุด: (1) กดลิงก์ "เช็กระยะ" ที่ระบบแนบท้ายข้อความ (เปิดหน้าปักหมุด GPS/แผนที่ แล้วระบบส่งสรุปผลเข้าแชทนี้ให้เอง) (2) พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตส่งมาในแชทนี้ — ระบบจะคำนวณระยะจริงให้ ' +
+  '· ห้ามเดาค่าส่ง/ระยะ · ห้ามเขียนลิงก์เอง (ให้อ้าง "ลิงก์ท้ายข้อความ" ที่ระบบแนบ) · โทนสุภาพ กระชับ ลงท้าย "ครับ" ' +
   'ห้ามใส่ token/คำสั่ง publish ' +
   'ตอบเป็น JSON เท่านั้น (ไม่มีข้อความอื่น) ตาม schema: ' + REPLY_SCHEMA_TEXT
 
@@ -590,6 +608,94 @@ async function runModifyIntake(
     }
   } catch {
     return { footer: '', note: 'แก้ไขออเดอร์ยังไม่สำเร็จ (ระบบขัดข้องชั่วคราว) — ห้ามพูดว่าแก้สำเร็จ ให้ลูกค้าแก้ผ่านหน้าออเดอร์บนเว็บของร้าน หรือติดต่อแอดมิน · ออเดอร์เดิม: ' + formatOrderHistoryForPrompt([target]) }
+  }
+}
+
+/**
+ * R216 (Owner 2026-12-20): เช็กระยะ/ค่าส่ง/สิทธิ์โปรส่งฟรีในแชท Messenger — ลูกค้า
+ * กดปุ่มแชร์โลเคชั่นในแชทธุรกิจไม่ได้ (มีแค่ปุ่มกล้อง) → รองรับ 2 ทางเลือก:
+ *   (1) พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกต → geocode (Nominatim OSM) → พิกัด →
+ *       compute_delivery_fee_rpc (server authority — ตารางโซนค่าส่ง + waiver ส่งฟรี
+ *       จาก delivery_policy ที่แอดมินตั้ง · ค่าเดียวกับตอนสั่งจริง)
+ *  (2) ลิงก์หน้าเช็กระยะ /check-delivery?s=<opaque token> — ปักหมุด GPS/แผนที่เองได้
+ *  ZERO-FAKE: geocode ล้ม = ไม่มีพิกัด (ห้ามเดา) · RPC ล้ม = บอกตามจริง (ห้ามเดาค่าส่ง)
+ *  ทุกตัวเลขระยะ/ค่าส่ง/เกณฑ์ส่งฟรีมาจาก DB/config ณ เวลานั้น — ห้าม hardcode
+ *  (ตารางโซน/เกณฑ์ = อ่านผ่าน RPC READ-only เท่านั้น ห้ามเขียนทุกรูปแบบ)
+ */
+async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ dataBlock: string; footer: string } | null> {
+  try {
+    const placeQuery = extractPlaceQuery(userMsg)
+    const point = placeQuery ? await geocodePlaceTh(placeQuery) : null
+
+    // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา)
+    let fee: number | null = null
+    if (point) {
+      const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee_rpc', {
+        p_dropoff_latitude: point.latitude,
+        p_dropoff_longitude: point.longitude,
+        p_delivery_method: 'self_delivery',
+        p_items_count: 1,
+        p_distance_km: null,
+        p_subtotal: null,
+      })
+      const rf = rpc.j as { delivery_fee?: unknown } | null
+      if (rpc.status === 200 && rf && typeof rf.delivery_fee === 'number') fee = rf.delivery_fee
+    }
+
+    // เกณฑ์ส่งฟรี + พิกัดครัว (business_settings — single source เดียวกับ server RPC)
+    let freeShipping: { enforced: boolean; threshold: number | null } | null = null
+    let distanceKm: number | null = null
+    const settings = await rest(
+      'GET',
+      `/rest/v1/business_settings?select=key,value&key=in.("delivery_policy","kitchen_location")`,
+    )
+    if (settings.status === 200 && Array.isArray(settings.j)) {
+      for (const row of settings.j as Array<{ key?: string; value?: Record<string, unknown> }>) {
+        if (row?.key === 'delivery_policy' && row.value && typeof row.value === 'object') {
+          freeShipping = {
+            enforced: row.value.free_shipping_enforced === true,
+            threshold: Number.isFinite(Number(row.value.free_shipping_threshold))
+              ? Number(row.value.free_shipping_threshold)
+              : null,
+          }
+        }
+        if (row?.key === 'kitchen_location' && row.value && typeof row.value === 'object') {
+          const kLat = Number(row.value.latitude)
+          const kLng = Number(row.value.longitude)
+          if (point && Number.isFinite(kLat) && Number.isFinite(kLng)) {
+            distanceKm = haversineKmPure(kLat, kLng, point.latitude, point.longitude)
+          }
+        }
+      }
+    }
+
+    const lines = buildDeliveryCheckLines({
+      placeText: placeQuery || null,
+      point,
+      distanceKm,
+      deliveryFee: fee,
+      feeSource: fee !== null ? 'server' : 'unavailable',
+      freeShipping,
+    })
+
+    // ลิงก์เช็กระยะ — แนบเฉพาะแชทส่วนตัว (message) · token = migration 245 opaque (F-B3)
+    let token: string | null = null
+    if (ev.event_type === 'message' && ev.sender_id) {
+      const socialSrc: 'facebook' | 'messenger' = ev.platform.toLowerCase() === 'messenger' ? 'messenger' : 'facebook'
+      token = crypto.randomUUID()
+      const tokenRes = await rest('POST', '/rest/v1/social_handoff_tokens', {
+        token,
+        channel: socialSrc,
+        external_id: ev.sender_id,
+        is_comment: false,
+        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+      })
+      if (tokenRes.status !== 201) token = null // สร้าง token ไม่ได้ = ส่งลิงก์แบบไม่มี token (ยังเช็คได้บนหน้าเว็บ)
+    }
+    return { dataBlock: lines.join('\n'), footer: buildDeliveryFooterLink('https://biteme-baby.com', token) }
+  } catch (e) {
+    console.warn('[social-ai-worker] delivery check failed:', String(e).slice(0, 120))
+    return null
   }
 }
 
@@ -1065,6 +1171,13 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
   // cart = สินค้าที่ลูกค้าเอ่ยถึง/สั่ง (relevantProductIds) → แนะนำสินค้าอื่นตามค่าที่แอดมินตั้ง
   const upsellLine = await loadUpsellContext((path) => rest('GET', path), relevantProductIds)
 
+  // --- R216 (Owner 2026-12-20): เช็กระยะ/ค่าส่ง/โปรส่งฟรีในแชท — geocode ชื่อสถานที่ +
+  //     ค่าส่งจาก compute_delivery_fee_rpc + ลิงก์หน้าเช็กระยะ (?s= token) · ZERO-FAKE ---
+  const deliveryCheck =
+    DELIVERY_INTENT_RE.test(userMsg) ? await runDeliveryCheck(ev, userMsg) : null
+  const deliveryCheckBlock = deliveryCheck ? '\n\n' + deliveryCheck.dataBlock : ''
+  const deliveryFooter = deliveryCheck?.footer ?? ''
+
   // --- Task 2: social_reply_draft (persona by surface: Messenger = น้อง Bite
   //     conversational waiter; Facebook comments = marketing reply + CTA) ---
   const draftUser = userMsg + `\nผลวิเคราะห์ (DATA): ${JSON.stringify(classification)}` +
@@ -1092,6 +1205,7 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
     '4. การยกเลิก/แก้ไขออเดอร์ ระบบดำเนินการผ่านเส้นทาง canonical แล้ว — ตอบตาม "สถานะการดำเนินการออเดอร์" ที่ระบบแนบเท่านั้น ห้ามเคลมผลเอง\n' +
     '\n\n--- ข้อมูลร้านจริง (DATA — ตอบจากนี้เท่านั้น ห้ามมโน) ---\n' +
     (shopCtx || 'ยังดึงข้อมูลร้านไม่ได้ในตอนนี้ — ให้บอกตามจริงว่าไม่พบข้อมูล และชวนดูเมนูผ่านลิงก์ท้ายข้อความที่ระบบแนบให้') +
+    deliveryCheckBlock +
     orderWindowBlock +
     crossSellPrompt +
     upsellLine
@@ -1164,10 +1278,11 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
   //   ② ถ้าไม่มี footer ใดมีลิงก์ร้านเลย (คุยทั่วไปไม่มีออเดอร์) ให้ระบบแนบ CTA ร้านเดียวเอง
   //     → ทุก reply มีลิงก์ร้านที่ถูกต้อง "ลิงก์ท้ายข้อความ" อันเดียวเสมอ (ที่ AI อ้างถึงมีจริง)
   const draftTextClean = stripBareShopLinks(draftOut.draft_text)
-  const hasSystemShopLink = [intakeFooter, orderActionFooter].some((f) => f && f.includes('biteme-baby.com'))
+  // R216: ลิงก์เช็กระยะ = ลิงก์ระบบ (แนบเมื่อเจอ intent) — นับเป็น system shop link ด้วย
+  const hasSystemShopLink = [intakeFooter, orderActionFooter, deliveryFooter].some((f) => f && f.includes('biteme-baby.com'))
   const defaultShopFooter = hasSystemShopLink ? '' : '🛍️ เมนูทั้งหมดและสั่งซื้อ: https://biteme-baby.com/shop'
   const finalText = normalizeAiTextLinks(
-    [draftTextClean, intakeFooter, orderActionFooter, defaultShopFooter].filter(Boolean).join('\n\n')
+    [draftTextClean, intakeFooter, orderActionFooter, deliveryFooter, defaultShopFooter].filter(Boolean).join('\n\n')
   )
   
   // R96 Phase 1: Prepare grounding data for storage

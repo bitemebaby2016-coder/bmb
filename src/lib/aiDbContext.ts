@@ -445,6 +445,19 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
     }
   }
 
+  // --- R216 (Owner 2026-12-20): กติกาส่งฟรีจาก delivery_policy ที่แอดมินตั้ง —
+  //     ค่าเดียวกับ compute_delivery_fee ฝั่ง server (waiver) · ไม่เปิดใช้ = ห้ามสัญญาส่งฟรี ---
+  const deliveryPolicy = settings.find((s) => s.key === 'delivery_policy')?.value as Record<string, unknown> | undefined
+  if (deliveryPolicy && typeof deliveryPolicy === 'object') {
+    const enforced = deliveryPolicy.free_shipping_enforced === true
+    const threshold = Number(deliveryPolicy.free_shipping_threshold)
+    lines.push(
+      enforced && Number.isFinite(threshold)
+        ? `FREE SHIPPING (ตามที่แอดมินตั้ง — ใช้จริงที่ checkout): สั่งครบยอด ${threshold}฿ ขึ้นไป = ส่งฟรี`
+        : 'FREE SHIPPING: ขณะนี้ร้านยังไม่เปิดใช้โปรส่งฟรี (ห้ามสัญญาส่งฟรีกับลูกค้า)',
+    )
+  }
+
   return {
     text: lines.join('\n'),
     ok: true,
