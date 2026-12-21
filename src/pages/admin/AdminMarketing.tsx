@@ -252,6 +252,7 @@ export function AdminMarketing() {
         return { start, end }
       }
       case 'all':
+        return null
       default:
         return null
     }
