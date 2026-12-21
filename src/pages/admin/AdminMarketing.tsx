@@ -229,7 +229,7 @@ export function AdminMarketing() {
 
   // R93 (Owner 2026-11-12): Approval queue = แสดงเฉพาะวันนี้ + tabs (วันนี้/สัปดาห์/เดือน/ทั้งหมด)
   type ApprovalFilter = 'today' | 'week' | 'month' | 'all'
-  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('today')
+  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('all')
 
   function getApprovalFilterRange(filter: ApprovalFilter): { start: Date; end: Date } | null {
     const now = new Date()
@@ -586,6 +586,9 @@ export function AdminMarketing() {
             // Content type icon map — แสดงให้เห็นว่ารายการนี้มาจากส่วนไหนของระบบ
             const typeIcon = { post: '📝', promotion: '🎁', banner: '🖼️', announcement: '📢' }
             const typeLabel = { post: 'โพสต์ทั่วไป', promotion: 'โปรโมชั่น', banner: 'แบนเนอร์', announcement: 'ประกาศ' }
+            // Get type label with fallback for unknown content types
+            const getTypeLabel = (ct: string) => typeLabel[ct] ?? 'เนื้อหาอื่นๆ'
+            const getTypeIcon = (ct: string) => typeIcon[ct] ?? '📄'
             const created = new Date(a.created_at)
             return (
               <div key={a.id} className="card" data-testid={`mk-aprow-${a.id}`}>
@@ -595,7 +598,7 @@ export function AdminMarketing() {
                       a.content_type === 'promotion' ? 'badge-warning' :
                       a.content_type === 'banner' ? 'badge-info' :
                       a.content_type === 'announcement' ? 'badge-accent' : 'badge-default'
-                    }`}>{typeIcon[a.content_type] ?? '📄'} {typeLabel[a.content_type] ?? 'เนื้อหา'}</span>
+                    }`}>{getTypeIcon(a.content_type)} {getTypeLabel(a.content_type)}</span>
                     <p className="font-bold inline">{a.title || '(ไม่มีชื่อ)'}</p>
                     <p className="text-xs text-brand-muted mb-1">📅 {created.toLocaleDateString('th-TH')} {created.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</p>
                     {a.body && <p className="text-sm text-brand-muted break-all">{a.body.slice(0, 200)}...</p>}
@@ -646,7 +649,7 @@ export function AdminMarketing() {
                 </div>
                 {/* เนื้อหาย่อย — ให้เห็นประเภท + ย่อยหัวข้อ เพื่อให้แต่ละแถวดูแยกกันชัด */}
                 <div className="mt-2 p-2 rounded-lg border border-slate-200 text-xs text-brand-muted">
-                  {typeLabel[a.content_type] ?? 'เนื้อหา'} — 
+                  {getTypeLabel(a.content_type)} — 
                   {a.body ? a.body.slice(0, 100).replace(/\s+/g, ' ') + '...' : '—'} 
                   {a.image_url && ` | รูปประกอบ`}
                 </div>
