@@ -152,7 +152,21 @@ function parseEvent(obj: string, entry: any, ev: any): { channel: string; extUse
     const eventId = (mid ? 'msg-' + mid : 'ev-' + (entry.id || 'unknown') + '-' + (m.timestamp || ev.time || '0'))
     let order: any = null
     const text = m.message && m.message.text
-    const content = typeof text === 'string' ? text.slice(0, 2000) : null
+    // R219 (Owner 2026-12-21 "ส่งพินใน Messenger แล้วบอตตอบว่ารอทีมงานวัดระยะ"):
+    // Messenger native location share มาเป็น attachment type 'location' (ไม่มี text) —
+    // เดิมดรอปทิ้ง = บอต/แทมไลน์ฝั่งเว็บไม่เห็นพิกัดเลย → ต่อท้าย content เป็น
+    // "(พิกัดจาก Messenger: lat,long)" — worker (resolveMapPointFromText) และ
+    // timeline ข้ามช่องทาง (social_timeline_for_web) อ่านต่อได้ทุกช่องทาง
+    let content = typeof text === 'string' ? text.slice(0, 2000) : null
+    const attachments = (m.message && Array.isArray(m.message.attachments)) ? m.message.attachments : []
+    for (const a of attachments) {
+      const c = a && a.payload && a.payload.coordinates
+      const lat = Number(c && c.lat)
+      const lng = Number(c && (c.long ?? c.longitude))
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        content = ((content ? content + '\n' : '') + `(พิกัดจาก Messenger: ${lat},${lng})`).slice(0, 2100)
+      }
+    }
     if (typeof text === 'string' && text.trim().startsWith('{')) {
       try {
         const parsed = JSON.parse(text)

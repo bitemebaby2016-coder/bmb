@@ -222,3 +222,134 @@ export function buildDeliveryCheckCustomerText(d: DeliveryCheckData): string {
   lines.push('พิกัดนี้จะติดไปหน้าชำระเงินให้อัตโนมัติ — ไม่ต้องปักหมุดซ้ำครับ')
   return lines.join('\n')
 }
+
+// ============================================
+// R219 (Owner 2026-12-21 "ส่งพิน Google Maps แล้วบอตยังตอบว่ารอทีมงานวัดระยะ"):
+// ลูกค้าแชร์จุดมาเป็น "ลิงก์ Google Maps" (maps.app.goo.gl/… · google.com/maps/…)
+// เดิม extractPlaceQuery พาลิงก์ไป geocode ชื่อสถานที่ → หาไม่เจอ → point=null →
+// AI ตอบเลี่ยม "รอทีมงานวัดระยะ" ทั้งที่พิกัดจริงอยู่ในลิงก์เสมอ
+// กฎ ZERO-FAKE เหมือนเดิม: ขยายลิงก์/parse ไม่ได้ = null (ห้ามเดาพิกัด) ·
+// ห้าม hardcode ตัวเลขระยะ/ค่าส่ง — ค่าส่งยังมาจาก compute_delivery_fee เท่านั้น
+// ============================================
+
+/** pure — ดึง URL ทั้งหมดในข้อความลูกค้า (ตัดวรรคตอนท้ายที่มาติดกับแชท) */
+export function extractMapUrls(userText: string): string[] {
+  const raw = String(userText ?? '').match(/https?:\/\/[^\s<>"')\]]+/gi) ?? []
+  return raw.map((u) => u.replace(/[.,;:!?)\]]+$/, '')).filter(Boolean)
+}
+
+function isFiniteLatLng(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180 &&
+    !(lat === 0 && lng === 0)
+  )
+}
+
+/** pure — ดึงพิกัดจาก URL Google Maps รูปแบบที่พบบ่อย (ไม่ยิงเน็ต):
+ *  /@lat,lng · ?q=lat,lng · ?query= · ?ll= · !3dlat!4dlng · bare pair ใน path
+ *  รองรับ comma เข้ารหัส %2C · ไม่เจอ/พิกัดผิดช่วง = null (ห้ามเดา) */
+export function parseMapCoordsFromUrl(url: string): { latitude: number; longitude: number } | null {
+  let t = String(url ?? '').trim()
+  if (!t) return null
+  try { t = decodeURIComponent(t) } catch { /* คง raw — parse ต่อได้ */ }
+  const patterns: RegExp[] = [
+    /@(-?\d{1,3}\.\d{1,})[,%]+(-?\d{1,3}\.\d{1,})/,
+    /[?&](?:q|query|ll|destination|daddr)=(-?\d{1,3}\.\d{1,})[,%]+(-?\d{1,3}\.\d{1,})/,
+    /!3d(-?\d{1,3}\.\d{1,})!4d(-?\d{1,3}\.\d{1,})/,
+    /\/(-?\d{1,2}\.\d{4,})[,%]+(-?\d{1,3}\.\d{4,})(?:[\/,?@]|$)/,
+  ]
+  for (const re of patterns) {
+    const m = re.exec(t)
+    if (!m) continue
+    const lat = Number(m[1])
+    const lng = Number(m[2])
+    if (isFiniteLatLng(lat, lng)) return { latitude: lat, longitude: lng }
+  }
+  return null
+}
+
+/** pure — พิกัดล้วนในข้อความ (จาก Messenger location attachment ที่ webhook ต่อท้าย
+ *  เป็น "(พิกัดจาก Messenger: lat,long)" หรือลูกค้าพิมพ์ lat,lng ตรง ๆ) */
+export function parseBareCoordsFromText(text: string): { latitude: number; longitude: number } | null {
+  const m = /(-?\d{1,2}\.\d{3,})\s*[,\s]\s*(-?\d{1,3}\.\d{3,})/.exec(String(text ?? ''))
+  if (!m) return null
+  const lat = Number(m[1])
+  const lng = Number(m[2])
+  return isFiniteLatLng(lat, lng) ? { latitude: lat, longitude: lng } : null
+}
+
+const SHORT_MAP_HOST_RE = /^(?:maps\.app\.goo\.gl|goo\.gl|g\.co)$/i
+
+function isShortMapLink(url: string): boolean {
+  try { return SHORT_MAP_HOST_RE.test(new URL(url).hostname) } catch { return false }
+}
+
+/** ขยายลิงก์ย่อตาม redirect เพื่ออ่านพิกัดจาก URL ปลายทาง — server-side only
+ *  (เบราว์เซอร์ขยายไม่ได้ — CORS ทำให้ final URL อ่านไม่ได้) · ล้ม/timeout = null */
+export async function expandShortMapLink(
+  url: string,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs = 6000,
+): Promise<string | null> {
+  try {
+    const ac = new AbortController()
+    const timer = setTimeout(() => ac.abort(), Math.max(1000, timeoutMs))
+    try {
+      const res = await fetchFn(url, {
+        redirect: 'follow',
+        signal: ac.signal,
+        headers: { 'User-Agent': 'biteme-baby.com/1.0 (contact: admin@biteme-baby.com)' },
+      })
+      const finalUrl = (res as Response).url || ''
+      return /^https?:\/\//i.test(finalUrl) ? finalUrl : null
+    } finally {
+      clearTimeout(timer)
+    }
+  } catch {
+    return null
+  }
+}
+
+export interface ResolvedMapPoint {
+  latitude: number
+  longitude: number
+  /** ป้ายกลางที่ระบบสร้าง (ไม่แต่งที่อยู่เอง) — ใช้เป็น formattedAddress ของพิกัด */
+  label: string
+}
+
+/** คืนพิกัดจาก "ลิงก์แผนที่/พิกัดล้วน" ในข้อความลูกค้า — ลิงก์ย่อขยายฝั่ง server ก่อน
+ *  parse · แหล่งอื่น (ชื่อสถานที่) ยังใช้ geocodePlaceTh ตามเดิม · ล้มทั้งหมด = null */
+export async function resolveMapPointFromText(
+  userText: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<ResolvedMapPoint | null> {
+  const text = String(userText ?? '')
+  for (const u of extractMapUrls(text)) {
+    let target = u
+    if (isShortMapLink(u)) {
+      const expanded = await expandShortMapLink(u, fetchFn)
+      if (!expanded) continue // ขยายไม่ได้ = ลิงก์นี้ใช้ไม่ได้ (ลองลิงก์ถัดไป — ห้ามเดา)
+      target = expanded
+    }
+    const c = parseMapCoordsFromUrl(target)
+    if (c) {
+      return {
+        latitude: c.latitude,
+        longitude: c.longitude,
+        label: `หมุด Google Maps (${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)})`,
+      }
+    }
+  }
+  const bare = parseBareCoordsFromText(text)
+  if (bare) {
+    return {
+      latitude: bare.latitude,
+      longitude: bare.longitude,
+      label: `หมุดพิกัด (${bare.latitude.toFixed(5)}, ${bare.longitude.toFixed(5)})`,
+    }
+  }
+  return null
+}

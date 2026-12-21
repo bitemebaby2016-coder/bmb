@@ -39,7 +39,7 @@ import { buildSocialHandoffContext, readSocialHandoffTimeline } from '@/lib/soci
 //     DELIVERY QUOTE (R213) (b) พิมพ์ชื่อสถานที่ → geocode แปลงเป็นพิกัดก่อนส่ง AI
 import { useLocationStore, isTrustedSource } from '@/store/locationStore'
 import { geocodeAddress } from '@/lib/googleMaps'
-import { extractPlaceQuery } from '../../../supabase/functions/_shared/geocodePlace.ts'
+import { extractPlaceQuery, extractMapUrls, parseMapCoordsFromUrl, parseBareCoordsFromText } from '../../../supabase/functions/_shared/geocodePlace.ts'
 // R96 Phase 2 (fix 2026-11-15): ประวัติคุยข้ามช่องทาง "จาก server" — เครื่องใหม่/แท็บใหม่
 // ก็รับต่อเนื่องได้ (เดิมมีแค่ sessionStorage ของเครื่องเดียว = บริบทหายข้ามเครื่อง)
 import { buildServerTimelineContext, fetchSocialTimelineForWeb, type SocialTimelineRow } from '@/lib/socialTimelineClient'
@@ -873,24 +873,73 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
    * AI จะได้ DELIVERY QUOTE ตามพิกัดจริง · geocode ไม่เจอ = ปล่อยผ่าน (AI ถามต่อ
    * ตามกฎ SYSTEM_PROMPT — ห้ามเดาพิกัด)
    */
+  /** R219 (ต่อเนื่องข้ามช่องทาง): พินที่ลูกค้าส่งไว้ทาง Messenger/Facebook (server
+   *  timeline R96 Phase 2) เว็บต้องใช้ต่อได้ — สแกนหา "ลิงก์/พิกัดล้วน" จากข้อความ
+   *  ล่าสุดย้อนหลัง → เจอ = เซฟเป็น trusted 'manual' (เหมือนปักหมุดเอง) ·
+   *  ZERO-FAKE: ไม่เจอ = ไม่ตั้งค่า (ห้ามเดาพิกัดแทน) */
+  async function maybeRestorePinFromTimeline(): Promise<void> {
+    if (hasTrustedPointNow() || serverTimeline.length === 0) return
+    for (let i = serverTimeline.length - 1; i >= 0; i--) {
+      const content = serverTimeline[i]?.content ?? ''
+      const c = parseMapCoordsFromUrl(content) ?? parseBareCoordsFromText(content)
+      if (!c) continue
+      useLocationStore.getState().setLocation({
+        latitude: c.latitude,
+        longitude: c.longitude,
+        addressDetail: `หมุด Google Maps (${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)})`,
+        source: 'manual',
+      })
+      pushAssistant('📍 รับพิกัดจากพินที่คุณส่งไว้ในแชทก่อนหน้าแล้วครับ — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ')
+      return
+    }
+  }
+
   async function maybeGeocodeDeliveryPlace(text: string): Promise<void> {
+    // R219 (Owner 2026-12-21): ลูกค้าวาง "ลิงก์ Google Maps" — ลิงก์เต็ม parse พิกัดได้
+    // ในเบราว์เซอร์เลย (ลิงก์ย่อ maps.app.goo.gl ขยายได้เฉพาะฝั่ง server เพราะ CORS —
+    // บอกทางที่ถูกต้องแทนการตอบเงียบ) · พิกัดใหม่ชัดเจน = ทับพิกัดเดิมได้
+    const mapUrls = extractMapUrls(text)
+    for (const u of mapUrls) {
+      const c = parseMapCoordsFromUrl(u)
+      if (!c) continue
+      useLocationStore.getState().setLocation({
+        latitude: c.latitude,
+        longitude: c.longitude,
+        addressDetail: `หมุด Google Maps (${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)})`,
+        source: 'manual',
+      })
+      pushAssistant(`📍 รับพิกัดจากลิงก์ Google Maps แล้วครับ (${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}) — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ`)
+      return
+    }
+    if (mapUrls.length > 0) {
+      pushAssistant('ลิงก์ Google Maps แบบย่ออ่านพิกัดตรง ๆ จากเบราว์เซอร์ไม่ได้ครับ — กดปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ด้านล่าง หรือเปิดลิงก์แล้วคัดลอก URL เต็มจากแถบที่อยู่มาวางให้ผม ก็เช็คค่าส่งให้ได้เลยครับ')
+      return
+    }
     if (hasTrustedPointNow()) return
     if (!DELIVERY_INTENT_RE.test(text)) return
     const placeQuery = extractPlaceQuery(text)
-    if (!placeQuery) return
-    try {
-      const g = await geocodeAddress(placeQuery)
-      if (!g) return
-      useLocationStore.getState().setLocation({
-        latitude: g.lat,
-        longitude: g.lng,
-        addressDetail: g.formattedAddress,
-        source: 'manual',
-      })
-      pushAssistant(`📍 รับที่อยู่แล้วครับ: ${g.formattedAddress} — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ`)
-    } catch {
-      /* geocode ล้ม = ส่งข้อความเดิมให้ AI ต่อ (AI ขอพิกัดเพิ่มตามกฎ) */
+    if (placeQuery) {
+      try {
+        const g = await geocodeAddress(placeQuery)
+        if (!g) {
+          await maybeRestorePinFromTimeline()
+          return
+        }
+        useLocationStore.getState().setLocation({
+          latitude: g.lat,
+          longitude: g.lng,
+          addressDetail: g.formattedAddress,
+          source: 'manual',
+        })
+        pushAssistant(`📍 รับที่อยู่แล้วครับ: ${g.formattedAddress} — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ`)
+      } catch {
+        await maybeRestorePinFromTimeline()
+        /* geocode ล้ม = ส่งข้อความเดิมให้ AI ต่อ (AI ขอพิกัดเพิ่มตามกฎ) */
+      }
+      return
     }
+    // R219 ต่อเนื่องข้ามช่องทาง: ยังไม่มีพิกัด = หา "พินที่เคยส่ง" จากประวัติข้ามช่องทาง
+    await maybeRestorePinFromTimeline()
   }
 
   // §5 (Owner 2026-10-17): Bite จำบริบทจาก "สถานะจริง" เท่านั้น — รายการ/จำนวนใน

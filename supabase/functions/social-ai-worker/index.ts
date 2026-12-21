@@ -78,6 +78,8 @@ import {
   feeStateFromError,
   geocodePlaceTh,
   haversineKmPure,
+  resolveMapPointFromText,
+  type GeocodePoint,
 } from '../_shared/geocodePlace.ts'
 // R82 (Owner 2026-11-08): ประเมิน "เลยรอบ/ยังสั่งได้" แบบเดียวกับเว็บ (mirror R77) +
 // บล็อก prompt แยก ประเภทออเดอร์/เวลา + กฎแนะนำเมนูเมื่อเลยรอบ
@@ -201,7 +203,7 @@ const DRAFT_SYSTEM =
   'ระบบจะแนบลิงก์จริงที่แตะได้ท้ายข้อความให้เสมอ ให้อ้างถึงลิงก์นั้นว่า "ลิงก์ท้ายข้อความ" ' +
   '8. **ระยะทาง/ค่าส่ง/โปรส่งฟรี (R216 สำคัญ):** ตอบจากบล็อก "DELIVERY SERVICE" และ "DELIVERY CHECK" (DATA) เท่านั้น — ยืนยันสิทธิ์/ค่าส่งให้ลูกค้าได้ทันที ห้ามตอบว่า "ต้องถามทีมงานก่อน" หรือ "ขอเวลาตรวจสอบ" เมื่อมีข้อมูลใน DATA แล้ว ' +
   '· ลูกค้าส่งพิกัดผ่านแชทไม่ได้ → เสนอ 2 ทางเลือกที่สะดวกที่สุด: (1) กดลิงก์ "เช็กระยะ" ที่ระบบแนบท้ายข้อความ (เปิดหน้าปักหมุด GPS/แผนที่ แล้วระบบส่งสรุปผลเข้าแชทนี้ให้เอง) (2) พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตส่งมาในแชทนี้ — ระบบจะคำนวณระยะจริงให้ ' +
-  '· ห้ามเดาค่าส่ง/ระยะ · ห้ามเขียนลิงก์เอง (ให้อ้าง "ลิงก์ท้ายข้อความ" ที่ระบบแนบ) · โทนสุภาพ กระชับ ลงท้าย "ครับ" ' +
+  '· ถ้า DELIVERY CHECK บอกว่ายังไม่มีพิกัด/คำนวณไม่ได้ = ตอบตามบล็อกนั้นเท่านั้น — ห้ามแต่งเรื่องโปร/เวลาเปิด/รอบส่งเอง และห้ามบอกว่า "รอทีมงานวัดระยะ" (ระบบคำนวณให้เองผ่านลิงก์ท้ายข้อความ หรือลูกค้าพิมพ์ชื่อสถานที่/ส่งลิงก์ Google Maps) · ห้ามเดาค่าส่ง/ระยะ · ห้ามเขียนลิงก์เอง (ให้อ้าง "ลิงก์ท้ายข้อความ" ที่ระบบแนบ) · โทนสุภาพ กระชับ ลงท้าย "ครับ" ' +
   'ห้ามใส่ token/คำสั่ง publish ' +
   'ตอบเป็น JSON เท่านั้น (ไม่มีข้อความอื่น) ตาม schema: ' + REPLY_SCHEMA_TEXT
 
@@ -612,6 +614,30 @@ async function runModifyIntake(
   }
 }
 
+/** R219 (ต่อเนื่องข้ามข้อความ): พิน Google Maps มักถูกส่ง "แยกข้อความ" ก่อนคำถาม
+ *  "เช็คระยะ/ค่าส่ง" — คำนวณจากข้อความปัจจุบันอย่างเดียวจะไม่เห็นลิงก์เลย
+ *  → ย้อนดูข้อความล่าสุดของผู้ส่งคนเดียวกัน (แหล่งเดียวกับ fetchRecentThread) แล้ว
+ *  หาพิกัดจากลิงก์/พิกัดล้วน · เจอพิกัดล่าสุด = ใช้ · ZERO-FAKE: ไม่เจอ = null (ห้ามเดา) */
+async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<GeocodePoint | null> {
+  if (!ev.sender_id) return null
+  try {
+    const q = await rest('GET',
+      `/rest/v1/social_events?sender_id=eq.${encodeURIComponent(ev.sender_id)}` +
+      `&page_id=eq.${encodeURIComponent(ev.page_id)}` +
+      `&event_type=eq.message&order=received_at.desc&limit=10&select=event_id,content,received_at`)
+    if (q.status !== 200 || !Array.isArray(q.j)) return null
+    for (const r of q.j as Array<{ event_id?: unknown; content?: unknown }>) {
+      if (!r?.content || typeof r.content !== 'string') continue
+      if (r.event_id === ev.event_id) continue // ข้อความปัจจุบัน — ผู้เรียกเช็คเองแล้ว
+      const p = await resolveMapPointFromText(r.content)
+      if (p) return { latitude: p.latitude, longitude: p.longitude, formattedAddress: p.label }
+    }
+  } catch {
+    /* ย้อนไม่ได้ = ใช้ข้อความปัจจุบันเท่านั้น (ห้ามเดาพิกัดแทน) */
+  }
+  return null
+}
+
 /**
  * R216 (Owner 2026-12-20): เช็กระยะ/ค่าส่ง/สิทธิ์โปรส่งฟรีในแชท Messenger — ลูกค้า
  * กดปุ่มแชร์โลเคชั่นในแชทธุรกิจไม่ได้ (มีแค่ปุ่มกล้อง) → รองรับ 2 ทางเลือก:
@@ -625,8 +651,24 @@ async function runModifyIntake(
  */
 async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ dataBlock: string; footer: string } | null> {
   try {
-    const placeQuery = extractPlaceQuery(userMsg)
-    const point = placeQuery ? await geocodePlaceTh(placeQuery) : null
+    // R219 (Owner 2026-12-21 "ส่งพิน Google Maps แล้วบอตยังตอบว่ารอทีมงานวัดระยะ"):
+    // ลูกค้าแชร์จุดมาเป็น "ลิงก์ Google Maps / พิกัดล้วน" = พิกัดจริงอยู่ในข้อความแล้ว —
+    // ใช้ก่อน geocode ชื่อสถานที่เสมอ (เดิม extractPlaceQuery พาลิงก์ไป geocode → หาไม่เจอ
+    // → point=null → AI ตอบเลี่ยม "รอทีมงานวัดระยะ" ทั้งที่ระบบคำนวณให้ได้ทันที)
+    const mapPoint = await resolveMapPointFromText(userMsg)
+    let point: GeocodePoint | null = mapPoint
+      ? { latitude: mapPoint.latitude, longitude: mapPoint.longitude, formattedAddress: mapPoint.label }
+      : null
+    let placeQuery: string | null = mapPoint ? null : (extractPlaceQuery(userMsg) || null)
+    if (!point && placeQuery) point = await geocodePlaceTh(placeQuery)
+    // ต่อเนื่องข้ามข้อความ: พินมักถูกส่ง "แยกข้อความ" ก่อนหน้าคำถาม — ยังไม่มีพิกัด = ย้อนดูแชทล่าสุด
+    if (!point) {
+      const threadPoint = await findRecentThreadMapPoint(ev)
+      if (threadPoint) {
+        point = threadPoint
+        placeQuery = null // พิกัดมาจากพินเก่า — ห้ามผูกกับชื่อสถานที่ในข้อความปัจจุบัน
+      }
+    }
 
     // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา)
     let fee: number | null = null
