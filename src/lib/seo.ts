@@ -392,16 +392,6 @@ export function getTalkToBiteMeta(): SEOMeta {
   }
 }
 
-/** /voice-demo — หน้าเดโมเสียง (Behind ProtectedRoute — meta ไว้กัน title ว่างตอนผู้ใช้เปิด) */
-export function getVoiceDemoMeta(): SEOMeta {
-  return {
-    title: `Voice Demo | ${SITE_CONFIG.name}`,
-    description: `เดโมระบบสั่งอาหารด้วยเสียงของ ${SITE_CONFIG.name}`,
-    keywords: [...SITE_CONFIG.keywords, 'voice', 'demo', 'สั่งอาหารด้วยเสียง'],
-    ogImage: SITE_CONFIG.ogImage, url: seoUrl('/voice-demo'), schema: {}
-  }
-}
-
 /** /rider — หน้างานไรเดอร์ (PWA · ผู้ใช้ทั่วไปเปิดได้ · canonical ตัวเอง)
  *  R67-T3: ปิดช่องว่างสุดท้ายของ SEO route matrix — ทุกหน้ามี meta ครบแล้ว */
 export function getRiderMeta(): SEOMeta {

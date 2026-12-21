@@ -9,7 +9,7 @@ import { AdminNav } from './components/admin/AdminNav'
 import { InAppBrowserBanner } from '@/components/InAppBrowserBanner'
 // Bite / AI accessibility lives in BottomNav ('Bite' → /ai-chat) + BiteHero quick actions (UI v5)
 import { SeoHelmet, TrackOrderSeo, ReviewDetailSeo, PaymentSeo } from './components/SeoHelmet'
-import { getHomeMeta, getShopMeta, getMenuMeta, getCartMeta, getCheckoutMeta, getOrdersMeta, getNotificationsMeta, getReviewsMeta, getAboutMeta, getFaqMeta, getBlogMeta, getContactMeta, getPrivacyMeta, getTermsMeta, getPromotionsMeta, getRewardsMeta, getVoteMeta, getRandomMenuMeta, getShareMeta, getViralMeta, getProfileMeta, getAdminMeta, getLoginMeta, getResetPasswordMeta, getTrackIndexMeta, getTalkToBiteMeta, getVoiceDemoMeta, getRiderMeta, getCheckDeliveryMeta } from './lib/seo'
+import { getHomeMeta, getShopMeta, getMenuMeta, getCartMeta, getCheckoutMeta, getOrdersMeta, getNotificationsMeta, getReviewsMeta, getAboutMeta, getFaqMeta, getBlogMeta, getContactMeta, getPrivacyMeta, getTermsMeta, getPromotionsMeta, getRewardsMeta, getVoteMeta, getRandomMenuMeta, getShareMeta, getViralMeta, getProfileMeta, getAdminMeta, getLoginMeta, getResetPasswordMeta, getTrackIndexMeta, getTalkToBiteMeta, getRiderMeta, getCheckDeliveryMeta } from './lib/seo'
 import { BrandProvider } from './components/BrandProvider'
 import { RuntimeBrandIcons } from './components/RuntimeBrandIcons'
 import { PwaInstallBanner } from './components/PwaInstallBanner'
@@ -80,7 +80,7 @@ const RewardsPage = lazy(() => import('./pages/RewardsPage').then(m => ({ defaul
 const ViralPage = lazy(() => import('./pages/ViralPage').then(m => ({ default: m.ViralPage })))
 const TalkToBitePage = lazy(() => import('./pages/TalkToBitePage').then(m => ({ default: m.TalkToBitePage })))
 const CheckDeliveryPage = lazy(() => import('./pages/CheckDeliveryPage').then(m => ({ default: m.CheckDeliveryPage })))
-const VoiceDemoPage = lazy(() => import('./pages/VoiceDemoPage').then(m => ({ default: m.VoiceDemoPage })))
+
 const RiderPwaPage = lazy(() => import('./pages/RiderPwaPage').then(m => ({ default: m.RiderPwaPage })))
 const NotificationCenterPage = lazy(() => import('./pages/NotificationCenterPage').then(m => ({ default: m.NotificationCenterPage })))
 const AdminErrorsPage = lazy(() => import('./pages/admin/AdminErrorsPage').then(m => ({ default: m.AdminErrorsPage })))
@@ -272,7 +272,7 @@ export default function App() {
         <Route path="/reset-password" element={<SeoHelmet seo={getResetPasswordMeta()} />} />
         <Route path="/track" element={<SeoHelmet seo={getTrackIndexMeta()} />} />
         <Route path="/talk-to-bite" element={<SeoHelmet seo={getTalkToBiteMeta()} />} />
-        <Route path="/voice-demo" element={<SeoHelmet seo={getVoiceDemoMeta()} />} />
+        
         <Route path="/rider" element={<SeoHelmet seo={getRiderMeta()} />} />
         {/* R216 (Owner 2026-12-20): หน้าเช็กระยะ/ค่าส่ง — ลิงก์จากแชท Messenger (?s= token) */}
         <Route path="/check-delivery" element={<SeoHelmet seo={getCheckDeliveryMeta()} />} />
@@ -328,7 +328,7 @@ export default function App() {
             auth inside the conversation. Legacy /ai-chat redirects here. */}
         <Route path="/talk-to-bite" element={<Suspense fallback={<LoadingSpinner />}><Layout><TalkToBitePage /></Layout></Suspense>} />
         <Route path="/ai-chat" element={<Navigate to="/talk-to-bite" replace />} />
-        <Route path="/voice-demo" element={<Suspense fallback={<LoadingSpinner />}><ProtectedRoute><Layout><VoiceDemoPage /></Layout></ProtectedRoute></Suspense>} />
+        
         
         {/* Ops Routes — Rider PWA (public demo) + Admin Control (admin-only) */}
         <Route path="/rider" element={<Suspense fallback={<LoadingSpinner />}><Layout hideBottomNav><RiderPwaPage /></Layout></Suspense>} />

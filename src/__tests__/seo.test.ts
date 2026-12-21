@@ -17,7 +17,6 @@ import {
   getResetPasswordMeta,
   getTrackIndexMeta,
   getTalkToBiteMeta,
-  getVoiceDemoMeta,
 } from '@/lib/seo'
 import { faqs } from '@/lib/faqContent'
 import { getSeoSettingsSync, setSeoSettingsLive, DEFAULT_SEO_SETTINGS, resetSeoSettingsCache } from '@/lib/seoSettings'
@@ -262,7 +261,6 @@ describe('App.tsx SEO route wiring — source contract (regression guard)', () =
     expect(appSource).toContain('path="/reset-password" element={<SeoHelmet seo={getResetPasswordMeta()} />}')
     expect(appSource).toContain('path="/track" element={<SeoHelmet seo={getTrackIndexMeta()} />}')
     expect(appSource).toContain('path="/talk-to-bite" element={<SeoHelmet seo={getTalkToBiteMeta()} />}')
-    expect(appSource).toContain('path="/voice-demo" element={<SeoHelmet seo={getVoiceDemoMeta()} />}')
   })
 
   it('R62 D-1: new meta builders deterministic + canonical ชี้เส้นทางตัวเอง', () => {
@@ -270,7 +268,6 @@ describe('App.tsx SEO route wiring — source contract (regression guard)', () =
       [getResetPasswordMeta(), '/reset-password'],
       [getTrackIndexMeta(), '/track'],
       [getTalkToBiteMeta(), '/talk-to-bite'],
-      [getVoiceDemoMeta(), '/voice-demo'],
     ] as const
     for (const [m, path] of cases) {
       expect(m.url).toBe('https://biteme-baby.com' + path)
