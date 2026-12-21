@@ -4,6 +4,31 @@
 
 ---
 
+## R219 — 2026-12-21 — พิน Google Maps / พิกัดล้วน → เช็คระยะ+ค่าส่งจริงทุกช่องทาง (Messenger + เว็บ) · ปิดการตอบเลี่ยม "รอทีมงานวัดระยะ" + ห้ามแต่งโปรเอง
+
+- **สถานะ:** CODE_CLOSED · GATES PASS · **deploy EF แล้วจริง (AI deploy 2026-12-21: social-ai-worker + channel-webhook @ ivkdfognyiwjcmrhcnwz — WORKER_EXIT=0 / WEBHOOK_EXIT=0 · _shared/geocodePlace.ts ใหม่ถูก upload ไปด้วย)** · CLIENT+EF · ไม่มี migration · LIVE_TEST_PENDING (WORK_QUEUE R219)
+- **ตามสั่ง Owner:** "บริบทเอไอไม่ถูกต้องและลิงก์แมพใช้งานไม่ได้...เรามี 2 ไทร์ 150 บาท 2.5 km และ 199 บาท 3.5 km ห้ามฮาร์ดโค้ด แอดมินปรับเองได้ด้วยไม่ใช่เหรอ ไหนจะตอบผิดอีก แล้วมันต่อเนื่องกันด้วยรึเปล่า" — ภาพจริง 2 ภาพ: (1) Messenger ลูกค้าส่ง dropped pin (maps.app.goo.gl) แล้วพิมพ์ "เช็คระยะหน่อย / ตรงนี้ห่างจากร้านกี่โล" → บอตตอบ "รอทีมงานวัดระยะให้นะครับ" + แต่งโปรเอง ("ส่งได้ตลอดเวลา ไม่มีรอบส่ง" — เท็จ) (2) เว็บถาม "เช็คค่าส่งจากพินดิ" → ชี้ปุ่มแชร์ตำแหน่งทั้งที่พินถูกส่งไว้แล้ว
+- **ต้นเหตุ 3 จุด (พิสูจน์จากโค้ด):** (1) worker ไม่มีการแปลงลิงก์ Google Maps เลย — extractPlaceQuery พา URL ไป geocode ชื่อสถานที่ → หาไม่เจอ → point=null → DELIVERY CHECK ว่าง → AI ตอบเลี่ยม+แต่งโปร (2) พินถูกส่ง "แยกข้อความ" ก่อนคำถาม — runDeliveryCheck เห็นเฉพาะข้อความปัจจุบันจึงไม่เห็นลิงก์ที่ส่งไว้ก่อนหน้า (3) channel-webhook ดรอป Messenger location attachment ทิ้ง + เว็บไม่มีทางยืมพิกัดจากประวัติข้ามช่องทาง
+- **แก้:**
+  - **`_shared/geocodePlace.ts`** — เพิ่ม 6 helpers (pure ยกเว้นขยายลิงก์): `extractMapUrls` · `parseMapCoordsFromUrl` (@lat,lng / ?q= / ?ll= / !3d!4d / %2C · ทุกจำนวนทศนิยม · validate ช่วงพิกัด · 0,0 = null) · `parseBareCoordsFromText` ("(พิกัดจาก Messenger: lat,long)" + lat,lng ล้วน ≥3 ทศนิยม) · `expandShortMapLink` (ขยายลิงก์ย่อ redirect-follow **server-side เท่านั้น** — เบราว์เซอร์ขยายไม่ได้เพราะ CORS · timeout 6s) · `resolveMapPointFromText` · **ZERO-FAKE: parse/ขยายล้ม = null ห้ามเดาพิกัด · ห้าม hardcode ไทร์** — ค่าส่งยังมาจาก compute_delivery_fee (ตาราง delivery_zones ที่แอดมินตั้ง ณ เวลานั้น) เท่านั้น
+  - **`social-ai-worker`** runDeliveryCheck: ลิงก์/พิกัดในข้อความมาก่อน geocode ชื่อสถานที่เสมอ + ใหม่ `findRecentThreadMapPoint` — ยังไม่มีพิกัด = ย้อนดูแชท 10 ข้อความล่าสุดของผู้ส่งคนเดียวกัน (แหล่งเดียวกับ fetchRecentThread) หา "พินที่เคยส่ง" (เจอ = ใช้ + ไม่ผูกกับชื่อสถานที่ในข้อความปัจจุบัน) · กฎข้อ 8 เสริม: ถ้า DELIVERY CHECK บอกยังไม่มีพิกัด/คำนวณไม่ได้ = ตอบตามบล็อกนั้นเท่านั้น — **ห้ามแต่งเรื่องโปร/เวลาเปิด/รอบส่งเอง ห้ามบอกว่า "รอทีมงานวัดระยะ"**
+  - **`channel-webhook`** parseEvent: Messenger location attachment (payload.coordinates) เดิมดรอปทิ้ง → ต่อท้าย content "(พิกัดจาก Messenger: lat,long)" — worker + timeline ข้ามช่องทางอ่านต่อได้
+  - **เว็บ `TalkToBite`**: วางลิงก์ Maps เต็ม = trusted 'manual' ทันที (พิกัดใหม่ทับเดิมได้) · วางลิงก์ย่อ = บอกตามจริงว่าเบราว์เซอร์ขยายไม่ได้ + ชี้ปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน"/URL เต็ม (ไม่ตอบเงียบ ไม่เดา) · ใหม่ `maybeRestorePinFromTimeline` — ยืมพิกัดล่าสุดจาก server timeline (Messenger/FB) เมื่อยังไม่มีพิกัด = **ต่อเนื่องข้ามช่องทาง** (ต้องล็อกอินบัญชีเดียวกัน)
+- **เทส:** ใหม่ `r219MapPinDelivery.test.ts` 16 เคส (parse ทุกรูปแบบ + 0,0/ว่าง=null · ลิงก์ย่อ inject fetchFn + นับ network call · ขยายล้ม=null · marker attachment · buildDeliveryCheckLines อ้าง server ไม่มีไทร์ hardcode · สัญญาซอร์ส worker/webhook/เว็บ)
+- **gates (จริงทั้งหมด 2026-12-21, เทียบ CI ทุกขั้น):** `npm run lint` 0 error (brandNameGuard 806 ไฟล์ · languageSanity · workQueueGuard OK) · `npm test` เต็ม **347 ไฟล์ / 3,833 ผ่าน** · `npm run build` OK (BUILD_EXIT=0)
+- **NEXT:** Owner LIVE_TEST ตาม WORK_QUEUE R219 (Messenger พินแยกข้อความ / attachment · เว็บยืมพิกัดข้ามช่องทาง · แอดมินแก้โซนแล้วบอตตามทันที) · **หมายเหตุ: Edge Functions ไม่ถูก deploy อัตโนมัติโดย CI — แก้ EF เมื่อไหร่ต้อง `supabase functions deploy` เองเสมอ**
+
+---
+
+## R218 — 2026-12-21 — PWA auto-reload เมื่อ build ใหม่ activate (กัน "build เก่าค้าง" ถาวร) + เก็บกวาด orphan CSS
+
+- **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY · เชื่อมโยง R217 (Owner ทดสอบ Reduce Motion แล้วรายงาน "ยังไม่หาย" พร้อมภาพเนื้อหาแฟลชหายเห็นพื้นหลังเบลอ)
+- **ต้นเหตุพิสูจน์ชี้ขาด:** fetch CSS production จริง (`/assets/index-BnMA7a_U.css`) — มี `@media (prefers-reduced-motion:reduce){*,:before,:after{transition:none!important;animation:none!important}}` ครบ · `0.01ms` = **0 จุด** → โค้ดบนเซิร์ฟเวอร์ถูกต้อง แต่เบราว์เซอร์วิ่ง **build เก่าจาก SW precache** (หลัง deploy ต้องรีเฟรช 2 รอบ: รอบแรก SW เก่ายังเสิร์ฟไฟล์เก่าขณะ SW ใหม่ install/activate เบื้องหลัง) — รอบที่ 3 ที่ Owner เจอปัญหาชั้นนี้ (R92 · OWNER FIX 2026-10-26)
+- **แก้ (`main.tsx`):** ถ้าหน้าโดน SW เดิมควบคุมอยู่แล้ว (`navigator.serviceWorker.controller` ไม่ใช่ null = สถานการณ์ UPDATE ไม่ใช่ install แรก) เมื่อ SW ใหม่ activate+claim tab → `controllerchange` → reload อัตโนมัติครั้งเดียว (flag กัน loop) · ลบ `components/VoiceInterface.css` (orphan จาก cleanup R217 — VoiceInterface.tsx ถูกลบไปแล้ว ไม่มีใคร import)
+- **gates:** lint 0 error · vitest เต็ม 346/3,817 ผ่าน · build OK · commit `b7a74996` พุชแล้ว (CI ตรวจอัตโนมัติ) · **NEXT:** Owner ล้างแคชครั้งเดียว (Empty Cache & Hard Reload) — ตั้งแต่ deploy ถัดไปแท็บที่เปิดค้างจะรีโหลดเอง ไม่ต้องรีเฟรชเองอีก
+
+---
+
 ## R217 — 2026-12-21 — แก้ CI + Cloudflare Pages build แดง: tsc error คิวอนุมัติ (typeIcon/typeLabel) + prefers-reduced-motion ปิด animation ทั้งระบบ
 
 - **สถานะ:** CODE_CLOSED · GATES PASS (เทียบ CI ทุกขั้น) · CLIENT-ONLY ไม่มี migration/EF · LIVE_TEST_PENDING เฉพาะ visual (Reduce Motion)
