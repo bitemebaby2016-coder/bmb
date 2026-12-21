@@ -586,6 +586,7 @@ export function AdminMarketing() {
             // Content type icon map — แสดงให้เห็นว่ารายการนี้มาจากส่วนไหนของระบบ
             const typeIcon = { post: '📝', promotion: '🎁', banner: '🖼️', announcement: '📢' }
             const typeLabel = { post: 'โพสต์ทั่วไป', promotion: 'โปรโมชั่น', banner: 'แบนเนอร์', announcement: 'ประกาศ' }
+            const created = new Date(a.created_at)
             return (
               <div key={a.id} className="card" data-testid={`mk-aprow-${a.id}`}>
                 <div className="flex items-center justify-between flex-wrap gap-2">
@@ -596,7 +597,8 @@ export function AdminMarketing() {
                       a.content_type === 'announcement' ? 'badge-accent' : 'badge-default'
                     }`}>{typeIcon[a.content_type] ?? '📄'} {typeLabel[a.content_type] ?? 'เนื้อหา'}</span>
                     <p className="font-bold inline">{a.title || '(ไม่มีชื่อ)'}</p>
-                    {a.body && <p className="text-sm text-brand-muted break-all">{a.body.slice(0, 300)}</p>}
+                    <p className="text-xs text-brand-muted mb-1">📅 {created.toLocaleDateString('th-TH')} {created.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</p>
+                    {a.body && <p className="text-sm text-brand-muted break-all">{a.body.slice(0, 200)}...</p>}
                     {/* R203: โชว์รูปแบนเนอร์ในคิวอนุมัติ (เดิมไม่แสดงรูปเลย จำไม่ได้ว่าคือตัวไหน) */}
                     {a.image_url && <img src={a.image_url} alt="รูปแบนเนอร์รอตรวจ" data-testid={`mk-approval-img-${a.id}`} className="mt-2 h-20 w-36 object-cover rounded-lg border border-brand-border" />}
                   </div>
@@ -617,30 +619,36 @@ export function AdminMarketing() {
                       </>
                     )}
 {/* หลังอนุมัติให้ตั้งเวลาได้ทันที ไม่ต้องสลับแท็บ */}
-                      {linked?.status === 'approved' && !linked.scheduled_for && (
-                        <button className="btn btn-success text-xs" onClick={() => { setTab('approval_schedule'); setWhenByPost(prev => ({ ...prev, [linked.id]: '' })); flashTo(`mk-row-${linked.id}`) }}>⏰ ตั้งเวลาเลย</button>
-                      )}
-                      {/* R80: Floating Ad flag สำหรับโพสต์ที่ published แล้ว */}
-                      {linked?.status === 'published' && (
-                        <ToggleSwitch
-                          checked={linked.is_floating_ad ?? false}
-                          onChange={async (v) => {
-                            try {
-                              const { supabase } = await import('@/lib/supabase')
-                              const { error } = await supabase
-                                .from('marketing_posts')
-                                .update({ is_floating_ad: v })
-                                .eq('id', linked.id)
-                              if (error) throw error
-                              showToast(v ? 'ตั้งค่า Floating Ad แล้ว' : 'ยกเลิก Floating Ad แล้ว', 'success')
-                              await load()
-                            } catch { showToast('บันทึกไม่สำเร็จ', 'error') }
-                          }}
-                          label="📌 ใส่คลัง Floating Ad"
-                          testId={`mk-floating-ad-${linked.id}`}
-                        />
-                      )}
-                    </div>
+                    {linked?.status === 'approved' && !linked.scheduled_for && (
+                      <button className="btn btn-success text-xs" onClick={() => { setTab('approval_schedule'); setWhenByPost(prev => ({ ...prev, [linked.id]: '' })); flashTo(`mk-row-${linked.id}`) }}>⏰ ตั้งเวลาเลย</button>
+                    )}
+                    {/* R80: Floating Ad flag สำหรับโพสต์ที่ published แล้ว */}
+                    {linked?.status === 'published' && (
+                      <ToggleSwitch
+                        checked={linked.is_floating_ad ?? false}
+                        onChange={async (v) => {
+                          try {
+                            const { supabase } = await import('@/lib/supabase')
+                            const { error } = await supabase
+                              .from('marketing_posts')
+                              .update({ is_floating_ad: v })
+                              .eq('id', linked.id)
+                            if (error) throw error
+                            showToast(v ? 'ตั้งค่า Floating Ad แล้ว' : 'ยกเลิก Floating Ad แล้ว', 'success')
+                            await load()
+                          } catch { showToast('บันทึกไม่สำเร็จ', 'error') }
+                        }}
+                        label="📌 ใส่คลัง Floating Ad"
+                        testId={`mk-floating-ad-${linked.id}`}
+                      />
+                    )}
+                  </div>
+                </div>
+                {/* เนื้อหาย่อย — ให้เห็นประเภท + ย่อยหัวข้อ เพื่อให้แต่ละแถวดูแยกกันชัด */}
+                <div className="mt-2 p-2 rounded-lg border border-slate-200 text-xs text-brand-muted">
+                  {typeLabel[a.content_type] ?? 'เนื้อหา'} — 
+                  {a.body ? a.body.slice(0, 100).replace(/\s+/g, ' ') + '...' : '—'} 
+                  {a.image_url && ` | รูปประกอบ`}
                 </div>
               </div>
             )
