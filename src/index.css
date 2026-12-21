@@ -2994,6 +2994,17 @@ html[data-theme='dark'] .ttb-backdrop__tint, html[data-theme='graphite'] .ttb-ba
 }
 html[data-theme='dark'] .glass-surface, html[data-theme='graphite'] .glass-surface { border-color: var(--glass-border); }
 
+/* R220 fix (Owner 2026-12-21 "บาร์ด้านบน — โลโก้/ปุ่มเสียง/ปุ่มธีม — กระพริบตอนเลื่อนจอ
+   ทุกหน้าทุกอุปกรณ์"): แผ่น glass (backdrop-filter blur 16px) บน sticky header ที่อยู่ใน
+   wrapper sticky + overflow-hidden + ยุบ height ตอน scroll — backdrop ถูก re-raster
+   ทุกเฟรมแล้วพังเป็นระยะ (บั๊ก compositing Chrome/Safari ที่พบบ่อย · ไม่ใช่ animation
+   จึงไม่หายด้วย prefers-reduced-motion ของ R217) → ดันแผ่น glass ขึ้น compositing
+   layer ของตัวเอง (translateZ(0)) = backdrop sampling นิ่ง ไม่วูบตอนเลื่อน
+   (เฉพาะ dark/graphite — light ใช้พื้นทึบ ไม่มี backdrop-filter ให้วูบ) */
+html[data-theme='dark'] .glass-surface, html[data-theme='graphite'] .glass-surface {
+  transform: translateZ(0);
+}
+
 /* ============================================
    SITE BACKGROUND LAYER (Stage C) — ภาพพื้นหลังระดับเว็บ
    แยกชั้นจาก content (fixed, z-0, pointer-events: none)
@@ -3007,13 +3018,16 @@ html[data-theme='dark'] .glass-surface, html[data-theme='graphite'] .glass-surfa
   pointer-events: none;
   overflow: hidden;
 }
+/* R220 fix: เลิก transform: scale(1.06) — transform บนเลเยอร์ fixed ที่ถูกใช้เป็น
+   backdrop ของ backdrop-filter (glass header / BottomNav) คือตัวจุดวูบตอนเลื่อนจอ
+   (re-raster ผิดเฟรม) → ขยายขอบด้วย inset แทน (bleed พอสำหรับ blur 16px)
+   ผลภาพคงเดิม ไม่มีขอบขาด */
 .site-background__img {
   position: absolute;
-  inset: -32px;
+  inset: -48px;
   background-size: cover;
   background-position: center;
   filter: blur(16px) saturate(1.05);
-  transform: scale(1.06);
 }
 .site-background__scrim {
   position: absolute;
@@ -3032,9 +3046,7 @@ html[data-theme='dark'] .glass-surface, html[data-theme='graphite'] .glass-surfa
 html[data-theme='dark'] .site-background__scrim, html[data-theme='graphite'] .site-background__scrim {
   background: linear-gradient(180deg, rgba(18, 18, 20, 0.86) 0%, rgba(18, 18, 20, 0.78) 100%);
 }
-@media (prefers-reduced-motion: reduce) {
-  .site-background__img { transform: none; }
-}
+
 
 /* ---- Dark Glass: ใช้พื้นหลังธีม (color sweep) — ข้อความต้องอ่านได้ ---- */
 html[data-theme='dark'] .home-card, html[data-theme='graphite'] .home-card,

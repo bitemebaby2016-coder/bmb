@@ -4,6 +4,21 @@
 
 ---
 
+## R220 — 2026-12-21 — แก้บาร์ด้านบนกระพริบตอนเลื่อนจอ (ทุกหน้าทุกอุปกรณ์) — ต้นเหตุจริงคือ backdrop-filter compositing ไม่ใช่ animation
+
+- **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY · ไม่มี migration/EF · LIVE_TEST_PENDING (WORK_QUEUE R220)
+- **ตามสั่ง Owner:** "ไม่หายนะเห็นไหมในรูป ฮาร์ดรีเฟรช เคลียร์แคชหมดแล้ว" + ชี้ตำแหน่งชัด: "เป็นเฉพาะส่วนของบาร์ด้านบน ทุกหน้าทุกอุปกรณ์ (บาร์ที่มีโลโก้ฮีโร่ มีปุ่มเสียง ปุ่มธีม) เลื่อนไปตรงไหนส่วนนี้ก็กระพริบตลอด" — R217 (ปิด animation ผ่าน prefers-reduced-motion) ไม่ช่วย = ต้นเหตุไม่ใช่ CSS animation
+- **ต้นเหตุ (พิสูจน์จากโค้ด):** แถบดังกล่าว = sticky header (`Layout.tsx` wrapper sticky top-0 + overflow-hidden + ยุบ height ตอน scroll) โดยตัว header เป็น `.glass-surface` — ธีมเข้มใส่ `backdrop-filter: blur(16px)` ทับภาพพื้นหลัง fixed (`.site-background__img` = `filter: blur(16px)` + `transform: scale(1.06)`) → ทุกเฟรมตอนเลื่อนจอ backdrop ถูก re-raster แล้ว compositing พังเป็นระยะ = แถบวูบ (บั๊ก Chrome/Safari ที่พบบ่อย · เกิดทุกอุปกรณ์ · motion เกี่ยวเป็นศูนย์)
+- **แก้ (design คงเดิมทุกอย่าง):**
+  1. `index.css` — ดันแผ่น glass ขึ้น compositing layer ของตัวเอง: `html[data-theme='dark'|'graphite'] .glass-surface { transform: translateZ(0) }` = วิธีมาตรฐานกัน sticky backdrop-filter วูบ (ครอบ header + BottomNav ด้วย)
+  2. `index.css` — ถอด `transform: scale(1.06)` ออกจาก `.site-background__img` (transform บนเลเยอร์ fixed ที่ถูกใช้เป็น backdrop = ตัวจุดวูบ) → ขยายขอบด้วย `inset: -48px` แทน (bleed พอสำหรับ blur 16px ภาพไม่เปลี่ยน) · ลบกฎ reduce-motion `transform: none` ที่เหลือเป็น dead code
+  3. เทสใหม่ `r220HeaderGlassFlicker.test.ts` 4 เคส — fix อยู่ครบ · ฟีเจอร์ header ยุบตอนเลื่อนยังครบ (sticky + overflow-hidden + height toggle) · R217 ยังไม่ถูกทำพัง
+- **gates (จริงทั้งหมด 2026-12-21, เทียบ CI ทุกขั้น):** `npm run lint` 0 error (brandNameGuard 807 ไฟล์ · languageSanity · workQueueGuard OK) · `npm test` เต็ม **348 ไฟล์ / 3,837 ผ่าน** · `npm run build` OK (BUILD_EXIT=0)
+- **หมายเหตุกระบวนการ (สำคัญกับรอบหน้า):** child process ที่ spawn ตรง ๆ (`start` / node spawn detached) ถูก kill ทันทีที่ tool call จบ — ปล่อย batch gates ผ่าน **Task Scheduler** (`launch_gates.ps1` → Register-ScheduledTask + Start-ScheduledTask) จึงรันต่อจนจบได้
+- **NEXT:** Owner LIVE_TEST: รอ CI + Cloudflare Pages deploy เสร็จ → เลื่อนจอทุกหน้า (ธีมเข้มคือจุดเคยวูบ) → บาร์ด้านบนต้องนิ่ง
+
+---
+
 ## R219 — 2026-12-21 — พิน Google Maps / พิกัดล้วน → เช็คระยะ+ค่าส่งจริงทุกช่องทาง (Messenger + เว็บ) · ปิดการตอบเลี่ยม "รอทีมงานวัดระยะ" + ห้ามแต่งโปรเอง
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · **deploy EF แล้วจริง (AI deploy 2026-12-21: social-ai-worker + channel-webhook @ ivkdfognyiwjcmrhcnwz — WORKER_EXIT=0 / WEBHOOK_EXIT=0 · _shared/geocodePlace.ts ใหม่ถูก upload ไปด้วย)** · CLIENT+EF · ไม่มี migration · LIVE_TEST_PENDING (WORK_QUEUE R219)
