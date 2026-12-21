@@ -36,6 +36,21 @@ if (isInAppBrowser(navigator.userAgent)) {
   })()
 } else {
   registerSW({ immediate: true })
+  // R218 (Owner 2026-12-21 "แก้ flicker แล้วยังไม่หาย — หน้ายังวิ่ง build เก่า"):
+  // PWA precache ทำให้หลัง deploy ต้องรีเฟรช 2 รอบถึงเห็น build ใหม่
+  // (รอบแรก SW เก่ายังเสิร์ฟไฟล์เก่า ขณะที่ SW ใหม่ติดตั้งเบื้องหลังแล้ว activate ทันที)
+  // → ถ้าหน้านี้ถูก SW เดิมควบคุมอยู่แล้ว (controller ไม่ใช่ null = สถานการณ์ UPDATE
+  //   ไม่ใช่ install แรก) เมื่อ SW ใหม่ activate + claim tab → controllerchange ยิง
+  //   → reload อัตโนมัติครั้งเดียว ผู้ใช้เห็น build ใหม่ทันที ไม่ต้องรีเฟรชเอง
+  //   (install แรกไม่ reload — กัน reload loop)
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    let swReloading = false
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloading) return
+      swReloading = true
+      window.location.reload()
+    })
+  }
 }
 
 // ⚡ PERF (2026-09-17): admin seeding hashes a bcrypt password at boot, which is
