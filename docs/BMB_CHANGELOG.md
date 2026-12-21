@@ -4,6 +4,17 @@
 
 ---
 
+## R217 — 2026-12-21 — แก้ CI + Cloudflare Pages build แดง: tsc error คิวอนุมัติ (typeIcon/typeLabel) + prefers-reduced-motion ปิด animation ทั้งระบบ
+
+- **สถานะ:** CODE_CLOSED · GATES PASS (เทียบ CI ทุกขั้น) · CLIENT-ONLY ไม่มี migration/EF · LIVE_TEST_PENDING เฉพาะ visual (Reduce Motion)
+- **ต้นเหตุพิสูจน์จากหลักฐาน CI จริง (ไม่ใช่ปัญหาชั่วคราว):** GitHub Actions run #1310 (commit 1c648cc6) + Cloudflare Pages check = **`tsc` exit 2** — annotations ระบุ `src/pages/admin/AdminMarketing.tsx:591:50 / 592:49` "Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ post; promotion; banner; announcement }'" (object literal ไม่มี index signature แต่ index ด้วย `ct: string`) · error เดียวกันนี้ฆ่าทั้ง CI และ Cloudflare Pages เพราะทั้งคู่รัน `tsc && vite build` · แก้ความเข้าใจเดิมจาก BUILD_STATUS.md (เดาว่า transient) — ไม่จริง
+- **แก้:** (1) `typeIcon`/`typeLabel` ใน AdminMarketing ประกาศเป็น `Record<string, string>` — พฤติกรรม UI + fallback 'เนื้อหาอื่นๆ'/'📄' ไม่เปลี่ยนแม้แต่ตัวอักษร (2) `index.css` บล็อก universal `@media (prefers-reduced-motion: reduce)` เปลี่ยนจาก `animation-duration/transition-duration: 0.01ms !important` → **`animation: none !important; transition: none !important;`** — ปิดตายทั้งระบบ (เดิม animation ยังวิ่งแวบ 0.01ms = ต้นเหตุ flicker ยังเกิดได้)
+- **gates จริงทั้งหมด (2026-12-21, เทียบ CI ทุกขั้น):** `npm run lint` 0 error (30 warning เดิม · brandNameGuard 808 ไฟล์ OK · languageSanity OK · workQueueGuard 36 บล็อก OK) · `npm test` เต็ม **346 ไฟล์ / 3,817 ผ่าน (0 unhandled)** · `npm run build` = tsc 0 error + vite build OK (PWA v1.3.0, precache 183 entries)
+- **ไฟล์:** `src/index.css` · `src/pages/admin/AdminMarketing.tsx` · ลบไฟล์ชั่วคราวระหว่างวินิจฉัย `BUILD_STATUS.md` / `plans/` (จุดเวลาเก่า เนื้อหาถูกแทนที่ด้วยเอกสาร canonical นี้)
+- **NEXT:** Owner ตรวจ Cloudflare Pages deploy หลัง push ต้องเขียว + (ถ้าเปิด "ลดการเคลื่อนไหว" ใน OS) ตรวจหน้าเว็บไม่มี animation ใด ๆ — ดู WORK_QUEUE R217
+
+---
+
 ## R216 — 2026-12-20 — เช็กระยะ/ค่าส่ง/สิทธิ์โปรส่งฟรี ทุกช่องทาง (Dynamic Multi-Tenant) — Talk to Bite GPS + หน้า /check-delivery + อัปเกรด Messenger Bot
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY ฝั่ง DB (ไม่มี migration — ใช้ตาราง/RPC เดิม) · **deploy EF แล้วจริง 2026-12-20 (Owner อนุมัติ):** social-ai-worker + social-location-confirm @ ivkdfognyiwjcmrhcnwz (+ config.toml `[functions.social-location-confirm] verify_jwt=false` — แก้ 401 ตอนหน้าเว็บยิง confirm) · **ทดสอบผ่านจริงบน production + e2e เว็บ 14/14** · LIVE_TEST_PENDING เฉพาะข้อความจริงเข้าแชท Messenger จาก Owner (WORK_QUEUE R216 ขั้น 4/5) + แอดมินแก้ config ทดลอง (ขั้น 6)

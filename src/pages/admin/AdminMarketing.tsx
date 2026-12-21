@@ -585,8 +585,8 @@ export function AdminMarketing() {
           {approvals.filter(shouldShowApproval).map((a) => {
             const linked = posts.find((p) => p.approval_id === a.id)
             // Content type icon map — แสดงให้เห็นว่ารายการนี้มาจากส่วนไหนของระบบ
-            const typeIcon = { post: '📝', promotion: '🎁', banner: '🖼️', announcement: '📢' }
-            const typeLabel = { post: 'โพสต์ทั่วไป', promotion: 'โปรโมชั่น', banner: 'แบนเนอร์', announcement: 'ประกาศ' }
+            const typeIcon: Record<string, string> = { post: '📝', promotion: '🎁', banner: '🖼️', announcement: '📢' }
+            const typeLabel: Record<string, string> = { post: 'โพสต์ทั่วไป', promotion: 'โปรโมชั่น', banner: 'แบนเนอร์', announcement: 'ประกาศ' }
             // Get type label with fallback for unknown content types
             const getTypeLabel = (ct: string) => typeLabel[ct] ?? 'เนื้อหาอื่นๆ'
             const getTypeIcon = (ct: string) => typeIcon[ct] ?? '📄'
