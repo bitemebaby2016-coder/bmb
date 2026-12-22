@@ -241,6 +241,7 @@
 ### R220 — แก้บาร์ด้านบนกระพริบตอนเลื่อนจอ (โลโก้/ปุ่มเสียง/ปุ่มธีม) — ฝั่งผู้ทดสอบ: ลูกค้า
 - สถานะ: รอทดสอบจริง (LIVE_TEST_PENDING)
 - ความคืบหน้า 2026-12-21: โค้ดปิดแล้ว · gates เทียบ CI ผ่านครบ (lint 0 error · vitest 348 ไฟล์/3,837 ผ่าน · build OK) — รายละเอียด CHANGELOG R220
+- ความคืบหน้า 2026-12-22 (R221 ต่อยอด): เสริม cooldown 350ms + deadzone 2px + lastScrollRef sync ทุกเฟรม ป้องกันวงวน toggle hide-on-scroll หลังบาร์ยุบ/ขยาย · เทสใหม่ r221HeaderToggleLoop.test.ts 4 เคส · gates: lint 0 error · vitest 349 ไฟล์/3,841 ผ่าน · build OK — รอ Owner live-test ต่อท้าย
 - ฝั่ง: ลูกค้า (เว็บทุกหน้า — เน้นธีมเข้ม/น้ำเงินลึก ที่มี glass) + ทดสอบทั้งบนคอมและมือถือ
 - ขั้นตอนทดสอบ:
   1. รอ CI + Cloudflare Pages deploy เสร็จ → เปิดเว็บ (ล้างแคชครั้งเดียว)

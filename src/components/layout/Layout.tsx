@@ -40,6 +40,16 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   const lastScrollRef = useRef(0)
   const headerWrapRef = useRef<HTMLDivElement>(null)
   const [headerH, setHeaderH] = useState(0)
+  // R221 (Owner 2026-12-21 "บาร์ด้านบนกระพริบ — เห็นบาร์ซ้อน/หายสลับกันเอง ทุกหน้าทุกอุปกรณ์"):
+  // ต้นเหตุจริง = วงวน toggle ของฟีเจอร์ hide-on-scroll: ยุบบาร์ (height 64→0) →
+  // ความสูงเอกสาร/พื้นที่ main หายไป 64px → browser ปรับ scrollY/scrollTop เอง (clamp)
+  // → เกิด scroll event ที่ y "ลดลง" → โค้ดเข้าใจว่าผู้ใช้เลื่อนขึ้น → เปิดบาร์ →
+  // ผู้ใช้ยังเลื่อนลงอยู่ → ยุบอีก … วนไม่รู้จบ = บาร์กระพริบทั้งแถบ (เห็นชัดบนหน้าที่
+  // เนื้อหาสูงใกล้ความสูงจอ เช่น หน้าแอดมิน — ภาพหน้าจอจับได้ทั้งสถานะบาร์หายและทับเนื้อหา)
+  // → แก้ด้วย cooldown + deadzone: หลัง toggle ครั้งใด ให้เมิน "การตัดสินทิศทาง" จาก
+  // scroll event ที่ layout ของเราเองจุดชนวน 350ms (ยัง sync lastScroll ตลอด —
+  // ห้ามข้ามการอัพเดตค่า ไม่งั้นรอบถัดไปตัดสินผิด) + deadzone 2px กัน noise
+  const headerHiddenRef = useRef(false)
   const mainRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -428,6 +438,7 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   useEffect(() => {
     const el = mainRef.current
     let ticking = false
+    let settleUntil = 0 // R221: cooldown หลัง toggle — scroll event แรกหลังยุบ/ขยาย = ของ layout เอง ห้ามใช้ตัดสินทิศทาง
 
     const handleScroll = () => {
       if (ticking) return
@@ -436,11 +447,27 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
         ticking = false
         const y = Math.max(el?.scrollTop ?? 0, typeof window !== 'undefined' ? window.scrollY : 0)
         const threshold = 100
+        const now = Date.now()
+        if (now < settleUntil) {
+          // R221: ช่วง layout ยังขยับจากการยุบ/ขยายบาร์ — sync ค่าล่าสุดแล้วเมินตัดสินทิศทาง
+          // (sync ตลอดสำคัญ: ค่า y ที่ browser clamp แล้วคือ baseline จริงของรอบถัดไป)
+          lastScrollRef.current = y
+          return
+        }
         // Hide header when scrolling down past threshold; show again on scroll up
-        if (y > lastScrollRef.current && y > threshold) {
-          setHeaderHidden(true)
-        } else if (y < lastScrollRef.current) {
-          setHeaderHidden(false)
+        // (R221: deadzone 2px — ขยับน้อยกว่านี้ไม่นับว่าเปลี่ยนทิศ กัน jitter ของ trackpad/max())
+        if (y > lastScrollRef.current + 2 && y > threshold) {
+          if (!headerHiddenRef.current) {
+            headerHiddenRef.current = true
+            setHeaderHidden(true)
+            settleUntil = now + 350
+          }
+        } else if (y < lastScrollRef.current - 2) {
+          if (headerHiddenRef.current) {
+            headerHiddenRef.current = false
+            setHeaderHidden(false)
+            settleUntil = now + 350
+          }
         }
         lastScrollRef.current = y
       })

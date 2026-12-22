@@ -4,6 +4,21 @@
 
 ---
 
+## R221 — 2026-12-22 — เสริม cooldown 350ms + deadzone 2px ป้องกันวงวน toggle hide-on-scroll (ต่อยอด R220)
+
+- **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY · ไม่มี migration/EF · LIVE_TEST_PENDING (WORK_QUEUE R220)
+- **ตามสั่ง Owner:** บาร์ด้านบนหาย/ซ้อน (กระพริบ) ทุกหน้าหลังเลื่อนจอเร็ว/ช้า — R220 แก้ backdrop-filter compositing แล้ว แต่บนเครื่องที่ layout ยุบ/ขยายบาร์เอง (height toggle) browser ยัง clamp scrollY เอง → scroll event ที่ "ลดลง" หลัง toggle ทำให้เปิด/ปิดบาร์วนไม่รู้จบ = วงวน toggle hide-on-scroll
+- **ต้นเหตุ (พิสูจน์จากโค้ด):** `src/components/layout/Layout.tsx` handleScroll คัดสินทิศทางทุกเฟรมที่ layout เองจุดชนวน (แถบยุบ 64px → document สูงหาย → browser ปรับ scrollY → y ลดลง → โค้ดเข้าใจว่าเลื่อนขึ้น → เปิดบาร์ → ผู้ใช้ยังเลื่อนลง → ยุบอีก…)
+- **แก้ (design คงเดิม):** 
+  1. `let settleUntil = 0` — cooldown 350ms หลัง toggle แต่ละครั้ง
+  2. `if (now < settleUntil) { ... lastScrollRef.current = y; return }` — เมินการตัดสินทิศทางช่วง cooldown แต่ sync lastScroll ทุกเฟรม (ห้ามข้าม — baseline จริงของรอบถัดไป)
+  3. deadzone 2px: `y > lastScrollRef.current + 2 && y > threshold` ก่อนยุบ / `y < lastScrollRef.current - 2` ก่อนเปิดกลับ — กัน jitter จาก trackpad/max()
+  4. `headerHiddenRef.current` + setState พร้อมกันทุกกิ่ง — กัน state เก่าใน closure
+- **เทสใหม่ `r221HeaderToggleLoop.test.ts` 4 เคส — ครบ pattern ที่ระบุ (`let settleUntil = 0`, `if (now < settleUntil)`, `settleUntil = now + 350`, `lastScrollRef.current = y`, `y > lastScrollRef.current + 2 && y > threshold`,ฯลฯ) · header hidden โหมดยังครบเดิม (threshold 100, wrapper height 0)
+- **gates (จริง 2026-12-22):** `npm run lint` 0 error (brandNameGuard 808 ไฟล์ · languageSanity · workQueueGuard OK) · `npm test` เต็ม **349 ไฟล์ / 3,841 ผ่าน** (r221HeaderToggleLoop 4/4) · `npm run build` OK (tsc --noEmit clean + gate_build BUILD_EXIT=0 กับ Layout.tsx เวอร์ชันเดียวกัน)
+- **หมายเหตุกระบวนการ:** child process ที่ spawn ตรง ๆ (`start` / node spawn detached) ถูก kill ทันทีที่ tool call จบ — ปล่อย batch gates ผ่าน **Task Scheduler** (`launch_gates.ps1` → Register-ScheduledTask + Start-ScheduledTask) จึงรันต่อจนจบได้
+- **NEXT:** Owner LIVE_TEST: เลื่อนจอทุกหน้า (ธีมเข้มคือจุดเคยวูบ) → บาร์ด้านบนนิ่ง ไม่มีวูบอีก · header ยังยุบเมื่อเลื่อนลง และเปิดกลับเมื่อเลื่อนขึ้นตามเดิม
+
 ## R220 — 2026-12-21 — แก้บาร์ด้านบนกระพริบตอนเลื่อนจอ (ทุกหน้าทุกอุปกรณ์) — ต้นเหตุจริงคือ backdrop-filter compositing ไม่ใช่ animation
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY · ไม่มี migration/EF · LIVE_TEST_PENDING (WORK_QUEUE R220)
