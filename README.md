@@ -164,6 +164,7 @@ npm run preview             # เสิร์ฟ dist ที่ build แล้�
 | [docs/BMB_AI_WORKING_STATE.md](docs/BMB_AI_WORKING_STATE.md) | **Canonical** — สถานะปฏิบัติการ AI + Handoff (อ่านก่อนเริ่มทุก session) | จบ session/งาน |
 | [docs/BMB_WORK_QUEUE.md](docs/BMB_WORK_QUEUE.md) | **Canonical** — งานค้าง + Live Test Log | ทุกจบงาน/ทดสอบ |
 | [docs/BMB_CHANGELOG.md](docs/BMB_CHANGELOG.md) | **Canonical** — ประวัติการพัฒนา (หลักฐานงานปิด) | ทุก CODE_CLOSED + GATES PASS |
+| [docs/BMB_PRODUCTION_CLOSURE_REPORT.md](docs/BMB_PRODUCTION_CLOSURE_REPORT.md) | ใบปิดงานฉบับปัจจุบัน (Living doc) + เช็กลิสต์ผู้ทดลองใช้ | เมื่องานปิด/สถานะเปลี่ยน |
 | [docs/BMB_MASTER_PRODUCT_SPEC.md](docs/BMB_MASTER_PRODUCT_SPEC.md) | ข้อกำหนดผลิตภัณฑ์ (WHAT) — **ไม่ใช่ canonical** | เฉพาะ Owner อนุมัติการเปลี่ยนข้อกำหนด |
 | [docs/archive/01_SYSTEM_ARCHITECTURE.md](docs/archive/01_SYSTEM_ARCHITECTURE.md) | DB schema, Multi-Branch RLS, data flow (archive) | อ้างอิง |
 | [docs/archive/02_API_INTEGRATIONS.md](docs/archive/02_API_INTEGRATIONS.md) | Webhooks, Edge Functions, delivery providers (archive) | อ้างอิง |
