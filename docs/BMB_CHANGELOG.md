@@ -4,6 +4,12 @@
 
 ---
 
+## LIVE TEST VERIFIED — 2026-12-22 — Owner ทดสอบ live ผ่านครบ + ปิดงาน (R209 · R150 · R204 · T-E · R212 · R206 · R152 · R179 · R197 · T-D)
+
+- **สถานะ:** LIVE_VERIFIED · CLOSED · **(R166-P7 = PARTIAL: ผ่านเฉพาะ single-brand ยังไม่เทสข้ามแบรนด์)**
+- **ตามสั่ง Owner (2026-12-22):** ทดสอบ live บน production แล้วผ่านครบตามรายการที่แจ้ง
+- **หลักฐาน:** WORK_QUEUE → Test Execution Log 2026-12-22 (ตารางบันทึกผล) + ลบบล็อกงานที่ผ่าน 10 รายการออกจากคิวแล้ว (R209/R150/R204/T-E/T-D/R212/R206/R152/R179/R197)
+- **NEXT:** R166-P7 ยังรอเทสข้ามแบรนด์ (เช่น ?brand=crymebaby) ตาม WORK_QUEUE
 ## R221 — 2026-12-22 — เสริม cooldown 350ms + deadzone 2px ป้องกันวงวน toggle hide-on-scroll (ต่อยอด R220)
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY · ไม่มี migration/EF · LIVE_TEST_PENDING (WORK_QUEUE R220)

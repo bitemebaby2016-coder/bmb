@@ -4,6 +4,7 @@
 > (WHOLE-REPO RECONCILIATION · CODE CLOSURE · LEAN PRODUCTION ACCEPTANCE)
 > ไฟล์อื่นที่มีวันที่ในชื่อ = **รายงาน ณ วันนั้น** ห้ามใช้แทนไฟล์นี้ ถ้าขัดกันให้ถือโค้ด/หลักฐาน (DOC DRIFT)
 
+**LIVE TEST VERIFIED BATCH 2026-12-22 (Owner) — PASS ALL: R209 · R150 · R204 · T-E · R212 · R206 · R152 · R179 · R197 · T-D · (R166-P7 = PARTIAL)** — Owner ทดสอบ live บน production แล้วผ่านครบตามรายการ (บันทึกผลใน WORK_QUEUE → Test Execution Log 2026-12-22) → ลบบล็อกงานที่ผ่าน 10 รายการออกจากคิวแล้ว (R209/R150/R204/T-E/T-D/R212/R206/R152/R179/R197) · **R166-P7 ผ่านเฉพาะ single-brand ยังไม่เทสข้ามแบรนด์** → คงคิวไว้ · รายละเอียดแต่ละงานดู CHANGELOG + WORK_QUEUE Test Execution Log · NEXT: เหลืองานที่ยังค้างตาม WORK_QUEUE
 **R221 — 2026-12-22 — เสริม cooldown 350ms + deadzone 2px กันวงวน toggle hide-on-scroll (ต่อยอด R220)**
 
 - **สถานะ:** CODE_CLOSED · GATES PASS · CLIENT-ONLY · ไม่มี migration/EF · LIVE_TEST_PENDING (WORK_QUEUE R220)
