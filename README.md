@@ -148,31 +148,33 @@ npm run preview             # เสิร์ฟ dist ที่ build แล้�
 
 ## 10. สถานะและงานที่ต้องปิดก่อนเปิดร้านจริง
 
-ยัง **ไม่** ถือว่าพร้อมรับออร์เดอร์จริงจนกว่าจะปิดรายการเหล่านี้ (เกณฑ์ปิดจริง = [`docs/BMB_PRODUCTION_TEST_PACK.md`](docs/BMB_PRODUCTION_TEST_PACK.md) §RG/§16 + ข้อด้านล่าง):
+ยัง **ไม่** ถือว่าพร้อมรับออร์เดอร์จริงจนกว่าจะปิดรายการเหล่านี้ (เกณฑ์ปิดจริง = [`docs/archive/BMB_PRODUCTION_TEST_PACK.md`](docs/archive/BMB_PRODUCTION_TEST_PACK.md) §RG/§16 + ข้อด้านล่าง):
 
-1. **Owner ทดสอบจริงบน production:** บัตร Omise (TEST card บนเบราว์เซอร์จริง) · GPS/delivery matrix · ชุด §R73h (วันเกิด/consent + Talk to Bite) + §R67–§R73 ที่ค้าง + **กลุ่ม H/I (cart bridge + 1-link) ตาม `docs/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`** — เริ่มจากหน้าแชท
-2. **CONFLICT C-1..C-6** (`docs/BMB_REQUIREMENT_RECONCILIATION.md` §3) — รอ Owner ตัดสินใจ
+1. **Owner ทดสอบจริงบน production:** บัตร Omise (TEST card บนเบราว์เซอร์จริง) · GPS/delivery matrix · ชุด §R73h (วันเกิด/consent + Talk to Bite) + §R67–§R73 ที่ค้าง + **กลุ่ม H/I (cart bridge + 1-link) ตาม `docs/archive/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`** — เริ่มจากหน้าแชท
+2. **CONFLICT C-1..C-6** (`docs/archive/BMB_REQUIREMENT_RECONCILIATION.md` §3) — รอ Owner ตัดสินใจ
 3. **Runtime tests ด้วยอุปกรณ์/บัญชีจริง** ใน test pack §T (T-A1..A6 · T-D/T-E · CAP-10/11/13/14/18) — ยัง NOT RUN
-4. **Omnichannel Meta/LINE (ขั้น 3–5):** ขั้น 3–5 ทำแล้ว (R74-OMNI) + **EF `social-ai-worker` DEPLOYED แล้ว (R104 · 2026-11-24 · Owner deploy เอง exit=ok)** + แก้ R102/R103/R104 ครบ (ตะกร้า replace ไม่กองซ้ำ · sync ข้ามเครื่อง · 1 reply = 1 ลิงก์) — **เหลือ: live test กลุ่ม H/I ตาม `docs/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`** · คีย์ `META_PAGE_ACCESS_TOKEN` ใช้ได้กับ Meta Test User chat
+4. **Omnichannel Meta/LINE (ขั้น 3–5):** ขั้น 3–5 ทำแล้ว (R74-OMNI) + **EF `social-ai-worker` DEPLOYED แล้ว (R104 · 2026-11-24 · Owner deploy เอง exit=ok)** + แก้ R102/R103/R104 ครบ (ตะกร้า replace ไม่กองซ้ำ · sync ข้ามเครื่อง · 1 reply = 1 ลิงก์) — **เหลือ: live test กลุ่ม H/I ตาม `docs/archive/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`** · คีย์ `META_PAGE_ACCESS_TOKEN` ใช้ได้กับ Meta Test User chat
 5. **ที่ปิดแล้ว (อัปเดต 2026-11-24):** E2E order journey 12/12 (R67) · chat-hang ปิดแล้ว · SEO routes ครบแล้ว · Production DB audit ผ่านรอบ R62–R68 · UTC-vs-BKK time-bomb class ปิดแล้ว (m190–193 + guard ใน CI) · **เพลงบรรเลง RLS แก้และใช้ได้จริง (R105b — m196 bucket_id literal + ledger recorded · Owner live test ผ่าน)** · rider delivery sync (m212) + my_deliveries (m210/211) — **ไม่ต้องทำซ้ำ**
 
 ## 11. เอกสารประกอบ + กติกาการทำงานของ repo
 
-| เอกสาร | เนื้อหา |
-|---|---|
-| [docs/01_SYSTEM_ARCHITECTURE.md](docs/01_SYSTEM_ARCHITECTURE.md) | DB schema, Multi-Branch RLS, data flow |
-| [docs/02_API_INTEGRATIONS.md](docs/02_API_INTEGRATIONS.md) | Webhooks, Edge Functions, delivery providers |
-| [docs/03_ADMIN_USER_GUIDE.md](docs/03_ADMIN_USER_GUIDE.md) | คู่มือ Admin Dashboard |
-| [docs/04_DEPLOYMENT_RUNBOOK.md](docs/04_DEPLOYMENT_RUNBOOK.md) | Env, Supabase secrets, cutover |
-| [docs/BMB_PRODUCTION_TEST_PACK.md](docs/BMB_PRODUCTION_TEST_PACK.md) | **ชุดทดสอบเดียวที่ใช้ปิดงานบน production** (§RG/§16/§R67–R74-OMNI) |
-| [docs/BMB_MASTER_PRODUCT_SPEC.md](docs/BMB_MASTER_PRODUCT_SPEC.md) | **ข้อกำหนดผลิตภัณฑ์ canonical (WHAT)** เปลี่ยนได้เฉพาะ Owner explicit decision |
-| [docs/BMB_MASTER_STATUS.md](docs/BMB_MASTER_STATUS.md) | สถานะรวมรายรอบ (ล่าสุด R213) |
-| [AI_WORK_STATE.md](AI_WORK_STATE.md) | Ledger สถานะปฏิบัติการ (อ่านก่อนเริ่มงานทุก session) |
-| [docs/BMB_WHOLE_FINAL_PRODUCTION_CLOSURE_REPORT.md](docs/BMB_WHOLE_FINAL_PRODUCTION_CLOSURE_REPORT.md) | รายงานปิดงาน + handoff รายรอบ (ล่าสุด §7) |
+| เอกสาร | เนื้อหา | เมื่ออัปเดท |
+|---|---|---|
+| [docs/BMB_MASTER_STATUS.md](docs/BMB_MASTER_STATUS.md) | **Canonical** — สถานะรวมปัจจุบันของโปรเจกต์/production | ทุกครั้งที่สถานะเปลี่ยน |
+| [docs/BMB_AI_WORKING_STATE.md](docs/BMB_AI_WORKING_STATE.md) | **Canonical** — สถานะปฏิบัติการ AI + Handoff (อ่านก่อนเริ่มทุก session) | จบ session/งาน |
+| [docs/BMB_WORK_QUEUE.md](docs/BMB_WORK_QUEUE.md) | **Canonical** — งานค้าง + Live Test Log | ทุกจบงาน/ทดสอบ |
+| [docs/BMB_CHANGELOG.md](docs/BMB_CHANGELOG.md) | **Canonical** — ประวัติการพัฒนา (หลักฐานงานปิด) | ทุก CODE_CLOSED + GATES PASS |
+| [docs/BMB_MASTER_PRODUCT_SPEC.md](docs/BMB_MASTER_PRODUCT_SPEC.md) | ข้อกำหนดผลิตภัณฑ์ (WHAT) — **ไม่ใช่ canonical** | เฉพาะ Owner อนุมัติการเปลี่ยนข้อกำหนด |
+| [docs/archive/01_SYSTEM_ARCHITECTURE.md](docs/archive/01_SYSTEM_ARCHITECTURE.md) | DB schema, Multi-Branch RLS, data flow (archive) | อ้างอิง |
+| [docs/archive/02_API_INTEGRATIONS.md](docs/archive/02_API_INTEGRATIONS.md) | Webhooks, Edge Functions, delivery providers (archive) | อ้างอิง |
+| [docs/Admin_User_Manual_TH.md](docs/Admin_User_Manual_TH.md) | คู่มือแอดมินภาษาไทย (ปัจจุบัน) · เก่า: docs/archive/03_ADMIN_USER_GUIDE.md | เมื่อมีฟีเจอร์แอดมินใหม่ |
+| [docs/archive/04_DEPLOYMENT_RUNBOOK.md](docs/archive/04_DEPLOYMENT_RUNBOOK.md) | Env, Supabase secrets, cutover (archive) | อ้างอิง |
+| [docs/archive/BMB_PRODUCTION_TEST_PACK.md](docs/archive/BMB_PRODUCTION_TEST_PACK.md) | ชุดทดสอบ production เดิม (archive/point-in-time) — สถานะ live test ปัจจุบันอยู่ใน WORK_QUEUE Test Execution Log + MASTER_STATUS | อ้างอิง |
+| [docs/archive/BMB_WHOLE_FINAL_PRODUCTION_CLOSURE_REPORT.md](docs/archive/BMB_WHOLE_FINAL_PRODUCTION_CLOSURE_REPORT.md) | รายงานปิดงาน/handoff รอบเก่า (archive/point-in-time) — สถานะปัจจุบัน = MASTER_STATUS/CHANGELOG | อ้างอิง |
 
 **กติกาที่ห้ามละเมิด:**
 
-1. ทุก AI session ต้องผ่าน bootstrap ก่อนแตะไฟล์ใด ๆ: อ่าน `AI_ENTRYPOINT.md` → `UNIVERSAL_MASTER_AI_RULES.md` → `AI_WORK_STATE.md` → `docs/BMB_MASTER_STATUS.md`
+1. ทุก AI session ต้องผ่าน bootstrap ก่อนแตะไฟล์ใด ๆ: อ่าน `AI_ENTRYPOINT.md` → `UNIVERSAL_MASTER_AI_RULES.md` → `docs/BMB_AI_WORKING_STATE.md` → `docs/BMB_MASTER_STATUS.md`
 2. เริ่มงานจากสถานะ git จริงเสมอ (`git status`/`git log`/`origin/main`) — เอกสาร/แฮนด์ออฟเก่า = ข้อมูลประกอบเท่านั้น
 3. Work loop: ตรวจสถานะ → แก้ → รัน gates (`npm test`, `tsc`, `eslint`, `build`) → ตรวจของจริง → รายงาน → commit/push แบบไฟล์ที่ระบุ (ห้าม `git add .`)
 4. Manual apply migration ต้อง probe marker ก่อน + บันทึก `supabase_migrations.schema_migrations` เสมอ (กฎ 16.3)

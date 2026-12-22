@@ -15,7 +15,7 @@ Before doing ANY project work:
 1. Read `UNIVERSAL_MASTER_AI_RULES.md`
 2. Read `docs/BMB_AI_WORKING_STATE.md` (AI instructions + **Mandatory Documentation Protocol**) **and** `docs/BMB_MASTER_STATUS.md` (CANONICAL current state)
 3. Read `docs/BMB_WORK_QUEUE.md` (All outstanding work: Live Tests + Blocked + Owner Decisions)
-4. Read `docs/BMB_MASTER_PRODUCT_SPEC.md` (Approved product requirements & business rules)
+4. Read `docs/BMB_MASTER_PRODUCT_SPEC.md` **only when relevant to the task** (Approved product requirements & business rules — **NOT canonical** per Owner 2026-12-22)
 5. Follow these files as mandatory operating rules/state.
 6. Do not modify project files before completing these steps.
 7. **ATOMIC EXECUTION RULE:** Do not attempt macro-prompts or whole-project generation. Pick the active Task ID from `docs/BMB_AI_WORKING_STATE.md` and execute step-by-step (one small file/function at a time).
@@ -34,13 +34,13 @@ Before doing ANY project work:
    - `docs/BMB_WORK_QUEUE.md` — remove completed, retain unfinished, record live tests. **ก่อนเพิ่มบล็อกใหม่ต้องค้นรหัส+ชื่อเรื่องใน WORK_QUEUE และ CHANGELOG ก่อน — มีเรื่องเดียวกันให้แก้บล็อกเดิม ห้ามสร้างคู่ซ้ำ และต้องรัน `node scripts/workQueueGuard.cjs` ให้ผ่านก่อนปิดงาน (ตัวตรวจอยู่ใน `npm run lint` อัตโนมัติ: รหัสซ้ำ/บล็อกขาดช่องบังคับ/งานปิดค้างในคิว/สารบัญไม่ตรงบล็อก จะเด้งแดงทันที)**
    - `docs/BMB_CHANGELOG.md` — append development record
    - `docs/BMB_AI_WORKING_STATE.md` — when architecture/rules/context changes
-   - `docs/BMB_MASTER_PRODUCT_SPEC.md` — ONLY when Owner explicitly approves requirement change
+   - `docs/BMB_MASTER_PRODUCT_SPEC.md` — **NOT canonical**; update ONLY when Owner explicitly approves a requirement change
 19. **DO NOT RE-ISSUE OLD REPORTS AS NEW WORK.** Any `docs/*.md` with a date in the name is a point-in-time report/handoff. Before planning, check `docs/BMB_MASTER_STATUS.md` (canonical) — if a report disagrees with it or with the code, flag `DOC DRIFT` and follow the Source of Truth hierarchy instead of restarting an audit from zero.
 20. **MIGRATION LEDGER INTEGRITY (UNIVERSAL_MASTER_AI_RULES §18):** After ANY migration apply (CLI `db push`, manual SQL, or repair), immediately run `supabase migration list --linked` and confirm every version ≤ max has a Remote value (blank Remote = LEDGER DRIFT). Schema present but Remote blank ⇒ fix with `supabase migration repair --status applied <versions>` (ledger-only, no SQL re-run). Never edit migration history to hide drift. No Evidence = Not Done — never trust a verbal "applied" without ledger + schema proof.
 21. **ENCODING / MOJIBAKE (UNIVERSAL_MASTER_AI_RULES §19):** Write all text files as UTF-8 (no BOM) via the Write/Edit tools — never PowerShell 5.1 redirection/`Set-Content` for .md/.txt (defaults to ANSI, corrupts Thai/emoji). If text shows as `à¸…`/`â€”`/`â†'`/`ðŸ`, it is double-encoded mojibake → repair with a cp1252→UTF-8 round-trip on the affected lines only, then re-grep to confirm. Never re-encode data dumps/backups.
 
 ===============================================================================
-CANONICAL DOCUMENTS (5 ไฟล์หลัก — ห้ามสร้างซ้ำ)
+CANONICAL DOCUMENTS (4 ไฟล์หลัก — ห้ามสร้างซ้ำ)
 ===============================================================================
 
 | Document | Purpose | Updated When |
@@ -49,7 +49,8 @@ CANONICAL DOCUMENTS (5 ไฟล์หลัก — ห้ามสร้าง�
 | `docs/BMB_AI_WORKING_STATE.md` | AI development instructions + protocol | Architecture/rules/context changes |
 | `docs/BMB_WORK_QUEUE.md` | All outstanding work (Live Tests + Blocked) | Every session / task completion |
 | `docs/BMB_CHANGELOG.md` | Development history (all R-series) | Every CODE_CLOSED + GATES PASS |
-| `docs/BMB_MASTER_PRODUCT_SPEC.md` | Approved product requirements | ONLY Owner explicit decision |
+
+> **หมายเหตุ (Owner 2026-12-22):** `docs/BMB_MASTER_PRODUCT_SPEC.md` ถูกถอดออกจาก canonical แล้ว — เป็นแค่เอกสารข้อกำหนดอ้างอิง (WHAT) อัปเดทเฉพาะเมื่อ Owner อนุมัติการเปลี่ยนข้อกำหนดอย่างชัดแจ้ง
 
 ===============================================================================
 OPERATING FLOW
@@ -65,7 +66,7 @@ docs/BMB_MASTER_STATUS.md (Canonical current state)
       ↓
 docs/BMB_WORK_QUEUE.md (Outstanding work)
       ↓
-docs/BMB_MASTER_PRODUCT_SPEC.md (Approved requirements)
+docs/BMB_MASTER_PRODUCT_SPEC.md (อ่านเมื่อมีคำถามข้อกำหนด — ไม่ใช่ canonical)
       ↓
 Relevant Code / DB / API / Tests
       ↓
