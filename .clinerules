@@ -21,12 +21,40 @@ These files are mandatory. Do not begin implementation before reading them.
 
 ## RULE AUTHORITY
 
-UNIVERSAL_MASTER_AI_RULES.md = permanent universal rules
+UNIVERSAL_MASTER_AI_RULES.md = permanent universal rules (Section 0A-19)
 AI_WORK_STATE.md = current project state and evidence ledger
 AI_ENTRYPOINT.md = session bootstrap and operating sequence
 .clinerules / Kilo Code rules = adapter only
 
 Do not redefine or contradict the universal rules here.
+
+---
+
+## CANONICAL DOCUMENT HIERARCHY (ตาม UNIVERSAL_MASTER_AI_RULES.md §2.1)
+
+1. Actual Code
+2. Database / Migration
+3. API / Edge / Runtime implementation
+4. Tests / Runtime evidence
+5. Documentation — ห้ามใช้เอกสารล้ม implementation
+
+**เอกสาร canonical ของโปรเจกต์ (อ่านตามลำดับ):**
+
+1. `UNIVERSAL_MASTER_AI_RULES.md` — กฎสากลถาวร (HOW)
+2. `AI_ENTRYPOINT.md` → `AI_WORK_STATE.md` — bootstrap + ledger (WHERE)
+3. `docs/BMB_MASTER_PRODUCT_SPEC.md` — **ข้อกำหนดผลิตภัณฑ์ canonical (WHAT)** เปลี่ยนได้เฉพาะ Owner explicit decision — AI ห้ามแก้/ลด/ตีความใหม่เพื่อให้งานดูเสร็จ
+4. `docs/BMB_MASTER_STATUS.md` — สถานะ verified รายรอบ
+5. `docs/BMB_WORK_QUEUE.md` — คิวงานค้างทั้งหมด (บล็อกเดียวต่อหนึ่งเรื่อง บังคับโดย `scripts/workQueueGuard.cjs`)
+
+หากโค้ดกับเอกสารขัดกัน = `DOC DRIFT` — แจ้ง ห้ามเลือกฝ่ายที่สะดวก และห้ามแก้เอกสารเพื่อปิดช่องว่าง implementation
+
+---
+
+## MANDATORY BOOTSTRAP ORDER (ตาม UNIVERSAL_MASTER_AI_RULES.md §0A.6)
+
+AI_ENTRYPOINT.md → UNIVERSAL_MASTER_AI_RULES.md → AI_WORK_STATE.md →
+Project specification (BMB_MASTER_PRODUCT_SPEC.md) → relevant source files →
+implementation → verification → AI_WORK_STATE.md update
 
 ---
 

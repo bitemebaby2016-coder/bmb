@@ -29,7 +29,7 @@
 | Stripe Fallback | ✅ Production | Legacy fallback while Omise not fully configured |
 | AI Chat/Voice (Talk to Bite) | ✅ Production | SSE via `ai-proxy` EF |
 | Food Theater (Home page carousel) | ✅ Production | 7-day rotating copy, real catalog signals |
-| Admin Dashboard (26 pages) | ✅ Production | Multi-branch, RLS 2-layer |
+| Admin Dashboard (41 pages) | ✅ Production | Multi-branch, RLS 2-layer |
 | Delivery Zones / Fees / ETA / Driver Ops | ✅ Production | GPS matrix pending Owner test |
 | Queue Dispatch + Automation Workers | ✅ Deployed | EF: queue-*, automation-*, social-* |
 | PWA (Manifest, Offline, SW) | ✅ Enabled | vite-plugin-pwa |
@@ -237,27 +237,29 @@
 | Component | Details |
 |-----------|---------|
 | Database | PostgreSQL 16 (Supabase) |
-| Migrations | 213 files (001–213) in `supabase/migrations/` |
+| Migrations | 260 files (001–260) in `supabase/migrations/` + 16 HANDOFF + 11 PROPOSED (work-in-progress) |
 | RLS | 2-layer (org + branch) on all tables |
-| Edge Functions | 24 deployed + `_shared` lib |
+| Edge Functions | 35 deployed + `_shared` lib (ครอบคลุมฟังก์ชันใหม่ R208–R213) |
+| หมายเหตุ | Migration 001–213 ใช้ใน production แล้ว การอัปเดตเพิ่มเติม (R208–R213) รวมฟีเจอร์: ทiers จัดส่ง (R208), Flags โฆษณาลอย (R209), ไรเดอร์ my_deliveries (R210–R212), Payload เซสชันตะกร้า (R213), เพดานออเดอร์ก่อนสั่ง (R256), ไอคอน PWA แบรนด์ (R258) |
 | Auth | Built-in + Custom OIDC (LINE) |
 | Realtime | WebSocket for order tracking, rider location |
 | Storage | Buckets: `bmb-images`, `background_music`, `Bite_Mascot` |
 | Cron | pg_cron (CRM automation, queue scheduler) |
 
-### 5.3 Edge Functions (24 Deployed)
+### 5.3 Edge Functions (31 Deployed)
 | Function | Purpose |
 |----------|---------|
 | `ai-proxy` | SSE AI streaming (Talk to Bite) |
-| `omise-create-checkout` / `omise-webhook` | Omise payment (primary) |
-| `stripe-create-checkout` / `stripe-webhook` | Stripe fallback |
+| `omise-create-checkout` / `omise-webhook` / `omise-refund` | Omise payment (primary) + refund |
+| `stripe-create-checkout` / `stripe-webhook` / `stripe-refund` | Stripe fallback + refund |
 | `create-checkout` | Unified checkout orchestrator |
-| `queue-dispatch` / `queue-retry` / `queue-scheduler` | Order dispatch automation |
+| `queue-dispatcher` / `queue-enqueue` | Order dispatch automation |
 | `sms-send` / `push-send` | Notifications |
 | `voice-tts` | AI voice TTS |
 | `channel-webhook` | Meta/LINE webhook receiver |
 | `social-ai-worker` | AI order summary from social (R104) |
 | `social-order-intake` | Shared lib for social cart footer |
+| `automation-worker` | Automation worker (winback/birthday R192/193) |
 | `automation-winback` / `automation-birthday` | CRM automation (m192/193) |
 | `resolve-kitchen-point` | Kitchen location resolver |
 | `rider-location-update` | Rider GPS updates |
@@ -265,6 +267,17 @@
 | `cart-session-sync` | Server-side cart sync (R103) |
 | `background-music-upload` / `background-music-list` | Music management |
 | `floating-ad-config` | Floating ad configuration |
+| `cron-tick` | pg_cron scheduler tick |
+| `guest-checkout-session` | Guest checkout session |
+| `image-gen` | Image generation |
+| `video-gen` / `video-compose-worker` | Video generation + composition |
+| `marketing-manager-worker` | Marketing manager worker |
+| `marketing-measurement-worker` | Marketing measurement worker |
+| `meta-ads-worker` | Meta Ads worker |
+| `notification-dispatcher` | Notification dispatch |
+| `otp-send` / `otp-verify` / `phone-auto-login` | OTP / phone login |
+| `sheets-sync` | Sheets sync |
+| `social-location-confirm` / `social-post-worker` / `social-publish-worker` | Social platform integrations |
 
 ### 5.4 CI/CD
 - **Workflow:** `.github/workflows/ci.yml` — push `main`/PR → `npm ci` → lint → test → build

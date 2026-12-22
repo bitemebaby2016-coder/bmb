@@ -4,7 +4,7 @@
 
 - **Production:** https://biteme-baby.com (Cloudflare Pages auto-deploy จาก branch `main`)
 - **Repo:** `D:\A PROJECT\Bite Me Baby` → `github.com:bitemebaby2016-coder/bmb`
-- **สถานะ (อัปเดต 2026-11-24 · R105b):** ระบบหลัก + AI Waiter + CRM automation + omnichannel + Rider Ops + Background Music ถึง production แล้ว — **ยังไม่เปิดรับออร์เดอร์จริงจนกว่าจะปิดเงื่อนไข §10** · ตัวเลข gate ล่าสุดให้ดูจาก CI เสมอ ห้ามเชื่อตัวเลขในเอกสารโดยไม่รันเอง
+- **สถานะ (อัปเดต 2026-12-22 · R213):** ระบบหลัก + AI Waiter + CRM automation + omnichannel + Rider Ops + Background Music + PWA Icons ถึง production แล้ว — **ยังไม่เปิดรับออร์เดอร์จริงจนกว่าจะปิดเงื่อนไข §10** · ตัวเลข gate ล่าสุดให้ดูจาก CI เสมอ ห้ามเชื่อตัวเลขในเอกสารโดยไม่รันเอง · อัปเดตจากโค้ด: Migration เพิ่มเป็น 260 ไฟล์ (001–260) + Edge Functions เพิ่มเป็น 35 ตัว (ครอบคลุมฟังก์ชันใหม่ R208–R213) · ไอคอน PWA แบรนด์ใหม่ (ม.258) เพิ่มแล้ว · ไฟล์เพลง bucket RLS แก้แล้ว (R105b — m196)
 - ⚠️ `bitemebaby-5f7.pages.dev` = build เก่าค้าง (stale) — ห้ามใช้ตรวจงาน visual/behavior
 
 ## 1. BITE ME BABY คืออะไร (จากโค้ดจริง)
@@ -59,7 +59,7 @@
 | ชำระเงิน 3 ช่องทาง (Omise/QR/COD + Stripe fallback) | `paymentGateway.ts`, EF `omise-*`/`stripe-*` | **บัตร Omise รอ Owner ทดสอบ TEST card ก่อนเปิดจริง** |
 | AI แชท/เสียง | EF `ai-proxy`, `aiService`, `aiVoice` | ใช้งานได้ + gap fills R73e–g (ออปชัน/สั่งซ้ำ/ขายดี/help) · chat-hang ปิดแล้ว (R67) |
 | Food Theater + copy 7 วัน | `FoodTheater`, `theaterDailyCopy` | ใหม่ — ผ่าน unit tests + gates |
-| Admin หลายสาขา + RLS | `src/pages/admin/*` (26 หน้า) | ใช้งานใน production |
+| Admin หลายสาขา + RLS | `src/pages/admin/*` (41 หน้า) | ใช้งานใน production |
 | Delivery zones/ค่าส่ง/ETA/Driver | `deliveryRouter`, `routeOptimization`, `googleMaps`, m212 (hop preparing→dispatch) | ระบบจริง; **GPS matrix รอ Owner ทดสอบ** · rider my_deliveries แก้ครบ (m210/211) |
 | Queue dispatch + automation/social workers | EF `queue-*`, `automation-*`, `social-*` | deploy แล้ว |
 | PWA (manifest/offline) | `vite-plugin-pwa`, `public/` | เปิดใช้ |
@@ -74,7 +74,7 @@
 ## 6. สถาปัตยกรรมและ tech stack (ตรวจจากไฟล์จริง)
 
 - **Frontend:** React 19 + TypeScript 5.9 + Vite 8 + Tailwind 4 + `vite-plugin-pwa` · routing `react-router-dom` 7 · meta/JSON-LD `react-helmet-async` · state `zustand` (`store/` + `stores/`)
-- **Backend:** Supabase — Postgres + RLS 2 ชั้น, migrations 213 ไฟล์ (`supabase/migrations/` 001–213), Edge Functions 24 ตัว + `_shared` (`ai-proxy`, `omise-*`, `stripe-*`, `create-checkout`, `queue-*`, `sms-send`, `push-send`, `voice-tts`, `channel-webhook`, `social-ai-worker`, social/automation workers)
+- **Backend:** Supabase — Postgres + RLS 2 ชั้น, migrations 260 ไฟล์ (`supabase/migrations/` 001–260), Edge Functions 35 ตัว + `_shared` (`ai-proxy`, `omise-*`, `stripe-*`, `create-checkout`, `queue-dispatcher`, `queue-enqueue`, `sms-send`, `push-send`, `voice-tts`, `channel-webhook`, `social-ai-worker`, social/automation workers)
 - **การจ่ายเงิน:** Omise (บัตร, server-side charge + 3-D Secure) · QR PromptPay + เงินสดปลายทาง ผ่าน payment intent + admin confirm · Stripe = fallback เก่า
 - **CI/CD:** `.github/workflows/ci.yml` — push `main`/PR → `npm ci` → lint → test → build (Node 24) · deploy = Cloudflare Pages auto-deploy จาก `main`
 - **Testing:** Vitest (unit, pure logic เป็นหลัก · 230 ไฟล์ / 2,521 tests) + Playwright (probes/e2e scripts ใน `e2e/`)
@@ -95,13 +95,13 @@ Browser (PWA) ──► Supabase (Postgres + RLS) ◄── Edge Functions (queu
 │   │   ├── theater*    # theaterGeometry/Reasons/Editorial/DailyCopy (pure)
 │   │   └── faqContent  # คำถาม FAQ ไฟล์เดียวทั้งหน้าเว็บและ JSON-LD
 │   ├── components/     # 24 หมวด: theater/ ai/ cart/ order/ payment/ admin/ layout/ ui/ …
-│   ├── pages/          # 27 หน้าสาธารณะ + pages/admin/ อีก 26 หน้า
+│   ├── pages/          # 26 หน้าสาธารณะ + pages/admin/ อีก 41 หน้า
 │   ├── store/ stores/  # zustand stores (cart/auth/bite-ai/…)
 │   ├── hooks/ config/ types/ assets/
 │   └── __tests__/      # Vitest 230 ไฟล์ / 2,521 tests
 ├── supabase/
-│   ├── migrations/     # 213 migrations (schema + RLS + seed · 001–213) + _helpers + PROPOSED
-│   └── functions/      # 24 Edge Functions + _shared
+│   ├── migrations/     # 260 migrations (schema + RLS + seed · 001–260) + _helpers + PROPOSED + HANDOFF
+│   └── functions/      # 35 Edge Functions + _shared
 ├── public/             # sitemap.xml, robots.txt, PWA assets, รูปภาพ
 ├── docs/               # 01–04 (เอกสารหลัก) + log/รายงานย่อย + archive/
 ├── e2e/                # Playwright spec + probes/acceptance scripts
@@ -165,7 +165,8 @@ npm run preview             # เสิร์ฟ dist ที่ build แล้�
 | [docs/03_ADMIN_USER_GUIDE.md](docs/03_ADMIN_USER_GUIDE.md) | คู่มือ Admin Dashboard |
 | [docs/04_DEPLOYMENT_RUNBOOK.md](docs/04_DEPLOYMENT_RUNBOOK.md) | Env, Supabase secrets, cutover |
 | [docs/BMB_PRODUCTION_TEST_PACK.md](docs/BMB_PRODUCTION_TEST_PACK.md) | **ชุดทดสอบเดียวที่ใช้ปิดงานบน production** (§RG/§16/§R67–R74-OMNI) |
-| [docs/BMB_MASTER_STATUS.md](docs/BMB_MASTER_STATUS.md) | สถานะรวมรายรอบ (ล่าสุด R105b) |
+| [docs/BMB_MASTER_PRODUCT_SPEC.md](docs/BMB_MASTER_PRODUCT_SPEC.md) | **ข้อกำหนดผลิตภัณฑ์ canonical (WHAT)** เปลี่ยนได้เฉพาะ Owner explicit decision |
+| [docs/BMB_MASTER_STATUS.md](docs/BMB_MASTER_STATUS.md) | สถานะรวมรายรอบ (ล่าสุด R213) |
 | [AI_WORK_STATE.md](AI_WORK_STATE.md) | Ledger สถานะปฏิบัติการ (อ่านก่อนเริ่มงานทุก session) |
 | [docs/BMB_WHOLE_FINAL_PRODUCTION_CLOSURE_REPORT.md](docs/BMB_WHOLE_FINAL_PRODUCTION_CLOSURE_REPORT.md) | รายงานปิดงาน + handoff รายรอบ (ล่าสุด §7) |
 
