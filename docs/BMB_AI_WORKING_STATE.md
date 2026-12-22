@@ -157,14 +157,15 @@
 AI Dev MUST update the relevant project documents automatically after completing code changes, without waiting for the user to request documentation updates.
 This rule applies to every task, every development session, every R-series, and every AI agent working on the project.
 
-### 0.2 Canonical Documents (5 ไฟล์หลัก — ห้ามสร้างซ้ำ)
+### 0.2 Canonical Documents (4 ไฟล์หลัก — ห้ามสร้างซ้ำ)
 | Document | Purpose | Update Trigger |
 |----------|---------|----------------|
 | `docs/BMB_MASTER_STATUS.md` | Current verified project & production state | After ANY verified state change (code gates pass, migration applied, live test pass, deploy) |
 | `docs/BMB_AI_WORKING_STATE.md` | AI development instructions + protocol | When architecture, rules, constraints, or working context changes |
 | `docs/BMB_WORK_QUEUE.md` | All outstanding work (Live Tests + Blocked + Owner Decisions) | After task completion (remove), new blocker found (add), live test result (update status) |
 | `docs/BMB_CHANGELOG.md` | Development history (all R-series) | After every CODE_CLOSED + GATES PASS session (append entry) |
-| `docs/BMB_MASTER_PRODUCT_SPEC.md` | Approved product requirements & business rules | **ONLY** when Owner explicitly approves requirement/business rule change |
+
+> **Owner 2026-12-22:** `docs/BMB_MASTER_PRODUCT_SPEC.md` ถูกถอดออกจาก canonical แล้ว — เหลือแค่เอกสารข้อกำหนดอ้างอิง (WHAT) อัปเดทเฉพาะเมื่อ Owner อนุมัติการเปลี่ยนข้อกำหนด (ไม่ใช่ไฟล์บังคับซิงก์ทุกงาน)
 
 ### 0.3 Mandatory Post-Development Workflow (หลังทำ code เสร็จ ต้องทำทุกข้อ)
 After completing any code modification, AI Dev MUST:
@@ -570,12 +571,12 @@ Origin: Synced
 ## 7. NEXT ACTIONS (After This Session)
 
 ### 7.1 Immediate (This Session Completion)
-1. Update `AI_ENTRYPOINT.md` to reference 5 canonical docs
-2. Verify all 5 canonical docs exist and are internally consistent
+1. Update `AI_ENTRYPOINT.md` to reference 4 canonical docs
+2. Verify all 4 canonical docs exist and are internally consistent
 3. Report completion with list of documents updated
 
 ### 7.2 Next Development Session (When Resuming Code Work)
-1. **Bootstrap:** Read all 5 canonical docs + UNIVERSAL_MASTER_AI_RULES + AI_ENTRYPOINT
+1. **Bootstrap:** Read all 4 canonical docs + UNIVERSAL_MASTER_AI_RULES + AI_ENTRYPOINT
 2. **Check Work Queue:** Pick from `BMB_WORK_QUEUE.md` (LIVE_TEST_PENDING groups I/H/G/F/E or BLOCKED)
 3. **Implement:** Atomic tasks per protocol
 4. **Verify:** Run gates (test, tsc, lint, build)
@@ -603,7 +604,9 @@ Origin: Synced
 | **AI_WORKING_STATE** | `docs/BMB_AI_WORKING_STATE.md` | AI instructions + protocol | When architecture/rules change (protocol §0.3.7) |
 | **WORK_QUEUE** | `docs/BMB_WORK_QUEUE.md` | All outstanding work | Every session (protocol §0.3.5) |
 | **CHANGELOG** | `docs/BMB_CHANGELOG.md` | Historical records | Every CODE_CLOSED session (protocol §0.3.6) |
-| **MASTER_PRODUCT_SPEC** | `docs/BMB_MASTER_PRODUCT_SPEC.md` | Approved requirements | ONLY Owner explicit decision (protocol §0.3.8) |
+| **MASTER_PRODUCT_SPEC** | `docs/BMB_MASTER_PRODUCT_SPEC.md` | Approved requirements — **ไม่ใช่ canonical** | ONLY Owner explicit decision (Owner 2026-12-22) |
+
+> **Owner 2026-12-22:** canonical = 4 ไฟล์ (MASTER_STATUS · AI_WORKING_STATE · WORK_QUEUE · CHANGELOG) · PRODUCT_SPEC เป็นเอกสารอ้างอิง (WHAT) ไม่ต้องซิงก์ทุกงาน
 
 **Bootstrap Entry Points:**
 - `AI_ENTRYPOINT.md` — Mandatory bootstrap (updated this session)
@@ -617,7 +620,7 @@ Origin: Synced
 **By operating in this project, every AI agent acknowledges:**
 
 > I have read and will enforce the Mandatory Documentation Synchronization Protocol (Section 0).
-> I will update MASTER_STATUS, WORK_QUEUE, CHANGELOG, AI_WORKING_STATE, and PRODUCT_SPEC (when applicable) after every code modification.
+> I will update MASTER_STATUS, WORK_QUEUE, CHANGELOG, AI_WORKING_STATE (canonical 4 ไฟล์) after every code modification · PRODUCT_SPEC เฉพาะเมื่อ Owner อนุมัติเปลี่ยนข้อกำหนด (ไม่ใช่ canonical).
 > I will not mark tasks complete without verification evidence.
 > I will not fabricate test results, deployment status, or production verification.
 > I will report which documents were updated at session completion.

@@ -4,7 +4,7 @@
 
 - **Production:** https://biteme-baby.com (Cloudflare Pages auto-deploy จาก branch `main`)
 - **Repo:** `D:\A PROJECT\Bite Me Baby` → `github.com:bitemebaby2016-coder/bmb`
-- **สถานะ (อัปเดต 2026-12-22 · R213):** ระบบหลัก + AI Waiter + CRM automation + omnichannel + Rider Ops + Background Music + PWA Icons ถึง production แล้ว — **ยังไม่เปิดรับออร์เดอร์จริงจนกว่าจะปิดเงื่อนไข §10** · ตัวเลข gate ล่าสุดให้ดูจาก CI เสมอ ห้ามเชื่อตัวเลขในเอกสารโดยไม่รันเอง · อัปเดตจากโค้ด: Migration เพิ่มเป็น 260 ไฟล์ (001–260) + Edge Functions เพิ่มเป็น 35 ตัว (ครอบคลุมฟังก์ชันใหม่ R208–R213) · ไอคอน PWA แบรนด์ใหม่ (ม.258) เพิ่มแล้ว · ไฟล์เพลง bucket RLS แก้แล้ว (R105b — m196)
+- **สถานะ (อัปเดต 2026-12-22 · R221):** ระบบหลัก + AI Waiter + CRM automation + omnichannel + Rider Ops + Background Music + PWA Icons ถึง production แล้ว — **เปิดใช้งานจริงแล้ว (biteme-baby.com) · ทดสอบ live ผ่านแล้วตาม `BMB_WORK_QUEUE`/`BMB_PRODUCTION_CLOSURE_REPORT`** · ตัวเลข gate ล่าสุดให้ดูจาก CI เสมอ ห้ามเชื่อตัวเลขในเอกสารโดยไม่รันเอง · อัปเดตจากโค้ด: Migration 263 ไฟล์ (001–263) + Edge Functions 31 ตัว (index.ts) + `_shared` · ไอคอน PWA แบรนด์ใหม่ (ม.258) เพิ่มแล้ว · ไฟล์เพลง bucket RLS แก้แล้ว (R105b — m196)
 - ⚠️ `bitemebaby-5f7.pages.dev` = build เก่าค้าง (stale) — ห้ามใช้ตรวจงาน visual/behavior
 
 ## 1. BITE ME BABY คืออะไร (จากโค้ดจริง)
@@ -74,10 +74,10 @@
 ## 6. สถาปัตยกรรมและ tech stack (ตรวจจากไฟล์จริง)
 
 - **Frontend:** React 19 + TypeScript 5.9 + Vite 8 + Tailwind 4 + `vite-plugin-pwa` · routing `react-router-dom` 7 · meta/JSON-LD `react-helmet-async` · state `zustand` (`store/` + `stores/`)
-- **Backend:** Supabase — Postgres + RLS 2 ชั้น, migrations 260 ไฟล์ (`supabase/migrations/` 001–260), Edge Functions 35 ตัว + `_shared` (`ai-proxy`, `omise-*`, `stripe-*`, `create-checkout`, `queue-dispatcher`, `queue-enqueue`, `sms-send`, `push-send`, `voice-tts`, `channel-webhook`, `social-ai-worker`, social/automation workers)
+- **Backend:** Supabase — Postgres + RLS 2 ชั้น, migrations 263 ไฟล์ (`supabase/migrations/` 001–263), Edge Functions 31 ตัว + `_shared` (`ai-proxy`, `omise-*`, `stripe-*`, `create-checkout`, `queue-*`, `sms-send`, `push-send`, `voice-tts`, `channel-webhook`, `social-*`, automation workers)
 - **การจ่ายเงิน:** Omise (บัตร, server-side charge + 3-D Secure) · QR PromptPay + เงินสดปลายทาง ผ่าน payment intent + admin confirm · Stripe = fallback เก่า
 - **CI/CD:** `.github/workflows/ci.yml` — push `main`/PR → `npm ci` → lint → test → build (Node 24) · deploy = Cloudflare Pages auto-deploy จาก `main`
-- **Testing:** Vitest (unit, pure logic เป็นหลัก · 230 ไฟล์ / 2,521 tests) + Playwright (probes/e2e scripts ใน `e2e/`)
+- **Testing:** Vitest (unit, pure logic เป็นหลัก · 349 ไฟล์) + Playwright (probes/e2e scripts ใน `e2e/`) · ตัวเลข tests ล่าสุดให้ดูจาก CI/gate (ล่าสุด 3,841)
 - **Contract testing:** `.github/workflows/contract-tests.yml` — replay ทุก migration บน ephemeral Postgres + legacy contracts 7/7 + BKK-date class guard (`contracts_190` ตรวจ body+defaults ด้วย `pg_get_functiondef`) + nightly-sim
 
 ```
@@ -98,7 +98,7 @@ Browser (PWA) ──► Supabase (Postgres + RLS) ◄── Edge Functions (queu
 │   ├── pages/          # 26 หน้าสาธารณะ + pages/admin/ อีก 41 หน้า
 │   ├── store/ stores/  # zustand stores (cart/auth/bite-ai/…)
 │   ├── hooks/ config/ types/ assets/
-│   └── __tests__/      # Vitest 230 ไฟล์ / 2,521 tests
+│   └── __tests__/      # Vitest 349 ไฟล์
 ├── supabase/
 │   ├── migrations/     # 260 migrations (schema + RLS + seed · 001–260) + _helpers + PROPOSED + HANDOFF
 │   └── functions/      # 35 Edge Functions + _shared
@@ -146,15 +146,13 @@ npm run preview             # เสิร์ฟ dist ที่ build แล้�
 - **GEO:** ข้อมูลธุรกิจใน `SITE_CONFIG`/`HOME_SCHEMA` (ชื่อ ที่ตั้ง รัศมี 5 กม. เวลาเปิด ช่องทางติดต่อ) ต้องตรงกับความจริง — **ห้ามเพิ่มที่อยู่/สาขา/รีวิว/ราคา ที่ Owner ยังไม่ยืนยัน**
 - **ข้อจำกัดที่ทราบ:** metadata บาง route (orders/reviews/notifications, /track ใช้พารามิเตอร์ literal) ยังไม่ครบ/ไม่ถูก — บันทึกใน Launch Readiness ไม่ขยายไปแก้ในชุดงานนี้
 
-## 10. สถานะและงานที่ต้องปิดก่อนเปิดร้านจริง
+## 10. สถานะการเปิดใช้งานจริงและงานที่เหลือ
 
-ยัง **ไม่** ถือว่าพร้อมรับออร์เดอร์จริงจนกว่าจะปิดรายการเหล่านี้ (เกณฑ์ปิดจริง = [`docs/archive/BMB_PRODUCTION_TEST_PACK.md`](docs/archive/BMB_PRODUCTION_TEST_PACK.md) §RG/§16 + ข้อด้านล่าง):
+**เปิดใช้งานจริงแล้ว (biteme-baby.com)** — production live · งานที่ทดสอบผ่านแล้วปิดตาม [`docs/BMB_WORK_QUEUE.md`](docs/BMB_WORK_QUEUE.md) / [`docs/BMB_PRODUCTION_CLOSURE_REPORT.md`](docs/BMB_PRODUCTION_CLOSURE_REPORT.md) · สถานะปัจจุบัน (canonical) = [`docs/BMB_MASTER_STATUS.md`](docs/BMB_MASTER_STATUS.md)
 
-1. **Owner ทดสอบจริงบน production:** บัตร Omise (TEST card บนเบราว์เซอร์จริง) · GPS/delivery matrix · ชุด §R73h (วันเกิด/consent + Talk to Bite) + §R67–§R73 ที่ค้าง + **กลุ่ม H/I (cart bridge + 1-link) ตาม `docs/archive/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`** — เริ่มจากหน้าแชท
-2. **CONFLICT C-1..C-6** (`docs/archive/BMB_REQUIREMENT_RECONCILIATION.md` §3) — รอ Owner ตัดสินใจ
-3. **Runtime tests ด้วยอุปกรณ์/บัญชีจริง** ใน test pack §T (T-A1..A6 · T-D/T-E · CAP-10/11/13/14/18) — ยัง NOT RUN
-4. **Omnichannel Meta/LINE (ขั้น 3–5):** ขั้น 3–5 ทำแล้ว (R74-OMNI) + **EF `social-ai-worker` DEPLOYED แล้ว (R104 · 2026-11-24 · Owner deploy เอง exit=ok)** + แก้ R102/R103/R104 ครบ (ตะกร้า replace ไม่กองซ้ำ · sync ข้ามเครื่อง · 1 reply = 1 ลิงก์) — **เหลือ: live test กลุ่ม H/I ตาม `docs/archive/BMB_REMAIN_TESTS_LIVE_2026-11-23.md`** · คีย์ `META_PAGE_ACCESS_TOKEN` ใช้ได้กับ Meta Test User chat
-5. **ที่ปิดแล้ว (อัปเดต 2026-11-24):** E2E order journey 12/12 (R67) · chat-hang ปิดแล้ว · SEO routes ครบแล้ว · Production DB audit ผ่านรอบ R62–R68 · UTC-vs-BKK time-bomb class ปิดแล้ว (m190–193 + guard ใน CI) · **เพลงบรรเลง RLS แก้และใช้ได้จริง (R105b — m196 bucket_id literal + ledger recorded · Owner live test ผ่าน)** · rider delivery sync (m212) + my_deliveries (m210/211) — **ไม่ต้องทำซ้ำ**
+1. **Owner ทดสอบจริงบน production (ล่าสุด 2026-12-22):** ปิดครบแล้ว — R209 · R150 · R204 · **T-E · T-D** · R212 · R206 · R152 · R179 · R197 = **PASS** (บันทึกใน WORK_QUEUE → Test Execution Log) · **R166-P7 = PARTIAL** (ผ่านเฉพาะ single-brand ยังรอเทสข้ามแบรนด์)
+2. **รายการที่ยังต้องทำ/ตัดสิน (ดู WORK_QUEUE):** CONFLICT C-1..C-6 (`docs/archive/BMB_REQUIREMENT_RECONCILIATION.md` §3) · F3 (บัตร Omise TEST card) · D1/D2/F1/F2 · และงาน LIVE_TEST_PENDING ที่เหลือใน WORK_QUEUE
+3. **ที่ปิดแล้ว (รวมก่อนหน้า — ไม่ต้องทำซ้ำ):** E2E order journey 12/12 (R67) · chat-hang ปิดแล้ว · SEO routes ครบ · Production DB audit R62–R68 · UTC-vs-BKK time-bomb class ปิด (m190–193 + CI guard) · เพลงบรรเลง RLS แก้+ใช้ได้จริง (R105b — m196) · rider delivery sync (m212) + my_deliveries (m210/211) · **live-test batch 2026-12-22 (T-D/T-E + R209/R150/R204/R212/R206/R152/R179/R197)**
 
 ## 11. เอกสารประกอบ + กติกาการทำงานของ repo
 
