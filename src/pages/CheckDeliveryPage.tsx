@@ -20,6 +20,8 @@ import { DistanceChecker } from '@/components/delivery/DistanceChecker'
 import { useLocationStore } from '@/store/locationStore'
 import { usePlatformConfig } from '@/config/platformConfig'
 import { readSocialHandoff } from '@/lib/socialHandoff'
+// R222: ข้อความส่งฟรี 2 ชั้นจาก config จริง (helper กลาง — ไม่ hardcode เกณฑ์)
+import { describeFreeShippingFromConfig } from '@/lib/freeShippingTiers'
 import { supabase } from '@/lib/supabase'
 import { showToast } from '@/components/ui/ToastContainer'
 import { GlassCard } from '@/components/ui/GlassCard'
@@ -111,6 +113,7 @@ export function CheckDeliveryPage() {
   }
 
   const hasPoint = latitude != null && longitude != null
+  // R222: โชว์ 2 ชั้นเมื่อแอดมินตั้งชั้นแคบ (helper กลางตัดสินจาก config จริง)
   const freeShipping = config.delivery.freeShippingEnforced && config.delivery.freeShippingThreshold > 0
 
   return (
@@ -141,7 +144,7 @@ export function CheckDeliveryPage() {
       {/* ส่งฟรีตาม config ร้าน (delivery_policy — ยังไม่เปิดใช้ = ไม่สัญญา) */}
       <p className="text-xs text-brand-muted px-1" data-testid="check-delivery-free-shipping">
         {freeShipping
-          ? `🎁 โปรส่งฟรี: สั่งครบยอด ${config.delivery.freeShippingThreshold} บาท ขึ้นไป = ส่งฟรี (ตัดให้อัตโนมัติตอนชำระเงิน)`
+          ? `🎁 โปรส่งฟรี: ${describeFreeShippingFromConfig(config.delivery)} (ตัดให้อัตโนมัติตอนชำระเงิน)`
           : 'โปรส่งฟรี: ขณะนี้ร้านยังไม่เปิดใช้โปรส่งฟรี — ค่าส่งคิดตามโซนจริงที่แสดงด้านบน'}
       </p>
 

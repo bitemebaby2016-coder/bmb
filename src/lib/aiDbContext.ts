@@ -48,6 +48,11 @@ import {
   filterPromotionsForContext,
   type PromoContextRow,
 } from '../../supabase/functions/_shared/promoContextFilter.ts'
+// R222: กติกาส่งฟรี 2 ชั้น — pure helper ชุดเดียวกับ server (geocodePlace/social-ai-worker)
+import {
+  resolveFreeShippingTiers,
+  describeFreeShippingTiers,
+} from '../../supabase/functions/_shared/freeShippingTiers.ts'
 
 // จำกัดขนาด context กันโมเดลโดนทิ้ง (R159: ยก 3,500→4,500 เพื่อรองรับ STORE STATUS +
 // MENU CALENDAR ให้เท่า server shopContext.ts — ยังเผื่อคำตอบในมือ ~1,500 tokens)
@@ -446,16 +451,25 @@ async function fetchDbContext(forceRefresh = false): Promise<DbContextResult> {
   }
 
   // --- R216 (Owner 2026-12-20): กติกาส่งฟรีจาก delivery_policy ที่แอดมินตั้ง —
-  //     ค่าเดียวกับ compute_delivery_fee ฝั่ง server (waiver) · ไม่เปิดใช้ = ห้ามสัญญาส่งฟรี ---
+  //     ค่าเดียวกับ compute_delivery_fee ฝั่ง server (waiver) · ไม่เปิดใช้ = ห้ามสัญญาส่งฟรี
+  //     R222 (Owner 2026-12-23): 2 ชั้น — ชั้นแคบ (150฿/2.5กม.) + ชั้นกว้าง (199฿/3.5กม.)
+  //     อ่านค่าจริงจาก delivery_policy ทั้ง 4 คีย์ (ไม่ตั้งชั้นแคบ = ชั้นเดียวแบบเดิม) ---
   const deliveryPolicy = settings.find((s) => s.key === 'delivery_policy')?.value as Record<string, unknown> | undefined
   if (deliveryPolicy && typeof deliveryPolicy === 'object') {
     const enforced = deliveryPolicy.free_shipping_enforced === true
     const threshold = Number(deliveryPolicy.free_shipping_threshold)
-    lines.push(
-      enforced && Number.isFinite(threshold)
-        ? `FREE SHIPPING (ตามที่แอดมินตั้ง — ใช้จริงที่ checkout): สั่งครบยอด ${threshold}฿ ขึ้นไป = ส่งฟรี`
-        : 'FREE SHIPPING: ขณะนี้ร้านยังไม่เปิดใช้โปรส่งฟรี (ห้ามสัญญาส่งฟรีกับลูกค้า)',
-    )
+    if (enforced && Number.isFinite(threshold)) {
+      const tiers = resolveFreeShippingTiers({
+        threshold,
+        radiusKmWide: deliveryPolicy.free_shipping_radius_km_wide as number | null | undefined,
+        thresholdNarrow: deliveryPolicy.free_shipping_threshold_narrow as number | null | undefined,
+        radiusKmNarrow: deliveryPolicy.free_shipping_radius_km_narrow as number | null | undefined,
+        shopRadiusKm: deliveryPolicy.bite_drive_radius_km as number | null | undefined,
+      })
+      lines.push(`FREE SHIPPING (ตามที่แอดมินตั้ง — ใช้จริงที่ checkout): ${describeFreeShippingTiers(tiers)}`)
+    } else {
+      lines.push('FREE SHIPPING: ขณะนี้ร้านยังไม่เปิดใช้โปรส่งฟรี (ห้ามสัญญาส่งฟรีกับลูกค้า)')
+    }
   }
 
   return {

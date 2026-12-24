@@ -21,6 +21,13 @@ interface DeliveryPolicyForm {
   biteDriveRadiusKm: number
   /** R208: เพดานพื้นที่ให้บริการสูงสุด (กม.) — เกินค่านี้จัดส่งไม่ได้ ต้องรับที่ร้าน */
   maxServiceKm: number
+  // R222 (Owner 2026-12-23): ส่งฟรี 2 ชั้นที่แอดมินปรับได้ — ว่าง (null) = ไม่เปิดชั้นนั้น
+  /** เกณฑ์ชั้นแคบ (฿) — เช่น 150 · null = ไม่เปิดชั้นแคบ */
+  freeShippingThresholdNarrow: number | null
+  /** ระยะสูงสุดส่งฟรีชั้นแคบ (กม.) — เช่น 2.5 */
+  freeShippingRadiusKmNarrow: number | null
+  /** ระยะสูงสุดส่งฟรีชั้นกว้าง (กม.) — null = ใช้รัศมีไรเดอร์ร้าน */
+  freeShippingRadiusKmWide: number | null
 }
 
 function numOr(v: unknown, def: number): number {
@@ -36,6 +43,10 @@ function normalizeDeliveryPolicy(raw: unknown): DeliveryPolicyForm {
     biteDriveEnabled: r.bite_drive_enabled !== false,
     biteDriveRadiusKm: numOr(r.bite_drive_radius_km, 3.5),
     maxServiceKm: numOr(r.max_service_km, 10),
+    // R222: ไม่ตั้งใน DB = null (ไม่เปิดชั้นแคบ/ใช้รัศมีร้านเป็นชั้นกว้าง) — ห้ามเดาเปิดเอง
+    freeShippingThresholdNarrow: r.free_shipping_threshold_narrow != null && Number.isFinite(Number(r.free_shipping_threshold_narrow)) ? Number(r.free_shipping_threshold_narrow) : null,
+    freeShippingRadiusKmNarrow: r.free_shipping_radius_km_narrow != null && Number.isFinite(Number(r.free_shipping_radius_km_narrow)) ? Number(r.free_shipping_radius_km_narrow) : null,
+    freeShippingRadiusKmWide: r.free_shipping_radius_km_wide != null && Number.isFinite(Number(r.free_shipping_radius_km_wide)) ? Number(r.free_shipping_radius_km_wide) : null,
   }
 }
 
@@ -68,6 +79,33 @@ export function DeliveryPolicyPanel() {
       showToast('เพดานสูงสุดต้องไม่น้อยกว่ารัศมีไรเดอร์ร้าน', 'error')
       return
     }
+    // R222: ชั้นแคบต้องมาคู่กัน (เกณฑ์+ระยะ) และแคบกว่าชั้นกว้างจริง —
+    // กรอกอย่างเดียว/กว้างกว่าชั้นกว้าง = พฤติกรรมกำกวม ห้ามบันทึก
+    const narrowOn = policy.freeShippingThresholdNarrow != null || policy.freeShippingRadiusKmNarrow != null
+    if (narrowOn) {
+      if (policy.freeShippingThresholdNarrow == null || policy.freeShippingRadiusKmNarrow == null) {
+        showToast('ส่งฟรีชั้นแคบ: กรอกทั้งยอดขั้นต่ำและระยะสูงสุดคู่กัน (หรือเว้นว่างทั้งคู่เพื่อปิด)', 'error')
+        return
+      }
+      if (!Number.isFinite(policy.freeShippingThresholdNarrow) || policy.freeShippingThresholdNarrow < 0 ||
+          !Number.isFinite(policy.freeShippingRadiusKmNarrow) || policy.freeShippingRadiusKmNarrow <= 0) {
+        showToast('ส่งฟรีชั้นแคบ: ยอดต้องเป็น 0 ขึ้นไป และระยะต้องมากกว่า 0 กม.', 'error')
+        return
+      }
+      if (policy.freeShippingRadiusKmNarrow >= policy.biteDriveRadiusKm) {
+        showToast('ส่งฟรีชั้นแคบ: ระยะต้องไม่เกินรัศมีไรเดอร์ร้าน', 'error')
+        return
+      }
+      if (policy.freeShippingThresholdNarrow >= policy.freeShippingThreshold) {
+        showToast('ส่งฟรีชั้นแคบ: ยอดขั้นต่ำต้องน้อยกว่าชั้นกว้าง', 'error')
+        return
+      }
+    }
+    if (policy.freeShippingRadiusKmWide != null &&
+        (!Number.isFinite(policy.freeShippingRadiusKmWide) || policy.freeShippingRadiusKmWide <= 0 || policy.freeShippingRadiusKmWide > policy.biteDriveRadiusKm)) {
+      showToast('ส่งฟรีชั้นกว้าง: ระยะต้องมากกว่า 0 และไม่เกินรัศมีไรเดอร์ร้าน (เว้นว่าง = ใช้รัศมีร้าน)', 'error')
+      return
+    }
     // R199: เปิดกฎส่งฟรี = เงินจริงหายทันทีตอนลูกค้าสั่งครบยอด — ยืนยันอีกครั้งกันพลาด
     if (policy.freeShippingEnforced) {
       const ok = window.confirm(
@@ -83,6 +121,10 @@ export function DeliveryPolicyPanel() {
       const merged = {
         ...(s.delivery_policy ?? {}),
         free_shipping_threshold: policy.freeShippingThreshold,
+        // R222: ชั้นแคบ/ระยะชั้นกว้าง — ว่าง = null (ไม่เปิดชั้นแคบ / ใช้รัศมีร้าน)
+        free_shipping_threshold_narrow: policy.freeShippingThresholdNarrow,
+        free_shipping_radius_km_narrow: policy.freeShippingRadiusKmNarrow,
+        free_shipping_radius_km_wide: policy.freeShippingRadiusKmWide,
         free_shipping_enforced: policy.freeShippingEnforced,
         bite_drive_enabled: policy.biteDriveEnabled,
         bite_drive_radius_km: policy.biteDriveRadiusKm,
@@ -159,10 +201,57 @@ export function DeliveryPolicyPanel() {
             </span>
           </label>
         </div>
+        {/* R222 (Owner 2026-12-23): ชั้นที่ 2 ของส่งฟรี — ปรับยอด+ระยะได้ทั้งคู่ ·
+            เว้นว่างทั้งคู่ = ปิดชั้นแคบ (ใช้เกณฑ์เดียวแบบเดิม) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" data-testid="free-shipping-tiers">
+          <label className="text-sm">
+            <span className="font-medium text-slate-800">ชั้นแคบ: ยอดขั้นต่ำส่งฟรี (บาท)</span>
+            <input
+              type="number"
+              className="input mt-1"
+              step="1"
+              min={0}
+              value={policy.freeShippingThresholdNarrow ?? ''}
+              data-testid="free-shipping-threshold-narrow"
+              onChange={(e) => setPolicy({ ...policy, freeShippingThresholdNarrow: e.target.value === '' ? null : Number(e.target.value) })}
+            />
+            <span className="block text-xs text-brand-muted mt-1">เช่น 150 — เว้นว่าง = ไม่เปิดชั้นแคบ</span>
+          </label>
+          <label className="text-sm">
+            <span className="font-medium text-slate-800">ชั้นแคบ: ส่งฟรีถึงระยะ (กม.)</span>
+            <input
+              type="number"
+              className="input mt-1"
+              step="0.5"
+              min={0}
+              value={policy.freeShippingRadiusKmNarrow ?? ''}
+              data-testid="free-shipping-radius-narrow"
+              onChange={(e) => setPolicy({ ...policy, freeShippingRadiusKmNarrow: e.target.value === '' ? null : Number(e.target.value) })}
+            />
+            <span className="block text-xs text-brand-muted mt-1">เช่น 2.5 กม. — ต้องไม่เกินรัศมีไรเดอร์ร้านด้านล่าง</span>
+          </label>
+          <label className="text-sm">
+            <span className="font-medium text-slate-800">ชั้นกว้าง: ส่งฟรีถึงระยะ (กม.)</span>
+            <input
+              type="number"
+              className="input mt-1"
+              step="0.5"
+              min={0}
+              value={policy.freeShippingRadiusKmWide ?? ''}
+              data-testid="free-shipping-radius-wide"
+              onChange={(e) => setPolicy({ ...policy, freeShippingRadiusKmWide: e.target.value === '' ? null : Number(e.target.value) })}
+            />
+            <span className="block text-xs text-brand-muted mt-1">เว้นว่าง = ใช้รัศมีไรเดอร์ร้านด้านล่าง (เช่น 3.5 กม.)</span>
+          </label>
+        </div>
         {policy.freeShippingEnforced ? (
           <p className="text-xs rounded-lg bg-green-50 border border-green-200 text-green-800 px-3 py-2" data-testid="free-shipping-active-note">
-            ตอนนี้กฎเปิดใช้อยู่: สั่งครบ ฿{policy.freeShippingThreshold} ขึ้นไป = ค่าส่ง 0 บาท เฉพาะระยะไม่เกินรัศมีไรเดอร์ร้าน {policy.biteDriveRadiusKm} กม. (ไกลกว่านั้นจ่ายค่าส่งตามโซน — R208)
-            <span className="block mt-1 text-amber-800">ต้อง apply migration <code>255_free_shipping_enforced</code> บนฐานข้อมูลก่อนเปิดใช้ — ถ้ายังไม่ apply เซิร์ฟเวอร์ยังคิดตามโซนอยู่</span>
+            {policy.freeShippingThresholdNarrow != null && policy.freeShippingRadiusKmNarrow != null ? (
+              <>ตอนนี้กฎเปิดใช้อยู่ (2 ชั้น): สั่งครบ ฿{policy.freeShippingThresholdNarrow} ขึ้นไป = ส่งฟรีเฉพาะระยะไม่เกิน {policy.freeShippingRadiusKmNarrow} กม. · สั่งครบ ฿{policy.freeShippingThreshold} ขึ้นไป = ส่งฟรีถึงระยะไม่เกิน {policy.freeShippingRadiusKmWide ?? policy.biteDriveRadiusKm} กม. (ไกลกว่านั้นจ่ายค่าส่งตามโซน — R208)</>
+            ) : (
+              <>ตอนนี้กฎเปิดใช้อยู่: สั่งครบ ฿{policy.freeShippingThreshold} ขึ้นไป = ค่าส่ง 0 บาท เฉพาะระยะไม่เกินรัศมีไรเดอร์ร้าน {policy.biteDriveRadiusKm} กม. (ไกลกว่านั้นจ่ายค่าส่งตามโซน — R208)</>
+            )}
+            <span className="block mt-1 text-amber-800">ต้อง apply migration <code>255_free_shipping_enforced</code> (+ <code>261_free_shipping_tiers_r222</code> สำหรับชั้นแคบ) บนฐานข้อมูลก่อนเปิดใช้ — ถ้ายังไม่ apply เซิร์ฟเวอร์ยังคิดตามโซนอยู่</span>
           </p>
         ) : (
           <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2">

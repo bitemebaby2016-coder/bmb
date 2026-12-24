@@ -7,6 +7,12 @@ import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useCartStore } from '@/store/cartStore'
 import { usePlatformConfig } from '@/config/platformConfig'
+// R222: ระยะลูกค้าจาก locationStore → ไม่สัญญาชั้นแคบกับคนที่อยู่ไกลเกินระยะแคบ
+import { useLocationStore, isTrustedSource } from '@/store/locationStore'
+import { haversineDistanceKm } from '@/lib/deliveryRouter'
+import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { freeShippingTiersFromConfig, nextFreeShippingTier } from '@/lib/freeShippingTiers'
+import { describeFreeShippingFromConfig } from '@/lib/freeShippingTiers'
 
 export function FloatingCart() {
   const count = useCartStore((s) => s.getCartCount())
@@ -23,7 +29,16 @@ export function FloatingCart() {
 export function StickyCartBar() {
   const { items, subtotal, total, deliveryFee } = useCartStore()
   const { delivery } = usePlatformConfig()
-  const freeShippingThreshold = delivery.freeShippingThreshold
+  const location = useLocationStore((s) => s.location)
+  // R222: เกณฑ์ถัดไปที่ยังขาดตามระยะจริงของลูกค้า (ไม่มีพิกัด trusted = ใช้ชั้นกว้างอย่างเดียว
+  // ห้ามเดาระยะ/ห้ามสัญญาชั้นแคบ) — เซิร์ฟเวอร์เป็นผู้บังคับใช้จริงตอนสั่ง
+  const tiers = freeShippingTiersFromConfig(delivery)
+  const customerKm =
+    location && isTrustedSource(location.provenance ?? location.source) &&
+    !(location.latitude === 0 && location.longitude === 0)
+      ? haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, location.latitude, location.longitude)
+      : null
+  const nextTier = delivery.freeShippingEnforced ? nextFreeShippingTier(tiers, customerKm, subtotal) : null
   // ZERO-FAKE: ห้ามสัญญา "ส่งฟรี" จนกว่า server จะบังคับใช้กฎนี้จริง
   // (delivery_policy.free_shipping_enforced — ดูรายงาน closure 2026-10-18)
   const freeShippingActive = delivery.freeShippingEnforced
@@ -46,9 +61,7 @@ export function StickyCartBar() {
 
   if (items.length === 0) return null
 
-  const remainingForFreeShipping = freeShippingActive
-    ? Math.max(0, freeShippingThreshold - subtotal)
-    : 0
+  const remainingForFreeShipping = nextTier ? nextTier.remaining : 0
 
   return (
     <div ref={barRef} className="sticky-cart-bar md:hidden" role="region" aria-label="ตะกร้าสินค้า">
@@ -61,6 +74,7 @@ export function StickyCartBar() {
         {remainingForFreeShipping > 0 && (
           <p className="sticky-cart-upsell">
             สั่งเพิ่มอีก ฿{remainingForFreeShipping.toLocaleString()} ได้ส่งฟรี 🚚
+            <span className="block text-[11px] opacity-80">{describeFreeShippingFromConfig(delivery)}</span>
           </p>
         )}
 

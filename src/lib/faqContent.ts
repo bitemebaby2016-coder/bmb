@@ -19,6 +19,8 @@ import type { ShopHours } from '@/lib/shopHoursLogic'
 // R67-T4: เบอร์/อีเมลร้าน = ตัวเดียวทั้งเว็บ (Footer/Contact/About ใช้ตัวนี้) —
 // ห้ามพิมพ์เองใน FAQ (Owner: ข้อความ FAQ ต้องตรง backend เสมอ)
 import { SHOP_CONTACT } from '@/components/layout/Footer'
+// R222: ประโยคส่งฟรีจาก config (helper กลางชุดเดียวกับเซิร์ฟเวอร์)
+import { describeFreeShippingFromConfig } from '@/lib/freeShippingTiers'
 
 export interface FAQItem {
   q: string
@@ -44,8 +46,9 @@ export function buildFaqs(src: FaqSource): FAQItem[] {
   const hours = src.shopHours
     ? `เปิด ${src.shopHours.open} - ${src.shopHours.close}`
     : 'เวลาเปิดร้านดูได้ที่แถบสถานะด้านบนของหน้าแรก'
+  // R222: ส่งฟรี 2 ชั้นจาก config จริง (ไม่ตั้งชั้นแคบ = เกณฑ์เดียวแบบเดิมเป๊ะ)
   const freeShip = d.freeShippingEnforced
-    ? `สั่งซื้อครบ ${d.freeShippingThreshold} บาท ได้สิทธิ์ส่งฟรีสำหรับระยะไม่เกิน ${d.biteDriveMaxDistanceKm} กม. ตามเงื่อนไขที่ระบบบังคับใช้จริง`
+    ? `${describeFreeShippingFromConfig(d)} ตามเงื่อนไขที่ระบบบังคับใช้จริง`
     : 'ตอนนี้ยังไม่มีโปรโมชันส่งฟรีในระบบ — ดูโปรโมชันที่ใช้ได้จริงที่หน้า "โปรโมชั่น"'
 
   return [

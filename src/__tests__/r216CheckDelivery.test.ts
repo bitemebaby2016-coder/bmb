@@ -23,6 +23,7 @@ import {
   buildDeliveryCheckCustomerText,
   buildDeliveryFooterLink,
 } from '../../supabase/functions/_shared/geocodePlace.ts'
+import { decodeSocialContextParam } from '../lib/socialHandoff'
 import workerSrc from '../../supabase/functions/social-ai-worker/index.ts?raw'
 import confirmSrc from '../../supabase/functions/social-location-confirm/index.ts?raw'
 import pageSrc from '../pages/CheckDeliveryPage.tsx?raw'
@@ -73,14 +74,17 @@ describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล�
       distanceKm: 4.2,
       deliveryFee: 45,
       feeSource: 'server',
-      freeShipping: { enforced: true, threshold: 199 },
+      // R222: ผู้เรียกต้องส่งรัศมีร้าน (shopRadiusKm) เสมอ — สัญญาใหม่ของ helper กลาง
+      freeShipping: { enforced: true, threshold: 199, shopRadiusKm: 3.5 },
     })
     const text = ok.join('\n')
     expect(text).toContain('DELIVERY CHECK')
     expect(text).toContain('หน้าโลตัส จันทบุรี')
     expect(text).toContain('4.2 กม.')
     expect(text).toContain('45฿')
-    expect(text).toContain('199฿ ขึ้นไป = ส่งฟรี')
+    // R222: รูปแบบประโยคเปลี่ยนเป็น helper กลาง (บอกยอด+ระยะ) — เนื้อหาเดียวกัน ไม่ลดความเข้ม
+    expect(text).toContain('199')
+    expect(text).toContain('สั่งครบยอด 199฿ ขึ้นไป = ส่งฟรี')
     expect(text).toContain('ห้ามบอกว่าต้องถามทีมงานก่อน')
 
     const fail = buildDeliveryCheckLines({
@@ -112,18 +116,13 @@ describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล�
     expect(t).not.toContain('DELIVERY CHECK')
   })
 
-  it('buildDeliveryFooterLink: ?s= เป็น b64url JSON {v:1,src,t,h} ตาม decodeSocialContextParam (F-B3 — ห้าม PSID ดิบ) + ลิงก์ /shop', () => {
+  it('buildDeliveryFooterLink: ?s=<token ตรง ๆ> ตาม decodeSocialContextParam (F-B3 — ห้าม PSID ดิบ) + ลิงก์ /shop', () => {
     const withToken = buildDeliveryFooterLink('https://biteme-baby.com', 'tok-e2e-12345678')
     const m = /check-delivery\?s=([A-Za-z0-9_-]+)/.exec(withToken)
     expect(m).toBeTruthy()
-    const json = JSON.parse(Buffer.from(m![1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')) as {
-      v: number; src: string; t: string; h: string
-    }
-    expect(json.v).toBe(1)
-    expect(json.src).toBe('messenger')
-    expect(json.h).toBe('tok-e2e-12345678')
-    expect(json.t).not.toMatch(/https?:\/\//)
-    expect(json.t.length).toBeLessThanOrEqual(200)
+    // R222 ข้อ 4: token ตรง ๆ ไม่ห่อ JSON (ลิงก์สั้น ~2 บรรทัด) — เว็บถอดด้วย decodeSocialContextParam
+    expect(m![1]).toBe('tok-e2e-12345678')
+    expect(decodeSocialContextParam(m![1])?.h).toBe('tok-e2e-12345678')
     expect(withToken).toContain('https://biteme-baby.com/shop')
     expect(withToken).not.toMatch(/psid/i)
     // ไม่มี token = ลิงก์เช็กระยะเปล่า (ยังใช้หน้าเว็บได้)
@@ -186,10 +185,11 @@ describe('R216 · social-location-confirm (EF ยืนยันพิกัด 
 })
 
 describe('R216 · Talk to Bite (เว็บ) — ปุ่ม GPS ในแชท + พิมพ์ชื่อสถานที่ได้', () => {
-  it('TalkToBite: ปุ่ม "แชร์ตำแหน่งปัจจุบันของฉัน" (แสดงเมื่อยังไม่มีพิกัด trusted)', () => {
+  it('TalkToBite: ปุ่ม "แชร์ตำแหน่งปัจจุบันของฉัน" — R222 แก้เป็นอยู่ถาวร (Owner: กดแล้วปุ่มหาย)', () => {
     expect(ttbSrc).toContain("label: '📍 แชร์ตำแหน่งปัจจุบันของฉัน'")
     expect(ttbSrc).toContain('ttb-share-gps')
-    expect(ttbSrc).toContain('!hasTrustedPointNow()')
+    // R222 ข้อ 2: ปุ่มต้องไม่หายเมื่อมีพิกัดแล้ว (กดซ้ำ = ขอพิกัดใหม่ทับ)
+    expect(ttbSrc).not.toContain('...(!hasTrustedPointNow()')
   })
 
   it('TalkToBite: handleShareGps — getCurrentPosition → locationStore (gps) → ส่งเช็คค่าส่งเลย', () => {

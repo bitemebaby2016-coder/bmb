@@ -90,7 +90,7 @@ interface BiteAIStore {
   firstInteraction: () => void
   /** Stage 2 — compute an upsell prompt when cartTotal > 0 AND cartTotal < freeShippingThreshold.
    *  R199: suggestion = เมนูจริงจากแคตตาล็อกที่ไบ๊เชียร์ (pickFreeShippingSuggestion) — ไม่มี = ข้อความบอกยอดขาดอย่างเดียว */
-  evaluateUpsell: (cartTotal: number, freeShippingThreshold: number, suggestion?: FreeShippingSuggestion | null) => void
+  evaluateUpsell: (cartTotal: number, freeShippingThreshold: number, suggestion?: FreeShippingSuggestion | null, opts?: { customerKm?: number | null; tiers?: ReadonlyArray<{ threshold: number; maxDistanceKm: number }> }) => void
   /** Stage 3 — micro-hook fired when the user stalls on the pre-order grid. */
   triggerMicroHook: (quotaLabel: string) => void
   /** Stage 4 — open full-screen chat with a piped UI-context prompt. */
@@ -117,11 +117,22 @@ export const useBiteAIStore = create<BiteAIStore>((set) => ({
   firstInteraction: () =>
     set((state) => (state.greetingPlayed ? state : { greetingPlayed: true })),
 
-  evaluateUpsell: (cartTotal, freeShippingThreshold, suggestion) => {
+  evaluateUpsell: (cartTotal, freeShippingThreshold, suggestion, opts) => {
+    // R222: 2 ชั้น — เชียร์เฉพาะชั้นที่ระยะลูกค้าเข้าถึงได้ (customerKm + tiers ส่งมา)
+    // ไม่ส่ง opts = พฤติกรรมเดิม (เกณฑ์เดียว) · ส่ง opts = ใช้เกณฑ์ถัดไปที่ระยะนี้แตะต้องได้
+    const tiers = opts?.tiers
+    const km = opts?.customerKm
+    let effectiveThreshold = freeShippingThreshold
+    if (tiers && tiers.length > 0 && typeof km === 'number' && Number.isFinite(km)) {
+      const reachable = tiers.filter((t) => km <= t.maxDistanceKm).sort((a, b) => a.threshold - b.threshold)
+      const next = reachable.find((t) => cartTotal < t.threshold)
+      effectiveThreshold = next ? next.threshold : freeShippingThreshold
+      if (!next && reachable.length > 0) effectiveThreshold = reachable[reachable.length - 1].threshold
+    }
     // Only show upsell when customer has items in cart
     if (cartTotal > 0) {
-      if (cartTotal < freeShippingThreshold) {
-        const remaining = freeShippingThreshold - cartTotal
+      if (cartTotal < effectiveThreshold) {
+        const remaining = effectiveThreshold - cartTotal
         // R199: เชียร์เมนูจริงจากแคตตาล็อกเท่านั้น (ห้ามคิดชื่อเมนูเอง)
         // Owner 2026-12-14: bubble พูดเรื่องส่งฟรีเฉพาะเมื่อเมนูที่เชียร์ปิดยอดได้จริง
         // (ราคา >= ยอดขาด) — ถ้าไม่ปิดยอดหรือไม่มีเมนูเชียร์ ให้ bubble เงียบ (null)

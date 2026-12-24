@@ -54,6 +54,27 @@ export interface SocialHandoff {
  *  fail-closed: v ไม่ใช่ 1 / src ไม่รู้จัก / t ว่างหรือเกิน 200 หรือมี URL = null (กัน prompt-injection/PII) */
 export function decodeSocialContextParam(raw: string | null | undefined): { src: 'facebook' | 'messenger'; summary: string; h?: string } | null {
   if (!raw || typeof raw !== 'string') return null
+  // R222 ข้อ 4: รูปแบบสั้น ?s=<opaque-token-ตรง ๆ> (ลิงก์เช็กระยะ — token UUID ไม่ต้องห่อ JSON
+  // ให้ base64 บวมจนลิงก์กินหลายบรรทัดใน Messenger) — token คือ UUID/handoff token ที่ server
+  // ออกเท่านั้น (8–128 ตัว ไม่มี URL) → แปลเป็นบริบท messenger + h=token · ไม่ใช่ base64 JSON
+  // (ตรวจก่อน JSON: มีขีดกลาง/ขึ้นต้นด้วยตัวอักษร UUID pattern และถอด JSON ไม่ผ่าน v=1)
+  if (/^[A-Za-z0-9_-]{8,128}$/.test(raw) && !raw.includes('{')) {
+    try {
+      const padded0 = raw.replace(/-/g, '+').replace(/_/g, '/')
+      const bin0 = atob(padded0 + (padded0.length % 4 === 0 ? '' : '='.repeat(4 - (padded0.length % 4))))
+      const txt0 = new TextDecoder().decode(Uint8Array.from(bin0, (c) => c.charCodeAt(0)))
+      const j0 = JSON.parse(txt0) as { v?: unknown }
+      if (j0 && j0.v === 1) throw new Error('json-form')
+    } catch (e) {
+      if (!(e instanceof Error && e.message === 'json-form')) {
+        // ไม่ใช่ JSON v1 → ถือเป็น token ตรง ๆ (ต้องหน้าตาเหมือน opaque token จริง)
+        if (/^[0-9a-fA-F-]{36}$/.test(raw) || /^[A-Za-z0-9_-]{8,64}$/.test(raw)) {
+          return { src: 'messenger', summary: 'เช็กระยะจัดส่ง', h: raw }
+        }
+        return null
+      }
+    }
+  }
   try {
     const padded = raw.replace(/-/g, '+').replace(/_/g, '/')
     const bin = atob(padded + (padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4))))

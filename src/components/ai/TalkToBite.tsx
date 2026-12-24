@@ -860,7 +860,8 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
         void sendText('📍 เช็คค่าส่งจากพิกัดที่แชร์ไปให้หน่อยครับ')
       },
       () => {
-        pushAssistant('ดึงตำแหน่งไม่สำเร็จครับ (สิทธิ์ถูกปิด/ใช้ใน In-App Browser) — พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ หรือปักหมุดเองที่หน้า /check-delivery ก็ได้ครับ')
+        // R222 ข้อ 2: ปฏิเสธ GPS ใน In-App Browser = ชี้ทางที่กดได้จริงในแชทนี้ (ปุ่มอยู่ถาวรด้านล่าง)
+        pushAssistant('ดึงตำแหน่งไม่สำเร็จครับ (สิทธิ์ถูกปิด/ใช้ใน In-App Browser) — กดปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ด้านล่างอีกครั้งหลังอนุญาตสิทธิ์ในเบราว์เซอร์ภายนอก หรือพิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ก็ได้ครับ')
       },
       { timeout: 10000, maximumAge: 60000 },
     )
@@ -1462,11 +1463,10 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
       {/* Quick actions — real interactions, not placeholder input */}
       <div className="flex gap-2 px-4 pb-2 overflow-x-auto no-scrollbar shrink-0">
         {[
-          // R216 (Owner): ยังไม่มีพิกัด trusted = โชว์ปุ่มขอพิกัด GPS ในหน้าแชทโดยตรง
-          // (ไม่ต้องพาไป /checkout ไม่ต้องมีตะกร้า) · มีพิกัดแล้ว = ซ่อน (ค่าเดิมใช้ได้อยู่)
-          ...(!hasTrustedPointNow()
-            ? [{ label: '📍 แชร์ตำแหน่งปัจจุบันของฉัน', fn: handleShareGps, id: 'ttb-share-gps' }]
-            : []),
+          // R216 (Owner): ปุ่มขอพิกัด GPS ในหน้าแชทโดยตรง (ไม่ต้องพาไป /checkout ไม่ต้องมีตะกร้า)
+          // R222 ข้อ 2 (Owner 2026-12-23 "ปุ่มแชร์ตำแหน่งกดแล้วหายไป"): เดิมซ่อนเมื่อมีพิกัด trusted →
+          // ลูกค้ากดแล้วปุ่มหาย เปลี่ยนพิกัด/เช็คซ้ำไม่ได้เลย — ปุ่มอยู่ถาวรเสมอ (กดซ้ำ = ขอพิกัดใหม่ทับ)
+          { label: '📍 แชร์ตำแหน่งปัจจุบันของฉัน', fn: handleShareGps, id: 'ttb-share-gps' },
           { label: '🔄 สั่งเหมือนเดิม', fn: () => void handleOrderAgain(), id: 'ttb-again' },
           { label: '🍊 ช่วยเลือกให้หน่อย', fn: () => void handleRecommend(), id: 'ttb-recommend' },
           { label: '🍽️ ดูเมนู', fn: () => void showMenu(), id: 'ttb-menu' },

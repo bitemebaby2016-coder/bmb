@@ -193,20 +193,11 @@ export function InAppBrowserNotice() {
             >
               📤 แชร์/ส่งต่อ
             </button>
-            {platform === 'android' && pageUrl && externalBrowserIntentUrl(pageUrl) && (
-              // D4 NEW WAY (Owner 2026-11-09 action plan): intent ผ่าน "คลิกของผู้ใช้" เท่านั้น —
-              //   ต่างจาก JS auto-redirect (location.replace) ที่ R76/R81 พิสูจน์ว่าถูกบล็อก/พังหน้า
-              //   · <a href> _native click_ = WebView ส่งต่อให้ system resolver → Chrome
-              //   · s.browser_fallback_url = ไม่มี Chrome → กลับ URL เดิม ไม่มีทางพาหน้าไป error
-              <a
-                href={externalBrowserIntentUrl(pageUrl) as string}
-                className="btn btn-primary btn-xs"
-                data-testid="inapp-open-chrome"
-                onClick={() => r81Capture('open_chrome_intent', pageUrl)}
-              >
-                🌐 เปิดใน Chrome โดยตรง
-              </a>
-            )}
+            {/* R222 ข้อ 3 (Owner 2026-12-23 "intent ใช้ไม่ได้ ซ้ำซ้อน"): ถอดปุ่ม intent ออกจาก UI —
+                หลักฐาน R76/R79/R81 ชัดว่า FB WebView ไม่ dispatch intent:// (ERR_UNKNOWN_URL_SCHEME)
+                ปุ่มนี้ยังอยู่ = ลูกค้ากดแล้วหน้า error ซ้ำ · เหลือ helper externalBrowserIntentUrl ไว้
+                เฉพาะ test r57/r76/r79 คุมสัญญา (ไม่มีปุ่มไหนเรียกอีก) — ทางออกเดียวที่พิสูจน์แล้ว
+                คือ คัดลอกลิงก์ → เปิด Chrome/Safari (หรือเมนู ⋯ ของแอป) ตาม guide ด้านบน */}
             {platform === 'android' && pageUrl && (
               // R81-B3: target=_blank = เปิดแท็บใหม่เท่านั้น — ไม่มีทางพาหน้าปัจจุบันไป error
               <a

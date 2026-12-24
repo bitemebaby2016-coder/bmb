@@ -73,8 +73,18 @@ export interface DeliveryConfig {
   /** Canonical: delivery_policy.tier2_markup_pct (hydrated — migration 114)
    *  R208: เลิกใช้ — ราคา Tier 2 = ราคาโซนที่แอดมินตั้งเป๊ะ ๆ ไม่มีบวก % เพิ่ม (คง field ไว้เพื่อ compat, ค่าเริ่มต้น 0) */
   tier2MarkupPct: number
-  /** Canonical: delivery_policy.free_shipping_threshold (hydrated — migration 114) */
+  /** Canonical: delivery_policy.free_shipping_threshold (hydrated — migration 114)
+   *  R222: เกณฑ์ส่งฟรีชั้นกว้าง (฿) — คู่กับระยะชั้นกว้างด้านล่าง/รัศมีไรเดอร์ร้าน */
   freeShippingThreshold: number
+  /** R222 (Owner 2026-12-23): เกณฑ์ส่งฟรีชั้นแคบ (฿) — null = ไม่เปิดชั้นแคบ (พฤติกรรมเก่าเป๊ะ)
+   *  Canonical: delivery_policy.free_shipping_threshold_narrow */
+  freeShippingThresholdNarrow: number | null
+  /** R222: ระยะสูงสุดส่งฟรีชั้นแคบ (กม.) — ต้องมีคู่กับเกณฑ์ชั้นแคบ
+   *  Canonical: delivery_policy.free_shipping_radius_km_narrow */
+  freeShippingRadiusKmNarrow: number | null
+  /** R222: ระยะสูงสุดส่งฟรีชั้นกว้าง (กม.) — null = ใช้รัศมีไรเดอร์ร้าน
+   *  Canonical: delivery_policy.free_shipping_radius_km_wide (เซิร์ฟเวอร์ clamp ไม่เกินรัศมีร้าน) */
+  freeShippingRadiusKmWide: number | null
   /** ZERO-FAKE gate: server ยังไม่มีกฎ free-shipping ใน compute_delivery_fee —
    *  ห้ามสัญญา "ส่งฟรี" บน UI จนกว่าจะเปิดค่านี้ (delivery_policy.free_shipping_enforced)
    *  พร้อมกับนำกฎไปบังคับใช้ฝั่ง server จริง (ดูรายงาน closure 2026-10-18) */
@@ -128,6 +138,10 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
     biteDriveFlatFee: 25,
     tier2MarkupPct: 0,
     freeShippingThreshold: 300,
+    // R222: ไม่เปิดชั้นแคบเป็นค่าเริ่มต้น (null = พฤติกรรมเก่า) — แอดมินเปิดที่ศูนย์ขนส่ง
+    freeShippingThresholdNarrow: null,
+    freeShippingRadiusKmNarrow: null,
+    freeShippingRadiusKmWide: null,
     freeShippingEnforced: false,
     // D14 FIX (2026-10-26): default คัดลอกมาจาก canonical order_policy โดยตรง —
     // เดิมไฟล์นี้ hardcode 120 ขณะ server/OrderPolicyPanel ใช้ 100 ทำให้หน้าที่ยังไม่ hydrate

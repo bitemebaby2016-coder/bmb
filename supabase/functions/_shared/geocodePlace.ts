@@ -127,10 +127,34 @@ export interface DeliveryCheckData {
   /** ค่าส่งจาก compute_delivery_fee (ค่าเดียวกับตอนสั่งจริง) — null = คำนวณไม่ได้ */
   deliveryFee: number | null
   feeSource: 'server' | 'outside' | 'unavailable'
-  /** เกณฑ์ส่งฟรีจาก business_settings.delivery_policy — enforced=false = ห้ามสัญญาส่งฟรี */
-  freeShipping: { enforced: boolean; threshold: number | null } | null
+  /** เกณฑ์ส่งฟรีจาก business_settings.delivery_policy — enforced=false = ห้ามสัญญาส่งฟรี
+   *  R222: เพิ่มชั้นแคบ (optional — ไม่ส่ง = เกณฑ์เดียวแบบเดิมเป๊ะ) */
+  freeShipping: {
+    enforced: boolean
+    threshold: number | null
+    thresholdNarrow?: number | null
+    radiusKmNarrow?: number | null
+    radiusKmWide?: number | null
+    /** R222: รัศมีไรเดอร์ร้าน (delivery_policy.bite_drive_radius_km) — ผู้เรียกส่งเสมอเมื่อ enforced */
+    shopRadiusKm?: number | null
+  } | null
   /** ตารางโซนดึงไม่ได้ (shopContext zones = null) — บอกตามจริง */
   zonesUnavailable?: boolean
+}
+
+/** pure — ชั้นส่งฟรีจาก DeliveryCheckData.freeShipping (ใช้ helper กลางชุดเดียวกับเว็บ)
+ *  Attempt 2 (R222): เดิมส่ง shopRadiusKm = radiusKmWide ทำให้ทั้งคู่ว่าง → tiers ว่าง →
+ *  DATA block ไม่โชว์เกณฑ์เลย (จุดที่เทส r216 จับได้) — ผู้เรียกต้องส่งรัศมีร้านจริง
+ *  ผ่าน shopRadiusKm (delivery_policy.bite_drive_radius_km) เสมอ */
+export function freeShippingTiersOf(d: DeliveryCheckData) {
+  if (!d.freeShipping?.enforced) return []
+  return resolveFreeShippingTiers({
+    threshold: d.freeShipping.threshold,
+    radiusKmWide: d.freeShipping.radiusKmWide,
+    thresholdNarrow: d.freeShipping.thresholdNarrow,
+    radiusKmNarrow: d.freeShipping.radiusKmNarrow,
+    shopRadiusKm: d.freeShipping.shopRadiusKm,
+  })
 }
 
 /** pure — บล็อก DATA สำหรับยัดเข้า context AI (Messenger worker) — โทน/กติกาเดียวกับ
@@ -156,9 +180,11 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData): string[] {
     )
   }
   if (d.freeShipping) {
+    // R222: บอกทั้ง 2 ชั้นพร้อมระยะ (ไม่ตั้งชั้นแคบ = เกณฑ์เดียวแบบเดิมเป๊ะ)
+    const tiers = freeShippingTiersOf(d)
     lines.push(
-      d.freeShipping.enforced && d.freeShipping.threshold !== null
-        ? `กติกาส่งฟรี (แอดมินตั้ง): สั่งครบยอด ${d.freeShipping.threshold}฿ ขึ้นไป = ส่งฟรี`
+      d.freeShipping.enforced && d.freeShipping.threshold !== null && tiers.length > 0
+        ? `กติกาส่งฟรี (แอดมินตั้ง): ${describeFreeShippingTiers(tiers)}`
         : 'กติกาส่งฟรี: ขณะนี้ร้านยังไม่เปิดใช้โปรส่งฟรี (ห้ามสัญญาส่งฟรีกับลูกค้า)',
     )
   }
@@ -182,25 +208,16 @@ export function buildDeliveryFooterLink(site: string, token: string | null, summ
   const base = String(site || 'https://biteme-baby.com').replace(/\/$/, '')
   let sParam = ''
   if (token) {
-    const t = String(summary || '').trim().slice(0, 200)
-    const safeSummary =
-      t && !/https?:\/\//i.test(t)
-        ? t
-        : 'ระบบแนบลิงก์เช็กระยะจัดส่ง — เปิดแล้วปักหมุด GPS/แผนที่ ระบบคำนวณค่าส่งตามโซนร้านให้ทันที'
-    try {
-      const json = JSON.stringify({ v: 1, src: 'messenger', t: safeSummary, h: String(token) })
-      const bytes = new TextEncoder().encode(json)
-      let bin = ''
-      for (const b of bytes) bin += String.fromCharCode(b)
-      sParam = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-    } catch { sParam = '' } // เข้ารหัสไม่ได้ = ลิงก์แบบไม่มี token (ยังเช็คบนหน้าเว็บได้)
+    // R222 ข้อ 4 (Owner 2026-12-23 "ย่อตัวลิงก์ให้เหลือแค่สองบรรทัด"): เดิมห่อ token ใน
+    // base64 JSON {v,src,t,h} — summary ไทยยาวพา URL บวมเป็น 7 บรรทัดใน Messenger
+    // ใหม่: ?s=<token ตรง ๆ> (UUID 36 ตัว — decodeSocialContextParam รับทั้ง 2 รูปแบบ)
+    // → URL สั้นสุดเหลือ ~2 บรรทัดจอ · summary ไม่ถูกใช้ฝั่ง server (token→PSID อยู่แล้ว)
+    const tok = String(token).trim()
+    sParam = /^[A-Za-z0-9_-]{8,128}$/.test(tok) ? tok : ''
   }
   const checkUrl = sParam ? `${base}/check-delivery?s=${sParam}` : `${base}/check-delivery`
-  return (
-    `📍 เช็กระยะจากพิกัดของคุณเอง (GPS/ปักหมุดบนแผนที่) กดลิงก์นี้เลยครับ: ${checkUrl}\n` +
-    `🔗 ลิงก์เปิดเว็บภายนอก Facebook/Messenger — ถ้าแตะแล้วยังค้างในแอป ให้กดคัดลอกลิงก์แล้ววางใน Chrome/Safari\n` +
-    `🍽️ สั่งอาหารได้ที่ ${base}/shop`
-  )
+  // R222 ข้อ 4: footer 2 บรรทัดสั้นที่สุด (บรรทัดแรกคือลิงก์อย่างเดียว ~100 ตัว — Messenger ห่อ 2 บรรทัด)
+  return `📍 เช็กระยะ: ${checkUrl}\n🍽️ สั่งอาหาร: ${base}/shop`
 }
 
 /** pure — ข้อความสรุปผล "สำหรับลูกค้า" (หน้าเช็กระยะ + ข้อความกลับเข้าแชท Messenger) —
@@ -213,15 +230,19 @@ export function buildDeliveryCheckCustomerText(d: DeliveryCheckData): string {
   else if (d.feeSource === 'outside') lines.push('ค่าจัดส่ง: พิกัดนี้อยู่นอกพื้นที่บริการจัดส่งของร้านครับ — สั่งแบบรับที่ร้านได้เลย หรือติดต่อร้านเพื่อสอบถามครับ')
   else lines.push('ค่าจัดส่ง: ระบบยังคำนวณไม่ได้ในขณะนี้ — ลองกดยืนยันพิกัดใหม่ หรือติดต่อร้านได้เลยครับ')
   if (d.freeShipping) {
+    // R222: ข้อความลูกค้า — บอก 2 ชั้นพร้อมระยะ (ไม่ตั้งชั้นแคบ = เกณฑ์เดียวแบบเดิม)
+    const tiers = freeShippingTiersOf(d)
     lines.push(
-      d.freeShipping.enforced && d.freeShipping.threshold !== null
-        ? `โปรส่งฟรี (ตามที่ร้านตั้ง): สั่งครบยอด ${d.freeShipping.threshold} บาท ขึ้นไป = ส่งฟรีครับ`
+      d.freeShipping.enforced && d.freeShipping.threshold !== null && tiers.length > 0
+        ? `โปรส่งฟรี (ตามที่ร้านตั้ง): ${describeFreeShippingTiers(tiers)}ครับ`
         : 'โปรส่งฟรี: ขณะนี้ร้านยังไม่เปิดใช้โปรส่งฟรีครับ',
     )
   }
   lines.push('พิกัดนี้จะติดไปหน้าชำระเงินให้อัตโนมัติ — ไม่ต้องปักหมุดซ้ำครับ')
   return lines.join('\n')
 }
+
+import { resolveFreeShippingTiers, describeFreeShippingTiers, isFreeShippingAt } from './freeShippingTiers.ts'
 
 // ============================================
 // R219 (Owner 2026-12-21 "ส่งพิน Google Maps แล้วบอตยังตอบว่ารอทีมงานวัดระยะ"):

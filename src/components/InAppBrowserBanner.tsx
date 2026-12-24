@@ -311,7 +311,9 @@ export function InAppBrowserBanner({ children }: { children: React.ReactNode }) 
           <div className="flex items-center gap-2">
             <span className="text-lg" aria-hidden="true">⚠️</span>
             <div>
-              <p className="font-semibold">Facebook ไม่รองรับการเปิดลิงก์ตะกร้าอัตโนมัติ</p>
+              {/* R222 ข้อ 3 (Owner 2026-12-23): ข้อความสั้นบรรทัดเดียว — "กำลังออกสู่แอพภายนอก"
+                  แล้วออกได้เลย ไม่สอนยาวซ้ำ (รายละเอียดอยู่ guide ปุ่มคัดลอกด้านล่าง) */}
+              <p className="font-semibold">กำลังออกสู่แอพภายนอก</p>
               {(displayCount > 0 || displayLineCount > 0) ? (
                 <p className="text-xs opacity-90" data-testid="inapp-live-cart-count">
                   พบรายการ {displayLineCount} รายการ ({displayCount} ชิ้น)

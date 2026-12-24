@@ -688,7 +688,8 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
     }
 
     // เกณฑ์ส่งฟรี + พิกัดครัว (business_settings — single source เดียวกับ server RPC)
-    let freeShipping: { enforced: boolean; threshold: number | null } | null = null
+    // R222: อ่านชั้นแคบ/ระยะจาก delivery_policy จริง (ไม่ตั้ง = เกณฑ์เดียวแบบเดิม)
+    let freeShipping: { enforced: boolean; threshold: number | null; thresholdNarrow: number | null; radiusKmNarrow: number | null; radiusKmWide: number | null; shopRadiusKm: number | null } | null = null
     let distanceKm: number | null = null
     const settings = await rest(
       'GET',
@@ -702,6 +703,10 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
             threshold: Number.isFinite(Number(row.value.free_shipping_threshold))
               ? Number(row.value.free_shipping_threshold)
               : null,
+            thresholdNarrow: row.value.free_shipping_threshold_narrow == null || !Number.isFinite(Number(row.value.free_shipping_threshold_narrow)) ? null : Number(row.value.free_shipping_threshold_narrow),
+            radiusKmNarrow: row.value.free_shipping_radius_km_narrow == null || !Number.isFinite(Number(row.value.free_shipping_radius_km_narrow)) ? null : Number(row.value.free_shipping_radius_km_narrow),
+            radiusKmWide: row.value.free_shipping_radius_km_wide == null || !Number.isFinite(Number(row.value.free_shipping_radius_km_wide)) ? null : Number(row.value.free_shipping_radius_km_wide),
+            shopRadiusKm: row.value.bite_drive_radius_km == null || !Number.isFinite(Number(row.value.bite_drive_radius_km)) ? null : Number(row.value.bite_drive_radius_km),
           }
         }
         if (row?.key === 'kitchen_location' && row.value && typeof row.value === 'object') {
@@ -733,7 +738,8 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
         channel: socialSrc,
         external_id: ev.sender_id,
         is_comment: false,
-        expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+        // R222 ข้อ 4: TTL 24 ชม. (เดิม 15 นาที — ลูกค้ากลับมาเปิดลิงก์ช้าแล้ว token หมดอายุ)
+        expires_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
       })
       if (tokenRes.status !== 201) token = null // สร้าง token ไม่ได้ = ส่งลิงก์แบบไม่มี token (ยังเช็คได้บนหน้าเว็บ)
     }

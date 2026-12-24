@@ -6,6 +6,7 @@
 //   biteDriveEnabled       ← delivery_policy.bite_drive_enabled (FC-5 — server gate เดียวกัน)
 //   tier2MarkupPct         ← delivery_policy.tier2_markup_pct (114)
 //   freeShippingThreshold  ← delivery_policy.free_shipping_threshold (114)
+//   freeShippingThresholdNarrow/RadiusKmNarrow/RadiusKmWide ← delivery_policy.* (R222 — null = ไม่ตั้ง)
 //   cutoffHours            ← order_policy.cutoff_hours (FC-4 — enforce_pre_order_* อ่านอันเดียวกัน)
 //   dailyQuota             ← order_policy.daily_quota (114)
 //   currency               ← delivery_policy.currency
@@ -78,6 +79,13 @@ export function mapServerConfigToOverrides(
   if (markup != null && markup >= 0) delivery.tier2MarkupPct = markup
   const freeship = num(dp.free_shipping_threshold)
   if (freeship != null && freeship >= 0) delivery.freeShippingThreshold = freeship
+  // R222: ชั้นแคบ/ระยะชั้นกว้าง — ไม่ตั้งใน DB = null (ไม่เปิดชั้นแคบ ห้ามเดาเปิดเอง)
+  const freeshipNarrow = num(dp.free_shipping_threshold_narrow)
+  if (freeshipNarrow != null && freeshipNarrow >= 0) delivery.freeShippingThresholdNarrow = freeshipNarrow
+  const radiusNarrow = num(dp.free_shipping_radius_km_narrow)
+  if (radiusNarrow != null && radiusNarrow > 0) delivery.freeShippingRadiusKmNarrow = radiusNarrow
+  const radiusWide = num(dp.free_shipping_radius_km_wide)
+  if (radiusWide != null && radiusWide > 0) delivery.freeShippingRadiusKmWide = radiusWide
   // ZERO-FAKE gate: เปิดสัญญา "ส่งฟรี" บน UI เมื่อ server บังคับใช้กฎจริงเท่านั้น
   if (dp.free_shipping_enforced != null) delivery.freeShippingEnforced = Boolean(dp.free_shipping_enforced)
   const cutoff = num(op.cutoff_hours)

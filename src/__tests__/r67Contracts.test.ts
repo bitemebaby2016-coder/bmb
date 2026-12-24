@@ -28,6 +28,10 @@ const DELIVERY: DeliveryConfig = {
   tier2MarkupPct: 12,
   freeShippingThreshold: 300,
   freeShippingEnforced: false,
+  // R222: 3 ฟิลด์ใหม่ — null = ไม่เปิดชั้นแคบ (ตรง default จริง)
+  freeShippingThresholdNarrow: null,
+  freeShippingRadiusKmNarrow: null,
+  freeShippingRadiusKmWide: null,
   cutoffHours: 2,
   dailyQuota: 100,
   debounceMs: 500,

@@ -110,7 +110,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // ระยะ (โชว์ประกอบ) + เกณฑ์ส่งฟรี — business_settings (single source เดียวกับ server)
   let distanceKm: number | null = null
-  let freeShipping: { enforced: boolean; threshold: number | null } | null = null
+  // R222: อ่านชั้นแคบ/ระยะจาก delivery_policy จริง (ไม่ตั้ง = เกณฑ์เดียวแบบเดิม)
+  let freeShipping: { enforced: boolean; threshold: number | null; thresholdNarrow: number | null; radiusKmNarrow: number | null; radiusKmWide: number | null; shopRadiusKm: number | null } | null = null
   const settings = await rest('GET', `/rest/v1/business_settings?select=key,value&key=in.("delivery_policy","kitchen_location")`)
   if (settings.status === 200 && Array.isArray(settings.j)) {
     for (const row of settings.j as Array<{ key?: string; value?: Record<string, unknown> }>) {
@@ -125,6 +126,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
           threshold: Number.isFinite(Number(row.value.free_shipping_threshold))
             ? Number(row.value.free_shipping_threshold)
             : null,
+          thresholdNarrow: row.value.free_shipping_threshold_narrow == null || !Number.isFinite(Number(row.value.free_shipping_threshold_narrow)) ? null : Number(row.value.free_shipping_threshold_narrow),
+          radiusKmNarrow: row.value.free_shipping_radius_km_narrow == null || !Number.isFinite(Number(row.value.free_shipping_radius_km_narrow)) ? null : Number(row.value.free_shipping_radius_km_narrow),
+          radiusKmWide: row.value.free_shipping_radius_km_wide == null || !Number.isFinite(Number(row.value.free_shipping_radius_km_wide)) ? null : Number(row.value.free_shipping_radius_km_wide),
+          shopRadiusKm: row.value.bite_drive_radius_km == null || !Number.isFinite(Number(row.value.bite_drive_radius_km)) ? null : Number(row.value.bite_drive_radius_km),
         }
       }
     }

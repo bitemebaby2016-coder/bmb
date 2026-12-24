@@ -14,7 +14,7 @@
 // - ถ้า override ว่าง = ไม่โชว์อะไรเลย (admin จะอัปโหลด GIF ครบทุกท่า)
 // ============================================
 
-import { useEffect, useRef, useState, useCallback, lazy, Suspense, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo, lazy, Suspense, type PointerEvent as ReactPointerEvent } from 'react'
 import { useLocation } from 'react-router-dom'
 import { MascotWrapper } from '@/components/ui/MascotWrapper'
 import { GlassCard } from '@/components/ui/GlassCard'
@@ -28,6 +28,11 @@ import { loadMascotOverrides, getOverrideUrl, MASCOT_OVERRIDES_CHANGED_EVENT } f
 import { sectionFromPath, pageContextLine } from '@/lib/bitePageContext'
 import { useStoreClosed } from '@/lib/storeStatus'
 import { enforceClosedFloatingPose, floatingPosePool } from '@/lib/mascotClosed'
+// R222: ระยะลูกค้าจริงจาก locationStore → bubble เชียร์เฉพาะชั้นส่งฟรีที่แตะต้องได้
+import { useLocationStore, isTrustedSource } from '@/store/locationStore'
+import { haversineDistanceKm } from '@/lib/deliveryRouter'
+import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { freeShippingTiersFromConfig, nextFreeShippingTier } from '@/lib/freeShippingTiers'
 
 // ⚡ PERF: the unified Talk to Bite UI + aiService/OpenRouter chain is only needed
 // when the user taps the mascot — load it on demand instead of at boot (TBT).
@@ -114,6 +119,14 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
   const cartTotal = useCartStore((s) => s.cartTotal)
   const cartItems = useCartStore((s) => s.items)
   const { delivery } = usePlatformConfig()
+  // R222: ระยะลูกค้าจากพิกัด trusted เท่านั้น (ไม่มี = null → bubble ใช้เกณฑ์กว้างแบบเดิม)
+  const trustedLoc = useLocationStore((s) => s.location)
+  const customerKm = useMemo(() => {
+    if (!trustedLoc || !isTrustedSource(trustedLoc.provenance ?? trustedLoc.source)) return null
+    if (trustedLoc.latitude === 0 && trustedLoc.longitude === 0) return null
+    return haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, trustedLoc.latitude, trustedLoc.longitude)
+  }, [trustedLoc])
+  const freeTiers = useMemo(() => freeShippingTiersFromConfig(delivery), [delivery])
   // R199: แคตตาล็อกสำหรับ Stage 2 (โหลดครั้งเดียวผ่าน cache เดียวกับ AI — ไม่ยิงซ้ำทุก render)
   const [catalog, setCatalog] = useState<Product[]>([])
 
@@ -271,12 +284,14 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
       evaluateUpsell(cartTotal, delivery.freeShippingThreshold, null)
       return () => { alive = false }
     }
-    const remaining = delivery.freeShippingThreshold - cartTotal
+    // R222: เลือกเมนูเชียร์ตามเกณฑ์ถัดไปที่ระยะลูกค้าแตะต้องได้ (ไม่มีพิกัด = ชั้นกว้างเดิม)
+    const nextTier = nextFreeShippingTier(freeTiers, customerKm, cartTotal)
+    const remaining = nextTier ? nextTier.remaining : delivery.freeShippingThreshold - cartTotal
     const suggestion = remaining > 0
       ? pickFreeShippingSuggestion(catalog, new Set(cartItems.map((i) => i.product.id)), remaining)
       : null
-    evaluateUpsell(cartTotal, delivery.freeShippingThreshold, suggestion)
-  }, [cartTotal, cartItems, catalog, delivery.freeShippingThreshold, delivery.freeShippingEnforced, evaluateUpsell])
+    evaluateUpsell(cartTotal, delivery.freeShippingThreshold, suggestion, { customerKm, tiers: freeTiers })
+  }, [cartTotal, cartItems, catalog, delivery.freeShippingThreshold, delivery.freeShippingEnforced, evaluateUpsell, customerKm, freeTiers])
 
   // Stage 3 — scroll-stall micro-hook: >5s without scrolling on the pre-order grid.
   useEffect(() => {
