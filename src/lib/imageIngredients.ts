@@ -20,10 +20,11 @@ export interface ReferenceIngredients {
 
 /**
  * R145: ควร auto-extract วัตถุดิบจากรูปต้นแบบไหม (pure — ใช้จริงใน useReferenceIngredients)
- * เฉพาะโหมดเมนู (studio/menu) ที่ refMode ≠ style และมีรูปอ้างอิง (imageUrl ไม่ว่าง)
+ * R225: ขยายให้ promo/festival/เว็บ (เดิมตัดทิ้ง → โมเดลแต่งอาหารเอง) — ทุก kind ที่มีรูปอ้างอิง
+ * ยกเว้นโหมด style (ตั้งใจไม่คงสินค้าเดิม) จึงใช้วัตถุดิบล็อกเมนูได้อย่างเดียว
  */
 export function shouldAutoExtract(kind: string, refMode: string, imageUrl?: string): boolean {
-  if (kind !== 'studio' && kind !== 'menu') return false
+  void kind
   if (refMode === 'style') return false
   return typeof imageUrl === 'string' && imageUrl.trim().length > 0
 }

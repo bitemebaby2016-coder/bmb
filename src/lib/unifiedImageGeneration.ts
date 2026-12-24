@@ -112,11 +112,17 @@ export const SYSTEM_FOOD_SINGLE_STYLE =
   'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นต้นแบบสไตล์/มุมกล้องเท่านั้น ไม่ต้องคงสินค้าเดิม'
 export const SYSTEM_FOOD_SINGLE_INGREDIENTS =
   'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นแหล่งวัตถุดิบอาหารเท่านั้น ไม่ต้องคงสินค้าเดิม'
+/** R225: ล็อกเมนูทุกประเภท (promo/festival/เว็บ) — ห้าม AI แต่งอาหาร/จานอื่นเพิ่ม (ต้นเหตุ "เมนูมั่วประกอบหลายเมนู") */
+export const SYSTEM_MENU_LOCK_RULE =
+  'อาหารในภาพต้องเป็นเฉพาะเมนูที่ระบุในคำสั่ง (ชื่อเมนู/รายละเอียด/รูปอ้างอิง) เท่านั้น — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่น/พร็อพอาหารที่ไม่เกี่ยวข้อง (only the specified menu item, no extra dishes, no invented food)'
 
 export function systemRulesForKind(kind: GenKind, effectiveRefMode?: ReferenceMode): string {
-  if (kind !== 'studio') return SYSTEM_LOGO_RULE
-  const single = effectiveRefMode === 'ingredients' ? SYSTEM_FOOD_SINGLE_INGREDIENTS : SYSTEM_FOOD_SINGLE_STYLE
-  return `${SYSTEM_LOGO_RULE} · ${single}`
+  if (kind === 'studio') {
+    const single = effectiveRefMode === 'ingredients' ? SYSTEM_FOOD_SINGLE_INGREDIENTS : SYSTEM_FOOD_SINGLE_STYLE
+    return `${SYSTEM_LOGO_RULE} · ${single}`
+  }
+  if (kind === 'menu') return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`
+  return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`
 }
 
 // ============================================
@@ -150,6 +156,8 @@ export interface GenerationRequest {
   style?: 'realistic' | 'illustration' | 'poster'
   wmMascot?: string
   wmPosition?: WatermarkPosition
+  /** R225: ขนาดมาสคอตลายน้ำ (อิสระจากขนาด pill) */
+  wmMascotSize?: 'small' | 'medium' | 'large'
   ingredients?: string[]
   appearance?: string
   menuName?: string
@@ -332,10 +340,20 @@ export function assembleUserPrompt(request: GenerationRequest): string {
     }
   }
 
+  // R225: วัตถุดิบ/ลักษณะที่สกัดจากรูปต้นแบบ — ทุก kind (เดิมใส่เฉพาะ studio/menu
+  // ทำให้ promo/festival มีแค่คำสั่งลอย ๆ โมเดลเลยแต่งอาหารอื่นเพิ่ม)
+  if (kind !== 'studio' && kind !== 'menu' && (request.ingredients?.length || request.appearance?.trim())) {
+    const parts: string[] = []
+    if (request.ingredients?.length) parts.push(`วัตถุดิบจากรูปต้นแบบ: ${request.ingredients.join(', ')}`)
+    if (request.appearance?.trim()) parts.push(`ลักษณะอาหาร: ${request.appearance.trim()}`)
+    lines.push(parts.join(' · '))
+  }
+
   // R188: ทุกประเภท — ถ้ามีรูปอ้างอิงแนบ ต้องสั่งใช้ชัด ๆ (เดิมมีเฉพาะฝั่งอาหาร
   // ทำให้ promo/festival/เว็บ ที่แนบรูปเมนูโมเดลไม่รู้ว่าจะใช้รูปนั้น → แต่งอาหารใหม่เอง)
+  // R225: เข้มขึ้น — เฉพาะเมนูในรูปอ้างอิง/ที่ระบุ ห้ามเพิ่มจานหรืออาหารอื่นในภาพ
   if (request.referenceImageUrl && kind !== 'studio' && kind !== 'menu') {
-    lines.push('ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ')
+    lines.push('ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ เฉพาะเมนูที่ระบุในคำสั่ง/รูปอ้างอิงเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นในภาพ')
   }
 
   if (request.customNote?.trim()) lines.push(`รายละเอียดเพิ่มเติม: ${request.customNote.trim()}`)
@@ -561,7 +579,8 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
     aspect,
   }
 
-  if (kind === 'studio' || kind === 'menu') {
+  // R225: ส่งวัตถุดิบที่สกัดให้ทุก kind ที่มีรูปอ้างอิง (เดิม studio/menu เท่านั้น → promo ไม่มีข้อมูลล็อกเมนู)
+  if (kind === 'studio' || kind === 'menu' || request.referenceImageUrl) {
     payload.reference_mode = request.referenceMode || 'auto'
     payload.ingredients = request.ingredients || []
     payload.appearance = request.appearance || ''
@@ -639,7 +658,11 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
     }
 
     const wmMascot = request.wmMascot || autoMascotForKind(kind)
-    const wmUrl = await applyBrandWatermark(baseUrl, kind, wmMascot, request.wmPosition)
+    // R225: มาสคอตขนาดอิสระ + เว้นโซน CTA ล่างเมื่อภาพมีปุ่ม CTA (โมเดลวาด) หรือใช้ overlay ข้อความ
+    const wmUrl = await applyBrandWatermark(baseUrl, kind, wmMascot, request.wmPosition, {
+      mascotSize: request.wmMascotSize,
+      avoidBottomCtaZone: !!(request.promoCTA?.trim() || request.floatingCTA?.trim() || request.overlayText),
+    })
     if (wmUrl !== baseUrl) await removeGeneratedByUrl(baseUrl)
 
     const qa = await checkGenQuality(wmUrl, kind)

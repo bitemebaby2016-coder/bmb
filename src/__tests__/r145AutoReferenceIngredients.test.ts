@@ -20,13 +20,17 @@ describe('R145 — shouldAutoExtract (pure)', () => {
     expect(shouldAutoExtract('menu', 'ingredients', 'https://x/a.jpg')).toBe(true)
   })
 
-  it('style / ไม่มีรูป / promo / festival = false', () => {
+  it('style / ไม่มีรูป = false', () => {
     expect(shouldAutoExtract('studio', 'style', 'https://x/a.jpg')).toBe(false)
     expect(shouldAutoExtract('menu', 'style', 'https://x/a.jpg')).toBe(false)
     expect(shouldAutoExtract('studio', 'auto', undefined)).toBe(false)
     expect(shouldAutoExtract('studio', 'auto', '   ')).toBe(false)
-    expect(shouldAutoExtract('promo', 'auto', 'https://x/a.jpg')).toBe(false)
-    expect(shouldAutoExtract('festival', 'ingredients', 'https://x/a.jpg')).toBe(false)
+  })
+
+  it('R225: promo/festival + มีรูป = true (เดิมตัดทิ้ง → โมเดลแต่งอาหารเอง)', () => {
+    expect(shouldAutoExtract('promo', 'auto', 'https://x/a.jpg')).toBe(true)
+    expect(shouldAutoExtract('festival', 'ingredients', 'https://x/a.jpg')).toBe(true)
+    expect(shouldAutoExtract('promo', 'style', 'https://x/a.jpg')).toBe(false)
   })
 })
 

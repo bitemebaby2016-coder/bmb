@@ -14,7 +14,7 @@ import { compressToWebLimits, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_BYTES } from '
 import { setBusinessSetting } from '@/lib/bmbAdminApi_settings'
 import { shouldAutoExtract } from '@/lib/imageIngredients'
 import { useReferenceIngredients } from '@/hooks/useReferenceIngredients'
-import { WM_MASCOTS, AI_ALBUM_KINDS, type GenQa } from '@/lib/aiImageStudio'
+import { WM_MASCOTS, WM_MASCOT_SIZES, AI_ALBUM_KINDS, type GenQa, type WatermarkMascotSize } from '@/lib/aiImageStudio'
 import {
   invokeImageGeneration,
   generatePromptPreview,
@@ -37,7 +37,7 @@ import type { Product, ProductCategory } from '@/types'
 export const MAX_POST_IMAGES = 5
 
 type AiAlbumItem = { name: string; url: string; path: string; kind: string; disabled: boolean; created_at?: string | null }
-type GenStatus = { phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents }
+type GenStatus = { phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents; referenceIgnored?: boolean }
 
 export interface ImageStudioPanelProps {
   /** ชุดภาพที่แชร์กับฟอร์มโพสต์ของหน้าเจ้าของ */
@@ -146,6 +146,18 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     setWmMascot(v)
     try { localStorage.setItem('bmb:wm-mascot', v) } catch { /* quota */ }
     showToast('จำมาสคอตลายน้ำไว้ใช้กับทุกรูปที่เจนจากนี้แล้ว', 'success')
+  }
+  // R225: ขนาดมาสคอตลายน้ำ (อิสระจากขนาด pill โลโก้) — จำค่าเหมือนมาสคอต
+  const [wmMascotSize, setWmMascotSize] = useState<WatermarkMascotSize>(() => {
+    try {
+      const v = localStorage.getItem('bmb:wm-mascot-size')
+      return v === 'small' || v === 'large' ? v : 'medium'
+    } catch { return 'medium' }
+  })
+  function changeWmMascotSize(v: WatermarkMascotSize) {
+    setWmMascotSize(v)
+    try { localStorage.setItem('bmb:wm-mascot-size', v) } catch { /* quota */ }
+    showToast('จำขนาดมาสคอตลายน้ำไว้ใช้กับทุกรูปที่เจนจากนี้แล้ว', 'success')
   }
 
   // ==== อัลบั้มภาพ AI (แยกหมวด ai-generated/<kind>/ + ปิดใช้งาน = _disabled/) ====
@@ -304,6 +316,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
       style: genStyle,
       wmMascot,
       wmPosition,
+      wmMascotSize,
       ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
       appearance: refIng.appearance.trim(),
       menuName: genSubject.trim() || titleFallback.trim(),
@@ -370,6 +383,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
           fallback: result.fallback,
           prompt: result.prompt,
           promptComponents: result.promptComponents,
+          referenceIgnored: result.referenceIgnored,
         })
         if (result.prompt && result.promptComponents) setPromptPreview({ fullPrompt: result.prompt, components: result.promptComponents })
         await loadAiAlbum()
@@ -625,7 +639,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             <span className="block text-xs text-brand-muted mt-1">ingredients = เอาวัตถุดิบ/ลักษณะอาหารจากรูปต้นแบบ มาใส่แพกเกจที่ระบุในขั้น ③ · style = ใช้รูปต้นแบบเป็นสไตล์/มุมกล้องเท่านั้น</span>
           </label>
         )}
-        {(effectiveKind === 'studio' || effectiveKind === 'menu') && genRefMode !== 'style' && (
+        {genRefMode !== 'style' && (
           <div className="mt-3 space-y-2" data-testid="mk-ref-ingredients">
             <button type="button" className="btn btn-secondary" disabled={images.length === 0 || refIng.busy} onClick={() => refIng.reextract()} data-testid="mk-ref-ingredients-btn">
               {refIng.busy ? '⏳ กำลังสกัด…' : '🔍 สกัดใหม่'}
@@ -821,6 +835,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             </select>
             <span className="block text-xs text-brand-muted mt-1">เลือก "ไม่ใช้มาสคอต" = ไม่มีลายน้ำทั้งโลโก้และมาสคอต</span>
           </label>
+          <label className="text-sm block">ขนาดมาสคอตลายน้ำ
+            <select className="input w-full mt-1" value={wmMascotSize} onChange={(e) => changeWmMascotSize(e.target.value as WatermarkMascotSize)} data-testid="mk-wm-mascot-size">
+              {WM_MASCOT_SIZES.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+            </select>
+            <span className="block text-xs text-brand-muted mt-1">ขนาดคิดจากขนาดภาพจริง (สัดส่วนด้านสั้น) — เล็ก 16% · กลาง 24% · ใหญ่ 32%</span>
+          </label>
           <label className="text-sm block">ห้ามมีในภาพ
             <input className="input w-full mt-1" value={avoidText} onChange={(e) => setAvoidText(e.target.value)} placeholder="เว้นว่าง = ไม่สั่ง" data-testid="mk-avoid-text" />
           </label>
@@ -912,6 +932,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
           )}
           {genStatus.phase === 'ok' && genStatus.qa && !genStatus.qa.ok && (
             <span className="block mt-1 text-amber-700" data-testid="mk-gen-qa-warn">⚠️ {genStatus.qa.warn} — <b>ระบบไม่เลือกใช้แทนให้อัตโนมัติ</b> ตรวจภาพก่อน แล้วกด "ใช้" เองถ้าผ่าน</span>
+          )}
+          {genStatus.phase === 'ok' && genStatus.referenceIgnored && (
+            <span className="block mt-2 rounded-lg border border-red-400 bg-red-50 text-red-700 p-2" data-testid="mk-gen-ref-ignored">
+              🚨 <b>โมเดลไม่ได้ใช้รูปอ้างอิงที่แนบ</b> — ภาพนี้เจนจากข้อความเท่านั้น อาจไม่ตรงเมนูจริง/แพกเกจ
+              <span className="block mt-1">แนะนำ: ตรวจภาพก่อนกด "ใช้" · กดสร้างใหม่ หรือเปลี่ยนประเภทเป็นภาพอาหาร/เมนู (ใช้รูปต้นแบบได้เสถียรกว่า)</span>
+            </span>
           )}
           {genStatus.phase === 'ok' && (
             <label className="block mt-2 text-xs text-brand-muted" data-testid="mk-gen-confirm">

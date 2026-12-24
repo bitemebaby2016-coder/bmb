@@ -17,6 +17,7 @@ import {
   SYSTEM_LOGO_RULE,
   SYSTEM_FOOD_SINGLE_STYLE,
   SYSTEM_FOOD_SINGLE_INGREDIENTS,
+  SYSTEM_MENU_LOCK_RULE,
   PURPOSE_TO_KIND,
   type CreativePurpose,
   type GenerationRequest,
@@ -152,9 +153,13 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
     expect(efSrc).toContain(SYSTEM_LOGO_RULE)
     expect(efSrc).toContain(SYSTEM_FOOD_SINGLE_STYLE)
     expect(efSrc).toContain(SYSTEM_FOOD_SINGLE_INGREDIENTS)
-    expect(systemRulesForKind('promo')).toBe(SYSTEM_LOGO_RULE)
+    // R225: promo/festival/menu ต้องมีกฎล็อกเมนู (เดิมได้แค่ LOGO_RULE → โมเดลแต่งอาหารอื่น)
+    expect(systemRulesForKind('promo')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`)
+    expect(systemRulesForKind('menu')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`)
+    expect(systemRulesForKind('festival')).toContain(SYSTEM_MENU_LOCK_RULE)
     expect(systemRulesForKind('studio', 'ingredients')).toContain(SYSTEM_FOOD_SINGLE_INGREDIENTS)
     expect(systemRulesForKind('studio', 'style')).toContain(SYSTEM_FOOD_SINGLE_STYLE)
+    expect(efSrc).toContain(SYSTEM_MENU_LOCK_RULE)
   })
 
   it('R187: ธีมแบรนด์เป็นค่าเริ่มต้นเมื่อไม่เลือกพื้นหลัง — เลือกฉากเองชนะ', () => {
@@ -183,7 +188,14 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
   it('R188: EF คืน used_reference และ service แปลงเป็น referenceIgnored', () => {
     expect(efSrc).toContain('usedPass')
     expect(efSrc).toContain('used_reference: usedPass')
-    expect(systemRulesForKind('promo')).toBe(SYSTEM_LOGO_RULE)
+    // R225: promo มีกฎล็อกเมนู + prompt ห้ามเพิ่มจานอื่นเมื่อมีรูปอ้างอิง
+    expect(systemRulesForKind('promo')).toContain(SYSTEM_MENU_LOCK_RULE)
+    const promoRef = assembleUserPrompt(req({
+      purpose: 'promotion_campaign',
+      promoCondition: 'ส่งฟรี',
+      referenceImageUrl: 'https://x/r.png',
+    }))
+    expect(promoRef).toContain('ห้ามเพิ่มจานหรืออาหารอื่นในภาพ')
   })
 
   it('R192: รายละเอียดเมนูจากแคตตาล็อกเข้า prompt ทุกประเภท (เฉพาะเมื่อมีค่า)', () => {
@@ -197,6 +209,24 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
     expect(fest).toContain('รายละเอียดเมนู: บิงซูมะม่วง')
     const none = assembleUserPrompt(req({ purpose: 'promotion_campaign', promoCondition: 'ส่งฟรี' }))
     expect(none).not.toContain('รายละเอียดเมนู:')
+  })
+
+  it('R225: วัตถุดิบที่สกัดเข้า prompt promo/festival ได้ (เดิมตัดทิ้ง → โมเดลแต่งอาหารเอง)', () => {
+    const promo = assembleUserPrompt(req({
+      purpose: 'promotion_campaign',
+      promoCondition: 'ส่งฟรี',
+      referenceImageUrl: 'https://x/r.png',
+      ingredients: ['หมูยอ', 'พริก'],
+      appearance: 'ยำหมูยอในจานแบน',
+    }))
+    expect(promo).toContain('วัตถุดิบจากรูปต้นแบบ: หมูยอ, พริก')
+    expect(promo).toContain('ลักษณะอาหาร: ยำหมูยอในจานแบน')
+    const fest = assembleUserPrompt(req({
+      purpose: 'festival_event',
+      referenceImageUrl: 'https://x/r.png',
+      ingredients: ['มะม่วง'],
+    }))
+    expect(fest).toContain('วัตถุดิบจากรูปต้นแบบ: มะม่วง')
   })
 
   it('R192: promoCTA เข้า prompt เฉพาะเมื่อกรอก', () => {

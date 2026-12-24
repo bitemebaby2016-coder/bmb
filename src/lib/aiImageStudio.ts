@@ -150,8 +150,22 @@ export async function compressGeneratedToWeb(
   }
 }
 
-/** R47: ประกบลายน้ำแบรนด์ (โลโก้จริง + มาสคอต; mascotChoice='none' = ไม่วาดมาสคอต) → อัปไฟล์ webp ลงโฟลเดอร์หมวด */
-export async function applyBrandWatermark(srcUrl: string, kind: string, mascotChoice: string, position: 'bottom-right' | 'bottom-left' | 'top-left' | 'top-right' = 'bottom-right'): Promise<string> {
+/** R225: ขนาดมาสคอตลายน้ำสัมพันธ์กับขนาดภาพ (อิสระจาก pill) */
+export type WatermarkMascotSize = 'small' | 'medium' | 'large'
+export const WM_MASCOT_SIZES: Array<{ key: WatermarkMascotSize; label: string }> = [
+  { key: 'small', label: '🐜 เล็ก (ไม่บังเนื้อหา)' },
+  { key: 'medium', label: '🐣 กลาง (ค่าเริ่มต้น)' },
+  { key: 'large', label: '🦖 ใหญ่ (เด่น)' },
+]
+export interface BrandWatermarkOptions {
+  mascotSize?: WatermarkMascotSize
+  /** R225: มีปุ่ม CTA/ข้อความล่างภาพ → ยกลายน้ำขึ้นเหนือโซนล่าง กันทับปุ่ม */
+  avoidBottomCtaZone?: boolean
+}
+
+/** R47: ประกบลายน้ำแบรนด์ (โลโก้จริง + มาสคอต; mascotChoice='none' = ไม่วาดมาสคอต) → อัปไฟล์ webp ลงโฟลเดอร์หมวด
+ *  R225: pill เล็กลง (0.085×ด้านสั้น) + โปร่งใสขึ้น + มาสคอตขนาดตามภาพจริงและ clamp ในกรอบ */
+export async function applyBrandWatermark(srcUrl: string, kind: string, mascotChoice: string, position: 'bottom-right' | 'bottom-left' | 'top-left' | 'top-right' = 'bottom-right', options: BrandWatermarkOptions = {}): Promise<string> {
   // กฎใหม่ (Owner): ถ้าไม่ใช้มาสคอต = ต้องไม่ใช้ทั้งมาสคอตและลายน้ำ (คืนภาพเดิม ไม่วาดโลโก้/ข้อความ)
   if (mascotChoice === 'none') return srcUrl
   try {
@@ -172,13 +186,16 @@ export async function applyBrandWatermark(srcUrl: string, kind: string, mascotCh
     const minSide = Math.min(w, h)
     // เพิ่มระยะห่างจากขอบภาพเป็น 5% กันมาสคอตชิดขอบเกินไป (R203)
     const pad = Math.round(minSide * 0.05)
-    const pillH = Math.round(minSide * 0.13)
+    // R225: pill เล็กลงจาก 0.13 → 0.085 ของด้านสั้น (เดิมกิน ~60% ของด้านสั้น ทับเนื้อหา/CTA)
+    const pillH = Math.round(minSide * 0.085)
     const pillW = Math.round(pillH * 4.6)
     // R184: มุมลายน้ำเลือกได้ (กันทับเนื้อหาป้าย) — ค่าเริ่มต้นเดิมล่างขวา
+    // R225: ถ้ามี CTA ล่างภาพ (โมเดลวาดปุ่มเอง) → ยก pill ขึ้นเหนือโซนล่าง 14% ของภาพ
+    const ctaClearance = options.avoidBottomCtaZone && !position.startsWith('top') ? Math.round(h * 0.14) : 0
     const px = position.endsWith('left') ? pad : w - pad - pillW
-    const py = position.startsWith('top') ? pad + pillH * 0.4 : h - pad - pillH * 1.4
+    const py = position.startsWith('top') ? pad + pillH * 0.4 : h - pad - pillH * 1.4 - ctaClearance
     ctx.save()
-    ctx.globalAlpha = 0.88
+    ctx.globalAlpha = 0.72
     ctx.fillStyle = '#FFFFFF'
     if (typeof (ctx as CanvasRenderingContext2D & { roundRect?: unknown }).roundRect === 'function') {
       ctx.beginPath()
@@ -195,10 +212,16 @@ export async function applyBrandWatermark(srcUrl: string, kind: string, mascotCh
     ctx.textBaseline = 'middle'
     ctx.fillText('Bite Me Baby', px + logoSize + pillH * 0.3, py + pillH * 0.54)
     if (mascot) {
-      const mH = Math.round(pillH * 1.7)
-      const mW = Math.round(mascot.width * (mH / mascot.height))
-      const mascotY = position.startsWith('top') ? py + pillH - Math.round(mH * 0.65) : py - mH + pillH * 0.35
-      ctx.drawImage(mascot, px + pillW - mW - pillH * 0.15, mascotY, mW, mH)
+      // R225: ขนาดมาสคอตอิสระจาก pill — คำนวณจากขนาดภาพจริง + clamp ไม่เกิน 35% ของภาพ และอยู่ในกรอบเสมอ
+      const sizeRatio = options.mascotSize === 'small' ? 0.16 : options.mascotSize === 'large' ? 0.32 : 0.24
+      let mH = Math.round(minSide * sizeRatio)
+      let mW = Math.round(mascot.width * (mH / mascot.height))
+      const maxMascotW = Math.round(w * 0.35)
+      if (mW > maxMascotW) { mW = maxMascotW; mH = Math.round(mascot.height * (mW / mascot.width)) }
+      const mascotX = Math.max(pad, Math.min(w - pad - mW, px + pillW - mW - pillH * 0.15))
+      const rawY = position.startsWith('top') ? py + pillH - Math.round(mH * 0.65) : py - mH + pillH * 0.35
+      const mascotY = Math.max(pad, Math.min(h - pad - mH, rawY))
+      ctx.drawImage(mascot, mascotX, mascotY, mW, mH)
     }
     ctx.restore()
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))

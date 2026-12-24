@@ -61,7 +61,7 @@ describe('R47 — ลายน้ำโลโก้จริง + มาสค�
     expect(studioSrc).toContain("key: 'none'")
     // UI เรียก applyBrandWatermark + จำค่าใน localStorage
     // R182: watermark call ย้ายไป unified service (ลายน้ำยังบังคับทุกภาพ)
-    expect(unifiedSrc).toContain('applyBrandWatermark(baseUrl, kind, wmMascot,')
+    expect(unifiedSrc).toContain('applyBrandWatermark(baseUrl, kind, wmMascot, request.wmPosition, {')
     // R200: ตัวเลือกมาสคอตลายน้ำ + การจำค่า ย้ายไป ImageStudioPanel
     expect(panelSrc).toContain("localStorage.getItem('bmb:wm-mascot') || 'auto'")
     expect(panelSrc).toContain("localStorage.setItem('bmb:wm-mascot', v)")
