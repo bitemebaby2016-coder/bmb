@@ -112,6 +112,8 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   const [promptDraft, setPromptDraft] = useState('')
   const [catalogRefUrl, setCatalogRefUrl] = useState('')
   const [catalogDesc, setCatalogDesc] = useState('')
+  // R226: บัญชีเมนูประกอบที่จิ้มในขั้น ② (id + ชื่อ + url) — สูงสุด 5 รายการ · ว่าง = ใช้แคตตาล็อกสดทั้งหมด
+  const [pickedRefs, setPickedRefs] = useState<Array<{ id: string; name: string; url: string }>>([])
   const [promoCTA, setPromoCTA] = useState('')
   const [promoHeadline, setPromoHeadline] = useState('')
   const [promoCondition, setPromoCondition] = useState('')
@@ -302,6 +304,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     }
   }
 
+  /** R226: บัญชีเมนูที่อนุญาต — จิ้มแล้วใช้ชุดที่จิ้ม (≤5) / ไม่จิ้มเลยใช้ชื่อเมนูจริงจากแคตตาล็อกปัจจุบันทั้งหมด */
+  function allowedMenuNamesNow(): string[] {
+    if (pickedRefs.length > 0) return pickedRefs.map((r) => r.name)
+    return [...new Set(catalog.map((p) => (p.name || '').trim()).filter(Boolean))]
+  }
+
   function buildGenRequest(): GenerationRequest {
     return {
       purpose: genPurpose,
@@ -310,6 +318,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
       customNote: genNote.trim(),
       customExtra: genExtra.trim(),
       referenceImageUrl: catalogRefUrl || (images.length > 0 ? images[images.length - 1] : undefined),
+      // R226: รูปประกอบทุกใบที่จิ้ม (≤5) — studio/menu ใช้ใบหลักตามเดิมใน prompt ฝั่งอาหาร
+      referenceImageUrls: pickedRefs.length > 0 ? pickedRefs.map((r) => r.url) : (images.length > 0 ? images : undefined),
+      allowedMenuNames: allowedMenuNamesNow(),
       referenceMode: genRefMode,
       packageName: genPackage.trim() || undefined,
       size: genSize.trim() || undefined,
@@ -428,6 +439,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   /** ลบรูป: เอาออกจากชุด + ลบไฟล์จริง — ยกเว้นรูปแคตตาล็อก (ไฟล์ต้นทางของสินค้า ห้ามลบ) */
   async function handleRemoveImage(url: string) {
     setImages((prev) => prev.filter((x) => x !== url))
+    // R226: ลบรูป = ถอดออกจากบัญชีเมนูประกอบด้วย (กันบัญชีค้าง)
+    setPickedRefs((prev) => prev.filter((r) => r.url !== url))
+    if (catalogRefUrl === url) setCatalogRefUrl('')
     if (catalog.some((p) => p.image_url === url)) {
       showToast('เอาออกจากชุดภาพแล้ว (รูปเมนูจะยังคงอยู่ในฐานข้อมูล — ไม่ลบไฟล์ต้นทาง)', 'info')
       return
@@ -485,11 +499,25 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
 
   function pickMenuAsReference(p: Product) {
     if (!p.image_url) return
+    // R226: toggle บัญชีเมนูประกอบ — จิ้มซ้ำ = เอาออก · สูงสุด 5 รายการ (ภาพประกอบหลายเมนูได้ตามบัญชีนี้)
+    const already = pickedRefs.some((r) => r.id === p.id)
+    if (already) {
+      setPickedRefs((prev) => prev.filter((r) => r.id !== p.id))
+      setImages((prev) => prev.filter((u) => u !== p.image_url))
+      if (catalogRefUrl === p.image_url) setCatalogRefUrl('')
+      showToast(`เอา "${p.name}" ออกจากบัญชีเมนูประกอบแล้ว`, 'info')
+      return
+    }
+    if (pickedRefs.length >= MAX_POST_IMAGES) {
+      showToast(`เลือกเมนูประกอบได้สูงสุด ${MAX_POST_IMAGES} รายการ — เอารายการเดิมออกก่อน`, 'warning')
+      return
+    }
     addImages([p.image_url])
+    setPickedRefs((prev) => [...prev, { id: p.id, name: p.name, url: p.image_url as string }])
     setCatalogRefUrl(p.image_url)
     setGenSubject(p.name)
     setCatalogDesc(p.description || '')
-    showToast(`ใช้ "${p.name}" เป็นเมนูต้นแบบ + เพิ่มเข้าชุดภาพแล้ว`, 'success')
+    showToast(`เพิ่ม "${p.name}" ในบัญชีเมนูประกอบ (${pickedRefs.length + 1}/${MAX_POST_IMAGES})`, 'success')
     flashTo('mk-images-strip')
   }
 
@@ -551,8 +579,11 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
         <h3 className="font-semibold text-brand-accent mb-2 text-sm">② ต้นแบบ — ใช้รูปอะไรเป็นตัวอย่าง? (ถ้ามี)</h3>
         {headingGroups.length > 0 ? (
           <div className="rounded-xl border border-brand-border p-3" data-testid="mk-studio-menu-picker">
-            <p className="text-sm font-medium mb-1">🍽️ เลือกเมนูต้นแบบจากเมนูทั้งหมด</p>
-            <p className="text-xs text-brand-muted mb-2">แตะเมนู = ใส่รูปนี้เข้าชุดภาพ + ใช้เป็นต้นแบบล่าสุด (เติมชื่อ/รายละเอียดเมนูให้เจน) · ไม่เปลี่ยนหัวข้อ/เนื้อหาโพสต์ · 🚫 = เมนูยังไม่มีรูป · ✓ = อยู่ในชุดแล้ว · ครบ {MAX_POST_IMAGES} รูปจะไม่ให้เพิ่มต่อ</p>
+            <p className="text-sm font-medium mb-1">🍽️ เลือกเมนูประกอบจากเมนูทั้งหมด (สูงสุด {MAX_POST_IMAGES} รายการ)</p>
+            <p className="text-xs text-brand-muted mb-2">แตะเมนู = เพิ่มรูปนี้เข้า<b>บัญชีเมนูประกอบ</b>ของภาพที่จะเจน (แตะซ้ำ = เอาออก) · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีนี้ · <b>ไม่จิ้มเลย = ใช้เมนูจริงในเว็บปัจจุบันทั้งหมดเป็นบัญชี</b> · 🚫 = เมนูยังไม่มีรูป · ✓ = อยู่ในบัญชีแล้ว (เลือก {pickedRefs.length}/{MAX_POST_IMAGES})</p>
+            <p className="text-xs text-brand-muted mb-2" data-testid="mk-picked-refs-summary">
+              บัญชีปัจจุบัน: {pickedRefs.length > 0 ? pickedRefs.map((r) => r.name).join(', ') : `ยังไม่จิ้ม — ใช้แคตตาล็อกสด ${catalog.length} รายการทั้งหมด`}
+            </p>
             <div className="flex flex-wrap gap-1 mb-2" data-testid="mk-studio-menu-tabs">
               {headingGroups.map((g) => (
                 <button
@@ -577,9 +608,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
                     type="button"
                     className={`btn text-xs px-2 py-1 ${inSet ? 'btn-primary' : 'btn-outline'}`}
                     onClick={() => pickMenuAsReference(p)}
-                    disabled={noImage || inSet || full}
+                    disabled={noImage || full}
                     data-testid={`mk-studio-pick-${p.id}`}
-                    title={noImage ? `"${p.name}" ยังไม่มีรูปในระบบ` : inSet ? `"${p.name}" อยู่ในชุดแล้ว` : `ใช้รูป "${p.name}" เป็นต้นแบบ + เพิ่มเข้าชุดภาพ`}
+                    title={noImage ? `"${p.name}" ยังไม่มีรูปในระบบ` : inSet ? `"${p.name}" อยู่ในบัญชีแล้ว — แตะอีกครั้งเพื่อเอาออก` : `เพิ่มรูป "${p.name}" ในบัญชีเมนูประกอบ`}
                   >
                     {p.image_url
                       ? <img src={p.image_url} alt={p.name} className="w-8 h-8 object-cover rounded mr-1 inline-block" />

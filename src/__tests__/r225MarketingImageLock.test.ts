@@ -13,7 +13,8 @@ import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 describe('R225 — ล็อกเมนู promo/festival', () => {
   it('system rules ทุก kind (ยกเว้น studio) มี SYSTEM_MENU_LOCK_RULE', () => {
     expect(unifiedSrc).toContain('SYSTEM_MENU_LOCK_RULE')
-    expect(unifiedSrc).toContain('only the specified menu item, no extra dishes, no invented food')
+    // R226: กฎเปลี่ยนเป็นบัญชีที่อนุญาต (หลายเมนูได้เฉพาะในบัญชี)
+    expect(unifiedSrc).toContain('only dishes from the allowed menu list specified in the prompt, no invented food')
   })
 
   it('prompt promo/festival ที่มีรูปอ้างอิง: ห้ามเพิ่มจานอื่น + ใช้วัตถุดิบที่สกัด', () => {

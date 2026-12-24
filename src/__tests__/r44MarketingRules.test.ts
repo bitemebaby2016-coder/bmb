@@ -47,7 +47,8 @@ describe('R44 — เลือกรูปผสมได้สูงสุด 5
     expect(panelSrc).toContain('mk-studio-menu-picker')
     expect(panelSrc).toContain('mk-studio-pick-')
     expect(panelSrc).toContain('addImages([p.image_url])')
-    expect(panelSrc).toContain('เลือกเมนูต้นแบบจากเมนูทั้งหมด')
+    // R226: picker เปลี่ยนเป็นบัญชีเมนูประกอบ ≤5
+    expect(panelSrc).toContain('เลือกเมนูประกอบจากเมนูทั้งหมด')
     expect(panelSrc).not.toContain('append เข้าชุดภาพโพสต์')
   })
   it('R79 (เจ้าของ 2026-11-20): Studio picker = แท็บหัวข้อเมนูจริง (buildHeadingGroups ใน panel) · ครบทุกเมนู ไม่มีเพดาน 20', () => {

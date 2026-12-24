@@ -124,8 +124,9 @@ const STYLE_MODIFIERS: Record<string, string> = {
 const LOGO_RULE =
   'ห้ามเจน/วาด/ติดโลโก้ร้านหรือโลโก้ใด ๆ บนภาพ (ระบบจะประกบโลโก้จริงเองภายหลัง) · ห้ามตีความว่า Bite Me Baby เป็นร้านขนมหวาน — ให้ดูจากชื่อเมนูแล้วสรุปประเภทสินค้าจริง'
 // R225: ล็อกเมนูทุกประเภท (mirror unifiedImageGeneration.SYSTEM_MENU_LOCK_RULE ทุกตัวอักษร)
+// R226: เปลี่ยนเป็นบัญชีที่อนุญาต — ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชี (จิ้ม ≤5 หรือแคตตาล็อกสด)
 const MENU_LOCK_RULE =
-  'อาหารในภาพต้องเป็นเฉพาะเมนูที่ระบุในคำสั่ง (ชื่อเมนู/รายละเอียด/รูปอ้างอิง) เท่านั้น — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่น/พร็อพอาหารที่ไม่เกี่ยวข้อง (only the specified menu item, no extra dishes, no invented food)'
+  'อาหารในภาพต้องมาจากบัญชีเมนูที่ระบุในคำสั่งเท่านั้น (only dishes from the allowed menu list specified in the prompt, no invented food) — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่นที่อยู่นอกบัญชี/พร็อพอาหารที่ไม่เกี่ยวข้อง · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีที่ระบุเท่านั้น'
 
 // IMG: กฎเหล็กเฉพาะภาพเมนูอาหาร (Studio/Menu) — Geometry Lock / Zero Hallucination / พื้นขาว / สแตนด์ 45°
 const STUDIO_SYSTEM_RULES =
@@ -198,6 +199,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
 
   let body: {
     kind?: string; style?: string; subject?: string; note?: string; reference_image_url?: string;
+    reference_image_urls?: unknown; allowed_menu_names?: unknown;
     menu_name?: string; category?: string; container_type?: string; texture_keywords?: unknown;
     package?: string; size?: string; reference_mode?: string;
     ingredients?: unknown; appearance?: string;
@@ -227,6 +229,15 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     : []
   const appearance = String(body.appearance || '').trim()
   const refUrl = String(body.reference_image_url || '').trim()
+  // R226: รูปประกอบหลายใบ (≤5) + บัญชีเมนูที่อนุญาต — กันซ้ำ/ตัดว่าง · fallback รูปเดียวเดิมถ้า array ว่าง
+  const refUrls: string[] = []
+  for (const u of [...(Array.isArray(body.reference_image_urls) ? body.reference_image_urls : []), ...(refUrl ? [refUrl] : [])]) {
+    const t = typeof u === 'string' ? u.trim() : ''
+    if (t && !refUrls.includes(t)) refUrls.push(t)
+  }
+  const allowedMenuNames = Array.isArray(body.allowed_menu_names)
+    ? [...new Set(body.allowed_menu_names.filter((n): n is string => typeof n === 'string' && n.trim().length > 0).map((n) => n.trim()))].slice(0, 60)
+    : []
   // R143: reference_mode — auto = ingredients เมื่อมี package (ใช้วัตถุดิบจากรูปต้นแบบ), มิฉะนั้น style
   const rawRefMode = String(body.reference_mode || 'auto').trim()
   const referenceMode: ReferenceMode = (rawRefMode === 'ingredients' || rawRefMode === 'style') ? rawRefMode : 'auto'
@@ -275,7 +286,11 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   // R184: custom_prompt (client ประกอบ prompt สั้นส่งตรง — พรีวิว=ของจริง) ชนะ preset เสมอ
   //   system rules ของ path นี้ = กฎขั้นต่ำเท่านั้น (โลโก้ + หนึ่งสินค้าสำหรับ studio) ไม่ใช้ Geometry Lock
   const customPrompt = String(body.custom_prompt || '').trim()
-  const userPrompt = customPrompt ? customPrompt.slice(0, 4000) : KIND_PRESETS[kind](ctx) + ' — ' + STYLE_MODIFIERS[style]
+  // R226: บัญชีเมนูเข้า preset fallback ด้วย (path ที่ไม่ส่ง custom_prompt) — เฉพาะ non-studio ที่ไม่ใช่ภาพสินค้าเดี่ยว
+  const allowedLineEf = (!isStudio && allowedMenuNames.length)
+    ? ` · บัญชีเมนูที่อนุญาตให้ปรากฏในภาพ (เลือกจากเมนูจริงของร้านเท่านั้น): ${allowedMenuNames.join(', ')} — ภาพประกอบหลายเมนูได้เฉพาะจากบัญชีนี้ ห้ามแต่งเมนู/จานอื่นที่ไม่อยู่ในบัญชี`
+    : ''
+  const userPrompt = customPrompt ? customPrompt.slice(0, 4000) : KIND_PRESETS[kind](ctx) + allowedLineEf + ' — ' + STYLE_MODIFIERS[style]
   // R225: กฎล็อกเมนูใช้ทุก kind (เดิม promo/festival ได้แค่ LOGO_RULE → โมเดลแต่งอาหารอื่นเพิ่ม)
   const systemRules = customPrompt
     ? LOGO_RULE + (isStudio ? singleProductRule : ` · ${MENU_LOCK_RULE}`)
@@ -294,7 +309,10 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   let usedModel = ''
   let usedPass = '' // R188: pass ที่สำเร็จจริง (with-ref = โมเดลรับรูปอ้างอิงไปใช้)
   const attempts: string[] = []
-  const passes: Array<'with-ref' | 'text-only'> = refUrl ? ['with-ref', 'text-only'] : ['text-only']
+  // R226: หลายรูปก่อน (with-refs) → รูปเดียวเดิม (with-ref) → text-only · used_reference นับทั้งสองแบบแรก
+  const passes: Array<'with-refs' | 'with-ref' | 'text-only'> = refUrls.length > 1
+    ? ['with-refs', 'with-ref', 'text-only']
+    : refUrls.length === 1 ? ['with-ref', 'text-only'] : ['text-only']
   const pickImage = (j: unknown): string => {
     const o = j as Record<string, unknown> | null
     const d0 = Array.isArray(o?.data) ? ((o.data as Array<Record<string, string>>)[0] || null) : null
@@ -360,9 +378,12 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
           } catch { attempts.push(`${model}:images_exception`) }
         }
         // (B) chat completions — ส่ง system prompt (กฎเหล็ก) แยก role ชัดเจน
-        const content = pass === 'with-ref'
-          ? [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: refUrl } }]
-          : userPrompt
+        // R226: with-refs = แนบทุกใบที่จิ้ม · with-ref = รูปเดียวเดิม (fallback เมื่อโมเดลรับหลายรูปไม่ไหว)
+        const content = pass === 'with-refs'
+          ? [{ type: 'text', text: userPrompt }, ...refUrls.slice(0, 5).map((u) => ({ type: 'image_url', image_url: { url: u } }))]
+          : pass === 'with-ref'
+            ? [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: refUrls[0] || refUrl } }]
+            : userPrompt
         const res = await fetch(OPENROUTER_URL, {
           method: 'POST',
           headers: {
@@ -432,7 +453,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     if (!up.ok) return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: `HTTP ${up.status}` }, 502)
 
     const publicUrl = `${SB_URL}/storage/v1/object/public/bmb-images/${objectPath}`
-    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, used_reference: usedPass === 'with-ref' && !!refUrl, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
+    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, used_reference: (usedPass === 'with-ref' || usedPass === 'with-refs') && refUrls.length > 0, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
   } catch (e) {
     return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: String(e instanceof Error ? e.message : e).slice(0, 200) }, 502)
   }

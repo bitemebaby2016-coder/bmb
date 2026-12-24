@@ -187,7 +187,8 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
 
   it('R188: EF คืน used_reference และ service แปลงเป็น referenceIgnored', () => {
     expect(efSrc).toContain('usedPass')
-    expect(efSrc).toContain('used_reference: usedPass')
+    // R226: used_reference นับ with-ref + with-refs (หลายรูป)
+    expect(efSrc).toContain('used_reference: (usedPass === \'with-ref\' || usedPass === \'with-refs\')')
     // R225: promo มีกฎล็อกเมนู + prompt ห้ามเพิ่มจานอื่นเมื่อมีรูปอ้างอิง
     expect(systemRulesForKind('promo')).toContain(SYSTEM_MENU_LOCK_RULE)
     const promoRef = assembleUserPrompt(req({

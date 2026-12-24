@@ -114,7 +114,7 @@ export const SYSTEM_FOOD_SINGLE_INGREDIENTS =
   'สร้างสินค้าเพียง 1 ชิ้น/1 ชุดในภาพเดียว — ห้ามสินค้าซ้ำ/สองแพกเกจ/สองจาน (single serving, no duplicate, no second package) · ภาพอ้างอิงใช้เป็นแหล่งวัตถุดิบอาหารเท่านั้น ไม่ต้องคงสินค้าเดิม'
 /** R225: ล็อกเมนูทุกประเภท (promo/festival/เว็บ) — ห้าม AI แต่งอาหาร/จานอื่นเพิ่ม (ต้นเหตุ "เมนูมั่วประกอบหลายเมนู") */
 export const SYSTEM_MENU_LOCK_RULE =
-  'อาหารในภาพต้องเป็นเฉพาะเมนูที่ระบุในคำสั่ง (ชื่อเมนู/รายละเอียด/รูปอ้างอิง) เท่านั้น — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่น/พร็อพอาหารที่ไม่เกี่ยวข้อง (only the specified menu item, no extra dishes, no invented food)'
+  'อาหารในภาพต้องมาจากบัญชีเมนูที่ระบุในคำสั่งเท่านั้น (only dishes from the allowed menu list specified in the prompt, no invented food) — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่นที่อยู่นอกบัญชี/พร็อพอาหารที่ไม่เกี่ยวข้อง · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีที่ระบุเท่านั้น'
 
 export function systemRulesForKind(kind: GenKind, effectiveRefMode?: ReferenceMode): string {
   if (kind === 'studio') {
@@ -150,6 +150,10 @@ export interface GenerationRequest {
   /** พรอมป์ฉบับแก้เอง (advanced) — ถ้ามี จะส่งแทน prompt ที่ประกอบอัตโนมัติทั้งก้อน */
   customPrompt?: string
   referenceImageUrl?: string
+  /** R226: รูปประกอบหลายใบ (≤5) จากเมนูจริงที่จิ้มในขั้น ② — ส่งคู่ referenceImageUrl (ใบหลัก) */
+  referenceImageUrls?: string[]
+  /** R226: บัญชีเมนูที่อนุญาตให้ปรากฏในภาพ — จิ้มจากแคตตาล็อก หรือแคตตาล็อกสดทั้งหมดเมื่อไม่จิ้ม */
+  allowedMenuNames?: string[]
   referenceMode?: ReferenceMode
   packageName?: string
   size?: string
@@ -260,6 +264,31 @@ export function formatThaiPeriod(start?: string, end?: string): string {
   return s || e
 }
 
+/** R226: รูปอ้างอิงทั้งหมดสำหรับเจนนี้ — หลายใบ (≤5) ก่อน แล้วตามด้วยใบหลัก กันซ้ำ */
+export function allReferenceUrls(req: GenerationRequest): string[] {
+  const out: string[] = []
+  for (const u of [...(req.referenceImageUrls ?? []), ...(req.referenceImageUrl ? [req.referenceImageUrl] : [])]) {
+    const t = (u || '').trim()
+    if (t && !out.includes(t)) out.push(t)
+  }
+  return out.slice(0, 5)
+}
+
+/**
+ * R226: บรรทัดบัญชีเมนูที่อนุญาต — จิ้มแล้วใช้ชุดที่จิ้ม / ไม่จิ้มใช้แคตตาล็อกสดที่ส่งเข้ามา.
+ * studio/menu (ภาพสินค้าเดี่ยว) ไม่ใช้บรรทัดนี้ (คงกฎ 1 ชิ้นเดิม).
+ */
+export function allowedMenuLine(req: GenerationRequest, kind: GenKind): string {
+  if (kind === 'studio' || kind === 'menu') return ''
+  const names = [...new Set((req.allowedMenuNames ?? []).map((n) => (n || '').trim()).filter(Boolean))]
+  if (!names.length) {
+    return allReferenceUrls(req).length
+      ? 'อาหารในภาพใช้เฉพาะเมนูจากรูปประกอบที่แนบเท่านั้น ห้ามแต่งจาน/อาหารอื่นนอกเหนือจากรูปที่แนบ'
+      : ''
+  }
+  return `บัญชีเมนูที่อนุญาตให้ปรากฏในภาพ (เลือกจากเมนูจริงของร้านเท่านั้น): ${names.join(', ')} — ภาพประกอบหลายเมนูได้เฉพาะจากบัญชีนี้ ห้ามแต่งเมนู/จานอื่นที่ไม่อยู่ในบัญชี`
+}
+
 function subjectLine(req: GenerationRequest, kind: GenKind): string {
   const subject = req.menuName || req.subject
   if (kind === 'promo') return `ป้ายโปรโมชั่น "${subject}" สำหรับร้าน Bite Me Baby`
@@ -280,6 +309,10 @@ export function assembleUserPrompt(request: GenerationRequest): string {
   if (kind !== 'studio' && (!request.sceneBackground || request.sceneBackground === 'auto')) {
     lines.push('ธีมแบรนด์: ร้านอาหารไทย จันทบุรี โทนส้มอุ่น (#FF5E1E)')
   }
+
+  // R226: บัญชีเมนูที่อนุญาต (จิ้ม ≤5 หรือแคตตาล็อกสด) — ภาพประกอบหลายเมนูได้เฉพาะในบัญชี
+  const allowedLine = allowedMenuLine(request, kind)
+  if (allowedLine) lines.push(allowedLine)
 
   // ฉาก (เฉพาะที่เลือก ไม่ใช่ auto/ว่าง)
   const sceneParts: string[] = []
@@ -352,8 +385,12 @@ export function assembleUserPrompt(request: GenerationRequest): string {
   // R188: ทุกประเภท — ถ้ามีรูปอ้างอิงแนบ ต้องสั่งใช้ชัด ๆ (เดิมมีเฉพาะฝั่งอาหาร
   // ทำให้ promo/festival/เว็บ ที่แนบรูปเมนูโมเดลไม่รู้ว่าจะใช้รูปนั้น → แต่งอาหารใหม่เอง)
   // R225: เข้มขึ้น — เฉพาะเมนูในรูปอ้างอิง/ที่ระบุ ห้ามเพิ่มจานหรืออาหารอื่นในภาพ
-  if (request.referenceImageUrl && kind !== 'studio' && kind !== 'menu') {
-    lines.push('ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ เฉพาะเมนูที่ระบุในคำสั่ง/รูปอ้างอิงเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นในภาพ')
+  // R226: หลายใบ = ทุกใบเป็นองค์ประกอบที่อนุญาต ใช้เมนูจากรูปประกอบได้หลายรายการตามบัญชี
+  if ((request.referenceImageUrl || allReferenceUrls(request).length) && kind !== 'studio' && kind !== 'menu') {
+    const nRefs = allReferenceUrls(request).length
+    lines.push(nRefs > 1
+      ? `ใช้รูปประกอบที่แนบ ${nRefs} รูปเป็นต้นแบบอาหาร คงลักษณะอาหารและจานตามรูปประกอบแต่ละใบ วางเป็นองค์ประกอบของภาพได้หลายรายการเฉพาะจากรูปที่แนบ/บัญชีเมนูที่อนุญาตเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นนอกเหนือจากนี้`
+      : 'ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ เฉพาะเมนูที่ระบุในคำสั่ง/รูปอ้างอิงเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นในภาพ')
   }
 
   if (request.customNote?.trim()) lines.push(`รายละเอียดเพิ่มเติม: ${request.customNote.trim()}`)
@@ -568,12 +605,16 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
   const userPrompt = buildUserPrompt(request)
   const note = [request.customNote, request.customExtra].filter(Boolean).join(' · ')
 
+  const refUrlsAll = allReferenceUrls(request)
   const payload: Record<string, unknown> = {
     kind,
     style,
     subject: request.menuName || request.subject,
     note,
     reference_image_url: request.referenceImageUrl,
+    // R226: รูปประกอบหลายใบ + บัญชีเมนูที่อนุญาต (EF แนบหลายรูปใน with-ref, fallback รูปเดียว)
+    reference_image_urls: refUrlsAll,
+    allowed_menu_names: [...new Set((request.allowedMenuNames ?? []).map((n) => (n || '').trim()).filter(Boolean))],
     // R184: prompt ที่ประกอบแล้วส่งตรง (พรีวิว = ของจริง) + สัดส่วนที่เลือก
     custom_prompt: userPrompt,
     aspect,
@@ -682,7 +723,7 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
       promptComponents: { ...promptComponents, systemRules: serverSystem ?? promptComponents.systemRules, customInstructions: serverPrompt ?? userPrompt },
       attempts: data.attempts,
       watermarked: wmUrl !== baseUrl,
-      referenceIgnored: !!request.referenceImageUrl && data.used_reference === false,
+      referenceIgnored: (!!request.referenceImageUrl || refUrlsAll.length > 0) && data.used_reference === false,
       cropped,
       overlaid,
     }

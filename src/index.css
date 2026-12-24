@@ -1423,26 +1423,35 @@ html[data-theme='dark'] .flad-coupon, html[data-theme='graphite'] .flad-coupon {
 .flad-cta { font-size: 12px; font-weight: 700; color: var(--color-brand-primary, #FF5E1E); }
 .flad-close {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 26px;
-  height: 26px;
-  border: none;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  /* R226 (Owner 2026-12-24): พื้นโปร่งพึ่งธีมเว็บจมกับภาพที่เจนบางธีมสี (สว่าง/เข้มสลับ) →
+     พื้นทึบเข้มโปร่งสูงตัดทุกภาพ + ขอบขาวเด่น + เงา อ่านออกบนทุกสีภาพโดยไม่ผูกธีมเว็บ */
+  border: 2px solid rgba(255, 255, 255, 0.95);
   border-radius: 50%;
-  background: rgba(28, 25, 23, 0.10);
-  color: #1C1917;
-  font-size: 13px;
+  background: rgba(28, 25, 23, 0.82);
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(28, 25, 23, 0.35);
   cursor: pointer;
   z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-.flad-close:hover { background: rgba(239, 68, 68, 0.85); color: #fff; }
-/* R49 (Owner 2026-11-17): dark theme — ปุ่ม ✕ ปิดแบนเนอร์ลอยมองไม่เห็น (ดำบนดำ) → ใช้พื้นขาวโปร่ง + ตัวอักษรสว่าง */
+.flad-close:hover { background: rgba(220, 38, 38, 0.95); color: #fff; }
+.flad-close:focus-visible { outline: 3px solid #FF5E1E; outline-offset: 2px; }
+/* R49 (Owner 2026-11-17): dark theme — คงพื้นทึบตัดภาพเหมือนธีมสว่าง (R226) ไม่กลับไปโปร่งจมภาพ */
 html[data-theme='dark'] .flad-close, html[data-theme='graphite'] .flad-close {
-  background: rgba(255, 255, 255, 0.16);
-  color: #F5F5F5;
+  background: rgba(28, 25, 23, 0.82);
+  color: #FFFFFF;
 }
 html[data-theme='dark'] .flad-close:hover, html[data-theme='graphite'] .flad-close:hover {
-  background: rgba(239, 68, 68, 0.85);
+  background: rgba(220, 38, 38, 0.95);
   color: #fff;
 }
 @keyframes fladIn {

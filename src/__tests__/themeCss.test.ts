@@ -67,7 +67,8 @@ describe('R49 — dark theme close buttons + theater dedup', () => {
       /html\[data-theme='dark'\] \.flad-close, html\[data-theme='graphite'\] \.flad-close \{[^}]*\}/,
     )
     expect(darkClose).not.toBeNull()
-    expect(darkClose![0]).toMatch(/color:\s*#F5F5F5/)
+    // R226: พื้นทึบเข้มตัดภาพทุกธีม + ตัว ✕ ขาว (#FFFFFF แทน #F5F5F5 เดิม) — ห้ามตัวดำบนดำ
+    expect(darkClose![0]).toMatch(/color:\s*#(F5F5F5|FFFFFF)/)
     expect(darkClose![0]).not.toContain('#1C1917')
     const darkObClose = css.match(
       /html\[data-theme='dark'\] \.ob-close, html\[data-theme='graphite'\] \.ob-close \{[^}]*\}/,

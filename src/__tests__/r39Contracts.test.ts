@@ -63,8 +63,9 @@ describe('R39-1 · ตั้งเวลาโพสต์ไม่ขึ้น 
 describe('R39-2 · image-gen — ภาพอ้างอิงทำร่วมเจน + auto brief + attempts ทุกตัว', () => {
   it('EF: reference_image_url → pass with-ref ก่อน · fail หมด = retry text-only', () => {
     expect(imgSrc).toContain('reference_image_url')
-    expect(imgSrc).toContain("const passes: Array<'with-ref' | 'text-only'>")
-    expect(imgSrc).toContain("{ type: 'image_url', image_url: { url: refUrl } }")
+    // R226: passes = with-refs (หลายรูป) → with-ref (รูปเดียว) → text-only
+    expect(imgSrc).toContain("const passes: Array<'with-refs' | 'with-ref' | 'text-only'>")
+    expect(imgSrc).toContain("{ type: 'image_url', image_url: { url: refUrls[0] || refUrl } }")
     expect(imgSrc).toContain('break outer')
   })
 

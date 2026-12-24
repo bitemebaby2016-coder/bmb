@@ -67,7 +67,8 @@ describe('R41-2 · image-gen = ทะเบียนโมเดลจริง 
     expect(imgSrc).toContain('const pickImage =')
     expect(imgSrc).toContain('b64_json')
     expect(imgSrc).toContain("part?.type === 'image'")
-    expect(imgSrc).toContain("passes: Array<'with-ref' | 'text-only'>")
+    // R226: passes มี with-refs นำหน้า with-ref
+    expect(imgSrc).toContain("passes: Array<'with-refs' | 'with-ref' | 'text-only'>")
     expect(imgSrc).toContain('attempts.join')
   })
 })

@@ -4,6 +4,18 @@
 
 ---
 
+## R226 — 2026-12-24 — เจนภาพการตลาด: บัญชีเมนูประกอบ ≤5 (ไม่จิ้ม = แคตตาล็อกสดทั้งหมด) แทนกฎ 1 เมนู/ภาพ + ปุ่ม ✕ อ่านออกทุกธีมสีภาพ
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **352 ไฟล์/3,879 ผ่าน** · tsc EXIT=0 · build ✓ EXIT=0) · **EF DEPLOYED แล้ว:** image-gen **v37 ACTIVE** @ ivkdfognyiwjcmrhcnwz (2026-12-24 04:05 UTC · functions list ยืนยัน) · LIVE_TEST_PENDING (WORK_QUEUE R226 ใหม่ — ต่อยอด R225 ตามสั่ง Owner รอบทดสอบสด)
+- **ตามสั่ง Owner (ภาพ popup หน้าร้าน 2 ใบ + คำสั่ง):** กฎ R225 "1 เมนูต่อภาพ" ไม่เหมาะสม — ภาพประกอบควรหลายเมนูได้ · ถ้าแอดมินไม่เลือกต้องใช้ภาพเมนูจริงที่มีในเว็บทั้งปัจจุบันและอนาคต · ให้จิ้มพภาพเมนูประกอบจากที่มีในเว็บได้สูงสุด 5 ไอเท็ม · ดูประเภทภาพอื่นๆ ให้ด้วย · และปุ่มกากบาท (✕) บางเจนมองไม่เห็นต้องดูธีมสี
+- **ต้นเหตุ (พิสูจน์จากโค้ด):** ① ระบบเดิมส่งรูปอ้างอิงได้ใบเดียวเสมอ (`catalogRefUrl || images[-1]`) ทั้งที่ชุดภาพมีถึง 5 รูป และกฎล็อกเมนูเขียนแบบเฉพาะเมนูที่ระบุ จึงขัดสเปกภาพประกอบหลายเมนู ② ปุ่ม `.flad-close` (popup หน้าร้าน) ใช้พื้นดำโปร่ง 10%/ธีมสว่างและขาวโปร่ง 16%/ธีมเข้ม — สีผูกกับธีมเว็บ ไม่ใช่สีภาพที่เจน จึงจมบนภาพบางธีม
+- **แก้ข้อ 1 — บัญชีเมนูประกอบ:** type ใหม่ `referenceImageUrls[]` (≤5) + `allowedMenuNames[]` + helpers pure `allReferenceUrls`/`allowedMenuLine` · กฎกลางเปลี่ยนเป็นบัญชีที่อนุญาต (`only dishes from the allowed menu list...` mirror client↔EF) · promo/festival/เว็บ: ภาพประกอบหลายเมนูได้เฉพาะในบัญชี · ไม่จิ้มเลย = ชื่อเมนูจริงจากแคตตาล็อกปัจจุบันทั้งหมด (ดึงสดจาก `catalog` prop ทุกครั้งที่เจน — เมนูเพิ่มอนาคตเข้าบัญชีอัตโนมัติ) · studio/menu คงภาพสินค้าเดี่ยว/1 ชิ้นตามธรรมชาติ ไม่แตะ · panel ขั้น ② เปลี่ยนเป็น toggle จิ้มซ้ำเอาออก สูงสุด 5 + สรุปบัญชี `mk-picked-refs-summary` + ลบรูปในชุดถอดออกจากบัญชี · EF รับ `reference_image_urls`/`allowed_menu_names` แนบหลายรูป pass `with-refs → with-ref → text-only` (fallback รูปเดียวถ้าโมเดลรับหลายรูปไม่ได้) + บัญชีเข้า preset fallback ด้วย
+- **แก้ข้อ 2 — ปุ่ม ✕:** `.flad-close` พื้นทึบ `rgba(28,25,23,0.82)` ทุกธีม + ขอบขาว 2px + เงา + ตัว ✕ ขาวหนา 15px ขนาด 32px (เดิม 26px โปร่งพึ่งธีม) อ่านออกบนภาพทุกสีโดยไม่ต้องเดาสีภาพ
+- **เทส:** ใหม่ `r226MarketingMenuAccount.test.ts` 8 เคส (บัญชี pure/prompt/EF mirror/UI toggle/CSS) · อัปเดตสัญญาเดิมตามกฎใหม่: `r182*` (used_reference แบบ with-ref/with-refs + กฎบัญชี), `r39*`/`r41*` (passes มี with-refs), `r47*` (บัญชีเมนูประกอบ), `r225*` (ข้อความกฎบัญชี), `r44*` (หัวข้อ picker ใหม่), `themeCss*` (✕ ตัวขาว #FFFFFF/#F5F5F5) — ไม่ลดความเข้ม เปลี่ยนเป็นกฎ R226
+- **gates (จริง 2026-12-24, รันเต็มผ่าน Task Scheduler — รอบแรกตกสัญญาเก่า 5 เคส แก้อัปเดตสัญญาแล้วรันใหม่ผ่าน):** `npm run lint` **EXIT=0** (0 error · brandNameGuard 813 ไฟล์ · workQueueGuard 31 บล็อก OK) · `npx vitest run` **เต็ม 352 ไฟล์/3,879 ผ่าน EXIT=0** · `npx tsc --noEmit` **EXIT=0** · `npm run build` **✓ EXIT=0**
+- **deploy:** EF `image-gen` **v37 ACTIVE** (2026-12-24 04:05:51 UTC · DEPLOY_EXIT=0 · functions list ยืนยัน)
+- **NEXT:** Owner LIVE_TEST ตาม WORK_QUEUE R226 (จิ้ม 3 เมนูประกอบ → ภาพมีเฉพาะ 3 รายการนั้น · ไม่จิ้ม → เฉพาะเมนูในเว็บปัจจุบัน · popup ✕ เห็นชัดทุกภาพ)
+
 ## R225 — 2026-12-24 — เจนภาพการตลาด: ล็อกเมนูเฉพาะที่ระบุ (เลิกเมนูมั่วประกอบหลายจาน) + with-ref ไม่ตกเงียบ + ลายน้ำเล็กลง/เว้นโซน CTA + มาสคอตขนาดอิสระ
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **351 ไฟล์/3,871 ผ่าน** · tsc EXIT=0 · build ✓ EXIT=0) · **EF DEPLOYED แล้ว:** image-gen **v36 ACTIVE** @ ivkdfognyiwjcmrhcnwz (2026-12-24 03:17 UTC · functions list ยืนยัน) · LIVE_TEST_PENDING (WORK_QUEUE R225 ใหม่ — ภาพไลฟ์ต้นเรื่องคือ promo Christmas ที่ AI แต่งโต๊ะรวมหลายเมนู)
