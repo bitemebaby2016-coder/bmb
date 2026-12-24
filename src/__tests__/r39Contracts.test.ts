@@ -65,7 +65,8 @@ describe('R39-2 · image-gen — ภาพอ้างอิงทำร่ว�
     expect(imgSrc).toContain('reference_image_url')
     // R226: passes = with-refs (หลายรูป) → with-ref (รูปเดียว) → text-only
     expect(imgSrc).toContain("const passes: Array<'with-refs' | 'with-ref' | 'text-only'>")
-    expect(imgSrc).toContain("{ type: 'image_url', image_url: { url: refUrls[0] || refUrl } }")
+    // R227: chat path ใช้รูปที่แปลงแล้ว (JPEG พื้นขาว) แทน URL PNG ตรง ๆ
+    expect(imgSrc).toContain("{ type: 'image_url', image_url: { url: refDataUrls[0] || refUrl } }")
     expect(imgSrc).toContain('break outer')
   })
 

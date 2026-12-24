@@ -4,6 +4,17 @@
 
 ---
 
+## R227 — 2026-12-24 — รูปเมนูแนบเจนไม่ได้: เพิ่ม Images-edit path + แปลง PNG โปร่งใสเป็น JPEG พื้นขาวก่อนส่ง + โชว์ attempts เห็นเหตุจริง
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **353 ไฟล์/3,883 ผ่าน** · tsc EXIT=0 · build ✓ EXIT=0) · **EF DEPLOYED แล้ว:** image-gen **v38 ACTIVE** @ ivkdfognyiwjcmrhcnwz (2026-12-24 07:53 UTC · functions list ยืนยัน) · LIVE_TEST_PENDING (WORK_QUEUE R227 ใหม่)
+- **ตามสั่ง Owner (ภาพผลเจนขึ้นเตือน "โมเดลไม่ได้ใช้รูปอ้างอิง" + โมเดลสำเร็จเป็น images-api):** "ทำไมใช้รูปเมนูมาแนบไม่ได้ล่ะ มีแนวทางทำให้ใช้ได้ไหม ส่วนใหญ่รูปเป็น png ตัดขอบโปร่งจริงอยู่แล้ว ทำยังไง ยิ่งทำยิ่งง"
+- **ต้นเหตุ (พิสูจน์จากโค้ด+เอกสาร OpenRouter):** ① รอบที่มีรูป (`with-ref/with-refs`) ถูกบังคับไปทาง chat/completions อย่างเดียว ส่วนโมเดลหลัก Qwen Image 2.1 Pro เป็นโมเดล generation+editing ที่ทางรับรูปจริงคือ Images API (`input_references`) — chat path พังทุกโมเดลแล้วระบบแอบตกไป text-only ตอนท้าย ② รูปเมนูส่วนใหญ่เป็น PNG โปร่งใสถูกส่งเป็น URL ตรง ๆ — โมเดลภาพหลายตัวปฏิเสธ alpha/ไฟล์ใหญ่ ③ เหตุผลรายทางอยู่ใน `attempts` แต่ UI ไม่เคยแสดง เห็นแค่บล็อกเตือนลอย ๆ
+- **แก้ (EF `image-gen` เป็นหลัก):** (1) เพิ่มทาง **Images edit** (`POST /api/v1/images` + `input_references`) เป็นทางแรกของรอบที่มีรูป ก่อน chat — ใช้รูปที่เตรียมแล้วและบันทึก `edit<status>` ใน attempts (2) **เตรียมรูปก่อนส่งทุกรอบ:** โหลดรูปจริง → แปลงเป็น JPEG พื้นขาว (ตัด alpha) ย่อ ≤1024px ผ่าน `convertRefToJpegWhite` (fallback คืนต้นฉบับถ้า decode ไม่ได้) → ใช้ data URL ทั้ง edit และ chat path แทน URL PNG ตรง ๆ · `used_reference` ยึดรูปที่เตรียมได้จริง + คืน `ref_prepared` (3) **client โชว์เหตุจริง:** panel แสดง `mk-gen-ref-prepared` (รูปที่ส่งจริง) + `mk-gen-attempts` (เหตุแต่ละทาง: edit/chat/images ทุกโมเดล) ในบล็อกเตือนเมื่อรูปไม่ถูกใช้
+- **เทส:** ใหม่ `r227ReferenceImagePath.test.ts` 6 เคส (เตรียมรูป/edit path/client แสดงเหตุ) · อัปเดตสัญญา `r39*` (chat ใช้ refDataUrls) — ไม่ลดความเข้ม เปลี่ยนเป็นกฎ R227
+- **gates (จริง 2026-12-24, รันเต็มผ่าน Task Scheduler):** `npm run lint` **EXIT=0** (0 error · brandNameGuard 814 ไฟล์ · workQueueGuard 32 บล็อก OK) · `npx vitest run` **เต็ม 353 ไฟล์/3,883 ผ่าน EXIT=0** · `npx tsc --noEmit` **EXIT=0** · `npm run build` **✓ EXIT=0**
+- **deploy:** EF `image-gen` **v38 ACTIVE** (2026-12-24 07:53:20 UTC · DEPLOY_EXIT=0 · functions list ยืนยัน)
+- **NEXT:** Owner LIVE_TEST ตาม WORK_QUEUE R227 (เจน promo แนบรูป PNG โปร่งใส → ต้องไม่ขึ้นเตือนรูปไม่ถูกใช้ หรือเห็นเหตุ attempts ชัดเจนว่า edit/chat/custom พังตรงไหน)
+
 ## R226 — 2026-12-24 — เจนภาพการตลาด: บัญชีเมนูประกอบ ≤5 (ไม่จิ้ม = แคตตาล็อกสดทั้งหมด) แทนกฎ 1 เมนู/ภาพ + ปุ่ม ✕ อ่านออกทุกธีมสีภาพ
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **352 ไฟล์/3,879 ผ่าน** · tsc EXIT=0 · build ✓ EXIT=0) · **EF DEPLOYED แล้ว:** image-gen **v37 ACTIVE** @ ivkdfognyiwjcmrhcnwz (2026-12-24 04:05 UTC · functions list ยืนยัน) · LIVE_TEST_PENDING (WORK_QUEUE R226 ใหม่ — ต่อยอด R225 ตามสั่ง Owner รอบทดสอบสด)

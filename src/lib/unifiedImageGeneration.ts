@@ -212,6 +212,8 @@ export interface GenerationResult {
   watermarked?: boolean
   /** R188: ส่งรูปอ้างอิงไปแต่โมเดลไม่ได้ใช้ (fallback text-only) — UI ต้องเตือน ห้ามเงียบ */
   referenceIgnored?: boolean
+  /** R227: วิธีเตรียมรูปอ้างอิงที่ EF ทำจริง (jpeg-white/png-passthrough ฯลฯ) — โชว์เมื่อรูปไม่ถูกใช้ */
+  refPrepared?: string[]
   cropped?: boolean
   overlaid?: boolean
 }
@@ -724,6 +726,7 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
       attempts: data.attempts,
       watermarked: wmUrl !== baseUrl,
       referenceIgnored: (!!request.referenceImageUrl || refUrlsAll.length > 0) && data.used_reference === false,
+      refPrepared: Array.isArray(data.ref_prepared) ? data.ref_prepared : undefined,
       cropped,
       overlaid,
     }

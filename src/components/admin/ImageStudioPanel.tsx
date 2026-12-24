@@ -37,7 +37,7 @@ import type { Product, ProductCategory } from '@/types'
 export const MAX_POST_IMAGES = 5
 
 type AiAlbumItem = { name: string; url: string; path: string; kind: string; disabled: boolean; created_at?: string | null }
-type GenStatus = { phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents; referenceIgnored?: boolean }
+type GenStatus = { phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents; referenceIgnored?: boolean; attempts?: string[]; refPrepared?: string[] }
 
 export interface ImageStudioPanelProps {
   /** ชุดภาพที่แชร์กับฟอร์มโพสต์ของหน้าเจ้าของ */
@@ -395,6 +395,8 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
           prompt: result.prompt,
           promptComponents: result.promptComponents,
           referenceIgnored: result.referenceIgnored,
+          attempts: result.attempts,
+          refPrepared: result.refPrepared,
         })
         if (result.prompt && result.promptComponents) setPromptPreview({ fullPrompt: result.prompt, components: result.promptComponents })
         await loadAiAlbum()
@@ -968,6 +970,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             <span className="block mt-2 rounded-lg border border-red-400 bg-red-50 text-red-700 p-2" data-testid="mk-gen-ref-ignored">
               🚨 <b>โมเดลไม่ได้ใช้รูปอ้างอิงที่แนบ</b> — ภาพนี้เจนจากข้อความเท่านั้น อาจไม่ตรงเมนูจริง/แพกเกจ
               <span className="block mt-1">แนะนำ: ตรวจภาพก่อนกด "ใช้" · กดสร้างใหม่ หรือเปลี่ยนประเภทเป็นภาพอาหาร/เมนู (ใช้รูปต้นแบบได้เสถียรกว่า)</span>
+              {genStatus.refPrepared?.length ? (
+                <span className="block mt-1 text-xs" data-testid="mk-gen-ref-prepared">รูปที่ส่งจริง: {genStatus.refPrepared.join(', ')}</span>
+              ) : null}
+              {genStatus.attempts?.length ? (
+                <span className="block mt-1 text-xs break-words" data-testid="mk-gen-attempts">เหตุแต่ละทาง: {genStatus.attempts.join(' · ')}</span>
+              ) : null}
             </span>
           )}
           {genStatus.phase === 'ok' && (

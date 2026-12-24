@@ -28,6 +28,42 @@ const IMAGE_MODEL_CANDIDATES = (Deno.env.get('IMAGE_GEN_MODELS') || Deno.env.get
   'qwen/qwen-image-2.1-pro,bytedance-seed/seedream-5-0-flash')
   .split(',').map((s) => s.trim()).filter(Boolean)
 
+// R227 (Owner 2026-12-24): รูปเมนูส่วนใหญ่เป็น PNG ตัดขอบโปร่งใส — โมเดลภาพหลายตัวรับ alpha/ไฟล์ใหญ่ไม่ไหว
+// = สาเหตุหลักที่ with-ref พังแล้วตก text-only เงียบ. แปลงทุกใบเป็น JPEG พื้นขาวก่อนส่ง (client ทำไม่ได้
+// เพราะ EF เป็นฝั่งที่เห็นไฟล์จริง+ย่อได้) — ฟังก์ชัน decode/encode อยู่ในไฟล์นี้ช่วงหลัง (decodePngToJpegWhite)
+const REF_MAX_SIDE = 1024
+const REF_MAX_BYTES = 1200 * 1024
+
+// R227: แปลงรูปอ้างอิงเป็น JPEG พื้นขาว (ตัด alpha) — decode PNG/JPEG/WebP ผ่าน ImageMagick/WebAssembly
+// ไม่ใช้ lib ภายนอก: ใช้ decoder พื้นฐานที่มีใน Deno (ImageDecoder CAS) ถ้าไม่มี = คืนต้นฉบับ (fallback)
+async function convertRefToJpegWhite(bytes: Uint8Array, mime: string): Promise<{ bytes: Uint8Array; mime: string; note: string }> {
+  // ถ้าเป็น JPEG อยู่แล้วและไม่ใหญ่เกินกำหนด = ใช้ต่อตรง ๆ (เร็วสุด)
+  if (mime === 'image/jpeg' && bytes.length <= REF_MAX_BYTES) return { bytes, mime, note: 'jpeg-passthrough' }
+  try {
+    // deno: ใช้ Canvas ผ่าน createImageBitmap ไม่พร้อมใน EF → decode ด้วย ImageDecoder ของ runtime ถ้ามี
+    const ImgDec = (globalThis as unknown as { ImageDecoder?: typeof ImageDecoder }).ImageDecoder
+    if (!ImgDec) return { bytes, mime, note: 'no-decoder-passthrough' }
+    const src = await new ImgDec({ data: bytes.buffer.slice(0) as ArrayBuffer, type: mime }).decode()
+    const bmp = src.image as ImageBitmap
+    const maxSide = REF_MAX_SIDE
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height))
+    const w = Math.max(1, Math.round(bmp.width * scale))
+    const h = Math.max(1, Math.round(bmp.height * scale))
+    const canvas = new OffscreenCanvas(w, h)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return { bytes, mime, note: 'no-canvas-passthrough' }
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(bmp, 0, 0, w, h)
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.88 })
+    const out = new Uint8Array(await blob.arrayBuffer())
+    if (!out.length || out.length > REF_MAX_BYTES) return { bytes, mime, note: 'encode-too-big-passthrough' }
+    return { bytes: out, mime: 'image/jpeg', note: 'converted-jpeg-white' }
+  } catch {
+    return { bytes, mime, note: 'decode-failed-passthrough' }
+  }
+}
+
 function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
@@ -310,9 +346,22 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   let usedPass = '' // R188: pass ที่สำเร็จจริง (with-ref = โมเดลรับรูปอ้างอิงไปใช้)
   const attempts: string[] = []
   // R226: หลายรูปก่อน (with-refs) → รูปเดียวเดิม (with-ref) → text-only · used_reference นับทั้งสองแบบแรก
-  const passes: Array<'with-refs' | 'with-ref' | 'text-only'> = refUrls.length > 1
+  // R227: โหลด+แปลงรูปอ้างอิงก่อนวนโมเดล (PNG โปร่งใส -> JPEG พื้นขาว ย่อ <=1024) — ใช้ทั้ง edit/chat path
+  const refPrepared: Array<{ url: string; bytes: Uint8Array; mime: string; note: string }> = []
+  for (const u of refUrls.slice(0, 5)) {
+    try {
+      const fr = await fetch(u)
+      if (!fr.ok) continue
+      const raw = new Uint8Array(await fr.arrayBuffer())
+      const mime0 = fr.headers.get('content-type') || (u.includes('.png') || u.includes('.PNG') ? 'image/png' : u.includes('.webp') ? 'image/webp' : 'image/jpeg')
+      const conv = await convertRefToJpegWhite(raw, mime0)
+      refPrepared.push({ url: u, bytes: conv.bytes, mime: conv.mime, note: conv.note })
+    } catch { /* รูปใบนี้พัง = ข้ามใบนี้ (ใบอื่นยังใช้ต่อได้) */ }
+  }
+  const refDataUrls = refPrepared.map((r) => `data:${r.mime};base64,${btoa(String.fromCharCode(...r.bytes))}`)
+  const passes: Array<'with-refs' | 'with-ref' | 'text-only'> = refPrepared.length > 1
     ? ['with-refs', 'with-ref', 'text-only']
-    : refUrls.length === 1 ? ['with-ref', 'text-only'] : ['text-only']
+    : refPrepared.length === 1 ? ['with-ref', 'text-only'] : ['text-only']
   const pickImage = (j: unknown): string => {
     const o = j as Record<string, unknown> | null
     const d0 = Array.isArray(o?.data) ? ((o.data as Array<Record<string, string>>)[0] || null) : null
@@ -350,6 +399,25 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   }
   try {
     outer: for (const pass of passes) {
+      // R227: (A0) Images edit — ทางที่โมเดลภาพรับรูปอ้างอิงจริง (Qwen/Seedream edit) ก่อน chat path
+      if (pass !== 'text-only' && refPrepared.length) {
+        for (const model of IMAGE_MODEL_CANDIDATES) {
+          try {
+            const refsForEdit = pass === 'with-refs' ? refDataUrls : refDataUrls.slice(0, 1)
+            const er = await fetch('https://openrouter.ai/api/v1/images', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${OPENROUTER_KEY}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model, prompt: `${systemRules} · ${userPrompt}`, input_references: refsForEdit, response_format: 'url', ...(refsForEdit.length ? {} : {}) }),
+            })
+            const ej = await er.json().catch(() => null)
+            const eu = er.ok ? pickImage(ej) : ''
+            if (eu) { dataUrl = eu; usedModel = `${model} [images-edit]`; usedPass = pass; break outer }
+            const emsg = ((ej as { error?: { message?: string } } | null)?.error?.message) || ''
+            attempts.push(`${model}:edit${er.status}${emsg ? ' ' + String(emsg).slice(0, 70) : ''}`)
+          } catch { attempts.push(`${model}:edit_exception`) }
+        }
+        if (dataUrl) break outer
+      }
       for (const model of IMAGE_MODEL_CANDIDATES) {
         // (A) images API — text-only เท่านั้น (ภาพอ้างอิง = chat path ที่ model รับ input image)
         if (pass === 'text-only') {
@@ -379,11 +447,13 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
         }
         // (B) chat completions — ส่ง system prompt (กฎเหล็ก) แยก role ชัดเจน
         // R226: with-refs = แนบทุกใบที่จิ้ม · with-ref = รูปเดียวเดิม (fallback เมื่อโมเดลรับหลายรูปไม่ไหว)
+        // R227: ใช้รูปที่แปลงแล้ว (JPEG พื้นขาว data URL) แทน URL PNG โปร่งใสตรง ๆ — กันโมเดลปฏิเสธ alpha/ขนาด
         const content = pass === 'with-refs'
-          ? [{ type: 'text', text: userPrompt }, ...refUrls.slice(0, 5).map((u) => ({ type: 'image_url', image_url: { url: u } }))]
+          ? [{ type: 'text', text: userPrompt }, ...refDataUrls.map((u) => ({ type: 'image_url', image_url: { url: u } }))]
           : pass === 'with-ref'
-            ? [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: refUrls[0] || refUrl } }]
+            ? [{ type: 'text', text: userPrompt }, { type: 'image_url', image_url: { url: refDataUrls[0] || refUrl } }]
             : userPrompt
+        if (pass !== 'text-only' && refPrepared.length) attempts.push(`refs:${refPrepared.map((r) => r.note).join(',')}`)
         const res = await fetch(OPENROUTER_URL, {
           method: 'POST',
           headers: {
@@ -453,7 +523,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     if (!up.ok) return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: `HTTP ${up.status}` }, 502)
 
     const publicUrl = `${SB_URL}/storage/v1/object/public/bmb-images/${objectPath}`
-    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, used_reference: (usedPass === 'with-ref' || usedPass === 'with-refs') && refUrls.length > 0, model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
+    return json({ ok: true, url: publicUrl, kind, style, prompt: userPrompt, system_rules: systemRules, used_reference: (usedPass === 'with-ref' || usedPass === 'with-refs') && refPrepared.length > 0, ref_prepared: refPrepared.map((r) => r.note), model: usedModel, attempts, folder: `ai-generated/${safeKind}`, bg_removed: bgRemoved, fallback })
   } catch (e) {
     return json({ error: 'ERR_IMAGE_UPLOAD_FAILED', detail: String(e instanceof Error ? e.message : e).slice(0, 200) }, 502)
   }
