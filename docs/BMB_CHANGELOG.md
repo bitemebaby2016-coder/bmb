@@ -4,6 +4,19 @@
 
 ---
 
+## R230 — 2026-12-25 — POS จัดแถวรายการใหม่ (ชื่อไม่แตกตัวอักษร) + ผูกแอดออนแบบเว็บโดยไม่มี upsell
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **356 ไฟล์/3,925 ผ่าน** · tsc EXIT=0 · build EXIT=0) · CLIENT-ONLY (ไม่มี migration/EF ใหม่ — ใช้ Order Hub + `compute_addons_price` เดิม) · LIVE_TEST_PENDING (WORK_QUEUE R230)
+- **ตามสั่ง Owner (ภาพ POS จริง 25 ธ.ค. 13:51 — "ทุเรศมาก" + "POS ก็ต้องผูกกับแอดออนด้วย ไม่ต้องมีอัพเซล"):** จัดเฮียราชี่ (hierachy) ให้ใหม่ + ผูกแอดออนโดยไม่มี upsell · ปรับปรุงตามกฎ (NO REWRITE — ต่อยอดของเดิม)
+- **ต้นเหตุเชิงออกแบบ:** แถวรายการขายยัดชื่อเมนู + ปุ่ม − / ช่องจำนวน / ＋ / ราคา / ✕ ไว้**แถวเดียว** (flex) — คอลัมน์ชื่อเหลือแคบระดับตัวอักษรเดียวทั้งที่ `min-w-0 break-words` อยู่แล้ว และ POS โหลดสินค้าแบบย่อ (`id/name/price`) ทิ้ง `addons` ไปเลย + ส่งออเดอร์โดยไม่มี `options` ทั้งที่ RPC รับแอดออนได้ตั้งแต่ migration 016
+- **แก้แถวรายการ (hierachy ใหม่):** บรรทัด 1 = ชื่อเมนูเต็มกว้าง (`overflowWrap:anywhere`) + สรุปแอดออนบรรทัดเล็ก + โน้ต + ปุ่ม ✕ ลบบรรทัดนั้น · บรรทัด 2 = − / ช่องจำนวนกลาง / ＋ / ยอดบรรทัดชิดขวา (โชว์ `ราคา/หน่วย × จำนวน` เมื่อมากกว่า 1) — แก้จำนวน/ลบต่อ**บรรทัด** (`setQtyAt/removeLineAt` ตาม index, `pos-line/dec/inc/qty/remove-<idx>`) เพราะเมนูเดียวกันคนละแอดออนต้องแยกบรรทัดได้
+- **แก้แอดออน POS (ไม่มี upsell เด็ดขาด):** `PosProduct` เก็บ `addons` จาก `getProductsAdmin` (select * เดิม) · จิ้มเมนู → ถ้าไม่มีกลุ่มเปิดขาย (`is_active!==false`) ลงรายการตรง ๆ จิ้มซ้ำ +1 บรรทัดเดิม · ถ้ามี → กล่อง `pos-addon-dialog` เลือกแอดออน**เฉพาะเมนูนั้น** (radio ชิปเดียวเลือก · checkbox ติ๊กได้ไม่เกิน `max_selections` มีเตือน · text ระบุข้อความ + หมายเหตุรายเมนู) ราคาใช้ helper ชุดเดียวกับเว็บ (`effectiveAddonPrice` promo ทับราคา · `addonOptionPrice/addonSelectionsPrice` option_prices ทับราคากลุ่ม) ยอดในกล่อง = (ราคาเมนู+แอดออน) × จำนวน — **ไม่มี `pickRecommendations`/upsellConfig/เมนูแนะนำใด ๆ** (เทสคุมไม่ให้มี) · ยืนยันแล้วลงบรรทัดใหม่ของตัวเองพร้อม `addOns/addOnUnitPrice/note`
+- **ส่งเงิน/พิมพ์:** items ส่ง `options {addOns, notice, addOnTotal พรีวิว}` + `special_request` ต่อบรรทัดเข้า Order Hub เดิมทั้ง pickup/delivery (server `compute_addons_price` คิดเงินจริงเสมอ — ตัวเลข POS คือพรีวิวตรงเว็บเท่านั้น) · พิมพ์ (สติกเกอร์/ใบครัว) ติด `customizations.addOns+notice+addOnTotal` ครบแบบเว็บ
+- **คู่มือไบ๊ (R214):** เติมเส้น R230 ใน `aiAdminGuide.ts` (POS แอดออนไม่มี upsell) — กติกา gating เดิมไม่แตะ
+- **เทส:** ใหม่ `r230PosAddonLayout.test.ts` **7 เคส** (ราคา helper เดียวกับเว็บ/แถว 2 บรรทัด/กล่อง radio-checkbox-text+ไม่มี upsell/แยกบรรทัด/ส่ง options/ยอดรวม) · อัปเดตสัญญา `r229` (testid รายบรรทัด idx) + `r51` + `r214` (เส้น R230 ในคู่มือ) — ไม่ลดความเข้ม เปลี่ยนเป็นกฎ R230
+- **gates (จริง 2026-12-25):** `npm run lint` **EXIT=0** (0 error · workQueueGuard 36 บล็อก OK) · `npx vitest run` **เต็ม 356 ไฟล์/3,925 ผ่าน EXIT=0** · `npx tsc --noEmit` **EXIT=0** · `npm run build` **EXIT=0**
+- **NEXT:** Owner LIVE_TEST ตาม WORK_QUEUE R230 (ชื่อยาวอ่านออกทุกบรรทัด · แอดออนตรงเว็บ · ไม่มี upsell โผล่ใน POS)
+
 ## R229 — 2026-12-25 — POS ลบรายการด้วย ✕ · "ส่งที่บ้าน" ผูกศูนย์ขนส่งจริง · หนังสือที่จำด้วยเบอร์ (262) · สติกเกอร์: DELIVERY FEE + PROMPT PAY/CASH + เทมเพลต 2 POS 50×30
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **355 ไฟล์/3,917 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF DEPLOYED แล้ว:** social-ai-worker + channel-webhook @ ivkdfognyiwjcmrhcnwz (deploy_ef_r229.txt EF_OK) · **migration 262 ยังไม่ apply** (Owner apply เองตามสั่ง — ระบบ degrade เงียบจนกว่าจะ apply) · LIVE_TEST_PENDING (WORK_QUEUE R229)

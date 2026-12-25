@@ -45,16 +45,27 @@ const base: PrintOrderData = {
 const textsOf = (ops: { kind: string; text?: string }[]) =>
   ops.filter((o) => o.kind === 'text').map((o) => (o as { text: string }).text)
 
-describe('R229-A · POS ลบรายการด้วย ✕', () => {
-  it('มีปุ่ม ✕/−/+/ล้างทั้งหมด + testid รายแถว · ลบผ่าน removeLine ชุดเดียวกับ setQty(0)', () => {
-    expect(adminPosSrc).toContain('data-testid={`pos-remove-${l.product.id}`}')
-    expect(adminPosSrc).toContain('data-testid={`pos-dec-${l.product.id}`}')
-    expect(adminPosSrc).toContain('data-testid={`pos-inc-${l.product.id}`}')
+describe('R229-A · POS ลบรายการด้วย ✕ (R230: แถวต่อบรรทัด idx + แอดออน)', () => {
+  it('มีปุ่ม ✕/−/+/ล้างทั้งหมด + testid รายแถว (idx) · ลบ/แก้จำนวนต่อบรรทัดไม่ชนกัน', () => {
+    expect(adminPosSrc).toContain('data-testid={`pos-remove-${idx}`}')
+    expect(adminPosSrc).toContain('data-testid={`pos-dec-${idx}`}')
+    expect(adminPosSrc).toContain('data-testid={`pos-inc-${idx}`}')
+    expect(adminPosSrc).toContain('data-testid={`pos-line-${idx}`}')
     expect(adminPosSrc).toContain('data-testid="pos-clear-lines"')
-    expect(adminPosSrc).toContain('function removeLine(productId: string)')
-    expect(adminPosSrc).toContain('prev.filter((l) => l.product.id !== productId)')
-    // ชื่อเมนูไม่ถูกบีบจนอ่านไม่ได้ (ภาพต้นเรื่อง)
-    expect(adminPosSrc).toContain('min-w-0 break-words')
+    expect(adminPosSrc).toContain('function removeLineAt(index: number)')
+    expect(adminPosSrc).toContain('function setQtyAt(index: number, qty: number)')
+    expect(adminPosSrc).toContain('prev.filter((_, i) => i !== index)')
+    // R230: ชื่อเมนูขึ้นบรรทัดตัวเองเต็มกว้าง (ไม่ถูกบีบด้วยปุ่มในแถวเดียวแบบภาพสดเดิม)
+    expect(adminPosSrc).toContain("overflowWrap: 'anywhere'")
+    // R230: เมนูมีแอดออน → กล่องเลือกแอดออน (ไม่มี upsell)
+    expect(adminPosSrc).toContain('data-testid="pos-addon-dialog"')
+    expect(adminPosSrc).toContain('data-testid="pos-addon-confirm"')
+    expect(adminPosSrc).toContain('ไม่มีเมนูแนะนำ')
+    expect(adminPosSrc).not.toContain('pickRecommendations')
+    expect(adminPosSrc).not.toContain('upsellConfig')
+    // แอดออนส่งเข้า Order Hub เป็น options + พิมพ์ติดไปด้วย
+    expect(adminPosSrc).toContain('addOns: l.addOns')
+    expect(adminPosSrc).toContain('special_request: l.note')
   })
 })
 

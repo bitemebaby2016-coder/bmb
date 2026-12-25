@@ -12,6 +12,9 @@
 //   (ค่าส่งจาก compute_delivery_fee/โซนร้าน · ไทร์ไรเดอร์ร้าน vs ร้านเรียกไรเดอร์ให้) ·
 //   เงินสดหน้าเคาน์เตอร์โชว์เสมอ · ส่งบ้าน+เงินสด = COD ปลายทาง (ไม่ปิดการขายที่ POS) ·
 //   จำลูกค้าด้วยเบอร์ (หนังสือที่จำฝั่ง server migration 262 — พิมพ์เบอร์แล้วเติมชื่อ/ที่ล่าสุดให้)
+// * R230 (Owner live feedback จากภาพจริง): จัดแถวรายการขายใหม่ (ชื่อเต็ม 2 บรรทัด ไม่อัดปุ่มไว้แถวเดียว
+//   จนแตกตัวอักษร) · POS ผูกแอดออนของเมนูได้แบบเว็บ (radio/checkbox/text + ราคาชุดเดียวกับเว็บ
+//   promo_price/option_prices — server คิดเงินจริง) โดย **ไม่มี upsell/เมนูแนะนำเลย** ตามสั่ง
 // ============================================
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { showToast } from '@/components/ui/ToastContainer'
@@ -55,9 +58,25 @@ import { KITCHEN_POINT } from '@/config/kitchenLocation'
 import { usePlatformConfigStore } from '@/config/platformConfig'
 import { normalizeReferralPhone } from '@/lib/referralClient'
 import { lookupDeliveryPlacesByPhone, recordDeliveryPlace, type DeliveryPlaceRow } from '@/lib/deliveryPlaceBook'
+// R230: แอดออน POS — โหลด addons มาด้วย (เดิมคัดทิ้ง) + ราคาชุดเดียวกับเว็บ (addonDisplay/addonMarginGuard)
+// server ยัง re-derive ราคาจริงเสมอ (compute_addons_price) — ตัวเลขที่นี่คือพรีวิวตรงเว็บเท่านั้น
+import type { Product, ProductAddon } from '@/types'
+import { addonOptionPrice, addonSelectionsPrice, addOnSummaryText } from '@/lib/addonDisplay'
+import { effectiveAddonPrice } from '@/lib/addonMarginGuard'
 
-interface PosProduct { id: string; name: string; price: number; is_available?: boolean }
-interface PosLine { product: PosProduct; quantity: number }
+interface PosProduct { id: string; name: string; price: number; is_available?: boolean; addons?: ProductAddon[] }
+/** บรรทัดขาย 1 บรรทัด = เมนูเดียว + แอดออนที่เลือก (POS สั่งแอดออนแยกแถวได้ — ชื่อเดียวกันราคาปกติซ้ำได้) */
+interface PosLine {
+  product: PosProduct
+  quantity: number
+  /** R230: แอดออนที่เลือกบรรทัดนี้ [{addonId, addonName, selections, note?}] — ไม่มี = รายการเปล่าแบบเดิม */
+  addOns?: Array<{ addonId: string; addonName: string; selections: string[]; note?: string }>
+  /** R230: ราคาแอดออนต่อหน่วย (พรีวิวชุดเดียวกับเว็บ — server คิดจริงตอนสร้างออเดอร์) */
+  addOnUnitPrice?: number
+  /** R230: หมายเหตุรายเมนู (พิมพ์ลงสติกเกอร์ช่อง ORDER LIST + คิวครัว) */
+  note?: string
+}
+interface PosAddonDraft { product: PosProduct; quantity: number; selected: Record<string, string[]>; notes: Record<string, string>; notice: string }
 interface PosRound { id: string; display_name: string; round_key?: string; cutoff_time: string; delivery_start: string; delivery_end: string }
 
 function money(n: number): string {
@@ -102,6 +121,8 @@ export function AdminPos() {
   const [homeFeeState, setHomeFeeState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
   const [savedPlaces, setSavedPlaces] = useState<DeliveryPlaceRow[]>([])
   const [busy, setBusy] = useState(false)
+  // R230: กล่องเลือกแอดออนของเมนูที่จิ้ม (เฉพาะเมนูที่มีแอดออนเปิดขาย — ไม่มี upsell/แนะนำอะไรทั้งสิ้น)
+  const [addonDraft, setAddonDraft] = useState<PosAddonDraft | null>(null)
   const [lastResult, setLastResult] = useState<{ order_number: string; pickup_code?: string | null; total_amount: number } | null>(null)
   const [pickupOrders, setPickupOrders] = useState<OrderForm[]>([])
   const [shift, setShift] = useState<Awaited<ReturnType<typeof getCurrentShift>>>(null)
@@ -121,8 +142,9 @@ export function AdminPos() {
     return ADMIN_NAV_ITEMS.filter((i) => wanted.includes(i.to) && allowed.has(i.to))
   }, [role])
 
+  // R230: ยอดสินค้า = (ราคาปกติ + แอดออนต่อหน่วย) × จำนวน ทุกบรรทัด (server คิดจริงเสมอ)
   const total = useMemo(
-    () => lines.reduce((s, l) => s + Number(l.product.price) * l.quantity, 0),
+    () => lines.reduce((s, l) => s + (Number(l.product.price) + (l.addOnUnitPrice ?? 0)) * l.quantity, 0),
     [lines],
   )
 
@@ -256,23 +278,101 @@ export function AdminPos() {
   const masterClosed = shopCfg?.masterOpen === false
   const closeLabel = hours ? `${hours.open}–${hours.close}` : ''
 
+  function openProduct(p: PosProduct) {
+    // R230: เมนูมีแอดออนเปิดขาย → เปิดกล่องเลือกแอดออนเฉพาะเมนูนี้ก่อน (ไม่มี upsell/แนะนำ)
+    // เมนูไม่มีแอดออน → เพิ่มบรรทัดปกติทันทีแบบเดิม (จิ้มซ้ำ = +1)
+    const groups = (p.addons ?? []).filter((a) => a.is_active !== false)
+    if (groups.length === 0) {
+      addLine(p)
+      return
+    }
+    setAddonDraft({ product: p, quantity: 1, selected: {}, notes: {}, notice: '' })
+  }
+
   function addLine(p: PosProduct) {
     setLines((prev) => {
-      const hit = prev.find((l) => l.product.id === p.id)
-      if (hit) return prev.map((l) => (l.product.id === p.id ? { ...l, quantity: l.quantity + 1 } : l))
+      const hit = prev.find((l) => l.product.id === p.id && !l.addOns?.length && !l.note)
+      if (hit) return prev.map((l) => (l === hit ? { ...l, quantity: l.quantity + 1 } : l))
       return [...prev, { product: p, quantity: 1 }]
     })
   }
 
-  function setQty(productId: string, qty: number) {
-    setLines((prev) => (qty <= 0
-      ? prev.filter((l) => l.product.id !== productId)
-      : prev.map((l) => (l.product.id === productId ? { ...l, quantity: qty } : l))))
+  // R230: กลุ่มแอดออนที่ขายได้ของเมนูในกล่อง (ปิดขาย = ไม่โชว์/ไม่คิดราคา — ชุดเดียวกับเว็บ OrderBuilderModal)
+  function draftGroups(): ProductAddon[] {
+    if (!addonDraft) return []
+    return [...(addonDraft.product.addons ?? []).filter((a) => a.is_active !== false)]
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
   }
 
-  // R229 (Owner): กากบาทลบรายการที่จิ้มไปแล้วออกทันที (ไม่ต้องพิมพ์ 0) + ปุ่ม −/+ ข้างจำนวน
-  function removeLine(productId: string) {
-    setLines((prev) => prev.filter((l) => l.product.id !== productId))
+  function draftAddonUnitPrice(): number {
+    if (!addonDraft) return 0
+    let sum = 0
+    for (const a of draftGroups()) {
+      const sel = addonDraft.selected[String(a.id)] ?? []
+      if (a.type === 'text') {
+        if (sel.length > 0 || (addonDraft.notes[String(a.id)] ?? '').trim() !== '') sum += effectiveAddonPrice(a)
+      } else {
+        sum += addonSelectionsPrice(a, sel)
+      }
+    }
+    return sum
+  }
+
+  function draftToggle(a: ProductAddon, opt: string) {
+    if (!addonDraft) return
+    const key = String(a.id)
+    const cur = addonDraft.selected[key] ?? []
+    if (cur.includes(opt)) {
+      setAddonDraft({ ...addonDraft, selected: { ...addonDraft.selected, [key]: cur.filter((o) => o !== opt) } })
+      return
+    }
+    if (cur.length >= (a.max_selections || 1)) {
+      showToast(`เลือกได้ไม่เกิน ${a.max_selections} อย่างสำหรับ "${a.name}"`, 'warning')
+      return
+    }
+    setAddonDraft({ ...addonDraft, selected: { ...addonDraft.selected, [key]: [...cur, opt] } })
+  }
+
+  function draftRadio(a: ProductAddon, opt: string) {
+    if (!addonDraft) return
+    setAddonDraft({ ...addonDraft, selected: { ...addonDraft.selected, [String(a.id)]: [opt] } })
+  }
+
+  function confirmAddonDraft() {
+    if (!addonDraft) return
+    const chosen = draftGroups()
+      .map((a) => {
+        const sel = addonDraft.selected[String(a.id)] ?? []
+        const note = (addonDraft.notes[String(a.id)] ?? '').trim()
+        if (a.type === 'text') {
+          if (sel.length === 0 && note === '') return null
+          return { addonId: String(a.id), addonName: a.name, selections: sel, ...(note ? { note } : {}) }
+        }
+        if (sel.length === 0) return null
+        return { addonId: String(a.id), addonName: a.name, selections: sel }
+      })
+      .filter(Boolean) as NonNullable<PosLine['addOns']>
+    const unit = draftAddonUnitPrice()
+    const notice = addonDraft.notice.trim()
+    setLines((prev) => [...prev, {
+      product: addonDraft.product,
+      quantity: Math.max(1, addonDraft.quantity),
+      ...(chosen.length > 0 ? { addOns: chosen, addOnUnitPrice: unit } : {}),
+      ...(notice ? { note: notice } : {}),
+    }])
+    setAddonDraft(null)
+  }
+
+  // R230: แก้จำนวน/ลบ "ต่อบรรทัด" (index) — เมนูเดียวกันคนละแอดออน = คนละบรรทัด แก้ไม่ชนกัน
+  function setQtyAt(index: number, qty: number) {
+    setLines((prev) => (qty <= 0
+      ? prev.filter((_, i) => i !== index)
+      : prev.map((l, i) => (i === index ? { ...l, quantity: qty } : l))))
+  }
+
+  // R230 (Owner): กากบาทลบรายการนี้ออกทันที (ไม่ต้องพิมพ์ 0)
+  function removeLineAt(index: number) {
+    setLines((prev) => prev.filter((_, i) => i !== index))
   }
   function clearLines() {
     setLines([])
@@ -307,7 +407,17 @@ export function AdminPos() {
     // R51: ป้ายชนิดบริการแนบหัว special_instructions (ครัว/สติกเกอร์ Notice เห็นทันที) — engine เดิม 127
     const serviceNote = posServiceInstruction(serviceType, seat)
     const input = {
-      items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
+      // R230: แอดออนส่งเป็น options ชุดเดียวกับเว็บ (addOns+notice+addOnTotal พรีวิว) — server re-derive ราคาจริง
+      items: lines.map((l) => ({
+        product_id: l.product.id,
+        quantity: l.quantity,
+        options: (l.addOns?.length || l.note) ? {
+          ...(l.addOns?.length ? { addOns: l.addOns } : {}),
+          ...(l.note ? { notice: l.note } : {}),
+          addOnTotal: Number(((l.addOnUnitPrice ?? 0) * l.quantity).toFixed(2)),
+        } : undefined,
+        special_request: l.note ?? '',
+      })),
       delivery_round_id: roundId,
       // R229: ส่งที่บ้าน = fulfillment delivery เข้า Order Hub เดิม (คิวจัดส่ง/ศูนย์ขนส่ง) — หน้าเคาน์เตอร์คง pickup เดิม
       fulfillment: (isTakeaway ? 'delivery' : 'pickup') as 'delivery' | 'pickup',
@@ -349,7 +459,16 @@ export function AdminPos() {
         created_at: new Date().toISOString(),
         customer_name: input.customer_name,
         customer_phone: input.customer_phone,
-        items: lines.map((l) => ({ product_name: l.product.name, quantity: l.quantity, unit_price: l.product.price })),
+        items: lines.map((l) => ({
+          product_name: l.product.name, quantity: l.quantity, unit_price: l.product.price,
+          // R230: แอดออน/โน้ตติดไปด้วย — สติกเกอร์ + ใบครัวเห็นครบแบบเว็บ
+          customizations: (l.addOns?.length || l.note) ? {
+            ...(l.addOns?.length ? { addOns: l.addOns } : {}),
+            ...(l.note ? { notice: l.note } : {}),
+            addOnTotal: (l.addOnUnitPrice ?? 0) * l.quantity,
+          } : null,
+          special_request: l.note ?? null,
+        })),
         subtotal: total,
         // R229: ค่าส่งจริงจาก server (ผลสร้างออเดอร์) — สติกเกอร์พิมพ์ค่าจริง/FREE ตามโปร
         delivery_fee: Number((result as any).delivery_fee ?? (isTakeaway ? homeFee ?? 0 : 0)),
@@ -557,9 +676,14 @@ export function AdminPos() {
           <h3 className="font-bold text-brand-accent mb-3">🍽️ เมนู</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {products.map((p) => (
-              <button key={p.id} onClick={() => addLine(p)} className="p-3 rounded-lg border-2 border-brand-border hover:border-brand-primary text-left">
+              <button key={p.id} onClick={() => openProduct(p)} className="p-3 rounded-lg border-2 border-brand-border hover:border-brand-primary text-left" data-testid={`pos-product-${p.id}`}>
                 <div className="font-medium text-slate-900 text-sm">{p.name}</div>
-                <div className="text-brand-primary font-bold">{money(p.price)}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-brand-primary font-bold">{money(p.price)}</span>
+                  {(p.addons ?? []).some((a) => a.is_active !== false) && (
+                    <span className="text-xs text-brand-muted" data-testid={`pos-product-addons-${p.id}`}>มีแอดออน</span>
+                  )}
+                </div>
               </button>
             ))}
             {products.length === 0 && <p className="text-sm text-brand-muted">ไม่มีเมนูพร้อมขาย</p>}
@@ -576,17 +700,35 @@ export function AdminPos() {
               </button>
             )}
           </div>
-          {lines.map((l) => (
-            <div key={l.product.id} className="flex items-center gap-2 py-1 border-b border-brand-border">
-              <div className="flex-1 text-sm min-w-0 break-words">{l.product.name}</div>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setQty(l.product.id, l.quantity - 1)} aria-label={`ลดจำนวน ${l.product.name}`} data-testid={`pos-dec-${l.product.id}`}>−</button>
-              <input type="number" min="0" value={l.quantity} onChange={(e) => setQty(l.product.id, Number(e.target.value))} className="input w-14" aria-label={`จำนวน ${l.product.name}`} />
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setQty(l.product.id, l.quantity + 1)} aria-label={`เพิ่มจำนวน ${l.product.name}`} data-testid={`pos-inc-${l.product.id}`}>+</button>
-              <div className="w-20 text-right">{money(l.product.price * l.quantity)}</div>
-              {/* R229 (Owner): กากบาทลบรายการนี้ออกทันที */}
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(l.product.id)} aria-label={`ลบ ${l.product.name} ออกจากรายการ`} data-testid={`pos-remove-${l.product.id}`}>✕</button>
-            </div>
-          ))}
+          {/* R230: แถวรายการจัด 2 บรรทัด — บรรทัด 1 ชื่อเต็ม+✕ · บรรทัด 2 − จำนวน + ราคา/หน่วย (เลิกอัดทุกอย่างไว้แถวเดียวจนชื่อแตกตัวอักษรตามภาพสด) */}
+          {lines.map((l, idx) => {
+            const unit = Number(l.product.price) + (l.addOnUnitPrice ?? 0)
+            const addonText = addOnSummaryText({
+              product: l.product as unknown as Product,
+              customizations: l.addOns?.length ? { addOns: l.addOns } : {},
+            })
+            return (
+              <div key={`${l.product.id}-${idx}`} className="py-2 border-b border-brand-border" data-testid={`pos-line-${idx}`}>
+                <div className="flex items-start gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium leading-snug" style={{ overflowWrap: 'anywhere' }}>{l.product.name}</div>
+                    {addonText && <div className="text-xs text-brand-muted leading-snug mt-0.5" data-testid={`pos-line-addons-${idx}`}>{addonText}</div>}
+                    {l.note && <div className="text-xs text-brand-muted leading-snug mt-0.5">📝 {l.note}</div>}
+                  </div>
+                  <button type="button" className="btn btn-danger btn-sm shrink-0" onClick={() => removeLineAt(idx)} aria-label={`ลบ ${l.product.name} ออกจากรายการ`} data-testid={`pos-remove-${idx}`}>✕</button>
+                </div>
+                <div className="flex items-center gap-2 mt-1.5">
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setQtyAt(idx, l.quantity - 1)} aria-label={`ลดจำนวน ${l.product.name}`} data-testid={`pos-dec-${idx}`}>−</button>
+                  <input type="number" min="0" value={l.quantity} onChange={(e) => setQtyAt(idx, Number(e.target.value))} className="input w-16 text-center" aria-label={`จำนวน ${l.product.name}`} data-testid={`pos-qty-${idx}`} />
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setQtyAt(idx, l.quantity + 1)} aria-label={`เพิ่มจำนวน ${l.product.name}`} data-testid={`pos-inc-${idx}`}>+</button>
+                  <div className="flex-1 text-right">
+                    <span className="font-bold">{money(unit * l.quantity)}</span>
+                    {l.quantity > 1 && <span className="text-xs text-brand-muted ml-1">({money(unit)} × {l.quantity})</span>}
+                  </div>
+                </div>
+              </div>
+            )
+          })}
           {lines.length === 0 && <p className="text-sm text-brand-muted py-1">ยังไม่มีสินค้า — จิ้มเมนูด้านซ้ายเพื่อเพิ่ม</p>}
           <div className="flex justify-between font-bold text-lg mt-3"><span>รวมค่าสินค้า</span><span className="text-brand-primary">{money(total)}</span></div>
           {isTakeaway && (
@@ -685,6 +827,89 @@ export function AdminPos() {
           </div>
         </div>
       </div>
+
+      {/* R230: กล่องเลือกแอดออนเฉพาะเมนูที่จิ้ม — ไม่มี upsell/เมนูแนะนำตามสั่ง Owner (ราคาชุดเดียวกับเว็บ · server คิดจริง) */}
+      {addonDraft && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3" data-testid="pos-addon-dialog" onClick={() => setAddonDraft(null)}>
+          <div className="card w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`เลือกแอดออน ${addonDraft.product.name}`}>
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div className="min-w-0">
+                <h3 className="font-bold text-brand-accent leading-snug" style={{ overflowWrap: 'anywhere' }}>{addonDraft.product.name}</h3>
+                <div className="text-sm text-brand-muted">{money(addonDraft.product.price)} · เลือกแอดออนของเมนูนี้ (ไม่มีเมนูแนะนำ)</div>
+              </div>
+              <button type="button" className="btn btn-outline btn-sm shrink-0" onClick={() => setAddonDraft(null)} aria-label="ปิด">✕</button>
+            </div>
+            <div className="space-y-4">
+              {draftGroups().map((a) => (
+                <div key={String(a.id)} data-testid={`pos-addon-group-${a.id}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-sm">{a.name}</span>
+                    <span className="text-xs text-brand-muted">+{money(effectiveAddonPrice(a))}</span>
+                  </div>
+                  {a.type === 'radio' && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {(a.options ?? []).map((opt) => {
+                        const on = (addonDraft.selected[String(a.id)] ?? []).includes(opt)
+                        return (
+                          <button key={opt} type="button" aria-pressed={on} onClick={() => draftRadio(a, opt)} data-testid={`pos-addon-radio-${a.id}-${opt}`} className={`btn btn-sm ${on ? 'btn-primary' : 'btn-outline'}`}>
+                            {opt} <span className="text-xs opacity-80">+{money(addonOptionPrice(a, opt))}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {a.type === 'checkbox' && (
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {(a.options ?? []).map((opt) => {
+                        const on = (addonDraft.selected[String(a.id)] ?? []).includes(opt)
+                        return (
+                          <button key={opt} type="button" aria-pressed={on} onClick={() => draftToggle(a, opt)} data-testid={`pos-addon-check-${a.id}-${opt}`} className={`btn btn-sm ${on ? 'btn-primary' : 'btn-outline'}`}>
+                            {on ? '✓ ' : ''}{opt} <span className="text-xs opacity-80">+{money(addonOptionPrice(a, opt))}</span>
+                          </button>
+                        )
+                      })}
+                      <div className="w-full text-xs text-brand-muted">เลือกแล้ว {(addonDraft.selected[String(a.id)] ?? []).length}/{a.max_selections || 1} อย่าง</div>
+                    </div>
+                  )}
+                  {a.type === 'text' && (
+                    <input
+                      className="input mt-1.5"
+                      placeholder="ระบุรายละเอียดเพิ่มเติม"
+                      maxLength={a.max_len ? Number(a.max_len) : undefined}
+                      value={addonDraft.notes[String(a.id)] ?? ''}
+                      onChange={(e) => setAddonDraft({ ...addonDraft, notes: { ...addonDraft.notes, [String(a.id)]: e.target.value } })}
+                      data-testid={`pos-addon-text-${a.id}`}
+                    />
+                  )}
+                </div>
+              ))}
+              <div>
+                <label className="text-sm font-medium" htmlFor="pos-addon-notice">หมายเหตุถึงร้าน (ไม่บังคับ)</label>
+                <textarea
+                  id="pos-addon-notice"
+                  className="input mt-1"
+                  rows={2}
+                  placeholder="เช่น ไม่ใส่ถุง ขอซอสเพิ่ม"
+                  value={addonDraft.notice}
+                  onChange={(e) => setAddonDraft({ ...addonDraft, notice: e.target.value })}
+                  data-testid="pos-addon-notice"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-2 mt-4">
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setAddonDraft({ ...addonDraft, quantity: Math.max(1, addonDraft.quantity - 1) })} aria-label="ลดจำนวน">−</button>
+              <span className="font-bold w-8 text-center" data-testid="pos-addon-qty">{addonDraft.quantity}</span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setAddonDraft({ ...addonDraft, quantity: Math.min(99, addonDraft.quantity + 1) })} aria-label="เพิ่มจำนวน">+</button>
+              <div className="flex-1 text-right text-sm text-brand-muted" data-testid="pos-addon-total">
+                {(Number(addonDraft.product.price) + draftAddonUnitPrice())} × {addonDraft.quantity} = <b className="text-brand-primary">{money((Number(addonDraft.product.price) + draftAddonUnitPrice()) * addonDraft.quantity)}</b>
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary w-full mt-3" onClick={confirmAddonDraft} data-testid="pos-addon-confirm">
+              เพิ่มลงรายการขาย · {money((Number(addonDraft.product.price) + draftAddonUnitPrice()) * addonDraft.quantity)}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Last sale + print jobs */}
       {lastResult && (

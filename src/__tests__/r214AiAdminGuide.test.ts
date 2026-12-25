@@ -84,6 +84,9 @@ describe('ADMIN_GUIDE_LINES — ครอบคลุมทุกส่วนข
     expect(guide).toContain('สติกเกอร์ 2 ขนาด (R229)')
     expect(guide).toContain('[ DELIVERY FEE ]')
     expect(guide).toContain('PROMPT PAY · CASH')
+    // R230: POS แอดออนไม่มี upsell
+    expect(guide).toContain('POS แอดออน (R230)')
+    expect(guide).toContain('ไม่มี** upsell/เมนูแนะนำเด็ดขาด')
   })
 })
 

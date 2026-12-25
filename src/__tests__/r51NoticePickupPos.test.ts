@@ -148,7 +148,7 @@ describe('R51 ③ POS service categories', () => {
     expect(posApiSrc).toContain("supabase.rpc('create_pickup_order_i'")
     // R229: หน้าเคาน์เตอร์ยัง pickup เดิม · ส่งที่บ้านไปทาง delivery (createOrder) แยกกิ่งชัด
     expect(adminPosSrc).toContain("isTakeaway ? 'delivery' : 'pickup'")
-    expect(adminPosSrc).toContain('data-testid={`pos-remove-${l.product.id}`}')
+    expect(adminPosSrc).toContain('data-testid={`pos-remove-${idx}`}') // R230: รายบรรทัด (idx)
   })
 })
 
