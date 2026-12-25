@@ -18,6 +18,8 @@ import { useNavigate } from 'react-router-dom'
 import { DeliveryMapPicker } from '@/components/delivery/DeliveryMapPicker'
 import { DistanceChecker } from '@/components/delivery/DistanceChecker'
 import { useLocationStore } from '@/store/locationStore'
+// R228: ยืนยันพิกัดแล้วยังจำลงรายการที่จำให้เลือกใช้ครั้งต่อไป (ไม่ลบจุดอื่น)
+import { rememberPlace } from '@/store/locationBook'
 import { usePlatformConfig } from '@/config/platformConfig'
 import { readSocialHandoff } from '@/lib/socialHandoff'
 // R222: ข้อความส่งฟรี 2 ชั้นจาก config จริง (helper กลาง — ไม่ hardcode เกณฑ์)
@@ -77,7 +79,8 @@ export function CheckDeliveryPage() {
       () => {
         setGpsMsg({ ok: false, text: 'ดึง GPS ไม่สำเร็จ (สิทธิ์ถูกบล็อก) — เลื่อนปักหมุดบนแผนที่ หรือค้นชื่อหมู่บ้าน/ซอยด้านล่างแทนได้เลยครับ' })
       },
-      { timeout: 10000, maximumAge: 60000 },
+      // R228: สดใหม่ทุกครั้งที่กด (ไม่ใช้แคชพิกัดเก่า) + ความแม่นสูง
+      { timeout: 10000, maximumAge: 0, enableHighAccuracy: true },
     )
   }
 
@@ -93,6 +96,7 @@ export function CheckDeliveryPage() {
         addressDetail: 'พิกัดจากหน้าเช็กระยะจัดส่ง',
         source: 'manual',
       })
+      rememberPlace(useLocationStore.getState().location)
       const token = readSocialHandoff()?.h ?? null
       if (token) {
         const { data, error } = await supabase.functions.invoke<ConfirmResult>('social-location-confirm', {

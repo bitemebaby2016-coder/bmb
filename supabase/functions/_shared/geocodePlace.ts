@@ -157,10 +157,16 @@ export function freeShippingTiersOf(d: DeliveryCheckData) {
   })
 }
 
+/** R228: อายุพิกัดจากพินในเธรด (มิลลิวินาที) — ผู้เรียกส่งมาเพื่อให้ DATA บอกชัดว่าเป็นพิกัดเก่า */
+export interface DeliveryCheckDataExtra {
+  /** อายุของพิกัดที่ใช้ (จากข้อความพินก่อนหน้า) — null/ไม่ส่ง = พิกัดจากข้อความปัจจุบัน/ชื่อสถานที่ */
+  pointAgeMs?: number | null
+}
+
 /** pure — บล็อก DATA สำหรับยัดเข้า context AI (Messenger worker) — โทน/กติกาเดียวกับ
  *  REPLY_GROUNDING_RULES: AI ตอบจากบล็อกนี้เท่านั้น ห้ามเดา ห้ามบอก "ต้องถามทีมงานก่อน"
  *  เมื่อมีข้อมูล · ทุกตัวเลขมาจากค่าที่ผู้เรียกได้จาก DB/RPC จริง */
-export function buildDeliveryCheckLines(d: DeliveryCheckData): string[] {
+export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckDataExtra): string[] {
   const lines: string[] = []
   lines.push('--- DELIVERY CHECK (DATA — ตอบค่าส่ง/ระยะจากบล็อกนี้เท่านั้น ห้ามเดา ห้ามบอกว่าต้องถามทีมงานก่อน) ---')
   if (d.point) {
@@ -190,6 +196,14 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData): string[] {
   }
   if (d.zonesUnavailable) {
     lines.push('ตารางโซนค่าส่ง: ยังดึงไม่ได้ (ห้ามเดาค่าส่ง — ใช้ลิงก์เช็กระยะ/ติดต่อร้าน)')
+  }
+  // R228: กัน LLM พูดเลขระยะเก่าซ้ำ/อ้างทีมงานรีเซ็ตที่ไม่มีอยู่จริง (เคส 1.9 กม. ค้าง)
+  if (d.pointAgeMs != null && Number.isFinite(d.pointAgeMs) && d.point && d.pointAgeMs >= 60_000) {
+    const mins = Math.round(d.pointAgeMs / 60000)
+    lines.push(`หมายเหตุอายุพิกัด: พิกัดนี้มาจากพินที่ลูกค้าส่งไว้เมื่อ ${mins} นาทีที่แล้ว (ไม่ใช่พิกัดปัจจุบัน) — ถ้าลูกค้าย้ายที่แล้ว ให้ใช้ลิงก์เช็กระยะท้ายข้อความส่งพิกัดใหม่ อย่ายืนยันเลขนี้ว่าเป็นปัจจุบัน`)
+  }
+  if (!d.point) {
+    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้าเด็ดขาด (ไม่มีพิกัดสดในรอบนี้) · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์เช็กระยะ/พิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
   }
   lines.push(
     'กติกาการตอบ: ยืนยันสิทธิ์/ค่าส่งให้ลูกค้าได้ทันทีจากบล็อกนี้ (ไม่ต้องรอทีมงาน) · ชวนสั่งต่อผ่านลิงก์ท้ายข้อความที่ระบบแนบให้เสมอ · ห้ามเขียนลิงก์เอง',

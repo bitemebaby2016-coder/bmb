@@ -618,7 +618,10 @@ async function runModifyIntake(
  *  "เช็คระยะ/ค่าส่ง" — คำนวณจากข้อความปัจจุบันอย่างเดียวจะไม่เห็นลิงก์เลย
  *  → ย้อนดูข้อความล่าสุดของผู้ส่งคนเดียวกัน (แหล่งเดียวกับ fetchRecentThread) แล้ว
  *  หาพิกัดจากลิงก์/พิกัดล้วน · เจอพิกัดล่าสุด = ใช้ · ZERO-FAKE: ไม่เจอ = null (ห้ามเดา) */
-async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<GeocodePoint | null> {
+/** R228: อายุสูงสุดของพินในเธรดที่ยังใช้ได้ (ms) — เกินนี้ห้ามอ้างว่าเป็นปัจจุบัน */
+const THREAD_PIN_MAX_AGE_MS = 24 * 60 * 60_000
+
+async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<{ point: GeocodePoint; ageMs: number } | null> {
   if (!ev.sender_id) return null
   try {
     const q = await rest('GET',
@@ -626,11 +629,16 @@ async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<GeocodePoin
       `&page_id=eq.${encodeURIComponent(ev.page_id)}` +
       `&event_type=eq.message&order=received_at.desc&limit=10&select=event_id,content,received_at`)
     if (q.status !== 200 || !Array.isArray(q.j)) return null
-    for (const r of q.j as Array<{ event_id?: unknown; content?: unknown }>) {
+    const now = Date.now()
+    for (const r of q.j as Array<{ event_id?: unknown; content?: unknown; received_at?: unknown }>) {
       if (!r?.content || typeof r.content !== 'string') continue
       if (r.event_id === ev.event_id) continue // ข้อความปัจจุบัน — ผู้เรียกเช็คเองแล้ว
+      // R228: พินเก่าเกินอายุ = ข้าม (ห้ามใช้เงียบ — ผู้เรียกบอกอายุใน DATA ให้ลูกค้ารู้เมื่อไม่มีพิกัดสด)
+      const t = typeof r.received_at === 'string' ? new Date(r.received_at).getTime() : NaN
+      const ageMs = Number.isFinite(t) ? now - t : Number.POSITIVE_INFINITY
+      if (ageMs > THREAD_PIN_MAX_AGE_MS) continue
       const p = await resolveMapPointFromText(r.content)
-      if (p) return { latitude: p.latitude, longitude: p.longitude, formattedAddress: p.label }
+      if (p) return { point: { latitude: p.latitude, longitude: p.longitude, formattedAddress: p.label }, ageMs }
     }
   } catch {
     /* ย้อนไม่ได้ = ใช้ข้อความปัจจุบันเท่านั้น (ห้ามเดาพิกัดแทน) */
@@ -662,10 +670,12 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
     let placeQuery: string | null = mapPoint ? null : (extractPlaceQuery(userMsg) || null)
     if (!point && placeQuery) point = await geocodePlaceTh(placeQuery)
     // ต่อเนื่องข้ามข้อความ: พินมักถูกส่ง "แยกข้อความ" ก่อนหน้าคำถาม — ยังไม่มีพิกัด = ย้อนดูแชทล่าสุด
+    let threadPinAgeMs: number | null = null
     if (!point) {
-      const threadPoint = await findRecentThreadMapPoint(ev)
-      if (threadPoint) {
-        point = threadPoint
+      const found = await findRecentThreadMapPoint(ev)
+      if (found) {
+        point = found.point
+        threadPinAgeMs = found.ageMs
         placeQuery = null // พิกัดมาจากพินเก่า — ห้ามผูกกับชื่อสถานที่ในข้อความปัจจุบัน
       }
     }
@@ -726,6 +736,7 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
       deliveryFee: fee,
       feeSource: fee !== null ? 'server' : feeStateFromError(feeMsg),
       freeShipping,
+      pointAgeMs: threadPinAgeMs,
     })
 
     // ลิงก์เช็กระยะ — แนบเฉพาะแชทส่วนตัว (message) · token = migration 245 opaque (F-B3)

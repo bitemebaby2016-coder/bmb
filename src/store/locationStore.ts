@@ -82,6 +82,9 @@ export { KITCHEN_LAT, KITCHEN_LNG } from '@/config/kitchenLocation'
 
 const STORAGE_KEY = 'bmb_customer_location'
 
+/** R228: เวลาที่พิกัดถูกจับล่าสุด (persist ลง storage ด้วย — เดิมมีแค่ใน state หายเมื่อรีโหลด) */
+export const CAPTURED_AT_KEY = 'bmb_customer_location_captured_at'
+
 function loadSaved(): CustomerLocation {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -101,9 +104,17 @@ function loadSaved(): CustomerLocation {
   return emptyLocation()
 }
 
+function loadCapturedAt(): number | null {
+  try {
+    const raw = localStorage.getItem(CAPTURED_AT_KEY)
+    const n = raw ? Number(raw) : NaN
+    return Number.isFinite(n) && n > 0 ? n : null
+  } catch { return null }
+}
+
 export const useLocationStore = create<LocationState>((set, get) => ({
   location: loadSaved(),
-  lastUpdatedAt: null,
+  lastUpdatedAt: loadCapturedAt(),
 
   setLocation: (loc) => {
     const prev = get().location
@@ -119,14 +130,16 @@ export const useLocationStore = create<LocationState>((set, get) => ({
       // (a 'saved' re-save keeps the previous provenance).
       provenance: loc.source === 'saved' ? (prev.provenance ?? prev.source) : loc.source,
     }
+    const now = Date.now()
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      localStorage.setItem(CAPTURED_AT_KEY, String(now))
     } catch { /* storage unavailable */ }
-    set({ location: next, lastUpdatedAt: Date.now() })
+    set({ location: next, lastUpdatedAt: now })
   },
 
   clearLocation: () => {
-    try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+    try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(CAPTURED_AT_KEY) } catch { /* ignore */ }
     set({ location: emptyLocation(), lastUpdatedAt: null })
   },
 }))

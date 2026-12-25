@@ -252,12 +252,14 @@ it('separates unavailable items (ห้ามบอกว่าสั่งไ�
 // R213 — บล็อกค่าส่ง (DELIVERY SERVICE / DELIVERY QUOTE)
 // ============================================
 describe('R213 — DELIVERY SERVICE block in web chat context', () => {
-  it('บล็อก DELIVERY SERVICE ต่อท้าย STORE SETTINGS ด้วยตารางโซนจริงจาก DB', async () => {
+  it('บล็อก DELIVERY SERVICE อยู่หน้าสุด (R228) ด้วยตารางโซนจริงจาก DB', async () => {
     const text = await getDbContextPrompt(true)
     expect(queries).toContain('delivery_zones')
     const blockStart = text.indexOf('DELIVERY SERVICE')
     const settingsStart = text.indexOf('STORE SETTINGS')
-    expect(blockStart).toBeGreaterThan(settingsStart) // ต่อท้ายบล็อก STORE SETTINGS
+    // R228: เดิมอยู่ท้าย STORE SETTINGS แล้วโดน slice ตัดหางเมื่อ context ยาว → ย้ายไปหน้าสุด
+    expect(blockStart).toBeGreaterThan(-1)
+    expect(blockStart).toBeLessThan(settingsStart)
     expect(text).toContain('DELIVERY SERVICE (โซนค่าส่งจริงจากแอดมิน):')
     expect(text).toContain('0–3.5 กม.: 25฿ (ในเมือง (ไรเดอร์ร้าน))')
     expect(text).toContain('3.5–10 กม.: 45฿ (ไกล (ร้านเรียกไรเดอร์ให้))')

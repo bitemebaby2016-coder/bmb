@@ -502,10 +502,13 @@ export async function getDbContextPrompt(
   }
   if (!entry.ok) return ''
 
-  // --- R213: บล็อกค่าส่ง (ต่อท้าย STORE SETTINGS) — ตารางโซน + quote ตามระยะ (ถ้ามี) ---
+  // --- R228: บล็อกค่าส่ง/QUOTE ต้องอยู่หน้าสุดของข้อความที่ส่งให้โมเดล
+  // (เดิมอยู่ท้ายสุดแล้วโดน slice(0, 4500) ตัดหางเมื่อ context ยาว → AI เห็นว่าไม่มี QUOTE
+  //  แล้วตอบ "ยังไม่เห็นพิกัด" วนลูปทั้งที่ GPS สำเร็จแล้ว) ---
   const d = opts?.distanceKm ?? null
   const validDistance = typeof d === 'number' && Number.isFinite(d) && d >= 0 && entry.zones !== null
-  let text = entry.text + '\n' + buildDeliveryZonesLines(entry.zones, validDistance ? (d as number) : null).join('\n')
+  const deliveryBlock = buildDeliveryZonesLines(entry.zones, validDistance ? (d as number) : null).join('\n')
+  let text = deliveryBlock + '\n' + entry.text
 
   text +=
     '\n\nห้ามมโน: ตอบจากข้อมูลใน context นี้เท่านั้น ' +

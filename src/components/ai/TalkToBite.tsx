@@ -38,6 +38,9 @@ import { buildSocialHandoffContext, readSocialHandoffTimeline } from '@/lib/soci
 // (a) ปุ่มแชร์พิกัด GPS ในแชท → locationStore (checkout ใช้ต่ออัตโนมัติ) → AI ตอบด้วย
 //     DELIVERY QUOTE (R213) (b) พิมพ์ชื่อสถานที่ → geocode แปลงเป็นพิกัดก่อนส่ง AI
 import { useLocationStore, isTrustedSource } from '@/store/locationStore'
+// R228 (ขั้น 1-2, Owner 2026-12-25): พิกัดสดทุกครั้ง + จำหลายที่เลือกใช้ได้ + ตอบระยะจากโค้ด
+import { rememberPlace, loadSavedPlaces, removeSavedPlace, type SavedPlace } from '@/store/locationBook'
+import { answerDeliveryForPoint } from '@/lib/locationQuote'
 import { geocodeAddress } from '@/lib/googleMaps'
 import { extractPlaceQuery, extractMapUrls, parseMapCoordsFromUrl, parseBareCoordsFromText } from '../../../supabase/functions/_shared/geocodePlace.ts'
 // R96 Phase 2 (fix 2026-11-15): ประวัติคุยข้ามช่องทาง "จาก server" — เครื่องใหม่/แท็บใหม่
@@ -182,6 +185,8 @@ export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landing
   const [voiceReply, setVoiceReply] = useState(true)
   const [greeting, setGreeting] = useState('')
   const [favoriteCats, setFavoriteCats] = useState<string[]>([])
+  // R228: รายการที่จำ (หลายที่ในเครื่องเดียวกัน) — เลือกใช้ครั้งต่อไปได้ ไม่ลบจุดอื่น
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>(() => loadSavedPlaces())
   const [quickOpen, setQuickOpen] = useState(false)
   const micSupported = isSpeechRecognitionSupported()
   const ttsSupported = isSpeechSynthesisSupported()
@@ -837,6 +842,12 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
   /** R216: ลูกค้ากด "📍 แชร์ตำแหน่งปัจจุบันของฉัน" — ขอพิกัด GPS ในหน้าแชทโดยตรง
    *  (ไม่บังคับไป /checkout ไม่ต้องมีตะกร้า) → เซฟลง locationStore (trusted 'gps' —
    *  checkout ดึงค่านี้ใช้ต่ออัตโนมัติ) → ส่งข้อความให้ Bite เช็คค่าส่งตามพิกัดทันที */
+  // R228: ตอบระยะ/ค่าส่งจากโค้ดทันทีที่ได้พิกัด trusted (ไม่ฝาก LLM — ตัดวงวน "ยังไม่เห็นพิกัด")
+  async function answerFreshPoint(lat: number, lng: number, label: string): Promise<void> {
+    const text = await answerDeliveryForPoint({ latitude: lat, longitude: lng, addressDetail: label }, useLocationStore.getState().lastUpdatedAt)
+    pushAssistant(text)
+  }
+
   function handleShareGps(): void {
     if (!('geolocation' in navigator)) {
       pushAssistant('เบราว์เซอร์นี้ขอตำแหน่งไม่ได้ครับ — พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ก็ได้นะครับ')
@@ -857,13 +868,16 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           addressDetail: 'พิกัด GPS ปัจจุบันของฉัน',
           source: 'gps',
         })
-        void sendText('📍 เช็คค่าส่งจากพิกัดที่แชร์ไปให้หน่อยครับ')
+        // R228: จำจุดนี้ไว้ในรายการที่จำ (เลือกใช้ครั้งต่อไปได้ โดยไม่ลบจุดอื่น)
+        rememberPlace(useLocationStore.getState().location)
+        setSavedPlaces(loadSavedPlaces())
+        void answerFreshPoint(lat, lng, 'พิกัด GPS ปัจจุบัน')
       },
       () => {
         // R222 ข้อ 2: ปฏิเสธ GPS ใน In-App Browser = ชี้ทางที่กดได้จริงในแชทนี้ (ปุ่มอยู่ถาวรด้านล่าง)
         pushAssistant('ดึงตำแหน่งไม่สำเร็จครับ (สิทธิ์ถูกปิด/ใช้ใน In-App Browser) — กดปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ด้านล่างอีกครั้งหลังอนุญาตสิทธิ์ในเบราว์เซอร์ภายนอก หรือพิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ก็ได้ครับ')
       },
-      { timeout: 10000, maximumAge: 60000 },
+      { timeout: 10000, maximumAge: 0, enableHighAccuracy: true },
     )
   }
 
@@ -890,7 +904,10 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
         addressDetail: `หมุด Google Maps (${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)})`,
         source: 'manual',
       })
-      pushAssistant('📍 รับพิกัดจากพินที่คุณส่งไว้ในแชทก่อนหน้าแล้วครับ — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ')
+      rememberPlace(useLocationStore.getState().location)
+      setSavedPlaces(loadSavedPlaces())
+      pushAssistant('📍 รับพิกัดจากพินที่คุณส่งไว้ในแชทก่อนหน้าแล้วครับ')
+      void answerFreshPoint(c.latitude, c.longitude, 'พินจากแชทก่อนหน้า')
       return
     }
   }
@@ -909,14 +926,17 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
         addressDetail: `หมุด Google Maps (${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)})`,
         source: 'manual',
       })
-      pushAssistant(`📍 รับพิกัดจากลิงก์ Google Maps แล้วครับ (${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}) — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ`)
+      rememberPlace(useLocationStore.getState().location)
+      setSavedPlaces(loadSavedPlaces())
+      pushAssistant(`📍 รับพิกัดจากลิงก์ Google Maps แล้วครับ (${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)})`)
+      void answerFreshPoint(c.latitude, c.longitude, 'หมุด Google Maps')
       return
     }
     if (mapUrls.length > 0) {
       pushAssistant('ลิงก์ Google Maps แบบย่ออ่านพิกัดตรง ๆ จากเบราว์เซอร์ไม่ได้ครับ — กดปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ด้านล่าง หรือเปิดลิงก์แล้วคัดลอก URL เต็มจากแถบที่อยู่มาวางให้ผม ก็เช็คค่าส่งให้ได้เลยครับ')
       return
     }
-    if (hasTrustedPointNow()) return
+    // R228: พิมพ์ชื่อที่ใหม่ = ทับพิกัดเดิมเสมอ (เลิก "ล็อกตาย" เดิมที่ return ทิ้งเมื่อมีพิกัด trusted)
     if (!DELIVERY_INTENT_RE.test(text)) return
     const placeQuery = extractPlaceQuery(text)
     if (placeQuery) {
@@ -932,7 +952,10 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           addressDetail: g.formattedAddress,
           source: 'manual',
         })
-        pushAssistant(`📍 รับที่อยู่แล้วครับ: ${g.formattedAddress} — เช็คค่าส่งจากพิกัดนี้ให้เดี๋ยวนี้ครับ`)
+        rememberPlace(useLocationStore.getState().location)
+        setSavedPlaces(loadSavedPlaces())
+        pushAssistant(`📍 รับที่อยู่แล้วครับ: ${g.formattedAddress}`)
+        void answerFreshPoint(g.lat, g.lng, g.formattedAddress)
       } catch {
         await maybeRestorePinFromTimeline()
         /* geocode ล้ม = ส่งข้อความเดิมให้ AI ต่อ (AI ขอพิกัดเพิ่มตามกฎ) */
@@ -1489,6 +1512,38 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
           </button>
         ))}
       </div>
+
+      {/* R228: ที่จำไว้หลายที่ (เครื่องเดียวกัน) — แตะเพื่อใช้จุดนั้นทันที ไม่ลบจุดอื่น */}
+      {savedPlaces.length > 0 && (
+        <div className="flex gap-2 px-4 pb-2 overflow-x-auto no-scrollbar shrink-0" data-testid="ttb-saved-places">
+          <span className="text-xs self-center shrink-0 opacity-70">ที่จำไว้:</span>
+          {savedPlaces.map((p) => (
+            <span key={p.id} className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid={`ttb-saved-place-${p.id}`}
+                className="ttb-chip shrink-0"
+                onClick={() => {
+                  useLocationStore.getState().setLocation({ latitude: p.latitude, longitude: p.longitude, addressDetail: p.addressDetail, source: p.source })
+                  pushAssistant(`📍 ใช้ที่จำไว้: ${p.addressDetail || `${p.latitude.toFixed(4)}, ${p.longitude.toFixed(4)}`} ครับ`)
+                  void answerFreshPoint(p.latitude, p.longitude, p.addressDetail)
+                }}
+              >
+                📍 {p.addressDetail ? p.addressDetail.slice(0, 28) : `${p.latitude.toFixed(3)},${p.longitude.toFixed(3)}`}
+              </button>
+              <button
+                type="button"
+                aria-label="ลบที่จำนี้"
+                data-testid={`ttb-saved-place-del-${p.id}`}
+                className="shrink-0 opacity-60 hover:opacity-100 px-1"
+                onClick={() => setSavedPlaces(removeSavedPlace(p.id))}
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Input + voice — R149: unified bar (ไมค์ + input + ส่ง อยู่ชุดเดียว ไม่ต้องสลับโหมด) */}
       <div className="border-t border-brand-border bg-white shrink-0">

@@ -167,6 +167,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (!pageId) {
         note = 'page_unknown'
       } else {
+        // R228: เขียนพิกัดที่ยืนยันกลับเข้าเธรด (แถวปิดงาน SUCCEEDED — worker จะข้ามเพราะ claim เฉพาะ RECEIVED)
+        // รูปแบบ "(พิกัดจาก Messenger: lat,long)" คือรูปแบบที่ resolveMapPointFromText/parseBareCoordsFromText อ่านได้อยู่แล้ว
+        // → รอบหน้าถาม Messenger = ใช้พิกัดใหม่ ไม่ใช่พินเก่า 1.9 กม.
+        await rest('POST', '/rest/v1/social_events', {
+          event_id: 'loc-confirm-' + encodeURIComponent(token).slice(0, 60) + '-' + Date.now(),
+          platform: (row.channel || 'messenger').toUpperCase(),
+          page_id: pageId,
+          event_type: 'message',
+          sender_id: row.external_id,
+          content: `(พิกัดจาก Messenger: ${lat},${lng})`,
+          status: 'SUCCEEDED',
+          tenant_id: 'tenant-bmb-001',
+        })
         const sent = await sendMessengerText(pageId, row.external_id, customerText)
         messengerSent = sent.ok
         note = sent.ok ? 'sent' : (sent.reason || 'send_failed')

@@ -192,10 +192,22 @@ describe('R216 · Talk to Bite (เว็บ) — ปุ่ม GPS ในแช�
     expect(ttbSrc).not.toContain('...(!hasTrustedPointNow()')
   })
 
-  it('TalkToBite: handleShareGps — getCurrentPosition → locationStore (gps) → ส่งเช็คค่าส่งเลย', () => {
+  it('TalkToBite: handleShareGps — getCurrentPosition → locationStore (gps) → ตอบระยะจากโค้ดทันที (R228 ไม่ฝาก LLM)', () => {
     expect(ttbSrc).toContain('getCurrentPosition')
     expect(ttbSrc).toMatch(/source: 'gps'/)
-    expect(ttbSrc).toContain('เช็คค่าส่งจากพิกัดที่แชร์ไปให้หน่อยครับ')
+    // R228: เลิกส่งข้อความปลอมให้ LLM ตอบระยะ (ต้นเหตุวนลูป "ยังไม่เห็นพิกัด")
+    expect(ttbSrc).not.toContain('เช็คค่าส่งจากพิกัดที่แชร์ไปให้หน่อยครับ')
+    expect(ttbSrc).toContain('answerFreshPoint')
+    expect(ttbSrc).toContain('answerDeliveryForPoint')
+    // R228: GPS สดใหม่ทุกครั้ง + จำจุดลงรายการที่จำ
+    expect(ttbSrc).toContain('maximumAge: 0')
+    expect(ttbSrc).toContain('enableHighAccuracy: true')
+    expect(ttbSrc).toContain('rememberPlace(useLocationStore.getState().location)')
+  })
+
+  it('TalkToBite: พิมพ์ชื่อสถานที่ → geocode ทับพิกัดเดิมเสมอ (R228 เลิก early-return ล็อกตาย)', () => {
+    expect(ttbSrc).not.toContain('if (hasTrustedPointNow()) return')
+    expect(ttbSrc).toContain('maybeGeocodeDeliveryPlace')
   })
 
   it('TalkToBite: พิมพ์ชื่อสถานที่ → geocode แปลงเป็นพิกัดก่อนส่ง AI (manual = trusted)', () => {
