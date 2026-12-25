@@ -35,6 +35,15 @@ vi.mock('@/lib/stickerPng', () => ({
 }))
 vi.mock('@/lib/printService', () => ({
   fetchCustomerChatNotes: vi.fn(async () => ''),
+  // R229: stickerQueue อ่าน isPosStickerOrder จาก printService — mock fallback ไม่ใช่ POS
+  isPosStickerOrder: (o: { source_channel?: string | null }) => String(o?.source_channel ?? '').trim().toUpperCase() === 'POS',
+}))
+vi.mock('@/lib/stickerPos50x30', () => ({
+  renderPosStickerPngPages: vi.fn(async (o: { order_number: string }) => ['pngpos:' + o.order_number]),
+  planPosStickerLayout: () => ({ pages: 1, rows: ['x'], noticeRows: 1, hasQr: true }),
+  describePosStickerPlan: () => 'POS50x30 (mock)',
+  POS_PX_W: 591,
+  POS_PX_H: 354,
 }))
 
 import { printStickerRoll } from '@/lib/stickerQueue'

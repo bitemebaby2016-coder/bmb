@@ -288,14 +288,18 @@ function buildStickerPageOps(
   ops.push({ kind: 'text', x: M, y, text: 'Add :', size: 20, weight: 700 })
   ops.push({ kind: 'text', x: M + 74, y, text: f.add, size: 20 })
   y += ROW
-  // เส้นคั่น 3 — R73: กลางช่องว่างก่อน [ TOTAL NET ] (size 20)
+  // เส้นคั่น 3 — R73: กลางช่องว่างก่อน TOTAL NET + ค่าส่ง (R229)
+  //   R229 (ช่องไฟสวยเท่าเดิม): DELIVERY FEE = ค่าทางขวาบรรทัดเดียวกับ [ TOTAL NET ]
+  //   (label ขวา "[ DELIVERY FEE ] : ค่า" ชิดขวา · TOTAL ซ้าย) — ไม่เพิ่มแถว → โควตาใบเดียวไม่หด
   //   (เดิม y−15 = ตกลงกลางตัวอักษรแถวถัดไป = ทับคำว่า total)
   ops.push({ kind: 'line', x1: M, y1: y - 20 - 2, x2: W - M, y2: y - 20 - 2, w: 2 })
+  // R229: ค่าขนส่งจริงทางขวาแถว TOTAL NET (เข้าโปรส่งฟรี = FREE · รับที่ร้าน = 0.00 THB)
+  ops.push({ kind: 'text', x: W - M, y, text: `[ DELIVERY FEE ] : ${f.deliveryFee}`, size: 20, weight: 700, align: 'right' })
   // [ TOTAL NET ] : … THB
   ops.push({ kind: 'text', x: M, y, text: '[ TOTAL NET ] :', size: 20, weight: 700 })
   ops.push({ kind: 'text', x: M + 200, y, text: `${f.totalNet} THB`, size: 20 })
   y += ROW
-  // [PAID] : ○ B/T  ○ QR PROMPTPAY  ○ COD — R59: ใหญ่สุดที่พอดี = 20 (วัด: 421.5/440 ✓)
+  // [PAID] : ○ B/T  ○ PROMPT PAY  ○ CASH (R229 ปรับป้าย) — R59: ใหญ่สุดที่พอดี = 20 (วัด: 421.5/440 ✓)
   const paidTxt = `[PAID] : ${STICKER_PAID_OPTIONS.map((p) => `${mark(f.paid === p.key)} ${p.label}`).join('   ')}`
   ops.push({ kind: 'text', x: M, y, text: paidTxt, size: 20, weight: 700 })
 
@@ -379,7 +383,9 @@ function olCapacities(
   const firstOlY = M + 90 + ROW * 5 // Date·Mode·Service·Shift·ORDER ID = 5 แถวก่อน ORDER LIST
   const contOlY = M + 26 + rowPx // R187 ดวงต่อ: บรรทัดหัวไร้โลโก้ (M+26) → ORDER LIST แถวถัดไป
   const noticeSpan = ROW * Math.max(1, noticeRows)
-  const bottomSpan = ROW * 4 // NOTICE จบ → sec(0) Attn(+30) Add(+60) TOTAL(+90) [PAID](+120)
+  // R229: DELIVERY FEE เป็นค่าทางขวาแถวเดียวกับเส้นคั่น (ไม่เพิ่มแถว) → bottomSpan เท่าเดิมเป๊ะ
+  //   (NOTICE จบ → sec(0) Attn(+30) Add(+60) FEE/TOTAL(+90) [PAID](+120)) — โควตาใบเดียว R193–R196 ไม่หด
+  const bottomSpan = ROW * 4
   const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / rowPx))
   const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / rowPx))
   // ดวงไม่มีส่วนท้าย: แถวสุดท้าย + แถวเครื่องหมาย "(มีต่อดวงหน้า)" ต้องจบเหนือขอบล่าง (เผื่อใต้ baseline 24px)

@@ -25,6 +25,13 @@ export interface PosOrderInput {
   scheduled_date?: string
   branch_id?: string
   client_submit_key?: string
+  // R229: ส่งที่บ้าน (POS) — ที่อยู่+พิกัดปลายทาง ส่งเข้า create_order_with_items_i ชุดเดียวกับเว็บ
+  // ค่าส่ง server คิดจากโซนศูนย์ขนส่งเสมอ (client ห้ามส่งราคา)
+  delivery_address?: string
+  delivery_method?: string
+  dropoff_latitude?: number
+  dropoff_longitude?: number
+  distance_km?: number
 }
 
 export interface PosOrderResult extends OrderResult {
@@ -62,7 +69,12 @@ export async function createPosOrder(input: PosOrderInput): Promise<PosOrderResu
   const orderInput: OrderInput = {
     items: input.items,
     delivery_round_id: input.delivery_round_id,
-    delivery_method: 'self_delivery',
+    // R229: ไทร์จากระยะจริง (deliveryTiers ใน POS) — ไรเดอร์ร้าน=self_delivery · เกินรัศมี=third_party_rider
+    delivery_method: input.delivery_method ?? 'self_delivery',
+    delivery_address: input.delivery_address ?? '',
+    dropoff_latitude: input.dropoff_latitude,
+    dropoff_longitude: input.dropoff_longitude,
+    distance_km: input.distance_km,
     customer_name: input.customer_name,
     customer_phone: input.customer_phone ?? '',
     payment_method: input.payment_method,
@@ -84,7 +96,9 @@ export async function createPosOrder(input: PosOrderInput): Promise<PosOrderResu
 export const POS_SERVICE_TYPES_KEY = 'pos_service_types'
 export const POS_SERVICE_META = {
   dine_in: { label: 'ทานที่ร้าน', emoji: '🍽️' },
-  takeaway: { label: 'สั่งกลับบ้าน', emoji: '🥡' },
+  // R229 (Owner): "สั่งกลับบ้าน" → "ส่งที่บ้าน" — หมวดนี้ผูกศูนย์ขนส่งจริง (ไรเดอร์ร้าน/ร้านเรียกไรเดอร์ให้)
+  // key เดิม takeaway คงไว้ (flags/ออเดอร์เก่าไม่พัง) · emoji เปลี่ยนเป็นรถส่ง
+  takeaway: { label: 'ส่งที่บ้าน', emoji: '🛵' },
   pickup: { label: 'รับที่ร้าน', emoji: '🛍️' },
 } as const
 export type PosServiceType = keyof typeof POS_SERVICE_META

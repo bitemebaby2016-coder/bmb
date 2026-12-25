@@ -64,10 +64,12 @@ describe('R86 source gates — COD switch 3 จุด + หน้าต่าง
     expect(checkoutSrc).toContain('data-testid="pay-cod"')
     expect(checkoutSrc).toContain('setCodEnabled(isCodEnabled(s))')
   })
-  it('AdminPos: option COD อยู่หลัง gate + เดิกค่าออกจาก COD เมื่อซ่อน', () => {
-    expect(adminPosSrc).toContain('{codEnabled && <option value="cash_on_delivery">')
+  it('AdminPos: เงินสดหน้าเคาน์เตอร์หลัง gate หมวด (R229 D2) · ส่งบ้าน COD ยังผูกสวิตช์ร้าน · อ่านสวิตช์จริง', () => {
+    expect(adminPosSrc).toContain('(!isTakeaway || codEnabled)')
     expect(adminPosSrc).toContain('setCodEnabled(isCodEnabled(bset))')
-    expect(adminPosSrc).toContain("if (!codEnabled && paymentMethod === 'cash_on_delivery') setPaymentMethod('promptpay_qr')")
+    expect(adminPosSrc).toContain('เงินสดปลายทาง (COD — เก็บตอนส่งสำเร็จ)')
+    // R229: เลิกดีดค่าเงินสดกลับ PromptPay ทิ้ง (D2 เงินสดเคาน์เตอร์โชว์เสมอ)
+    expect(adminPosSrc).not.toContain("if (!codEnabled && paymentMethod === 'cash_on_delivery') setPaymentMethod('promptpay_qr')")
   })
   it('AdminSettings: มีสวิตช์ COD เปิด/ปิด + คีย์อยู่ใน TYPED_FORM_KEYS (กัน generic editor ทับ)', () => {
     expect(adminSettingsSrc).toContain('data-testid="cod-switch"')

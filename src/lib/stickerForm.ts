@@ -12,7 +12,7 @@
 //   Date : …  TIME : … · ○ Pre-Order ○ Same Day · ○ ทานที่ร้าน ○ สั่งกลับบ้าน ○ รับที่ร้าน
 //   ORDER ID : … · ORDER LIST : … (ต่อ ": …" ได้ 3 บรรทัดใต้ป้าย — R66) · NOTICE : …
 //   [ DELIVERY / CUSTOMER ] · Attn : ชื่อ (โทร) · Add : ที่อยู่
-//   [ TOTAL NET ] : … THB · [PAID] : ○ B/T ○ QR PROMPTPAY ○ COD
+//   [ DELIVERY FEE ] : … (R229 เหนือ TOTAL NET) · [ TOTAL NET ] : … THB · [PAID] : ○ B/T ○ PROMPT PAY ○ CASH
 //   QR + SCAN FOR MORE + Thank You for love !
 //
 // กติกา Owner (2026-11-02): "รายละเอียดพิมใส่ด้านหลังเครื่องหมาย : แทนในตัวอย่าง"
@@ -38,17 +38,23 @@ import type { PrintOrderData } from './printService'
 /** ป้ายชนิดบริการ 3 หมวด — ต้องตรงกับ POS_SERVICE_META (test จับ drift) */
 export const STICKER_SERVICE_LABELS = {
   dine_in: 'ทานที่ร้าน',
-  takeaway: 'สั่งกลับบ้าน',
+  // R229 (Owner): "สั่งกลับบ้าน" → "ส่งที่บ้าน" (ผูกศูนย์ขนส่งจริง) — key เดิม takeaway คงไว้
+  takeaway: 'ส่งที่บ้าน',
   pickup: 'รับที่ร้าน',
 } as const
+/** R229: ป้ายเก่าบนออเดอร์ POS เดิม (ก่อนเปลี่ยนชื่อ) — ยังต้องติ๊กถูกตอนพิมพ์ซ้ำ */
+export const STICKER_SERVICE_LEGACY_LABELS: Partial<Record<StickerServiceKey, string>> = {
+  takeaway: 'สั่งกลับบ้าน',
+}
 export type StickerServiceKey = keyof typeof STICKER_SERVICE_LABELS
 export const STICKER_SERVICE_KEYS: readonly StickerServiceKey[] = ['dine_in', 'takeaway', 'pickup']
 
-/** ช่อง [PAID] 3 ตัวเลือกตามแบบ Owner: ○ B/T  ○ QR PROMPTPAY  ○ COD — แสดงครบทุกใบเสมอ */
+/** ช่อง [PAID] 3 ตัวเลือกตามแบบ Owner (R229 ปรับป้าย): ○ B/T  ○ PROMPT PAY  ○ CASH — แสดงครบทุกใบเสมอ
+ *  (เดิม "QR PROMPTPAY" → "PROMPT PAY" · "COD" → "CASH" — คีย์ภายในคงเดิมกันออเดอร์เก่าพัง) */
 export const STICKER_PAID_OPTIONS = [
   { key: 'bank_transfer', label: 'B/T' },
-  { key: 'promptpay_qr', label: 'QR PROMPTPAY' },
-  { key: 'cash_on_delivery', label: 'COD' },
+  { key: 'promptpay_qr', label: 'PROMPT PAY' },
+  { key: 'cash_on_delivery', label: 'CASH' },
 ] as const
 export type StickerPaidKey = (typeof STICKER_PAID_OPTIONS)[number]['key']
 
@@ -65,6 +71,7 @@ export const STICKER_SHIFT_KEYS: readonly StickerShiftKey[] = ['morning', 'midda
  * payment_method จริง (enum DB: promptpay_qr | credit_card | cash_on_delivery · TS type มี bank_transfer)
  * → ช่องในแบบฟอร์ม · Owner: "ต้องใส่ข้อมูลให้ครบทุกอัน" ⇒ ทุกค่าต้องมีช่อง = ใบเสร็จติ๊กครบเสมอ
  *  credit_card → B/T (ช่องเดียวที่เหลือของแบบ · ถ้า Owner อยากให้ไปช่องอื่น = แก้บรรทัดนี้ที่เดียว)
+ *  R229: ป้ายช่องเงินสด = CASH (คีย์ cash_on_delivery เดิม · ค่า 'cash' ที่อาจมาก็ติ๊กช่องเดียวกัน)
  */
 const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
   bank_transfer: 'bank_transfer',
@@ -72,6 +79,29 @@ const PAID_METHOD_TO_OPTION: Record<string, StickerPaidKey> = {
   promptpay_qr: 'promptpay_qr',
   cash_on_delivery: 'cash_on_delivery',
   cod: 'cash_on_delivery',
+  // R229: ป้ายใหม่บนใบ = CASH (ค่า DB เดิม cash_on_delivery ติ๊กช่อง CASH — ดู STICKER_PAID_OPTIONS)
+  cash: 'cash_on_delivery',
+}
+
+/**
+ * R229 (Owner): บรรทัด [ DELIVERY FEE ] เหนือ [ TOTAL NET ]
+ * - delivery_fee > 0 → ตัวเลขจริง 2 ตำแหน่ง + " THB"
+ * - delivery_fee = 0 + เป็นออเดอร์ส่งบ้าน (ไม่ใช่รับที่ร้าน) → "FREE" (เข้าโปรส่งฟรี/waiver —
+ *   ใบไม่มีค่าส่งตั้งแต่ต้นเฉพาะเมื่อโปรตัดเป็น 0; รับที่ร้านเป็น 0 โดยโครงสร้าง ไม่ใช่โปร)
+ * - delivery_fee = 0 + รับที่ร้าน/ไม่มีข้อมูลช่องทาง → "0.00 THB" ตามจริง
+ * pure — ทั้ง PNG และ HTML อ่านชุดเดียวกันจาก stickerFormFields
+ */
+export function formatStickerDeliveryFee(o: PrintOrderData): { text: string; freePromo: boolean } {
+  const fee = Number(o.delivery_fee ?? 0)
+  const hasFee = Number.isFinite(fee) && fee > 0
+  if (hasFee) {
+    return { text: `${fee.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} THB`, freePromo: false }
+  }
+  const service = detectStickerService(o)
+  const dm = (o.delivery_method || '').trim()
+  const isHomeDelivery = service === 'takeaway' || (dm !== '' && dm !== 'pickup')
+  if (isHomeDelivery) return { text: 'FREE', freePromo: true }
+  return { text: '0.00 THB', freePromo: false }
 }
 
 /**
@@ -127,6 +157,10 @@ export interface StickerFormFields {
   /** "ชื่อลูกค้า (0812345678)" */
   attn: string
   add: string
+  /** R229: ค่าจัดส่งจริงจากออเดอร์ — ">0 = ตัวเลข · 0+ส่งบ้าน = FREE (เข้าโปร) · 0+รับที่ร้าน = 0.00" */
+  deliveryFee: string
+  /** R229: ค่าส่งเป็น 0 เพราะโปรส่งฟรี (waiver) หรือไม่ — ใช้พิมพ์ FREE ให้ตรงกติกา */
+  deliveryFeeFreePromo: boolean
   /** ยอดสุทธิ 2 ตำแหน่ง (1,234.50) */
   totalNet: string
   /** วิธีชำระที่ตรงกับ 1 ใน 3 ช่อง — null = ไม่อยู่ในช่องแบบ (เช่น credit_card) */
@@ -326,7 +360,7 @@ export function splitNoticeLines(
  * หมวดบริการของออเดอร์ → ตำแหน่งที่ต้องติ๊ก ●
  *  1) หัว special_instructions ขึ้นต้นด้วยป้าย POS (POS แนบเอง เช่น "ทานที่ร้าน โต๊ะ 3")
  *  2) delivery_method = 'pickup' → รับที่ร้าน
- *  3) ช่องทางส่งอื่น (self_delivery/grab_rider/…) = อาหารออกจากหน้าร้าน → สั่งกลับบ้าน
+ *  3) ช่องทางส่งอื่น (self_delivery/grab_rider/…) = อาหารออกจากหน้าร้าน → ส่งที่บ้าน (takeaway)
  *  4) ไม่มีข้อมูล → null (ไม่ติ๊ก)
  */
 export function detectStickerService(o: PrintOrderData): StickerServiceKey | null {
@@ -334,6 +368,9 @@ export function detectStickerService(o: PrintOrderData): StickerServiceKey | nul
   if (head) {
     for (const k of STICKER_SERVICE_KEYS) {
       if (head.startsWith(STICKER_SERVICE_LABELS[k])) return k
+      // R229: ป้ายเก่า "สั่งกลับบ้าน" บนออเดอร์ POS เดิม = หมวดส่งที่บ้านตัวเดียวกัน
+      const legacy = STICKER_SERVICE_LEGACY_LABELS[k]
+      if (legacy && head.startsWith(legacy)) return k
     }
   }
   const dm = (o.delivery_method || '').trim()
@@ -441,6 +478,9 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
     noticeLines: splitNoticeLines(notice),
     attn: stripEmojiForPrint(name || phone ? `${name || '-'}${phone ? ` (${phone})` : ''}` : '-'),
     add: stripEmojiForPrint((o.delivery_address || '').trim() || '-'),
+    // R229: [ DELIVERY FEE ] เหนือ [ TOTAL NET ] — ค่าจริงจากออเดอร์ (FREE เฉพาะส่งบ้านที่เข้าโปร)
+    deliveryFee: formatStickerDeliveryFee(o).text,
+    deliveryFeeFreePromo: formatStickerDeliveryFee(o).freePromo,
     totalNet: Number.isFinite(total)
       ? total.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : '0.00',

@@ -8,6 +8,10 @@
 // * auto-print: print_jobs (128) — ใบเสร็จ/คิวครัว, ยืนยันพิมพ์จริงด้วยมือ
 // * กะเงินสด: open_shift / close_shift (129)
 // * pickup handover: ตรวจรหัส 6 หลัก + ปิดวงจร (127)
+// * R229 (Owner D1–D4 ก): รายการขายลบด้วย ✕ ได้ทันที · "ส่งที่บ้าน" ผูกศูนย์ขนส่งจริง
+//   (ค่าส่งจาก compute_delivery_fee/โซนร้าน · ไทร์ไรเดอร์ร้าน vs ร้านเรียกไรเดอร์ให้) ·
+//   เงินสดหน้าเคาน์เตอร์โชว์เสมอ · ส่งบ้าน+เงินสด = COD ปลายทาง (ไม่ปิดการขายที่ POS) ·
+//   จำลูกค้าด้วยเบอร์ (หนังสือที่จำฝั่ง server migration 262 — พิมพ์เบอร์แล้วเติมชื่อ/ที่ล่าสุดให้)
 // ============================================
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { showToast } from '@/components/ui/ToastContainer'
@@ -41,6 +45,16 @@ import { withinShopHours } from '@/lib/shopHoursLogic'
 import { getShiftCashSummary, type ShiftCashSummary } from '@/lib/posApi'
 import { getBusinessSettings } from '@/lib/bmbAdminApi_settings'
 import { isCodEnabled } from '@/lib/codToggle'
+// R229: ส่งที่บ้านผูกศูนย์ขนส่ง — ไทร์/ระยะจาก deliveryTiers · ค่าส่งจาก server (fetchServerDeliveryFee)
+// หนังสือที่จำด้วยเบอร์ (migration 262: customer_delivery_places) — degrade สวยถ้ายังไม่ apply
+import { DeliveryMapPicker } from '@/components/delivery/DeliveryMapPicker'
+import { fetchServerDeliveryFee } from '@/lib/deliveryFeeApi'
+import { classifyDeliveryTier, deliveryMethodForTier } from '@/lib/deliveryTiers'
+import { haversineDistanceKm } from '@/lib/deliveryRouter'
+import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { usePlatformConfigStore } from '@/config/platformConfig'
+import { normalizeReferralPhone } from '@/lib/referralClient'
+import { lookupDeliveryPlacesByPhone, recordDeliveryPlace, type DeliveryPlaceRow } from '@/lib/deliveryPlaceBook'
 
 interface PosProduct { id: string; name: string; price: number; is_available?: boolean }
 interface PosLine { product: PosProduct; quantity: number }
@@ -72,17 +86,21 @@ export function AdminPos() {
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'cash_on_delivery' | 'promptpay_qr' | 'credit_card'>('cash_on_delivery')
-  // R86 (Owner: "ซ่อนแบบ COD ไว้ ให้แอดมิน กดเปิดปิด COD ได้") — default = ซ่อน
+  // R229 D2(ก): เงินสดหน้าเคาน์เตอร์ (รับที่ร้าน/ทานที่ร้าน) โชว์เสมอ — สวิตช์ COD ของร้าน (R86)
+  // ยังคุมเฉพาะ "เงินสดปลายทาง" ตอนส่งที่บ้าน (D3) · default หน้าเคาน์เตอร์ = เงินสดเหมือนเดิม
   const [codEnabled, setCodEnabled] = useState(false)
-  // COD ถูกซ่อนอยู่ = ห้ามค้างค่าวิธีชำระที่เลือกไม่ได้ — ดีดกลับ PromptPay ทันที
-  useEffect(() => {
-    if (!codEnabled && paymentMethod === 'cash_on_delivery') setPaymentMethod('promptpay_qr')
-  }, [codEnabled, paymentMethod])
   const [notes, setNotes] = useState('')
   // R51: ชนิดบริการหน้าร้าน — default รับที่ร้าน (พฤติกรรมเดิม) · เปิด/ปิดแยกหมวดโดยแอดมิน
   const [serviceFlags, setServiceFlags] = useState<PosServiceFlags>(DEFAULT_POS_SERVICE_FLAGS)
   const [serviceType, setServiceType] = useState<PosServiceType>('pickup')
   const [seat, setSeat] = useState('')
+  // R229: ส่งที่บ้าน — ที่อยู่+พิกัดปลายทาง + ค่าส่งจาก server (ศูนย์ขนส่ง) + หนังสือที่จำด้วยเบอร์
+  const [homeAddress, setHomeAddress] = useState('')
+  const [homeLat, setHomeLat] = useState<number | null>(null)
+  const [homeLng, setHomeLng] = useState<number | null>(null)
+  const [homeFee, setHomeFee] = useState<number | null>(null)
+  const [homeFeeState, setHomeFeeState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
+  const [savedPlaces, setSavedPlaces] = useState<DeliveryPlaceRow[]>([])
   const [busy, setBusy] = useState(false)
   const [lastResult, setLastResult] = useState<{ order_number: string; pickup_code?: string | null; total_amount: number } | null>(null)
   const [pickupOrders, setPickupOrders] = useState<OrderForm[]>([])
@@ -107,6 +125,72 @@ export function AdminPos() {
     () => lines.reduce((s, l) => s + Number(l.product.price) * l.quantity, 0),
     [lines],
   )
+
+  // R229: ไทร์ส่งที่บ้านจากระยะจริง (ค่าจากศูนย์ขนส่ง delivery_policy ผ่าน platformConfig — ไม่ hardcode)
+  const deliveryCfg = usePlatformConfigStore((s) => s.config.delivery)
+  const isTakeaway = serviceType === 'takeaway'
+  const homeDistanceKm = useMemo(
+    () => (homeLat != null && homeLng != null
+      ? haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, homeLat, homeLng)
+      : null),
+    [homeLat, homeLng],
+  )
+  const homeTier = homeDistanceKm != null
+    ? classifyDeliveryTier(homeDistanceKm, deliveryCfg.biteDriveMaxDistanceKm, deliveryCfg.maxServiceKm)
+    : null
+  // ค่าส่งแสดงผล = จาก server เท่านั้น (null/error = ห้ามเดา — ปุ่มขายบล็อกจนกว่าค่าส่งพร้อมเมื่อส่งบ้าน)
+  const shownFee = isTakeaway ? homeFee : 0
+  const grandTotal = total + (shownFee ?? 0)
+
+  // R229: พิกัดเปลี่ยน → ขอค่าส่งจาก compute_delivery_fee (โซนร้าน + waiver ส่งฟรี 2 ชั้น) ทันที
+  useEffect(() => {
+    if (!isTakeaway || homeLat == null || homeLng == null || homeDistanceKm == null) {
+      setHomeFee(null); setHomeFeeState('idle'); return
+    }
+    if (homeTier === 'pickup_only') { setHomeFee(null); setHomeFeeState('error'); return }
+    let alive = true
+    setHomeFeeState('loading')
+    void fetchServerDeliveryFee({
+      dropoffLatitude: homeLat,
+      dropoffLongitude: homeLng,
+      deliveryMethod: deliveryMethodForTier(homeTier ?? 'own') ?? 'self_delivery',
+      itemsCount: lines.reduce((s, l) => s + l.quantity, 0) || 1,
+      distanceKm: homeDistanceKm,
+      subtotal: total,
+    }).then((q) => {
+      if (!alive) return
+      if (q.delivery_fee != null) { setHomeFee(q.delivery_fee); setHomeFeeState('ok') }
+      else { setHomeFee(null); setHomeFeeState('error') }
+    })
+    return () => { alive = false }
+    // lines/total เปลี่ยน = ขอใหม่ (waiver ส่งฟรีขึ้นกับยอดตะกร้า)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTakeaway, homeLat, homeLng, homeDistanceKm, homeTier, deliveryCfg.biteDriveMaxDistanceKm, deliveryCfg.maxServiceKm, total])
+
+  // R229: พิมพ์เบอร์ครบ → เติมชื่อ/ที่จำล่าสุดอัตโนมัติ (เบอร์เดียวกัน = คนเดียวกัน ทุกช่องทาง)
+  // หนังสือยังไม่ apply (262) = lookup คืน [] เงียบ ๆ ไม่บล็อกการขาย
+  useEffect(() => {
+    const phone = normalizeReferralPhone(customerPhone)
+    if (phone.length < 9) { setSavedPlaces([]); return }
+    let alive = true
+    void lookupDeliveryPlacesByPhone(phone).then((rows) => {
+      if (!alive) return
+      setSavedPlaces(rows)
+      const latest = rows[0]
+      if (latest) {
+        if (!customerName.trim() && latest.customer_name) setCustomerName(latest.customer_name)
+        if (isTakeaway) {
+          if (!homeAddress.trim() && latest.address_text) setHomeAddress(latest.address_text)
+          if (latest.latitude != null && latest.longitude != null && homeLat == null) {
+            setHomeLat(latest.latitude); setHomeLng(latest.longitude)
+          }
+        }
+      }
+    })
+    return () => { alive = false }
+    // เติมเฉพาะตอนเบอร์เปลี่ยน — ไม่ทับสิ่งที่แอดมินพิมพ์เองระหว่างขาย
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerPhone])
 
   const refresh = useCallback(async () => {
     const [prods, pickups, sh, svc, bset] = await Promise.all([
@@ -186,12 +270,30 @@ export function AdminPos() {
       : prev.map((l) => (l.product.id === productId ? { ...l, quantity: qty } : l))))
   }
 
+  // R229 (Owner): กากบาทลบรายการที่จิ้มไปแล้วออกทันที (ไม่ต้องพิมพ์ 0) + ปุ่ม −/+ ข้างจำนวน
+  function removeLine(productId: string) {
+    setLines((prev) => prev.filter((l) => l.product.id !== productId))
+  }
+  function clearLines() {
+    setLines([])
+  }
+
   async function handleSubmit() {
     if (lines.length === 0) { showToast('ยังไม่มีสินค้าในรายการ', 'error'); return }
     if (!roundId) { showToast('กรุณาเลือกรอบ/ช่วงเวลารับ', 'error'); return }
     if (!customerName.trim()) { showToast('กรุณากรอกชื่อลูกค้า', 'error'); return }
-    if (!shift) { showToast('กรุณาเปิดกะก่อนขาย (เงินสด)', 'warning'); return }
+    // R229: ต้องเปิดกะเฉพาะขายเก็บเงินสดทันที — ส่งบ้านแบบ COD ปลายทาง (D3) ไม่ต้องเปิดกะก่อน
+    const isCounterCash = paymentMethod === 'cash_on_delivery' && !isTakeaway
+    if (isCounterCash && !shift) { showToast('กรุณาเปิดกะก่อนขาย (เงินสด)', 'warning'); return }
     if (!serviceFlags[serviceType]) { showToast('หมวดบริการนี้ถูกปิดอยู่ — เปิดที่กล่อง "เปิด/ปิดหมวดบริการ" ก่อน', 'error'); return }
+    // R229: ส่งที่บ้านต้องครบ — เบอร์(=ตัวตนในหนังสือ), ที่อยู่, พิกัด, ไทร์ไม่เกินเพดาน, ค่าส่งจาก server
+    if (isTakeaway) {
+      if (normalizeReferralPhone(customerPhone).length < 9) { showToast('ส่งที่บ้านต้องกรอกเบอร์ลูกค้า (ใช้จำชื่อ/สถานที่ให้อัตโนมัติรอบหน้า)', 'error'); return }
+      if (!homeAddress.trim()) { showToast('กรุณากรอกที่อยู่สำหรับจัดส่ง', 'error'); return }
+      if (homeLat == null || homeLng == null) { showToast('กรุณาปักพิกัดปลายทางบนแผนที่ (ใช้คำนวณระยะ/ค่าส่งตามศูนย์ขนส่ง)', 'error'); return }
+      if (homeTier === 'pickup_only') { showToast(`อยู่นอกพื้นที่จัดส่ง (เกิน ${deliveryCfg.maxServiceKm} กม.) — เปลี่ยนเป็นรับที่ร้าน`, 'error'); return }
+      if (homeFeeState !== 'ok' || homeFee == null) { showToast('ยังคำนวณค่าส่งจากเซิร์ฟเวอร์ไม่ได้ — รอสักครู่แล้วลองใหม่ (ห้ามเดาค่าส่ง)', 'error'); return }
+    }
     // R66-D: เตือนตามเวลาเปิดปิดร้าน "จริง" ก่อนขาย (server ยังเป็นคนตัดสิน INSERT — ที่นี่คือประตูหน้าร้าน)
     if (pastHours) {
       const okSell = window.confirm(
@@ -207,12 +309,20 @@ export function AdminPos() {
     const input = {
       items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
       delivery_round_id: roundId,
-      fulfillment: 'pickup' as const,
+      // R229: ส่งที่บ้าน = fulfillment delivery เข้า Order Hub เดิม (คิวจัดส่ง/ศูนย์ขนส่ง) — หน้าเคาน์เตอร์คง pickup เดิม
+      fulfillment: (isTakeaway ? 'delivery' : 'pickup') as 'delivery' | 'pickup',
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
       payment_method: paymentMethod,
       special_instructions: [serviceNote, notes.trim()].filter(Boolean).join(' · ') || undefined,
       order_mode: 'SAME_DAY' as const,
+      ...(isTakeaway ? {
+        delivery_address: homeAddress.trim(),
+        delivery_method: deliveryMethodForTier(homeTier ?? 'own') ?? 'self_delivery',
+        dropoff_latitude: homeLat ?? undefined,
+        dropoff_longitude: homeLng ?? undefined,
+        distance_km: homeDistanceKm ?? undefined,
+      } : {}),
     }
     // POS = counter pickup (127); duplicate protection = 124 submit key ring
     const fp = JSON.stringify({ items: input.items, round: input.delivery_round_id, name: input.customer_name, phone: input.customer_phone, pay: input.payment_method, svc: serviceType, seat: seat.trim() })
@@ -241,11 +351,14 @@ export function AdminPos() {
         customer_phone: input.customer_phone,
         items: lines.map((l) => ({ product_name: l.product.name, quantity: l.quantity, unit_price: l.product.price })),
         subtotal: total,
-        delivery_fee: 0,
+        // R229: ค่าส่งจริงจาก server (ผลสร้างออเดอร์) — สติกเกอร์พิมพ์ค่าจริง/FREE ตามโปร
+        delivery_fee: Number((result as any).delivery_fee ?? (isTakeaway ? homeFee ?? 0 : 0)),
         total_amount: result.total_amount,
         payment_method: input.payment_method,
         payment_status: result.payment_status,
-        delivery_method: 'pickup',
+        delivery_method: isTakeaway ? (input.delivery_method ?? 'self_delivery') : 'pickup',
+        delivery_address: isTakeaway ? homeAddress.trim() : '',
+        source_channel: 'POS',
         pickup_code: (result as any).pickup_code ?? null,
         order_mode: 'SAME_DAY',
         special_instructions: input.special_instructions ?? null,
@@ -282,8 +395,9 @@ export function AdminPos() {
       console.warn('[POS] auto-print failed (order unaffected):', e)
     }
 
-    // cash counter sale: close out immediately (legal transitions + paid)
-    if (paymentMethod === 'cash_on_delivery') {
+    // R229 D3(ก): ส่งบ้าน+เงินสด = COD ปลายทาง — ห้ามปิดการขายที่ POS (รอไรเดอร์ส่งสำเร็จ/แอดมินยืนยันรับชำระ)
+    // cash counter sale: close out immediately (legal transitions + paid) — เฉพาะหน้าเคาน์เตอร์เท่านั้น
+    if (paymentMethod === 'cash_on_delivery' && !isTakeaway) {
       const close = await posCloseoutOrder(result.order_number, true)
       if (close.ok) {
         showToast(`ปิดการขาย #${result.order_number} — รับชำระแล้ว`, 'success')
@@ -291,7 +405,20 @@ export function AdminPos() {
       } else showToast(`ออเดอร์สร้างแล้ว แต่ปิดการขายไม่สำเร็จ: ${close.error}`, 'warning')
     }
 
+    // R229: จำสถานที่ลงหนังสือด้วยเบอร์ (เบอร์เดียวกัน = คนเดียวกันทุกช่องทาง) — พังเงียบ ไม่บล็อกการขาย
+    if (isTakeaway && normalizeReferralPhone(customerPhone).length >= 9) {
+      void recordDeliveryPlace({
+        phone: customerPhone,
+        customerName: customerName.trim(),
+        addressText: homeAddress.trim(),
+        latitude: homeLat,
+        longitude: homeLng,
+        source: 'pos_home',
+        orderNumber: result.order_number,
+      })
+    }
     setLines([]); setCustomerName(''); setCustomerPhone(''); setNotes(''); setSeat('')
+    setHomeAddress(''); setHomeLat(null); setHomeLng(null); setSavedPlaces([])
     await refresh()
     setBusy(false)
   }
@@ -441,15 +568,46 @@ export function AdminPos() {
 
         {/* Cart */}
         <div className="card">
-          <h3 className="font-bold text-brand-accent mb-3">🛒 รายการขาย</h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-bold text-brand-accent">🛒 รายการขาย</h3>
+            {lines.length > 0 && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={clearLines} data-testid="pos-clear-lines">
+                ล้างรายการทั้งหมด
+              </button>
+            )}
+          </div>
           {lines.map((l) => (
             <div key={l.product.id} className="flex items-center gap-2 py-1 border-b border-brand-border">
-              <div className="flex-1 text-sm">{l.product.name}</div>
-              <input type="number" min="0" value={l.quantity} onChange={(e) => setQty(l.product.id, Number(e.target.value))} className="input w-16" />
+              <div className="flex-1 text-sm min-w-0 break-words">{l.product.name}</div>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setQty(l.product.id, l.quantity - 1)} aria-label={`ลดจำนวน ${l.product.name}`} data-testid={`pos-dec-${l.product.id}`}>−</button>
+              <input type="number" min="0" value={l.quantity} onChange={(e) => setQty(l.product.id, Number(e.target.value))} className="input w-14" aria-label={`จำนวน ${l.product.name}`} />
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setQty(l.product.id, l.quantity + 1)} aria-label={`เพิ่มจำนวน ${l.product.name}`} data-testid={`pos-inc-${l.product.id}`}>+</button>
               <div className="w-20 text-right">{money(l.product.price * l.quantity)}</div>
+              {/* R229 (Owner): กากบาทลบรายการนี้ออกทันที */}
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(l.product.id)} aria-label={`ลบ ${l.product.name} ออกจากรายการ`} data-testid={`pos-remove-${l.product.id}`}>✕</button>
             </div>
           ))}
-          <div className="flex justify-between font-bold text-lg mt-3"><span>รวม</span><span className="text-brand-primary">{money(total)}</span></div>
+          {lines.length === 0 && <p className="text-sm text-brand-muted py-1">ยังไม่มีสินค้า — จิ้มเมนูด้านซ้ายเพื่อเพิ่ม</p>}
+          <div className="flex justify-between font-bold text-lg mt-3"><span>รวมค่าสินค้า</span><span className="text-brand-primary">{money(total)}</span></div>
+          {isTakeaway && (
+            <>
+              <div className="flex justify-between text-sm mt-1" data-testid="pos-home-fee-row">
+                <span>ค่าจัดส่ง (ศูนย์ขนส่ง)</span>
+                <span>
+                  {homeFeeState === 'loading' && 'กำลังคำนวณ…'}
+                  {homeFeeState === 'error' && <span className="text-red-500">คำนวณไม่ได้ — ปักพิกัด/ลองใหม่</span>}
+                  {homeFeeState === 'ok' && homeFee != null && (homeFee === 0 ? 'FREE (เข้าโปรส่งฟรี)' : money(homeFee))}
+                  {homeFeeState === 'idle' && '— รอพิกัด —'}
+                </span>
+              </div>
+              {homeDistanceKm != null && homeTier && (
+                <p className="text-xs text-brand-muted mt-1" data-testid="pos-home-tier">
+                  ระยะ ~{homeDistanceKm.toFixed(2)} กม. · {homeTier === 'own' ? 'ไรเดอร์ร้านส่งให้' : homeTier === 'external' ? 'ร้านเรียกไรเดอร์ให้ (ค่าส่งโซน)' : 'นอกพื้นที่จัดส่ง — รับที่ร้านเท่านั้น'}
+                </p>
+              )}
+              <div className="flex justify-between font-bold text-lg mt-2"><span>รวมที่ต้องเก็บ</span><span className="text-brand-primary">{money(grandTotal)}</span></div>
+            </>
+          )}
 
           <div className="space-y-2 mt-4">
             {/* R51: ชนิดบริการหน้าร้าน — เฉพาะหมวดที่แอดมินเปิดไว้ */}
@@ -470,22 +628,60 @@ export function AdminPos() {
             {serviceType === 'dine_in' && (
               <input className="input" placeholder="โต๊ะ/ที่นั่ง (ไม่บังคับ)" value={seat} onChange={(e) => setSeat(e.target.value)} data-testid="pos-seat" />
             )}
-            <input className="input" placeholder="ชื่อลูกค้า *" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-            <input className="input" placeholder="เบอร์โทร" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+            <input className="input" placeholder="ชื่อลูกค้า *" value={customerName} onChange={(e) => setCustomerName(e.target.value)} data-testid="pos-customer-name" />
+            <input className="input" placeholder="เบอร์โทร" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} data-testid="pos-customer-phone" />
+            {isTakeaway && (
+              <div className="space-y-2 rounded-lg border border-brand-border p-2" data-testid="pos-home-delivery">
+                <p className="text-sm font-bold">🛵 ส่งที่บ้าน — ผูกศูนย์ขนส่ง</p>
+                {savedPlaces.length > 0 && (
+                  <div className="flex flex-wrap gap-1" data-testid="pos-saved-places">
+                    {savedPlaces.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => {
+                          setHomeAddress(p.address_text ?? '')
+                          if (p.latitude != null && p.longitude != null) { setHomeLat(p.latitude); setHomeLng(p.longitude) }
+                        }}
+                      >
+                        📍 {(p.address_text ?? 'ที่จำไว้').slice(0, 28)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input className="input" placeholder="ที่อยู่สำหรับจัดส่ง *" value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} data-testid="pos-home-address" />
+                <DeliveryMapPicker
+                  latitude={homeLat}
+                  longitude={homeLng}
+                  onPick={(lat, lng) => { setHomeLat(lat); setHomeLng(lng) }}
+                />
+                <p className="text-xs text-brand-muted">ปักพิกัดปลายทาง → ระยะ/ไทร์/ค่าส่งคำนวณจากโซนที่ตั้งในศูนย์ขนส่งทันที · ไรเดอร์ส่งสำเร็จระบบจำที่นี้ให้เบอร์นี้อัตโนมัติ</p>
+              </div>
+            )}
             <select className="input" value={roundId} onChange={(e) => setRoundId(e.target.value)}>
               <option value="">— เลือกช่วงเวลารับ —</option>
               {rounds.map((r) => <option key={r.id} value={r.id}>{r.display_name || r.round_key} ({String(r.delivery_start).slice(0, 5)}–{String(r.delivery_end).slice(0, 5)})</option>)}
             </select>
-            <select className="input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}>
-              {codEnabled && <option value="cash_on_delivery">เงินสด (ปิดการขายทันที)</option>}
-              <option value="promptpay_qr">PromptPay QR</option>
+            <select className="input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)} data-testid="pos-payment">
+              {/* R229 D2(ก): เงินสดหน้าเคาน์เตอร์โชว์เสมอ · ส่งบ้านโชว์เฉพาะเมื่อสวิตช์ COD ของร้านเปิด */}
+              {(!isTakeaway || codEnabled) && (
+                <option value="cash_on_delivery">
+                  {isTakeaway ? 'เงินสดปลายทาง (COD — เก็บตอนส่งสำเร็จ)' : 'เงินสด (CASH — ปิดการขายทันที)'}
+                </option>
+              )}
+              <option value="promptpay_qr">PROMPT PAY</option>
               <option value="credit_card">บัตรเครดิต</option>
             </select>
             <input className="input" placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0} onClick={() => void handleSubmit()} data-testid="pos-submit">
-              {busy ? '⏳ กำลังส่ง...' : `✅ ขาย (${POS_SERVICE_META[serviceType].label})`}
+            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeFeeState !== 'ok')} onClick={() => void handleSubmit()} data-testid="pos-submit">
+              {busy ? '⏳ กำลังส่ง...' : isTakeaway ? `✅ ขาย (ส่งที่บ้าน${homeFee != null ? ` — รวม ${money(grandTotal)}` : ''})` : `✅ ขาย (${POS_SERVICE_META[serviceType].label})`}
             </button>
-            <p className="text-xs text-brand-muted">ขายผ่าน Order Hub เดิม · กันสั่งซ้ำด้วย idempotency key · ค่าจัดส่ง 0 บาท · ป้ายชนิดบริการแจ้งลง Notice ของใบสั่งครัว</p>
+            <p className="text-xs text-brand-muted">
+              {isTakeaway
+                ? 'ส่งที่บ้านผ่าน Order Hub ชุดเดียวกับเว็บ · ค่าส่ง/ไทร์ตามศูนย์ขนส่ง · เงินสดปลายทางยังไม่ปิดการขายจนส่งสำเร็จ · กันสั่งซ้ำด้วย idempotency key'
+                : 'ขายผ่าน Order Hub เดิม · กันสั่งซ้ำด้วย idempotency key · ป้ายชนิดบริการแจ้งลง Notice ของใบสั่งครัว'}
+            </p>
           </div>
         </div>
       </div>

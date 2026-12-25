@@ -74,6 +74,18 @@ export function stickerSize(offsetY = 0, faceH?: number, pageH?: number): Niimbo
   return { w_px: STICKER_40x60_300DPI.w_px, h_px: h, offset_y_px: 0 }
 }
 
+/** R229: มม. → px @300dpi (สูตรเดียวกับ sizeFromMm ของ lib: round(mm*300/25.4)) */
+export function mmToPx300(mm: number): number {
+  const n = Number(mm)
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.round((n * 300) / 25.4)
+}
+
+/** R229: ขนาดหน้าจากมม. (เทมเพลต 2 50×30) — ค่าต้องเท่ากับ PNG ที่ render เป๊ะ */
+export function stickerSizeMm(wMm: number, hMm: number): NiimbotSize {
+  return { w_px: mmToPx300(wMm), h_px: mmToPx300(hMm), offset_y_px: 0 }
+}
+
 let lib: NiimbotLib | null = null
 
 async function loadNiimbot(): Promise<NiimbotLib> {
@@ -146,6 +158,9 @@ export interface NiimbotPrintOpts {
   pageH?: number
   /** R51: ความเข้มหัวฉีด 1-5 (default 3 = ค่าเดิม) — "ดังแต่ไม่ออก" = ลอง 4-5 */
   density?: number
+  /** R229: ขนาดหน้าแบบกำหนดเอง (เทมเพลต 2 POS 50×30 มม.) — ชนะ offsetY/faceH/pageH เมื่อส่งมา
+   *  ต้องเท่ากับขนาด PNG ที่ render เป๊ะ (ไม่งั้น lib ยืดรูป fit size = ภาพบี้) */
+  pageSizePx?: { w: number; h: number }
 }
 
 /**
@@ -158,7 +173,7 @@ export async function niimbotPrintSticker(pngDataUrl: string, opts?: NiimbotPrin
   await ensureConnected(N)
   await N.printImage(pngDataUrl, {
     model: B1_PRO_MODEL,
-    size: stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH),
+    size: opts?.pageSizePx ? { w_px: opts.pageSizePx.w, h_px: opts.pageSizePx.h, offset_y_px: 0 } : stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH),
     density: opts?.density ?? 3,
     onProgress: opts?.onProgress,
   })
@@ -170,7 +185,7 @@ export async function niimbotPrintStickers(pngDataUrls: string[], opts?: Niimbot
   const N = await loadNiimbot()
   // R188: รอการเชื่อมต่อก้อนเดียวกันกับที่ warm เริ่มไว้ตอนคลิก (ห้ามเปิดหน้าต่างซ้อน)
   await ensureConnected(N)
-  const size = stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH)
+  const size = opts?.pageSizePx ? { w_px: opts.pageSizePx.w, h_px: opts.pageSizePx.h, offset_y_px: 0 } : stickerSize(opts?.offsetY ?? 0, opts?.faceH, opts?.pageH)
   const density = opts?.density ?? 3
   if (pngDataUrls.length === 1) {
     await N.printImage(pngDataUrls[0], { model: B1_PRO_MODEL, size, density, onProgress: opts?.onProgress })

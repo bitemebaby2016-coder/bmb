@@ -114,7 +114,7 @@ describe('R51 ② Pickup = ไม่เรียกไรเดอร์ · ป�
 })
 
 // ---------------------------------------------------------------------------
-// ③ POS — ทานที่ร้าน / สั่งกลับบ้าน + เปิด-ปิดแยกหมวด (ผูก 127 เดิม)
+// ③ POS — ทานที่ร้าน / ส่งที่บ้าน (R229 เดิม สั่งกลับบ้าน) + เปิด-ปิดแยกหมวด (ผูก 127 เดิม)
 // ---------------------------------------------------------------------------
 describe('R51 ③ POS service categories', () => {
   it('posApi: key + meta 3 หมวด + default เปิดครบ + normalize อ่านค่าบางส่วนได้', () => {
@@ -129,12 +129,12 @@ describe('R51 ③ POS service categories', () => {
     expect(normalizePosServiceFlags('x')).toEqual(DEFAULT_POS_SERVICE_FLAGS)
   })
 
-  it('posServiceInstruction: ป้ายชนิดแนบหัว Notice (+โต๊ะ เฉพาะ dine_in)', () => {
-    expect(posServiceInstruction('takeaway')).toBe('สั่งกลับบ้าน')
+  it('posServiceInstruction: ป้ายชนิดแนบหัว Notice (+โต๊ะ เฉพาะ dine_in) — R229: takeaway = ส่งที่บ้าน', () => {
+    expect(posServiceInstruction('takeaway')).toBe('ส่งที่บ้าน')
     expect(posServiceInstruction('pickup')).toBe('รับที่ร้าน')
     expect(posServiceInstruction('dine_in')).toBe('ทานที่ร้าน')
     expect(posServiceInstruction('dine_in', ' โต๊ะ 3 ')).toBe('ทานที่ร้าน โต๊ะ 3')
-    expect(posServiceInstruction('takeaway', 'โต๊ะ 3')).toBe('สั่งกลับบ้าน')
+    expect(posServiceInstruction('takeaway', 'โต๊ะ 3')).toBe('ส่งที่บ้าน')
   })
 
   it('AdminPos: ปุ่มเลือกเฉพาะหมวดที่เปิด · card เปิด/ปิด · ปุ่มขายบอกชนิด · engine เดิม 127', () => {
@@ -146,7 +146,9 @@ describe('R51 ③ POS service categories', () => {
     expect(adminPosSrc).toContain('loadPosServiceFlags()')
     expect(adminPosSrc).toContain('savePosServiceFlags(')
     expect(posApiSrc).toContain("supabase.rpc('create_pickup_order_i'")
-    expect(adminPosSrc).toContain(`fulfillment: 'pickup' as const`)
+    // R229: หน้าเคาน์เตอร์ยัง pickup เดิม · ส่งที่บ้านไปทาง delivery (createOrder) แยกกิ่งชัด
+    expect(adminPosSrc).toContain("isTakeaway ? 'delivery' : 'pickup'")
+    expect(adminPosSrc).toContain('data-testid={`pos-remove-${l.product.id}`}')
   })
 })
 

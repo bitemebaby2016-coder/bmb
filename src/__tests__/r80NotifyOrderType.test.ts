@@ -4,7 +4,7 @@
 //    และเอ_aiโพสขึ้น Facebook → แจ้งทีมแอดมินผ่าน m179 (enqueue_notification → outbox →
 //    cron bmb-notify ≤5 นาที → Notification Center + push) — side-channel ห้ามกระทบ flow หลัก
 // ② ชนิดออเดอร์ต้องแยกถูกตอนเอ_aiสรุป/โพส: order_mode (ส่งวันนี้/พรีออเดอร์) +
-//    service_type (ทานที่ร้าน/สั่งกลับบ้าน/รับที่ร้าน) — ห้ามเดา ไม่ชัดเจน = ถามก่อน
+//    service_type (ทานที่ร้าน/ส่งที่บ้าน/รับที่ร้าน — R229 เดิม สั่งกลับบ้าน) — ห้ามเดา ไม่ชัดเจน = ถามก่อน
 // ============================================
 
 import { describe, it, expect } from 'vitest'

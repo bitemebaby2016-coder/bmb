@@ -33,10 +33,10 @@ describe('สติกเกอร์ BMB 40×60 — แบบฟอร์มต
     expect(html).toContain('More Than Dellicious')
     for (const label of [
       'Date :', 'TIME :', 'Pre-Order', 'Same Day',
-      'ทานที่ร้าน', 'สั่งกลับบ้าน', 'รับที่ร้าน',
+      'ทานที่ร้าน', 'ส่งที่บ้าน', 'รับที่ร้าน', // R229: เดิม "สั่งกลับบ้าน" → "ส่งที่บ้าน"
       'ORDER ID', 'ORDER LIST', 'NOTICE', '[ DELIVERY / CUSTOMER ]',
-      'Attn :', 'Add :', '[ TOTAL NET ] :', '[PAID] :',
-      'B/T', 'QR PROMPTPAY', 'COD',
+      'Attn :', 'Add :', '[ TOTAL NET ] :', '[PAID] :', '[ DELIVERY FEE ]', // R229 บรรทัดใหม่
+      'B/T', 'PROMPT PAY', 'CASH', // R229: เดิม QR PROMPTPAY / COD
       'SCAN FOR MORE', 'Thank You for love',
     ]) {
       expect(html, `label "${label}"`).toContain(label)
@@ -78,7 +78,7 @@ describe('สติกเกอร์ BMB 40×60 — แบบฟอร์มต
     expect(html).toContain('paint-order: stroke fill')
   })
 
-  it('R59+R66: แถว ทานที่ร้าน/สั่งกลับบ้าน/รับที่ร้าน = เท่าหัวข้อ Pre-Order/Same Day · ใหญ่สุดตามวัด + [PAID] + ช่องไฟเท่ากัน', async () => {
+  it('R59+R66: แถว ทานที่ร้าน/ส่งที่บ้าน/รับที่ร้าน = เท่าหัวข้อ Pre-Order/Same Day · ใหญ่สุดตามวัด + [PAID] + ช่องไฟเท่ากัน', async () => {
     const html = await buildBmbStickerHtml(baseOrder)
     // ทั้งสองแถว = 9px (เท่ากัน · ใหญ่สุดที่พอดี 145px — หลักฐาน e2e/r59_sticker_fit.json: svc@9=142.98 · @10 ล้น)
     expect(html).toContain('.opts.mode { font-size: 9px; }')
@@ -129,10 +129,12 @@ describe('สติกเกอร์ BMB 40×60 — แบบฟอร์มต
     expect(over).toContain('เมนู11')
     expect(over).not.toContain('…')
   })
-  it('ทั้งใบเสร็จและใบสั่งครัว = buildBmbStickerHtml ผ่าน printViaTransport (source contract)', () => {
-    expect(printSrc).toMatch(/await buildBmbStickerHtml\(payload\)/)
-    expect(printSrc).toMatch(/const sticker = await buildBmbStickerHtml\(order\)/)
-    expect(printSrc).toMatch(/await buildBmbStickerHtml\(order\)/)
+  it('ทั้งใบเสร็จและใบสั่งครัว = buildBmbStickerHtml ผ่าน printViaTransport (source contract) — R229: POS แยกเทมเพลต 2', () => {
+    // เทมเพลต 1 ยังอยู่ครบทุกเส้นทาง (เว็บ/แชท) — POS สลับไป buildPosStickerHtml ตาม isPosStickerOrder
+    expect(printSrc).toMatch(/buildBmbStickerHtml\(order\)/)
+    expect(printSrc).toMatch(/buildBmbStickerHtml\(payload\)/)
+    expect(printSrc).toContain('isPosStickerOrder(order) ? await buildPosStickerHtml(order)')
+    expect(printSrc).toContain('isPosStickerOrder(payload) ? await buildPosStickerHtml(payload)')
     expect(printSrc).toMatch(/printViaTransport/)
     // transport = QZ ก่อน fallback dialog
     expect(printSrc).toMatch(/settings\.qzEnabled && settings\.qzPrinterName/)

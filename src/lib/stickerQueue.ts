@@ -8,6 +8,9 @@
 import type { PrintOrderData } from './printService'
 import { fetchCustomerChatNotes } from './printService'
 import { renderStickerPngPages, planStickerLayout, describeStickerPlan, createCanvasTextMeasurer } from './stickerPng'
+// R229: POS = เทมเพลต 2 (50×30) — เลือกจาก source_channel ของใบเอง (ไม่พึ่ง opts)
+import { isPosStickerOrder } from './printService'
+import { renderPosStickerPngPages, planPosStickerLayout, describePosStickerPlan, POS_PX_W, POS_PX_H } from './stickerPos50x30'
 import { niimbotPrintStickers, describeNiimbotError, niimbotSupported } from './niimbotBt'
 
 /** แยก 1 ดวง ต่อ 1 ออเดอร์ (consolidated) — stickerForm.ts รองรับ ORDER LIST ต่อเนื่องทุกบรรทัดตามเนื้อหา (R184: ไม่ตัด) · R186: เนื้อหายาวเกินดวง = หลายดวงต่อเนื่องใน roll เดียวกัน (renderStickerPngPages) · quantity > 1 โชว์ "xN"
@@ -25,6 +28,8 @@ export interface StickerPrintOpts {
   faceH?: number
   /** R51: ความเข้มหัวฉีด 1-5 (default 3) — "เครื่องดังแต่ไม่ออก" = ลอง 4-5 */
   density?: number
+  /** R229: เทมเพลต 2 (POS 50×30) — POS roll ออกขนาดนี้อัตโนมัติ ไม่ต้องส่ง */
+  posTemplate?: boolean
 }
 
 /** R74 (Owner: "รับออเดอร์หลายใดพร้อมกันแล้วสั่งปริ้นต้องอย่าให้เอ๋อ/ค้าง"):
@@ -54,16 +59,27 @@ async function doPrintStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpt
   const faceH = opts?.faceH
   const pngs: string[] = []
   for (const piece of roll) {
-    // R193 diagnostic: แผน layout ของใบนี้ (สเกล/NOTICE/ดวง/QR ที่ planner เลือก) — measurer ชุดเดียวกับ render
-    console.info('[sticker-plan]', piece.order_number, describeStickerPlan(planStickerLayout(piece, {
-      offsetY: off,
-      faceH,
-      measurer: createCanvasTextMeasurer() ?? undefined,
-    })))
-    // R186: ทุกดวงของออเดอร์นี้ (เนื้อหายาว = หลายดวง) — ทุกดวงสูง face เท่ากัน ส่ง batch เดียวได้ตรง ๆ
-    pngs.push(...await renderStickerPngPages(piece, off, faceH))
+    if (isPosStickerOrder(piece)) {
+      // R229: POS roll = เทมเพลต 2 (50×30) — ทุกใบใน roll เป็น POS ชุดเดียวกัน (caller แยกคิวเอง)
+      console.info('[sticker-plan-pos]', piece.order_number, describePosStickerPlan(planPosStickerLayout(piece, {
+        measurer: createCanvasTextMeasurer() ?? undefined,
+      })))
+      pngs.push(...await renderPosStickerPngPages(piece, undefined, createCanvasTextMeasurer() ?? undefined))
+    } else {
+      // R193 diagnostic: แผน layout ของใบนี้ (สเกล/NOTICE/ดวง/QR ที่ planner เลือก) — measurer ชุดเดียวกับ render
+      console.info('[sticker-plan]', piece.order_number, describeStickerPlan(planStickerLayout(piece, {
+        offsetY: off,
+        faceH,
+        measurer: createCanvasTextMeasurer() ?? undefined,
+      })))
+      // R186: ทุกดวงของออเดอร์นี้ (เนื้อหายาว = หลายดวง) — ทุกดวงสูง face เท่ากัน ส่ง batch เดียวได้ตรง ๆ
+      pngs.push(...await renderStickerPngPages(piece, off, faceH))
+    }
   }
-  await niimbotPrintStickers(pngs, { onProgress: opts?.onProgress, offsetY: off, faceH, density: opts?.density })
+  const anyPos = (roll[0] ? isPosStickerOrder(roll[0]) : false) || opts?.posTemplate === true
+  await niimbotPrintStickers(pngs, anyPos
+    ? { onProgress: opts?.onProgress, density: opts?.density, pageSizePx: { w: POS_PX_W, h: POS_PX_H } }
+    : { onProgress: opts?.onProgress, offsetY: off, faceH, density: opts?.density })
 }
 
 /** แปล error คิวเป็นคำไทย (reuse ตัวเดิมจาก niimbotBt) */

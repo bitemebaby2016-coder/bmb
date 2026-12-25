@@ -42,6 +42,11 @@ import {
 import { niimbotSupported, niimbotPrintStickers } from './niimbotBt'
 // R193: planner ชุดเดียวกับ PNG (สเกล/NOTICE/แบ่งใบ) — HTML ห้ามมีบันไดของตัวเองอีก
 import { renderStickerPngPages, planStickerLayout, describeStickerPlan, createCanvasTextMeasurer } from './stickerPng'
+// R229: เทมเพลต 2 (POS 50×30 แนวตะแคง) — เลือกอัตโนมัติเมื่อ source_channel = POS
+import {
+  renderPosStickerPngPages, buildPosStickerHtml, planPosStickerLayout, describePosStickerPlan,
+  POS_STICKER_W_MM, POS_STICKER_H_MM,
+} from './stickerPos50x30'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
 export type PrintJobStatus = 'requested' | 'sent' | 'acknowledged' | 'printed' | 'failed'
@@ -85,6 +90,8 @@ export interface PrintOrderData {
   delivery_round_id?: string | null
   /** R74: สถานะรอบจัดส่ง (morning/midday/evening) — เส้นทางพิมพ์จับคู่จาก round_key ให้แล้ว */
   delivery_shift?: StickerShiftKey | null
+  /** R229: ช่องทางที่มาของออเดอร์ (orders.source_channel) — 'POS' = เทมเพลต 2 (50×30) อัตโนมัติ */
+  source_channel?: string | null
 }
 
 export interface PrinterSettings {
@@ -301,16 +308,26 @@ ${o.special_instructions ? `<hr><div class="item">หมายเหตุรว
 //   BITE ME BABY · " More Than Dellicious " · เส้นคั่น
 //   Date : …            TIME : …
 //   ○ Pre-Order  ○ Same Day
-//   ○ ทานที่ร้าน  ○ สั่งกลับบ้าน  ○ รับที่ร้าน
+//   ○ ทานที่ร้าน  ○ ส่งที่บ้าน  ○ รับที่ร้าน (R229: เดิม "สั่งกลับบ้าน" — alias เก่ายังอ่านได้ใน stickerForm)
 //   ORDER ID : … · ORDER LIST : … (R66: block 4 แถวคงที่ — ป้าย + เว้นว่าง 3 · เนื้อหาไหลต่อเนื่อง)
 //   [ DELIVERY / CUSTOMER ] · Attn : ชื่อ (โทร) · Add : ที่อยู่
-//   [ TOTAL NET ] : … THB · [PAID] : ○ B/T  ○ QR PROMPTPAY  ○ COD
+//   [ DELIVERY FEE ] : … (R229 เพิ่มเหนือ TOTAL NET) · [ TOTAL NET ] : … THB · [PAID] : ○ B/T  ○ PROMPT PAY  ○ CASH
 //   QR + SCAN FOR MORE + Thank You for love !
 // "เวลาใช้พิมรายละเอียดเฉพาะหลัง : เท่านั้น" = ป้ายซ้ายฝังตาย ค่าทางขวาอ่านจากแบบฟอร์ม
 // จริง · ทุกช่องคำนวณจาก stickerFormFields (จุดเดียวกับ PNG ทาง Bluetooth — สองทางตรงกัน)
 // · QR สร้างฝั่ง client ด้วย qrcode (fallback = URL ตรง)
 export const BMB_STICKER_W_MM = 40
 export const BMB_STICKER_H_MM = 60
+// R229: เทมเพลต 2 ขนาดจริง (re-export จากโมดูล POS — แหล่งเดียว)
+export { POS_STICKER_W_MM, POS_STICKER_H_MM }
+
+/**
+ * R229 (Owner): เลือกเทมเพลตอัตโนมัติ — ออเดอร์จาก POS (source_channel='POS') = เทมเพลต 2 (50×30 แนวตะแคง)
+ * อื่น ๆ (เว็บ/แชท/โซเชียล/ไม่มีข้อมูล) = เทมเพลต 1 (40×60) เดิมเป๊ะ — pure เทสต์ได้
+ */
+export function isPosStickerOrder(o: Pick<PrintOrderData, 'source_channel'>): boolean {
+  return String(o?.source_channel ?? '').trim().toUpperCase() === 'POS'
+}
 const STICKER_QR_URL = 'https://biteme-baby.com'
 /** วงกลมติ๊ก/ไม่ติ๊ก — ● = อันที่ตรงกับออเดอร์นี้ (แบบ Owner วาดทุกช่องเป็น ○ ไว้ก่อน) */
 const CIRCLE_ON = '●'
@@ -391,7 +408,7 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const contHeader = `<div class="f"><b>ORDER LIST ต่อ · ${escapeHtml(f.orderId.slice(-3))}</b></div>`
   // R195: ส่วนท้ายตามโหมดจบของแผน — qr: บล็อก QR+SCAN · thanks: Thank You ♥ หลัง [PAID] ·
   // bare: จบที่ [PAID] เลย (เนื้อหายาวขอบจริง) — HTML ใช้ planner ชุดเดียวกับ PNG ทุกโหมด
-  const bottomFor = (noticeHtml: string, mode: 'qr' | 'thanks' | 'bare') => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f nat"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${mode === 'qr' ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : mode === 'thanks' ? `<div class="scan" style="text-align:center">Thank You for love ♥</div>` : ''}`
+  const bottomFor = (noticeHtml: string, mode: 'qr' | 'thanks' | 'bare') => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f totrow"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span><span class="fee">[ DELIVERY FEE ] : ${escapeHtml(f.deliveryFee)}</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${mode === 'qr' ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : mode === 'thanks' ? `<div class="scan" style="text-align:center">Thank You for love ♥</div>` : ''}`
   const bottomHtml = bottomFor(notice, plan.bottomMode)
   const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
   const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
@@ -416,7 +433,7 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   /* R66: ช่องไฟระหว่างบรรทัดเท่ากัน — margin .4px ทุกแถว (line-height คงที่จาก body) */
   .dtrow { display: flex; justify-content: space-between; margin: .4px 0; font-size: 7.8px; flex: 0 0 auto; }
   .opts { display: flex; justify-content: center; gap: 5px; margin: .4px 0; white-space: nowrap; flex: 0 0 auto; }
-  /* R59 (Owner): หัวข้อ Pre-Order/Same Day + บรรทัด ทานที่ร้าน/สั่งกลับบ้าน/รับที่ร้าน = เท่ากัน · ใหญ่สุดเท่าที่จะใหญ่ได้
+  /* R59 (Owner): หัวข้อ Pre-Order/Same Day + บรรทัด ทานที่ร้าน/ส่งที่บ้าน/รับที่ร้าน = เท่ากัน · ใหญ่สุดเท่าที่จะใหญ่ได้
      = 9px (วัดจริง e2e/r59_sticker_fit.json: svc@9 = 142.98/145px · combined mode+svc9+paid7 = scrollH 221 = 221 ไม่ล้น · @10 ล้น) */
   .opts.mode { font-size: 9px; }
   .opts.svc { font-size: 9px; }
@@ -445,6 +462,9 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   .paid { display: flex; margin: .4px 0; font-size: 7px; white-space: nowrap; flex: 0 0 auto; }
   .paid b { font-weight: 700; margin-right: 3px; }
   .paid span { margin-right: 5px; }
+  /* R229: แถว TOTAL NET + DELIVERY FEE ข้างกันบรรทัดเดียว (ช่องไฟสวย ไม่เพิ่มแถว) */
+  .f.totrow { justify-content: space-between; }
+  .f.totrow .fee { flex: 0 0 auto; font-weight: 700; }
   /* QR ต่อจากเนื้อหา — R66: ไม่ใช้ margin-top:auto (แถวว่าง ORDER LIST ดูดพื้นที่ว่างเอง) */
   .qrwrap { display: flex; gap: 1.2mm; align-items: center; margin-top: .6px; padding-top: .4px; flex: 0 0 auto; }
   .qrwrap img { width: 12mm; height: 12mm; display: block; }
@@ -512,6 +532,20 @@ async function printViaTransport(
   // ออเดอร์ + เบราว์เซอร์รองรับ · ยังไม่จับคู่/ล้ม = ตกไป QZ/dialog ตามเดิม (ไม่ทำให้ทางเดิมหาย)
   if (settings.bluetoothDirect !== false && order && niimbotSupported()) {
     try {
+      if (isPosStickerOrder(order)) {
+        // R229: POS = เทมเพลต 2 (50×30 แนวตะแคง) — PNG/ขนาดหน้า/PrintSize คนละชุดกับเทมเพลต 1
+        // หมายเหตุเครื่อง: กระดาษในเครื่องต้องเป็นม้วน 50×30 ตอนพิมพ์ POS (สลับม้วนเอง) — ถ้าเครื่องยังม้วน 40×60
+        // ให้พิมพ์จาก warns รายละเอียดที่ console/log แทนการเดา (LIVE_TEST บนเครื่องจริงตาม WORK_QUEUE R229)
+        console.info('[sticker-plan-pos]', order.order_number, describePosStickerPlan(planPosStickerLayout(order, {
+          measurer: createCanvasTextMeasurer() ?? undefined,
+        })))
+        const pngs = await renderPosStickerPngPages(order, undefined, createCanvasTextMeasurer() ?? undefined)
+        await niimbotPrintStickers(pngs, {
+          density: settings.stickerDensity ?? 3,
+          pageSizePx: { w: POS_STICKER_W_MM, h: POS_STICKER_H_MM },
+        })
+        return 'sent'
+      }
       // R186: พิมพ์ทุกดวงของออเดอร์นี้เป็น batch เดียว (เนื้อหายาว = หลายดวง · ทุกดวงสูง face เท่ากัน)
       // R193 diagnostic: บันทึกแผนที่เลือก (สเกล/NOTICE/ดวง/QR) — ใช้ measurer ชุดเวลา render (canvas จริงถ้ามี)
       console.info('[sticker-plan]', order.order_number, describeStickerPlan(planStickerLayout(order, {
@@ -533,9 +567,10 @@ async function printViaTransport(
   if (settings.qzEnabled && settings.qzPrinterName) {
     try {
       const qz = await import('./qzTray')
+      const isPos = !!order && isPosStickerOrder(order)
       await qz.qzPrintHtml(settings.qzPrinterName, html, {
-        widthMm: BMB_STICKER_W_MM,
-        heightMm: BMB_STICKER_H_MM,
+        widthMm: isPos ? POS_STICKER_W_MM : BMB_STICKER_W_MM,
+        heightMm: isPos ? POS_STICKER_H_MM : BMB_STICKER_H_MM,
         jobName: jobName || role,
       })
       return 'sent'
@@ -761,7 +796,8 @@ export async function runAutoPrint(order: PrintOrderData, type: PrintJobType, se
     (j) => j.job_type === type && (j.status === 'requested' || j.status === 'failed'),
   )
   // R27 (Owner): ใบเสร็จ + ใบสั่งครัว = สติกเกอร์ BMB 40×60 แบบฟอร์มเดียวกันทั้งคู่
-  const html = await buildBmbStickerHtml(order)
+  // R229: POS = เทมเพลต 2 (50×30) อัตโนมัติ (buildPosStickerHtml ภายในใช้สนามเดียวกัน)
+  const html = isPosStickerOrder(order) ? await buildPosStickerHtml(order) : await buildBmbStickerHtml(order)
   const results: Array<{ jobId: string; status: PrintJobStatus }> = []
   for (const job of jobs) {
     const outcome = await printViaTransport(html, settings, type === 'receipt' ? 'receipt' : 'kitchen', `${type}-${order.order_number}`, order)
@@ -795,7 +831,8 @@ export async function runAutoPrintPair(
     .filter((j) => j.status === 'requested' || j.status === 'failed')
   if (jobs.length === 0) return results
   // R27: ทั้งสองใบ = สติกเกอร์ BMB แบบเดียวกัน (Owner: ใช้สติกเกอร์รวมเดียวกันทั้งใบเสร็จและครัว)
-  const sticker = await buildBmbStickerHtml(order)
+  // R229: POS = เทมเพลต 2 อัตโนมัติ (ทั้งคู่ใบเดียวตามขนาด 50×30)
+  const sticker = isPosStickerOrder(order) ? await buildPosStickerHtml(order) : await buildBmbStickerHtml(order)
   const rHtml = wantReceipt ? sticker : ''
   const kHtml = wantKitchen ? sticker : ''
   const bodyInner = (h: string) => {
@@ -940,6 +977,10 @@ export interface PrintableOrder {
   delivery_round_id?: string | null
   /** R74: สถานะรอบจัดส่ง (morning/midday/evening) — เส้นทางพิมพ์จับคู่จาก round_key ให้แล้ว */
   delivery_shift?: StickerShiftKey | null
+  /** R229: ช่องทางที่มา (orders.source_channel) — 'POS' ออกเทมเพลต 2 อัตโนมัติ */
+  source_channel?: string | null
+  /** R229: ที่อยู่เขียนจริงบน orders (dropoff_detail) — fallback เมื่อ delivery_address ว่าง */
+  dropoff_detail?: string | null
 }
 
 /**
@@ -970,13 +1011,15 @@ export function buildPrintOrderData(order: PrintableOrder): PrintOrderData {
     payment_method: order.payment_method ?? undefined,
     payment_status: order.payment_status ?? undefined,
     delivery_method: order.delivery_method ?? undefined,
-    delivery_address: order.delivery_address ?? '',
+    // R229: orders จริงไม่มีคอลัมน์ delivery_address (canonical = dropoff_detail — ดู hydrateOrderItems)
+    delivery_address: (order.delivery_address ?? '').trim() || (order.dropoff_detail ?? '').trim(),
     pickup_code: order.pickup_code ?? null,
     order_mode: order.order_mode ?? undefined,
     scheduled_date: order.scheduled_date ?? null,
     special_instructions: order.special_instructions ?? null,
     delivery_round_id: order.delivery_round_id ?? null,
     delivery_shift: order.delivery_shift ?? null,
+    source_channel: order.source_channel ?? null,
   }
 }
 
@@ -1008,7 +1051,8 @@ export async function printOrderTicket(
 
   const payload = await withCustomerChatNotes(buildPrintOrderData(order))
   // R27 (Owner): ใบเสร็จ + ใบสั่งครัว = สติกเกอร์ BMB 40×60 ใบเดียวกัน (แบบฟอร์มเดียวทั้งสองบทบาท)
-  const html = await buildBmbStickerHtml(payload)
+  // R229: POS (source_channel ในแถว orders) = เทมเพลต 2 อัตโนมัติ
+  const html = isPosStickerOrder(payload) ? await buildPosStickerHtml(payload) : await buildBmbStickerHtml(payload)
   const outcome = await printViaTransport(html, settings, type === 'receipt' ? 'receipt' : 'kitchen', `sticker-${order.order_number}`, payload)
 
   if (jobId) {

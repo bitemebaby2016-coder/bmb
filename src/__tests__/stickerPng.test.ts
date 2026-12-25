@@ -35,7 +35,7 @@ describe('stickerDrawList — layout บนผืน 472×709 (40×60 @300dpi)',
     expect(t.some((x) => x.includes('Pre-Order'))).toBe(true)
     expect(t.some((x) => x.includes('Same Day'))).toBe(true)
     expect(t.some((x) => x.includes('ทานที่ร้าน'))).toBe(true)
-    expect(t.some((x) => x.includes('สั่งกลับบ้าน'))).toBe(true)
+    expect(t.some((x) => x.includes('ส่งที่บ้าน'))).toBe(true) // R229: เดิม "สั่งกลับบ้าน"
     expect(t.some((x) => x.includes('รับที่ร้าน'))).toBe(true)
     expect(t).toContain('ORDER ID')
     expect(t).toContain('ORDER LIST')
@@ -44,9 +44,10 @@ describe('stickerDrawList — layout บนผืน 472×709 (40×60 @300dpi)',
     expect(t).toContain('Attn :')
     expect(t).toContain('Add :')
     expect(t).toContain('[ TOTAL NET ] :')
+    expect(t.some((x) => x.includes('[ DELIVERY FEE ]'))).toBe(true) // R229 บรรทัดใหม่เหนือ/คู่ TOTAL
     expect(t.some((x) => x.startsWith('[PAID] :'))).toBe(true)
-    expect(t.some((x) => x.includes('QR PROMPTPAY'))).toBe(true)
-    expect(t.some((x) => x.includes('COD'))).toBe(true)
+    expect(t.some((x) => x.includes('PROMPT PAY'))).toBe(true) // R229: เดิม QR PROMPTPAY
+    expect(t.some((x) => x.includes('CASH'))).toBe(true) // R229: เดิม COD
     expect(t.some((x) => x.startsWith('สมชาย ใจดี'))).toBe(true)
     expect(t.some((x) => x.includes('0819998888'))).toBe(true)
     expect(t.some((x) => x.includes('THB'))).toBe(true)

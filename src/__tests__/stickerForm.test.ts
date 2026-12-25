@@ -38,8 +38,8 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
     })
   })
 
-  it('ช่อง [PAID] = B/T · QR PROMPTPAY · COD ตามแบบ + mapping วิธีชำระ (ครบทุกค่า DB)', () => {
-    expect(STICKER_PAID_OPTIONS.map((p) => p.label)).toEqual(['B/T', 'QR PROMPTPAY', 'COD'])
+  it('ช่อง [PAID] = B/T · PROMPT PAY · CASH ตามแบบ (R229 ปรับป้าย) + mapping วิธีชำระ (ครบทุกค่า DB)', () => {
+    expect(STICKER_PAID_OPTIONS.map((p) => p.label)).toEqual(['B/T', 'PROMPT PAY', 'CASH'])
     expect(detectStickerPaid({ ...base, payment_method: 'promptpay_qr' })).toBe('promptpay_qr')
     expect(detectStickerPaid({ ...base, payment_method: 'cash_on_delivery' })).toBe('cash_on_delivery')
     expect(detectStickerPaid({ ...base, payment_method: 'bank_transfer' })).toBe('bank_transfer')
@@ -62,8 +62,10 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
     expect(d.time).toMatch(/^\d{1,2}:\d{2}$/)
   })
 
-  it('detectStickerService: หัวป้าย POS → หมวดนั้น · pickup → รับที่ร้าน · ช่องทางส่ง = สั่งกลับบ้าน', () => {
+  it('detectStickerService: หัวป้าย POS → หมวดนั้น · pickup → รับที่ร้าน · ช่องทางส่ง = ส่งที่บ้าน (R229 + alias เก่า)', () => {
     expect(detectStickerService({ ...base, special_instructions: 'ทานที่ร้าน โต๊ะ 3' })).toBe('dine_in')
+    // R229: ป้ายใหม่ + ป้ายเก่า "สั่งกลับบ้าน" บนออเดอร์เดิม = หมวดเดียวกัน
+    expect(detectStickerService({ ...base, special_instructions: 'ส่งที่บ้าน' })).toBe('takeaway')
     expect(detectStickerService({ ...base, special_instructions: 'สั่งกลับบ้าน' })).toBe('takeaway')
     expect(detectStickerService({ ...base, special_instructions: 'รับที่ร้าน' })).toBe('pickup')
     expect(detectStickerService({ ...base, delivery_method: 'pickup' })).toBe('pickup')
