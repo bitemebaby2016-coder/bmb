@@ -71,6 +71,20 @@ describe('ADMIN_GUIDE_LINES — ครอบคลุมทุกส่วนข
   it('บอกไบ๊ว่าหน้าไรเดอร์ไม่มีแชท AI ลอย (สอดคล้องการ์ด Layout R214)', () => {
     expect(guide).toContain('/rider รับ-ส่งงาน และหน้านั้นไม่มีแชท AI ลอย')
   })
+
+  // R229 (2026-12-25): คู่มือตามระบบปัจจุบัน — POS ส่งที่บ้าน/หนังสือเบอร์/สติกเกอร์ 2 ขนาด
+  it('R229: สอน POS ลบรายการด้วย ✕ + ส่งที่บ้านผูกศูนย์ขนส่ง (ชื่อปัจจุบัน ไม่ใช่ "สั่งกลับบ้าน" เป็นหลัก)', () => {
+    expect(guide).toContain('POS ปัจจุบัน (R229): รายการขายกด ✕')
+    expect(guide).toContain('POS ส่งที่บ้าน (หมวดบริการ "ส่งที่บ้าน"')
+    expect(guide).toContain('ปักพิกัดปลายทางบนแผนที่')
+    expect(guide).toContain('ค่าส่งจากศูนย์ขนส่ง')
+    expect(guide).toContain('เงินสดปลายทาง (COD)')
+    expect(guide).toContain('หนังสือที่จำด้วยเบอร์ (R229)')
+    expect(guide).toContain('เบอร์เดียวกัน = คนเดียวกันทุกช่องทาง')
+    expect(guide).toContain('สติกเกอร์ 2 ขนาด (R229)')
+    expect(guide).toContain('[ DELIVERY FEE ]')
+    expect(guide).toContain('PROMPT PAY · CASH')
+  })
 })
 
 describe('R214 aiService — inject คู่มือเฉพาะแอดมิน/ผู้เช่า', () => {
