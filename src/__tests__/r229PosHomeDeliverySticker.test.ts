@@ -107,9 +107,18 @@ describe('R229-C · POS ส่งที่บ้านผูกศูนย์�
     // ไม่มี effect ดีดค่ากลับ PromptPay ทิ้งแล้ว (พฤติกรรมเดิมที่ซ่อนเงินสด)
     expect(adminPosSrc).not.toContain("if (!codEnabled && paymentMethod === 'cash_on_delivery')")
   })
-  it('บล็อกขายส่งบ้านเมื่อพิกัด/ค่าส่งไม่พร้อม (ห้ามเดา)', () => {
-    expect(adminPosSrc).toContain("homeFeeState !== 'ok'")
-    expect(adminPosSrc).toContain('ห้ามเดาค่าส่ง')
+  it('R231: ส่งบ้านไม่บังคับพิกัด/ค่าส่งตอนยืนยัน — ปักแล้วเกินเพดานเท่านั้นที่บล็อก (แทนกติกา R229 เดิม)', () => {
+    expect(adminPosSrc).not.toContain("homeFeeState !== 'ok'")
+    expect(adminPosSrc).not.toContain('กรุณาปักพิกัดปลายทางบนแผนที่')
+    expect(adminPosSrc).toContain("homeTier === 'pickup_only'")
+    expect(adminPosSrc).toContain('ตกลงหน้าร้าน (ไม่ปักพิกัด)')
+    // R231: พิมพ์จากแถวจริง + ยืนยันออเดอร์ก่อนพิมพ์ (วงจรเดียวกับ AdminOrders) + ขนาดหน้า px จริง
+    expect(adminPosSrc).toContain("updateOrderStatus(result.order_number, 'confirmed')")
+    expect(adminPosSrc).toContain('beginStickerPrintJob(result.order_number)')
+    expect(adminPosSrc).toContain('runAutoPrint(printData, \'kitchen_ticket\', settings)')
+    expect(adminPosSrc).not.toContain('runAutoPrintPair(printData')
+    expect(printSrc).toContain('pageSizePx: { w: POS_PX_W, h: POS_PX_H }')
+    expect(printSrc).not.toContain('pageSizePx: { w: POS_STICKER_W_MM')
   })
 })
 

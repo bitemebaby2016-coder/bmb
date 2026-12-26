@@ -78,8 +78,9 @@ describe('R230 · โครงสร้าง POS (source contract)', () => {
     expect(adminPosSrc).toContain('addOns: l.addOns')
     expect(adminPosSrc).toContain('addOnTotal: Number(((l.addOnUnitPrice ?? 0) * l.quantity).toFixed(2))')
     expect(adminPosSrc).toContain("options: (l.addOns?.length || l.note)")
-    // พิมพ์: customizations + special_request ติดไปด้วย
-    expect(adminPosSrc).toContain('customizations: (l.addOns?.length || l.note)')
+    // R231: พิมพ์อ่านแถวจริงจากศูนย์ออเดอร์ (customizations มาจาก order_items จริง ไม่ประกอบจาก state)
+    expect(adminPosSrc).toContain('buildPrintOrderData({ ...confirmedRow, delivery_shift: shift })')
+    expect(adminPosSrc).toContain('const full = await getOrder(result.order_number)')
   })
 
   it('ยอดรวม POS = (ราคาเมนู + แอดออน/หน่วย) × จำนวน', () => {

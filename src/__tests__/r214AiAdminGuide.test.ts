@@ -87,6 +87,9 @@ describe('ADMIN_GUIDE_LINES — ครอบคลุมทุกส่วนข
     // R230: POS แอดออนไม่มี upsell
     expect(guide).toContain('POS แอดออน (R230)')
     expect(guide).toContain('ไม่มี** upsell/เมนูแนะนำเด็ดขาด')
+    // R231: POS พิมพ์วงจรเดียวกับศูนย์ออเดอร์ + ส่งที่บ้านไม่รอพิกัด
+    expect(guide).toContain('POS พิมพ์+ยืนยันออเดอร์ (R231)')
+    expect(guide).toContain('POS ส่งที่บ้านไม่ต้องปักหมุดตอนยืนยัน (R231)')
   })
 })
 

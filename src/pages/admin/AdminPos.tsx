@@ -15,6 +15,11 @@
 // * R230 (Owner live feedback จากภาพจริง): จัดแถวรายการขายใหม่ (ชื่อเต็ม 2 บรรทัด ไม่อัดปุ่มไว้แถวเดียว
 //   จนแตกตัวอักษร) · POS ผูกแอดออนของเมนูได้แบบเว็บ (radio/checkbox/text + ราคาชุดเดียวกับเว็บ
 //   promo_price/option_prices — server คิดเงินจริง) โดย **ไม่มี upsell/เมนูแนะนำเลย** ตามสั่ง
+// * R231 (Owner live-test รอบ 2026-12-26 — "ปริ้นไม่ได้ ไม่มีรายการคิวพิมพ์"): POS เดินวงจรเดียวกับ
+//   ศูนย์ออเดอร์ (AdminOrders) เป๊ะ — โหลดออเดอร์จริงจาก orders หลังสร้าง→ยืนยัน (pending→confirmed)
+//   ก่อนพิมพ์→พิมพ์คิวครัว/สติกเกอร์แบบรู้สถานะ (begin/finish) แทน payload จำลองเดิม·
+//   ส่งที่บ้านไม่บังคับพิกัด/ค่าส่งตอนยืนยัน (ปัก=ค่าส่งศูนย์ขนส่ง / ไม่ปัก=ตกลงหน้าร้าน ไรเดอร์ปักตอน POD)
+//   · แก้บั๊กขนาดหน้า POS ใน printService (ส่งค่า มม. แทน px) · migration 263 แคบเฉพาะ POS ไม่มีพิกัด
 // ============================================
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { showToast } from '@/components/ui/ToastContainer'
@@ -32,10 +37,14 @@ import { writeAuditLog } from '@/lib/auditLog'
 import type { OrderForm } from '@/lib/bmbAdminApi_orders'
 import {
   buildReceiptHtml, buildKitchenTicketHtml, printHtmlInHiddenFrame,
-  fetchPrintJobs, markPrintJob, loadPrinterSettings, runAutoPrintPair,
-  resolveStickerShift, enqueueStickerJob,
+  fetchPrintJobs, markPrintJob, loadPrinterSettings, runAutoPrint,
+  resolveStickerShift, buildPrintOrderData,
+  // R231: วงจรพิมพ์รู้สถานะชุดเดียวกับ AdminOrders (begin→พิมพ์→finish) แทน mark ตรงแบบเดิม
+  beginStickerPrintJob, finishStickerPrintJob,
   PrintOrderData, PrintJobRow,
 } from '@/lib/printService'
+// R231: อ่านออเดอร์จริงจากศูนย์กลางหลังสร้าง + ยืนยันออเดอร์ด้วย RPC เดิม (transition_order_status ผ่าน updateOrderStatus)
+import { getOrder, updateOrderStatus, orderInputFingerprint } from '@/lib/bmbAdminApi_orders'
 // N-9 (Owner 2026-11-05): สติกเกอร์ Bluetooth อัตโนมัติหลังขาย POS (เส้นทางเดียวกับหน้าออเดอร์)
 import { stickerRollForOrder, printStickerRoll, describeStickerRollError } from '@/lib/stickerQueue'
 import { niimbotSupported, niimbotWarmConnection } from '@/lib/niimbotBt'
@@ -386,13 +395,13 @@ export function AdminPos() {
     const isCounterCash = paymentMethod === 'cash_on_delivery' && !isTakeaway
     if (isCounterCash && !shift) { showToast('กรุณาเปิดกะก่อนขาย (เงินสด)', 'warning'); return }
     if (!serviceFlags[serviceType]) { showToast('หมวดบริการนี้ถูกปิดอยู่ — เปิดที่กล่อง "เปิด/ปิดหมวดบริการ" ก่อน', 'error'); return }
-    // R229: ส่งที่บ้านต้องครบ — เบอร์(=ตัวตนในหนังสือ), ที่อยู่, พิกัด, ไทร์ไม่เกินเพดาน, ค่าส่งจาก server
+    // R231: ส่งที่บ้าน = ร้านกดแทนลูกค้า — "ที่อยู่" เป็นของบังคับ (ร้านต้องรู้จะส่งไปไหน) แต่ "พิกัด/ค่าส่ง"
+    // เป็นทางเลือก: ปักพิกัด = ค่าส่งศูนย์ขนส่งเด๊ะ ๆ / ไม่ปัก = ตกลงหน้าร้านกันเอง พิกัดจริงไรเดอร์ปักตอน POD
+    // (กติกาเดิม R229: ถ้าปักแล้วลากเกินเพดานสูงสุด = นอกพื้นที่ ส่งให้ไม่ได้ — คงไว้เฉพาะตอนมีพิกัดเท่านั้น)
     if (isTakeaway) {
       if (normalizeReferralPhone(customerPhone).length < 9) { showToast('ส่งที่บ้านต้องกรอกเบอร์ลูกค้า (ใช้จำชื่อ/สถานที่ให้อัตโนมัติรอบหน้า)', 'error'); return }
       if (!homeAddress.trim()) { showToast('กรุณากรอกที่อยู่สำหรับจัดส่ง', 'error'); return }
-      if (homeLat == null || homeLng == null) { showToast('กรุณาปักพิกัดปลายทางบนแผนที่ (ใช้คำนวณระยะ/ค่าส่งตามศูนย์ขนส่ง)', 'error'); return }
       if (homeTier === 'pickup_only') { showToast(`อยู่นอกพื้นที่จัดส่ง (เกิน ${deliveryCfg.maxServiceKm} กม.) — เปลี่ยนเป็นรับที่ร้าน`, 'error'); return }
-      if (homeFeeState !== 'ok' || homeFee == null) { showToast('ยังคำนวณค่าส่งจากเซิร์ฟเวอร์ไม่ได้ — รอสักครู่แล้วลองใหม่ (ห้ามเดาค่าส่ง)', 'error'); return }
     }
     // R66-D: เตือนตามเวลาเปิดปิดร้าน "จริง" ก่อนขาย (server ยังเป็นคนตัดสิน INSERT — ที่นี่คือประตูหน้าร้าน)
     if (pastHours) {
@@ -435,7 +444,25 @@ export function AdminPos() {
       } : {}),
     }
     // POS = counter pickup (127); duplicate protection = 124 submit key ring
-    const fp = JSON.stringify({ items: input.items, round: input.delivery_round_id, name: input.customer_name, phone: input.customer_phone, pay: input.payment_method, svc: serviceType, seat: seat.trim() })
+    // R231: fingerprint ต้องครอบทุกฟิลด์ที่ส่งเข้า RPC จริง (เดิมขาด dropoff/address/dist/options บางส่วน
+    // → payload เดิมแต่ timestamp/fee เปลี่ยนเล็กน้อยชน ERR_IDEMPOTENCY_CONFLICT ฝั่ง server (124 R1)
+    // แล้ว release ทิ้ง = กดขายครั้งที่ 2 พังทั้งที่ควรเป็นบิลใหม่) — ใช้ helper เดียวกับ Checkout
+    // (orderInputFingerprint) + ซีลด้วยรายการบรรทัดดิบของ POS กันแอดออน/โน้ตเพี้ยนไม่ตรงกัน
+    const fp = orderInputFingerprint({
+      items: input.items.map((it) => ({ product_id: it.product_id, quantity: it.quantity, options: (it as any).options ?? {}, special_request: it.special_request ?? '' })),
+      delivery_round_id: input.delivery_round_id,
+      delivery_method: input.delivery_method ?? (isTakeaway ? 'self_delivery' : 'pickup'),
+      delivery_address: input.delivery_address ?? '',
+      dropoff_latitude: input.dropoff_latitude,
+      dropoff_longitude: input.dropoff_longitude,
+      customer_name: input.customer_name,
+      customer_phone: input.customer_phone ?? '',
+      payment_method: input.payment_method,
+      special_instructions: input.special_instructions ?? '',
+      distance_km: input.distance_km,
+      order_mode: input.order_mode ?? 'SAME_DAY',
+      source_channel: 'POS',
+    }) + '|' + JSON.stringify(lines.map((l) => ({ id: l.product.id, q: l.quantity, a: l.addOns ?? null, n: l.note ?? '' })))
     const submitKey = submitKeys.current.keyFor(fp)
     // R187: วอร์มการเชื่อมต่อเครื่องพิมพ์ตั้งแต่จังหวะกดขาย — หน้าต่างเลือก B1 Pro เด้งตอน gesture สด
     // (เดิมเชื่อมเอาทีหลังผ่าน await หลายชั้น = gesture หมดอายุ พิมพ์อัตโนมัติพังทุกครั้งแบบหน้า Orders)
@@ -452,62 +479,67 @@ export function AdminPos() {
     showToast(`สร้างออเดอร์ #${result.order_number} สำเร็จ`, 'success')
 
     // auto-print receipt + kitchen ticket (print failure NEVER affects the order)
+    // R231: วงจรเดียวกับศูนย์ออเดอร์ (AdminOrders.acceptOrderCore) เป๊ะ — โหลดออเดอร์จริงจาก orders
+    // (getOrder เดิม) → ยืนยันออเดอร์ (pending→confirmed ผ่าน updateOrderStatus เดิม = trigger สร้างงาน
+    // kitchen_ticket ให้ก่อนพิมพ์) → พิมพ์คิวครัว/สติกเกอร์จากแถวจริงแบบรู้สถานะ (begin/finish เดิม)
+    // เดิม POS ส่ง payload จำลองให้ runAutoPrintPair ซึ่งกรองเฉพาะงานที่ยังไม่พิมพ์ — ออเดอร์ใหม่ยัง pending
+    // = ไม่มีงาน kitchen อยู่เลย พิมพ์เงียบหายทุกครั้ง และสติกเกอร์ mark ตรงข้าม state machine จนงานค้าง
     try {
       const settings = await loadPrinterSettings()
-      const printData: PrintOrderData = {
-        order_number: result.order_number,
-        created_at: new Date().toISOString(),
-        customer_name: input.customer_name,
-        customer_phone: input.customer_phone,
-        items: lines.map((l) => ({
-          product_name: l.product.name, quantity: l.quantity, unit_price: l.product.price,
-          // R230: แอดออน/โน้ตติดไปด้วย — สติกเกอร์ + ใบครัวเห็นครบแบบเว็บ
-          customizations: (l.addOns?.length || l.note) ? {
-            ...(l.addOns?.length ? { addOns: l.addOns } : {}),
-            ...(l.note ? { notice: l.note } : {}),
-            addOnTotal: (l.addOnUnitPrice ?? 0) * l.quantity,
-          } : null,
-          special_request: l.note ?? null,
-        })),
-        subtotal: total,
-        // R229: ค่าส่งจริงจาก server (ผลสร้างออเดอร์) — สติกเกอร์พิมพ์ค่าจริง/FREE ตามโปร
-        delivery_fee: Number((result as any).delivery_fee ?? (isTakeaway ? homeFee ?? 0 : 0)),
-        total_amount: result.total_amount,
-        payment_method: input.payment_method,
-        payment_status: result.payment_status,
-        delivery_method: isTakeaway ? (input.delivery_method ?? 'self_delivery') : 'pickup',
-        delivery_address: isTakeaway ? homeAddress.trim() : '',
-        source_channel: 'POS',
-        pickup_code: (result as any).pickup_code ?? null,
-        order_mode: 'SAME_DAY',
-        special_instructions: input.special_instructions ?? null,
-      }
-      await runAutoPrintPair(printData, settings)
-      setPrintJobs(await fetchPrintJobs(result.order_number))
-      // N-9 (Owner 2026-11-05): สติกเกอร์ 1 ดวง/ชิ้น ผ่าน Bluetooth ตรง อัตโนมัติหลังขาย
-      // (เส้นทางเดียวกับปุ่ม "รับออเดอร์" ที่หน้าออเดอร์ · สวิตช์ autoPrintStickers ปิด = ข้ามพร้อมบอกสาเหตุ)
-      if (settings.autoPrintStickers) {
-        if (niimbotSupported()) {
-          // R74: จับคู่สถานะรอบจัดส่ง + บันทึกงานสติกเกอร์ลง print_jobs (audit surface)
-          const shift = await resolveStickerShift((result as { delivery_round_id?: string | null }).delivery_round_id ?? null)
-          const roll = stickerRollForOrder({ ...printData, delivery_shift: shift })
-          const stickerJobId = await enqueueStickerJob(result.order_number)
-          if (stickerJobId) await markPrintJob(stickerJobId, 'sent')
-          void printStickerRoll(roll, {
-            offsetY: settings.stickerOffsetYPx ?? 0,
-            faceH: settings.stickerFaceHPx ?? 709,
-            density: settings.stickerDensity ?? 3,
-          })
-            .then(async () => {
-              if (stickerJobId) await markPrintJob(stickerJobId, 'printed')
-              showToast(`✅ สติกเกอร์ ${roll.length} ใบ (Bluetooth) — เครื่องยืนยันครบแล้ว`, 'success')
-            })
-            .catch(async (e) => {
-              if (stickerJobId) await markPrintJob(stickerJobId, 'failed', describeStickerRollError(e))
-              showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
-            })
+      const full = await getOrder(result.order_number)
+      if (!full) {
+        showToast('สร้างออเดอร์แล้วแต่โหลดข้อมูลออเดอร์จริงไม่สำเร็จ — กดพิมพ์เองที่ศูนย์ออเดอร์ได้', 'warning')
+      } else {
+        // ยืนยันออเดอร์ก่อนพิมพ์เสมอ (เหมือนปุ่ม "รับออเดอร์" ที่ศูนย์ออเดอร์) — replay ของคีย์เดิมที่ยืนยันแล้ว = ข้าม
+        if (full.status === 'pending') {
+          const confirmed = await updateOrderStatus(result.order_number, 'confirmed')
+          if (!confirmed) {
+            showToast('ยืนยันออเดอร์ไม่สำเร็จ (state machine rule) — ออเดอร์ยังอยู่รอยืนยันที่ศูนย์ออเดอร์', 'warning')
+          } else {
+            showToast(`ยืนยันออเดอร์ #${result.order_number} แล้ว (pending → confirmed)`, 'success')
+          }
+        }
+        const confirmedRow = (await getOrder(result.order_number)) ?? full
+        const shift = await resolveStickerShift(confirmedRow.delivery_round_id)
+        const printData = buildPrintOrderData({ ...confirmedRow, delivery_shift: shift })
+        // ใบสั่งครัวผ่านคิวงานจริง (kitchen_ticket ที่ trigger สร้างตอน confirmed) — ชุดเดียวกับ AdminOrders
+        const kitchenResults = await runAutoPrint(printData, 'kitchen_ticket', settings)
+        if (kitchenResults.length === 0 && settings.autoPrintKitchen) {
+          showToast('ข้ามพิมพ์ใบสั่งครัวอัตโนมัติ: ไม่มีงานคิวครัวค้างอยู่ (อาจพิมพ์ไปแล้ว) — กดพิมพ์เองที่ศูนย์ออเดอร์ได้', 'info')
+        } else if (kitchenResults.some((r) => r.status === 'failed')) {
+          showToast('พิมพ์ใบสั่งครัวไม่สำเร็จ — ตรวจเครื่องพิมพ์แล้วกดพิมพ์ใหม่ที่ศูนย์ออเดอร์', 'warning')
+        }
+        setPrintJobs(await fetchPrintJobs(result.order_number))
+        // N-9 (Owner 2026-11-05): สติกเกอร์ 1 ดวง/ชิ้น ผ่าน Bluetooth ตรง อัตโนมัติหลังขาย
+        // (เส้นทางเดียวกับปุ่ม "รับออเดอร์" ที่หน้าออเดอร์ · สวิตช์ autoPrintStickers ปิด = ข้ามพร้อมบอกสาเหตุ)
+        // R231: เปิดรอบพิมพ์แบบรู้ state machine (beginStickerPrintJob เดิม) แทน enqueue+mark('sent') ตรงที่พังเงียบ
+        if (settings.autoPrintStickers) {
+          if (niimbotSupported()) {
+            const roll = stickerRollForOrder(printData)
+            const begun = await beginStickerPrintJob(result.order_number)
+            if (begun.alreadyPrinted) {
+              showToast('ออเดอร์นี้พิมพ์สติกเกอร์ไปแล้ว — ข้ามพิมพ์อัตโนมัติ (พิมพ์ซ้ำได้จากปุ่มที่ศูนย์ออเดอร์)', 'info')
+            } else {
+              showToast(`กำลังพิมพ์สติกเกอร์ ${roll.length} ใบ (Bluetooth ต่อคิว)…`, 'info')
+              try {
+                await printStickerRoll(roll, {
+                  offsetY: settings.stickerOffsetYPx ?? 0,
+                  faceH: settings.stickerFaceHPx ?? 709,
+                  density: settings.stickerDensity ?? 3,
+                })
+                await finishStickerPrintJob(begun.jobId, true)
+                showToast(`✅ สติกเกอร์ ${roll.length} ใบ (Bluetooth) — เครื่องยืนยันครบแล้ว`, 'success')
+              } catch (e) {
+                await finishStickerPrintJob(begun.jobId, false, describeStickerRollError(e))
+                showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
+              }
+            }
+            setPrintJobs(await fetchPrintJobs(result.order_number))
+          } else {
+            showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — เปิดด้วย Chrome/Edge (https)', 'warning')
+          }
         } else {
-          showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — เปิดด้วย Chrome/Edge (https)', 'warning')
+          showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: สวิตช์ Auto-Print สติกเกอร์ปิดอยู่ — เปิดได้ที่ ตั้งค่า → เครื่องพิมพ์ หรือกดพิมพ์ที่ศูนย์ออเดอร์', 'warning')
         }
       }
     } catch (e) {
@@ -587,25 +619,13 @@ export function AdminPos() {
   }
 
   // ---------- manual print (honest states) ----------
+  // R231: พิมพ์เองจาก POS ต้องอ่านแถวจริงจากศูนย์ออเดอร์ก่อน (source_channel จริง = POS เทมเพลต 2 + ค่าส่งจริง)
+  // เดิมประกอบ payload จาก state ปัจจุบัน (lines ว่างหลังเคลียร์/totals เดา) → พิมพ์ผิด/ว่าง ทั้งที่ออเดอร์มีจริง
   async function manualPrint(orderNumber: string, type: 'receipt' | 'kitchen_ticket') {
-    const o = (pickupOrders.find((x) => x.order_number === orderNumber) ?? lastResult) as any
-    if (!o) return
-    const data: PrintOrderData = {
-      order_number: orderNumber,
-      created_at: o.created_at ?? new Date().toISOString(),
-      customer_name: o.customer_name ?? customerName,
-      customer_phone: o.customer_phone ?? customerPhone,
-      items: (o.items ?? lines.map((l) => ({ product_name: l.product.name, quantity: l.quantity, unit_price: l.product.price }))),
-      subtotal: Number(o.subtotal ?? total),
-      delivery_fee: Number(o.delivery_fee ?? 0),
-      total_amount: Number(o.total_amount ?? total),
-      payment_method: o.payment_method ?? paymentMethod,
-      payment_status: o.payment_status ?? 'pending',
-      delivery_method: o.delivery_method ?? 'pickup',
-      pickup_code: o.pickup_code ?? null,
-      order_mode: o.order_mode ?? 'SAME_DAY',
-      special_instructions: o.special_instructions ?? null,
-    }
+    const full = await getOrder(orderNumber)
+    if (!full) { showToast('โหลดข้อมูลออเดอร์จริงไม่สำเร็จ — เปิดศูนย์ออเดอร์แล้วพิมพ์จากรายการออเดอร์', 'error'); return }
+    const shift = await resolveStickerShift(full.delivery_round_id)
+    const data = buildPrintOrderData({ ...full, delivery_shift: shift })
     const st = await loadPrinterSettings()
     const html = type === 'receipt' ? buildReceiptHtml(data, st.paperWidthMm) : buildKitchenTicketHtml(data, st.paperWidthMm)
     const outcome = printHtmlInHiddenFrame(html)
@@ -737,9 +757,10 @@ export function AdminPos() {
                 <span>ค่าจัดส่ง (ศูนย์ขนส่ง)</span>
                 <span>
                   {homeFeeState === 'loading' && 'กำลังคำนวณ…'}
-                  {homeFeeState === 'error' && <span className="text-red-500">คำนวณไม่ได้ — ปักพิกัด/ลองใหม่</span>}
+                  {homeFeeState === 'error' && <span className="text-red-500">คำนวณค่าส่งไม่ได้ — ปักพิกัด/ลองใหม่ (หรือขายแบบตกลงหน้าร้าน)</span>}
                   {homeFeeState === 'ok' && homeFee != null && (homeFee === 0 ? 'FREE (เข้าโปรส่งฟรี)' : money(homeFee))}
-                  {homeFeeState === 'idle' && '— รอพิกัด —'}
+                  {/* R231: ไม่ปักพิกัด = ไม่คิดค่าส่งตอนยืนยัน (ตกลงหน้าร้าน/ไรเดอร์ปักตอน POD) — ปุ่มขายไม่บล็อก */}
+                  {homeFeeState === 'idle' && '— ตกลงหน้าร้าน (ไม่ปักพิกัด) —'}
                 </span>
               </div>
               {homeDistanceKm != null && homeTier && (
@@ -816,7 +837,7 @@ export function AdminPos() {
               <option value="credit_card">บัตรเครดิต</option>
             </select>
             <input className="input" placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeFeeState !== 'ok')} onClick={() => void handleSubmit()} data-testid="pos-submit">
+            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeTier === 'pickup_only')} onClick={() => void handleSubmit()} data-testid="pos-submit">
               {busy ? '⏳ กำลังส่ง...' : isTakeaway ? `✅ ขาย (ส่งที่บ้าน${homeFee != null ? ` — รวม ${money(grandTotal)}` : ''})` : `✅ ขาย (${POS_SERVICE_META[serviceType].label})`}
             </button>
             <p className="text-xs text-brand-muted">

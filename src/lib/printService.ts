@@ -45,7 +45,8 @@ import { renderStickerPngPages, planStickerLayout, describeStickerPlan, createCa
 // R229: เทมเพลต 2 (POS 50×30 แนวตะแคง) — เลือกอัตโนมัติเมื่อ source_channel = POS
 import {
   renderPosStickerPngPages, buildPosStickerHtml, planPosStickerLayout, describePosStickerPlan,
-  POS_STICKER_W_MM, POS_STICKER_H_MM,
+  // R231: นำเข้า POS_PX_W/H (px @300dpi) เพื่อแก้บั๊กส่งค่า มม. ลง pageSizePx ใน printViaTransport
+  POS_STICKER_W_MM, POS_STICKER_H_MM, POS_PX_W, POS_PX_H,
 } from './stickerPos50x30'
 
 export type PrintJobType = 'receipt' | 'kitchen_ticket' | 'sticker'
@@ -542,7 +543,9 @@ async function printViaTransport(
         const pngs = await renderPosStickerPngPages(order, undefined, createCanvasTextMeasurer() ?? undefined)
         await niimbotPrintStickers(pngs, {
           density: settings.stickerDensity ?? 3,
-          pageSizePx: { w: POS_STICKER_W_MM, h: POS_STICKER_H_MM },
+          // R231 fix: pageSizePx ต้องเป็น px @300dpi (591×354) ไม่ใช่ค่า มม. (50×30) — เดิมส่ง มม. ลงช่อง px
+          // library วาดรูป 591×354 ลงหน้ากระดาษ 50×30px = เครื่องปฏิเสธ/ออกดวงเพี้ยนโดยไม่ผ่านคิวสติกเกอร์ตัวนี้
+          pageSizePx: { w: POS_PX_W, h: POS_PX_H },
         })
         return 'sent'
       }
