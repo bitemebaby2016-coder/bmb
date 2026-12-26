@@ -262,30 +262,32 @@ export function DeliveryMapPicker({ latitude, longitude, onPick }: DeliveryMapPi
           {addrMsg.text}
         </p>
       )}
-      {/* Map canvas - render when not unavailable OR when Leaflet fallback is active */}
-      {(status !== 'unavailable' || mode === 'leaflet') && (
-        <div
-          ref={mapRef}
-          data-testid="delivery-map-canvas"
-          className="w-full h-64 rounded-xl border-2 border-brand-border"
-        />
-      )}
+      {/* Map canvas — ALWAYS rendered (R232): Google init and Leaflet fallback both
+          need mapRef.current to exist. Previously the canvas unmounted the moment
+          status became 'unavailable', so the Leaflet effect found no div and the
+          OSM fallback could never draw — only the two warning boxes showed. */}
+      <div
+        ref={mapRef}
+        data-testid="delivery-map-canvas"
+        className="w-full h-64 rounded-xl border-2 border-brand-border"
+        style={{ display: status === 'unavailable' && mode !== 'leaflet' ? 'none' : undefined }}
+      />
       {status === 'loading' && (
         <p className="text-xs text-brand-muted mt-1" data-testid="map-status">⏳ กำลังโหลดแผนที่…</p>
       )}
+      {/* R232: ONE honest unavailable notice — exact Google load reason when available,
+          OSM fallback progress, then manual-pin fallback. No stacked duplicate boxes. */}
       {status === 'unavailable' && mode === 'google' && (
         <div className="mt-2 p-3 rounded-lg border border-amber-400" data-testid="map-unavailable">
           <p className="text-xs font-medium mb-2" style={{ color: '#b45309' }}>
-            ⚠️ แผนที่ยังไม่พร้อมใช้งาน (โหลด Google Maps ไม่สำเร็จ{getGoogleMapsLoadError() ? `: ${getGoogleMapsLoadError()}` : ''}) — กำลังโหลด OpenStreetMap แทน…
+            ⚠️ แผนที่หลัก (Google) ยังไม่พร้อมใช้งาน{getGoogleMapsLoadError() ? ` — ${getGoogleMapsLoadError()}` : ''} — กำลังโหลดแผนที่สำรอง OpenStreetMap…
           </p>
+          <p className="text-xs text-brand-muted mb-2">ถ้าแผนที่สำรองไม่ปรากฏ — กรุณาระบุพิกัดเองด้านล่าง หรือใช้ปุ่ม GPS</p>
         </div>
       )}
       {/* Manual pin fallback - only show when Google is truly unavailable (no Leaflet) and no candidate exists */}
       {status === 'unavailable' && mode === 'google' && (
-        <div className="mt-2 p-3 rounded-lg border border-amber-400" data-testid="map-unavailable">
-          <p className="text-xs font-medium mb-2" style={{ color: '#b45309' }}>
-            ⚠️ แผนที่ยังไม่พร้อมใช้งาน (โหลด Google Maps ไม่สำเร็จ{getGoogleMapsLoadError() ? `: ${getGoogleMapsLoadError()}` : ''}) — กรุณาระบุพิกัดเองด้านล่าง หรือใช้ปุ่ม GPS
-          </p>
+        <div className="mt-2 p-3 rounded-lg border border-amber-400" data-testid="map-manual-fallback">
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="number" step="any" inputMode="decimal" placeholder="ละติจูด เช่น 12.6096"

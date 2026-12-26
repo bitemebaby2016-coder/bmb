@@ -155,15 +155,36 @@ export async function reverseGeocode(lat: number, lng: number, apiKey: string = 
 }
 
 export async function geocodeAddress(address: string, apiKey: string = MAPS_KEY): Promise<GeocodeResult | null> {
-  if (!apiKey || apiKey.length < 10) return null
-  const url = 'https://maps.googleapis.com/maps/api/geocode/json'
+  // R232: Google first when a key exists — but Google may be present yet restricted/
+  // limited (no result, non-OK status, network error). Names must not silently dead-end
+  // in “not found” when OpenStreetMap/Nominatim can answer without a key (country=th).
+  if (apiKey && apiKey.length >= 10) {
+    const url = 'https://maps.googleapis.com/maps/api/geocode/json'
+    try {
+      const res = await fetch(`${url}?address=${encodeURIComponent(address)}&key=${apiKey}&language=th&components=country:th`)
+      if (res.ok) {
+        const json = await res.json()
+        if (json.status === 'OK' && json.results?.[0]) {
+          const r = json.results[0]
+          return { lat: r.geometry.location.lat, lng: r.geometry.location.lng, formattedAddress: r.formatted_address, placeId: r.place_id }
+        }
+      }
+    } catch { /* Google unavailable → Nominatim below */ }
+  }
+  // R232 fallback (mirror reverseGeocode R48): address text → coords via Nominatim.
+  // No key, CORS-open, Thailand-bounded. ZERO-FAKE: any failure / no hit = null.
   try {
-    const res = await fetch(`${url}?address=${encodeURIComponent(address)}&key=${apiKey}&language=th&components=country:th`)
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=th&accept-language=th&q=${encodeURIComponent(address)}`,
+    )
     if (!res.ok) return null
-    const json = await res.json()
-    if (json.status !== 'OK' || !json.results?.[0]) return null
-    const r = json.results[0]
-    return { lat: r.geometry.location.lat, lng: r.geometry.location.lng, formattedAddress: r.formatted_address, placeId: r.place_id }
+    const j = await res.json()
+    const hit = Array.isArray(j) ? j[0] : null
+    if (!hit?.lat || !hit?.lon || !hit?.display_name) return null
+    const lat = Number(hit.lat)
+    const lng = Number(hit.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null
+    return { lat, lng, formattedAddress: String(hit.display_name) }
   } catch { return null }
 }
 

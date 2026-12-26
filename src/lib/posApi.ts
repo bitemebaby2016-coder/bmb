@@ -9,7 +9,8 @@
 // NO new order/payment engine. Duplicate-submit protection: client_submit_key.
 // ============================================
 import { supabase } from './supabase'
-import { createOrder, OrderInput, OrderResult, OrderForm, hydrateOrderItems } from './bmbAdminApi_orders'
+import { createOrder, createOrderDetailed, OrderInput, OrderResult, OrderForm, hydrateOrderItems, OrderSubmitError } from './bmbAdminApi_orders'
+import { describeOrderSubmitError } from './orderSubmitKey'
 import { getBusinessSettings, setBusinessSetting } from './bmbAdminApi_settings'
 
 export interface PosOrderInput {
@@ -40,6 +41,22 @@ export interface PosOrderResult extends OrderResult {
 }
 
 export async function createPosOrder(input: PosOrderInput): Promise<PosOrderResult | null> {
+  const outcome = await createPosOrderDetailed(input)
+  if (!outcome.result) {
+    console.error('[createPosOrder] failed:', outcome.errorCode)
+    return null
+  }
+  return outcome.result
+}
+
+/**
+ * R232: same POS create paths WITH the server reason. The legacy null contract
+ * swallowed the ERR_* code, so POS dead-ended at “สร้างออเดอร์ไม่สำเร็จ — ลองใหม่”
+ * with no cause (owner live-test). Pickup path keeps its direct RPC (127 wrapper)
+ * and surfaces the ERR_ code from its error message; delivery path reuses
+ * createOrderDetailed (124 i-wrapper, throws OrderSubmitError on idempotency codes).
+ */
+export async function createPosOrderDetailed(input: PosOrderInput): Promise<{ result: PosOrderResult | null; errorCode: string | null }> {
   if (input.fulfillment === 'pickup') {
     const { data, error } = await supabase.rpc('create_pickup_order_i', {
       p_items: input.items.map((it) => ({
@@ -62,9 +79,14 @@ export async function createPosOrder(input: PosOrderInput): Promise<PosOrderResu
     })
     if (error) {
       console.error('[createPosOrder:pickup] RPC error:', error)
-      return null
+      const m = /ERR_[A-Z0-9_]+/.exec(String((error as { message?: unknown })?.message ?? ''))
+      // 124 idempotency codes are definite rollbacks — surface as thrown typed error like delivery path
+      if (m && ['ERR_IDEMPOTENCY_CONFLICT', 'ERR_IDEMPOTENCY_KEY_INVALID', 'ERR_IDEMPOTENCY_BAD_RESULT'].includes(m[0])) {
+        throw new OrderSubmitError(m[0])
+      }
+      return { result: null, errorCode: m ? m[0] : null }
     }
-    return data as PosOrderResult
+    return { result: data as PosOrderResult, errorCode: null }
   }
   const orderInput: OrderInput = {
     items: input.items,
@@ -86,7 +108,8 @@ export async function createPosOrder(input: PosOrderInput): Promise<PosOrderResu
     source_channel: 'POS',
     client_submit_key: input.client_submit_key ?? undefined,
   }
-  return await createOrder(orderInput) as PosOrderResult | null
+  const outcome = await createOrderDetailed(orderInput)
+  return { result: outcome.result as PosOrderResult | null, errorCode: outcome.errorCode }
 }
 
 // ---------- R51: POS service categories (เปิด/ปิดแยกหมวดบริการ) ----------
@@ -143,6 +166,24 @@ export async function savePosServiceFlags(flags: PosServiceFlags): Promise<{ ok:
 }
 
 // ---------- closeout / pickup handover ----------
+
+/**
+ * R232: บันทึกค่าขนส่งที่ตกลงหน้าร้านลงออเดอร์ POS ส่งที่บ้านที่ไม่มีพิกัด
+ * ผ่าน RPC `set_pos_agreed_delivery_fee` (migration 264 — server เป็นคนคำนวณ
+ * ยอดรวมใหม่และบันทึกผู้ใส่). ยังไม่ apply 264 = คืน error ชัดเจนให้ผู้เรียก
+ * เตือนคนขาย (ออเดอร์ยังอยู่ ค่าส่งคง 0 ตาม R231) — ห้ามเงียบ/ห้ามเดา.
+ */
+export async function setAgreedDeliveryFee(orderNumber: string, fee: number): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.rpc('set_pos_agreed_delivery_fee', {
+    p_order_number: orderNumber,
+    p_delivery_fee: fee,
+  })
+  if (error) return { ok: false, error: error.message }
+  if ((data as { ok?: unknown })?.ok === false) {
+    return { ok: false, error: String((data as { error?: unknown })?.error ?? 'server rejected') }
+  }
+  return { ok: true }
+}
 
 export async function posCloseoutOrder(orderNumber: string, markPaid = true): Promise<{ ok: boolean; status?: string; error?: string }> {
   const { data, error } = await supabase.rpc('pos_closeout_order', {

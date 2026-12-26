@@ -180,18 +180,24 @@ export async function hydrateOrderItems(orders: OrderForm[]): Promise<OrderForm[
 // STEP 3B-2A: optional orderMode filter (SAME_DAY / PRE_ORDER) — server-side eq.
 // Owner 2026-11-07: optional dateScope (default "วันนี้เท่านั้น" ที่หน้า + แท็บเดือนสำหรับอดีต) —
 // union สองเงื่อนไข scheduled_date/created_at (ดู orderDateScope.ts · ห้ามซ่อนออเดอร์จริง D-07)
-export async function getOrdersPaged(opts: { page: number; pageSize?: number; status?: string; orderMode?: 'SAME_DAY' | 'PRE_ORDER'; branchId?: string; dateScope?: OrderDateScope }): Promise<{ orders: OrderForm[]; total: number }> {
+export async function getOrdersPaged(opts: { page: number; pageSize?: number; status?: string; orderMode?: 'SAME_DAY' | 'PRE_ORDER'; branchId?: string; dateScope?: OrderDateScope; orderNumber?: string }): Promise<{ orders: OrderForm[]; total: number }> {
   const pageSize = Math.max(1, Math.min(100, opts.pageSize ?? 25))
   const page = Math.max(0, opts.page)
   const from = page * pageSize
   const to = from + pageSize - 1
   let q = supabase.from('orders').select('*', { count: 'exact' }).order('created_at', { ascending: false }).range(from, to)
+  // R232: exact order-number search (POS deep-link ?q= + AdminOrders search box).
+  // Server-side eq like status/mode — when set it bypasses date scope so a real
+  // order can never hide behind “today/page” filters (D-07). Branch filter below
+  // still applies as an OR with NULL branch (existing rule unchanged).
+  if (opts.orderNumber) q = q.eq('order_number', opts.orderNumber)
   if (opts.status) q = q.eq('status', opts.status)
   
   // STEP 3B-2A: optional orderMode filter (SAME_DAY / PRE_ORDER) — server-side eq.
   if (opts.orderMode) q = q.eq('order_mode', opts.orderMode)
   // Owner 2026-11-07: date scope — OR สองเงื่อนไข (scheduled_date อยู่ในช่วง / created_at อยู่ในช่วง)
-  if (opts.dateScope) {
+  // R232: date scope applies only when NOT searching by exact order number
+  if (opts.dateScope && !opts.orderNumber) {
     const s = opts.dateScope
     q = q.or(
       `and(scheduled_date.gte.${s.scheduledFrom},scheduled_date.lte.${s.scheduledTo}),` +
@@ -285,13 +291,34 @@ export async function getOrdersByCustomer(customerId: string): Promise<OrderForm
 }
 
 export async function getOrder(orderNumber: string): Promise<OrderForm | null> {
-  const { data, error } = await supabase.from('orders').select('*').eq('order_number', orderNumber).single()
-  if (error) {
-    console.error('[getOrder] Error:', error)
+  // R232 (Owner live-test root cause): the exactly-one-row helper THROWS on
+  // duplicate order_numbers (PGRST116 "multiple rows") — and it threw even
+  // before the RPC in updateOrderStatus → POS confirm/print died in the first
+  // line after create, order stayed pending, no kitchen job, nothing printed,
+  // screen never cleared. Duplicate order_number rows exist in production
+  // (random 3-digit suffix).
+  // Fix: limit(1) + deterministic newest-first pick (created_at desc) — never
+  // throw for duplicates; the transition RPC itself is order_number-keyed and
+  // must still run. Real errors (network/RLS) still return null honestly.
+  try {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('order_number', orderNumber)
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (error) {
+      console.error('[getOrder] Error:', error)
+      return null
+    }
+    const row = (data ?? [])[0] as OrderForm | undefined
+    if (!row) return null
+    const hydrated = await hydrateOrderItems([row])
+    return hydrated[0]
+  } catch (e) {
+    console.error('[getOrder] threw:', e)
     return null
   }
-  const hydrated = await hydrateOrderItems([data as OrderForm])
-  return hydrated[0]
 }
 
 // P0-4: createOrder per RPC (server-authoritative). Client sends ONLY input.
@@ -450,7 +477,11 @@ export async function recordExternalDispatch(input: {
 }
 
 export async function updateOrderStatus(orderNumber: string, status: string): Promise<OrderForm | null> {
-  const oldOrder = await getOrder(orderNumber)
+  // R232: best-effort pre-read for the audit log ONLY — a failed/thrown read must
+  // never block the transition RPC itself (previously getOrder threw on duplicate
+  // order_numbers and the whole confirm died before reaching the server).
+  let oldOrder: OrderForm | null = null
+  try { oldOrder = await getOrder(orderNumber) } catch { oldOrder = null }
 
   const { data, error } = await supabase.rpc('transition_order_status', {
     p_order_number: orderNumber,

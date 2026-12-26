@@ -659,6 +659,27 @@ export async function enqueueStickerJob(orderNumber: string): Promise<string | n
 }
 
 /**
+ * R232: สร้างงานพิมพ์ประเภทใดก็ได้เข้า print_jobs (idempotent — ตัวเดียวกับ
+ * ปุ่มพิมพ์เองของศูนย์ออเดอร์). POS ใช้เปิดงาน kitchen_ticket เองหลังยืนยันออเดอร์
+ * แทนการพึ่ง trigger อย่างเดียว: ถ้า trigger บน production ไม่สร้างงานให้
+ * งานจะขาดและ runAutoPrint กรองเจอ 0 งานทันที (อาการ “เชื่อมแล้วแต่พิมพ์ไม่ออก”).
+ * คืน job id หรือ null — ผู้เรียกตัดสินว่าจะหยุด/เตือนอย่างไร ห้ามเงียบ.
+ */
+export async function enqueuePrintJob(orderNumber: string, type: PrintJobType): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('enqueue_print_job', {
+      p_order_number: orderNumber,
+      p_job_type: type,
+    })
+    if (!error) return ((data as { id?: string } | null)?.id ?? null)
+    console.warn(`[enqueuePrintJob:${type}] enqueue failed:`, error)
+  } catch (e) {
+    console.warn(`[enqueuePrintJob:${type}] threw:`, e)
+  }
+  return null
+}
+
+/**
  * R74: อ่านสถานะงานสติกเกอร์ของหลายออเดอร์ครั้งเดียว (batch) สำหรับหน้าสรุปออเดอร์
  * คืน map order_number → status (ไม่มีแถว = ไม่มีใน map = "ยังไม่พิมพ์") · ล้มเหลว = map ว่าง
  */

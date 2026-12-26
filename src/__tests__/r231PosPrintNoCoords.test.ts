@@ -48,6 +48,8 @@ describe('R231 · ส่งที่บ้านไม่รอพิกัด�
     expect(adminPosSrc).not.toContain("homeFeeState !== 'ok'")
     expect(adminPosSrc).not.toContain('กรุณาปักพิกัดปลายทางบนแผนที่')
     expect(adminPosSrc).toContain('ตกลงหน้าร้าน (ไม่ปักพิกัด)')
+    // R232: แถบค่าส่ง idle โชว์เลขที่ตกลงด้วย (ต่อยอด R231 — ข้อความหลักคงเดิม)
+    // (ข้อความเต็มอยู่ใน template literal: `— ตกลงหน้าร้าน (ไม่ปักพิกัด)${...} —`)
   })
 
   it('migration 263: engine ตัวจริง (186 ผ่าน _i 124) + กิ่ง POS ไม่มีพิกัดเท่านั้น', () => {

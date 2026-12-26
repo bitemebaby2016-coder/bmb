@@ -84,6 +84,8 @@ export function AdminOrders() {
     const p = searchParams.get('mode')
     return p === 'SAME_DAY' || p === 'PRE_ORDER' ? p : 'all'
   })
+  // R232: exact order-number search — preset ?q= from POS deep-link ("รายการนี้")
+  const [orderQuery, setOrderQuery] = useState(() => (searchParams.get('q') ?? '').trim())
   // Owner 2026-11-07: date scope — default "วันนี้เท่านั้น" (ทุกโหมด) + แท็บเดือนสำหรับออเดอร์อดีต
   // (กดแท็บเดือนที่ active อยู่ซ้ำ = กลับ "วันนี้" · ใช้ร่วมกับ status/mode filter ได้ทุกชุด)
   const [scope, setScope] = useState<{ kind: 'today' } | { kind: 'month'; month: string }>({ kind: 'today' })
@@ -150,6 +152,8 @@ export function AdminOrders() {
       // (bmbAdminApi_orders.ts:147 ทำ .eq('order_mode', ...) อยู่แล้ว) — 'all' = ไม่กรอง
       orderMode: mode === 'all' ? undefined : mode,
       dateScope,
+      // R232: exact number search (server eq; bypasses date scope in API layer)
+      orderNumber: orderQuery.trim() || undefined,
       
       // TEN-07: filter by active admin branch context\n      branchId: useAdminTenantContextStore.getState().activeBranchId || undefined,
     })
@@ -229,7 +233,7 @@ export function AdminOrders() {
     // R74: สถานะสติกเกอร์ของทุกออเดอร์ในหน้า (batch เดียว) — โชว์ป้าย "พิมพ์แล้ว/ยังไม่พิมพ์/ล้มเหลว"
     const stickerStatus = await fetchStickerJobStatuses(numbers)
     if (isAlive()) setStickerStatusByOrder(stickerStatus)
-  }, [page, filterStatus, filterMode, scope])
+  }, [page, filterStatus, filterMode, scope, orderQuery])
 
   useEffect(() => {
     loadOrders()
@@ -262,6 +266,11 @@ export function AdminOrders() {
   }
   function changePage(p: number) {
     setPage(p)
+  }
+  // R232: ค้นหาเลขออเดอร์เป๊ะ ๆ (ข้ามตัวกรองวันที่/หน้า — ออเดอร์จริงห้ามหายเพราะช่วงวันที่)
+  function changeOrderQuery(v: string) {
+    setOrderQuery(v)
+    setPage(0)
   }
 
   // M4 (2026-10-22): "รับออเดอร์" (pending→confirmed) = ปุ่มสั่งงานเดียวที่เหลือ
@@ -650,6 +659,26 @@ export function AdminOrders() {
           ⚠️ ในหน้านี้มีออเดอร์ค้างพิมพ์สติกเกอร์: <b>❌ เกินคิว/พิมพ์ไม่สำเร็จ {stickerStuckCount} ออเดอร์</b> · 🏷 ยังไม่มีงานพิมพ์ {stickerNojobCount} ออเดอร์ (นับในสโคปวันที่เลือกด้านบน — ย้อนหลังดูที่แท็บเดือน) — กดปุ่ม “🏷 ค้างพิมพ์สติกเกอร์” เพื่อกรองดู หรือกด “🖨 พิมพ์สติกเกอร์” ที่การ์ดออเดอร์ได้เลย
         </div>
       )}
+
+      {/* R232: ค้นหาเลขออเดอร์เป๊ะ ๆ + แถบบอกตัวกรองที่เปิดอยู่ (กัน “ออเดอร์หาย” เพราะตัวกรองแฝง) */}
+      <div className="flex flex-wrap gap-2 mb-2 items-center" data-testid="admin-orders-search-row">
+        <input
+          className="input flex-1 min-w-52"
+          placeholder="🔎 ค้นหาเลขออเดอร์เป๊ะ ๆ เช่น BMB-20261226-123"
+          value={orderQuery}
+          onChange={(e) => changeOrderQuery(e.target.value)}
+          data-testid="admin-orders-order-query"
+          aria-label="ค้นหาเลขออเดอร์"
+        />
+        {orderQuery.trim() && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => changeOrderQuery('')} data-testid="admin-orders-order-clear">ล้างการค้นหา</button>
+        )}
+      </div>
+      <p className="text-xs text-brand-muted mb-3" data-testid="admin-orders-filter-banner">
+        กำลังแสดง: {orderQuery.trim()
+          ? <><b>ค้นหาเลข “{orderQuery.trim()}”</b> (ข้ามตัวกรองวันที่ — สถานะ/โหมด/สาขายังกรองตามปุ่มด้านบน)</>
+          : <>วันที่: <b>{scope.kind === 'today' ? 'วันนี้' : monthChipLabel(scope.month)}</b> · สถานะ: <b>{filterStatus === 'all' ? 'ทุกสถานะ' : filterStatus}</b> · โหมด: <b>{filterMode === 'all' ? 'ทุกโหมด' : filterMode}</b> · หน้า <b>{page + 1}</b> (หน้าแรก = รายการใหม่สุด) — ออเดอร์ที่ค้นหาโดยใช้เลขเป๊ะ ๆ จะข้ามตัวกรองวันที่ให้อัตโนมัติ</>}
+      </p>
 
       {/* R3 (D-08): error ของการอ่าน payment_intents ต้องมองเห็น ไม่หายเงียบ */}
       {paymentReadError && (

@@ -26,7 +26,7 @@ import { showToast } from '@/components/ui/ToastContainer'
 import { supabase } from '@/lib/supabase'
 import { getProductsAdmin } from '@/lib/bmbAdminApi_products'
 import {
-  createPosOrder, posCloseoutOrder, listPickupOrders,
+  createPosOrder, createPosOrderDetailed, setAgreedDeliveryFee, posCloseoutOrder, listPickupOrders,
   openShift, closeShift, getCurrentShift, PosOrderInput,
   // R51: หมวดบริการหน้าร้าน (ทานที่ร้าน/สั่งกลับบ้าน/รับที่ร้าน) เปิด-ปิดแยกหมวด
   POS_SERVICE_META, POS_SERVICE_TYPES_KEY, DEFAULT_POS_SERVICE_FLAGS,
@@ -37,7 +37,7 @@ import { writeAuditLog } from '@/lib/auditLog'
 import type { OrderForm } from '@/lib/bmbAdminApi_orders'
 import {
   buildReceiptHtml, buildKitchenTicketHtml, printHtmlInHiddenFrame,
-  fetchPrintJobs, markPrintJob, loadPrinterSettings, runAutoPrint,
+  fetchPrintJobs, markPrintJob, loadPrinterSettings, runAutoPrint, enqueuePrintJob,
   resolveStickerShift, buildPrintOrderData,
   // R231: วงจรพิมพ์รู้สถานะชุดเดียวกับ AdminOrders (begin→พิมพ์→finish) แทน mark ตรงแบบเดิม
   beginStickerPrintJob, finishStickerPrintJob,
@@ -48,7 +48,7 @@ import { getOrder, updateOrderStatus, orderInputFingerprint } from '@/lib/bmbAdm
 // N-9 (Owner 2026-11-05): สติกเกอร์ Bluetooth อัตโนมัติหลังขาย POS (เส้นทางเดียวกับหน้าออเดอร์)
 import { stickerRollForOrder, printStickerRoll, describeStickerRollError } from '@/lib/stickerQueue'
 import { niimbotSupported, niimbotWarmConnection } from '@/lib/niimbotBt'
-import { SubmitKeyRing } from '@/lib/orderSubmitKey'
+import { SubmitKeyRing, describeOrderSubmitError } from '@/lib/orderSubmitKey'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
 import { ADMIN_NAV_ITEMS, navGroupsForRole } from '@/lib/adminUi'
@@ -128,6 +128,9 @@ export function AdminPos() {
   const [homeLng, setHomeLng] = useState<number | null>(null)
   const [homeFee, setHomeFee] = useState<number | null>(null)
   const [homeFeeState, setHomeFeeState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
+  // R232: ค่าขนส่งตกลงหน้าร้าน (เฉพาะส่งที่บ้านแบบไม่ปักพิกัด) — ตัวเลขสดจากคนขาย
+  // server บันทึกจริงผ่าน set_pos_agreed_delivery_fee (264) หลังออเดอร์ยืนยันแล้ว
+  const [agreedFeeText, setAgreedFeeText] = useState('')
   const [savedPlaces, setSavedPlaces] = useState<DeliveryPlaceRow[]>([])
   const [busy, setBusy] = useState(false)
   // R230: กล่องเลือกแอดออนของเมนูที่จิ้ม (เฉพาะเมนูที่มีแอดออนเปิดขาย — ไม่มี upsell/แนะนำอะไรทั้งสิ้น)
@@ -170,7 +173,12 @@ export function AdminPos() {
     ? classifyDeliveryTier(homeDistanceKm, deliveryCfg.biteDriveMaxDistanceKm, deliveryCfg.maxServiceKm)
     : null
   // ค่าส่งแสดงผล = จาก server เท่านั้น (null/error = ห้ามเดา — ปุ่มขายบล็อกจนกว่าค่าส่งพร้อมเมื่อส่งบ้าน)
-  const shownFee = isTakeaway ? homeFee : 0
+  // R232: ไม่ปักพิกัด = ตัวเลขที่ตกลงหน้าร้านจากช่องป้อนเอง (พรีวิวเท่านั้น — server บันทึกผ่าน 264)
+  const agreedFee = (() => {
+    const n = Number(agreedFeeText)
+    return isTakeaway && !(homeLat != null && homeLng != null) && Number.isFinite(n) && n > 0 ? n : 0
+  })()
+  const shownFee = isTakeaway ? (homeFee ?? agreedFee) : 0
   const grandTotal = total + (shownFee ?? 0)
 
   // R229: พิกัดเปลี่ยน → ขอค่าส่งจาก compute_delivery_fee (โซนร้าน + waiver ส่งฟรี 2 ชั้น) ทันที
@@ -467,10 +475,12 @@ export function AdminPos() {
     // R187: วอร์มการเชื่อมต่อเครื่องพิมพ์ตั้งแต่จังหวะกดขาย — หน้าต่างเลือก B1 Pro เด้งตอน gesture สด
     // (เดิมเชื่อมเอาทีหลังผ่าน await หลายชั้น = gesture หมดอายุ พิมพ์อัตโนมัติพังทุกครั้งแบบหน้า Orders)
     void niimbotWarmConnection()
-    const result = await createPosOrder({ ...input, client_submit_key: submitKey } as PosOrderInput)
+    const outcome = await createPosOrderDetailed({ ...input, client_submit_key: submitKey } as PosOrderInput)
+    const result = outcome.result
     if (!result) {
       submitKeys.current.release(fp)
-      showToast('สร้างออเดอร์ไม่สำเร็จ — ลองใหม่ (ไม่มีออเดอร์ซ้ำ)', 'error')
+      // R232: โชว์เหตุจริงจาก server (ERR_* → ข้อความไทยที่บอกวิธีแก้) แทน “ลองใหม่” ลอย ๆ
+      showToast(`สร้างออเดอร์ไม่สำเร็จ (ไม่มีออเดอร์ซ้ำ): ${describeOrderSubmitError(outcome.errorCode ?? undefined)}`, 'error')
       setBusy(false)
       return
     }
@@ -500,6 +510,26 @@ export function AdminPos() {
           }
         }
         const confirmedRow = (await getOrder(result.order_number)) ?? full
+        // R232 (Owner live-test): อย่าพึ่ง trigger สร้างงานใบครัวอย่างเดียว — เปิดงาน
+        // kitchen_ticket เองผ่าน enqueuePrintJob เดิม (idempotent) หลังยืนยันสำเร็จ
+        // ก่อนพิมพ์เสมอ ถ้า trigger ไม่ทำงาน งานจะขาดและ runAutoPrint กรองเจอ 0 ทันที
+        if (settings.autoPrintKitchen) {
+          const kitchenJobId = await enqueuePrintJob(result.order_number, 'kitchen_ticket')
+          if (!kitchenJobId) {
+            showToast(`เปิดงานพิมพ์ใบสั่งครัวของ #${result.order_number} ไม่สำเร็จ — กดพิมพ์คิวครัวซ้ำที่กล่องงานพิมพ์ล่าสุดด้านล่าง หรือพิมพ์เองที่ศูนย์ออเดอร์`, 'warning')
+          }
+        }
+        // R232: ค่าขนส่งตกลงหน้าร้าน (ส่งที่บ้านแบบไม่ปักพิกัดเท่านั้น — 264)
+        // server บันทึกจริงและคำนวณยอดรวมใหม่ให้; ไม่ apply = ค่าส่งคง 0 ตาม R231
+        // (degrade อย่างซื่อสัตย์ พร้อมเตือนชัด ไม่เงียบ)
+        if (isTakeaway && agreedFee > 0) {
+          const feeRes = await setAgreedDeliveryFee(result.order_number, agreedFee)
+          if (!feeRes.ok) {
+            showToast(`บันทึกค่าขนส่งที่ตกลง ฿${agreedFee} ไม่สำเร็จ: ${feeRes.error} — ค่าส่งในบิลยังเป็น 0 ให้แก้ที่ศูนย์ออเดอร์`, 'warning')
+          } else {
+            showToast(`บันทึกค่าขนส่งที่ตกลงหน้าร้าน ฿${agreedFee} ลงบิลแล้ว`, 'success')
+          }
+        }
         const shift = await resolveStickerShift(confirmedRow.delivery_round_id)
         const printData = buildPrintOrderData({ ...confirmedRow, delivery_shift: shift })
         // ใบสั่งครัวผ่านคิวงานจริง (kitchen_ticket ที่ trigger สร้างตอน confirmed) — ชุดเดียวกับ AdminOrders
@@ -543,7 +573,10 @@ export function AdminPos() {
         }
       }
     } catch (e) {
+      // R232: ห้ามเงียบ — ข้อผิดพลาดหลังขายทุกขั้นต้องเด้งบอกคนขายพร้อมเลขออเดอร์
+      // (เดิมบันทึกแค่ console แล้วจอดนิ่ง: ออเดอร์สร้างแล้วแต่ไม่ยืนยัน/ไม่พิมพ์/ไม่เคลียร์)
       console.warn('[POS] auto-print failed (order unaffected):', e)
+      showToast(`ออเดอร์ #${result.order_number} สร้างแล้ว แต่ขั้นตอนยืนยัน/พิมพ์อัตโนมัติสะดุด: ${String((e as { message?: unknown })?.message ?? e).slice(0, 160)} — ดูงานพิมพ์ล่าสุดด้านล่างแล้วพิมพ์ซ้ำได้ทันที หรือเปิดศูนย์ออเดอร์`, 'warning')
     }
 
     // R229 D3(ก): ส่งบ้าน+เงินสด = COD ปลายทาง — ห้ามปิดการขายที่ POS (รอไรเดอร์ส่งสำเร็จ/แอดมินยืนยันรับชำระ)
@@ -569,7 +602,7 @@ export function AdminPos() {
       })
     }
     setLines([]); setCustomerName(''); setCustomerPhone(''); setNotes(''); setSeat('')
-    setHomeAddress(''); setHomeLat(null); setHomeLng(null); setSavedPlaces([])
+    setHomeAddress(''); setHomeLat(null); setHomeLng(null); setSavedPlaces([]); setAgreedFeeText('')
     await refresh()
     setBusy(false)
   }
@@ -760,7 +793,7 @@ export function AdminPos() {
                   {homeFeeState === 'error' && <span className="text-red-500">คำนวณค่าส่งไม่ได้ — ปักพิกัด/ลองใหม่ (หรือขายแบบตกลงหน้าร้าน)</span>}
                   {homeFeeState === 'ok' && homeFee != null && (homeFee === 0 ? 'FREE (เข้าโปรส่งฟรี)' : money(homeFee))}
                   {/* R231: ไม่ปักพิกัด = ไม่คิดค่าส่งตอนยืนยัน (ตกลงหน้าร้าน/ไรเดอร์ปักตอน POD) — ปุ่มขายไม่บล็อก */}
-                  {homeFeeState === 'idle' && '— ตกลงหน้าร้าน (ไม่ปักพิกัด) —'}
+                  {homeFeeState === 'idle' && `— ตกลงหน้าร้าน (ไม่ปักพิกัด)${agreedFee > 0 ? ` ${money(agreedFee)}` : ''} —`}
                 </span>
               </div>
               {homeDistanceKm != null && homeTier && (
@@ -792,7 +825,7 @@ export function AdminPos() {
               <input className="input" placeholder="โต๊ะ/ที่นั่ง (ไม่บังคับ)" value={seat} onChange={(e) => setSeat(e.target.value)} data-testid="pos-seat" />
             )}
             <input className="input" placeholder="ชื่อลูกค้า *" value={customerName} onChange={(e) => setCustomerName(e.target.value)} data-testid="pos-customer-name" />
-            <input className="input" placeholder="เบอร์โทร" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} data-testid="pos-customer-phone" />
+            <input className="input" placeholder="เบอร์โทร *" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} data-testid="pos-customer-phone" />
             {isTakeaway && (
               <div className="space-y-2 rounded-lg border border-brand-border p-2" data-testid="pos-home-delivery">
                 <p className="text-sm font-bold">🛵 ส่งที่บ้าน — ผูกศูนย์ขนส่ง</p>
@@ -819,6 +852,23 @@ export function AdminPos() {
                   longitude={homeLng}
                   onPick={(lat, lng) => { setHomeLat(lat); setHomeLng(lng) }}
                 />
+                {/* R232: ค่าขนส่งที่ตกลงหน้าร้าน — แสดงเฉพาะยังไม่ปักพิกัดเท่านั้น
+                    (ปักแล้วระบบคิดตามโซนศูนย์ขนส่งให้เป๊ะ ช่องนี้หายเอง กันเลขสองชุดชนกัน)
+                    ตัวเลขนี้พรีวิวที่หน้าจอ — server บันทึกจริงผ่าน migration 264 */}
+                {!(homeLat != null && homeLng != null) && (
+                  <div data-testid="pos-agreed-fee-box">
+                    <label className="text-xs text-brand-muted" htmlFor="pos-agreed-fee">ค่าขนส่งที่ตกลงกับลูกค้า (บาท) — เว้นว่าง = 0 / ส่งฟรีที่ตกลงกัน</label>
+                    <input
+                      id="pos-agreed-fee"
+                      className="input mt-1"
+                      type="number" min="0" step="0.01" inputMode="decimal"
+                      placeholder="เช่น 30 (ตกลงหน้าร้าน ไม่ปักพิกัด)"
+                      value={agreedFeeText}
+                      onChange={(e) => setAgreedFeeText(e.target.value)}
+                      data-testid="pos-agreed-fee"
+                    />
+                  </div>
+                )}
                 <p className="text-xs text-brand-muted">ปักพิกัดปลายทาง → ระยะ/ไทร์/ค่าส่งคำนวณจากโซนที่ตั้งในศูนย์ขนส่งทันที · ไรเดอร์ส่งสำเร็จระบบจำที่นี้ให้เบอร์นี้อัตโนมัติ</p>
               </div>
             )}
@@ -945,7 +995,7 @@ export function AdminPos() {
           <div className="flex gap-2 mb-3">
             <button className="btn btn-outline" onClick={() => void manualPrint(lastResult.order_number, 'receipt')}>พิมพ์ใบเสร็จซ้ำ</button>
             <button className="btn btn-outline" onClick={() => void manualPrint(lastResult.order_number, 'kitchen_ticket')}>พิมพ์คิวครัวซ้ำ</button>
-            <Link to="/admin/orders" className="btn btn-outline" data-testid="pos-link-last-order">📦 เปิดหน้าออเดอร์</Link>
+            <Link to={`/admin/orders?q=${encodeURIComponent(lastResult.order_number)}`} className="btn btn-outline" data-testid="pos-link-last-order">📦 เปิดหน้าออเดอร์ (รายการนี้)</Link>
           </div>
           <div className="space-y-1">
             {printJobs.map((j) => (
