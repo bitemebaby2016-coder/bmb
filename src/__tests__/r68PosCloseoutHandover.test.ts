@@ -157,13 +157,15 @@ describe('R66-D · ปิดกะตามเวลาจริง (Web POS)', 
     expect(adminPosSrc).toMatch(/shopCfg\?\.shopHoursMs\s*\n\s*\? !withinShopHours/)
   })
 
-  it('เลยเวลาปิดร้าน = ป้ายเตือน + ถามยืนยันก่อนขาย "ก่อน" ถึง setBusy', () => {
+  it('เลยเวลาปิดร้าน = ป้ายเตือน + ถามยืนยันก่อนขาย "ก่อน" ถึง setBusy — R234: ถามเฉพาะขายวันนี้ (ล่วงหน้าไม่ถามซ้ำ)', () => {
     expect(adminPosSrc).toContain('data-testid="pos-after-hours-banner"')
-    const guard = adminPosSrc.indexOf('if (pastHours) {')
+    const guard = adminPosSrc.indexOf('if (pastHours && !isAdvance)')
     const busy = adminPosSrc.indexOf('setBusy(true)')
     expect(guard).toBeGreaterThan(-1)
     expect(guard).toBeLessThan(busy)
     expect(adminPosSrc.slice(guard, busy)).toContain('window.confirm(')
+    // R234: โหมดล่วงหน้าต้องไม่ถามซ้ำและ Master ยังบล็อกปุ่มขาย
+    expect(adminPosSrc).toContain('|| masterClosed ||')
   })
 
   it('ยอดเงินสดระหว่างกะ = ดึงจาก window เดียวกับ close_shift · ดึงไม่ได้ = บอกว่าดึงไม่ได้ (ห้าม 0 ปลอม)', async () => {

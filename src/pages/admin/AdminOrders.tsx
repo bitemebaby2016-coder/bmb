@@ -396,7 +396,8 @@ export function AdminOrders() {
       showToast(`กำลังพิมพ์สติกเกอร์ 1 ใบ (Bluetooth ต่อคิว)…`, 'info')
       // R33: ชดเชยฟีด + R34: ความสูงหน้าจริง จากหน้าตั้งค่า (default 0 / 709) — ทุกใบเลื่อนเท่ากัน
       // R51: density (1-5 · default 3) จากหน้าตั้งค่าเดียวกัน — "ดังแต่ไม่ออก" = แอดมินเพิ่มได้เอง
-      await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })
+      // R234: ส่ง settings ทั้งก้อน (รวม stickerTemplateMode ค้างค่า) ให้คิวเคารพเทมเพลตที่เลือก
+      await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3, printerSettings: settings })
       await finishStickerPrintJob(stickerJobId, true)
       showToast(`✅ สติกเกอร์ 1 ใบ — เครื่องยืนยันครบแล้ว`, 'success')
     } catch (e) {
@@ -433,7 +434,8 @@ export function AdminOrders() {
       const begun = await beginStickerPrintJob(orderNumber)
       stickerJobId = begun.alreadyPrinted ? null : begun.jobId
       showToast(begun.alreadyPrinted ? 'กำลังพิมพ์สติกเกอร์ซ้ำ…' : 'กำลังพิมพ์สติกเกอร์…', 'info')
-      await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })
+      // R234: ส่ง settings ทั้งก้อน — พิมพ์เองเคารพเทมเพลตค้างค่า (auto/bmb/pos) ชุดเดียวกับออโต้
+      await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3, printerSettings: settings })
       await finishStickerPrintJob(stickerJobId, true)
       showToast(begun.alreadyPrinted ? '✅ พิมพ์สติกเกอร์ซ้ำแล้ว' : '✅ สติกเกอร์ 1 ใบ — เครื่องยืนยันครบแล้ว', 'success')
     } catch (e) {

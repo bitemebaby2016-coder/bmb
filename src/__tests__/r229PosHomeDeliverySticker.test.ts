@@ -96,8 +96,8 @@ describe('R229-C · POS ส่งที่บ้านผูกศูนย์�
     expect(adminPosSrc).toContain('data-testid="pos-home-fee-row"')
     expect(adminPosSrc).toContain('data-testid="pos-saved-places"')
   })
-  it('D3(ก): ส่งบ้าน+เงินสด = COD ปลายทาง — ไม่ posCloseoutOrder ที่ POS', () => {
-    expect(adminPosSrc).toContain("if (paymentMethod === 'cash_on_delivery' && !isTakeaway)")
+  it('D3(ก): ส่งบ้าน+เงินสด = COD ปลายทาง — ไม่ posCloseoutOrder ที่ POS (R234: ล่วงหน้าก็ไม่ปิดขายเหมือนกัน)', () => {
+    expect(adminPosSrc).toContain("paymentMethod === 'cash_on_delivery' && !isTakeaway && !isPreOrderSale")
     expect(adminPosSrc).toContain('ห้ามปิดการขายที่ POS')
   })
   it('D2(ก): เงินสดหน้าเคาน์เตอร์โชว์เสมอ · ส่งบ้านผูกสวิตช์ COD เดิม', () => {
@@ -201,10 +201,10 @@ describe('R229-F · เทมเพลต 2 POS 50×30 เลือกอัต�
     expect(isPosStickerOrder({ source_channel: null })).toBe(false)
     expect(isPosStickerOrder({})).toBe(false)
   })
-  it('ทุกเส้นทางพิมพ์เลือกเทมเพลต 2 ให้ POS (transport/queue/html)', () => {
-    expect(printSrc).toContain('isPosStickerOrder(order) ? await buildPosStickerHtml(order)')
+  it('ทุกเส้นทางพิมพ์เลือกเทมเพลต 2 ให้ POS (transport/queue/html) — R234: ผ่าน resolveStickerTemplate จุดเดียว', () => {
+    expect(printSrc).toContain("resolveStickerTemplate(order, settings) === 'pos' ? await buildPosStickerHtml(order)")
     expect(printSrc).toContain('renderPosStickerPngPages(order')
-    expect(queueSrc).toContain('isPosStickerOrder(piece)')
+    expect(queueSrc).toContain("resolveTpl(piece) === 'pos'")
     expect(queueSrc).toContain('renderPosStickerPngPages(piece')
   })
   it('payload พิมพ์ส่ง source_channel ผ่าน buildPrintOrderData + fallback dropoff_detail', () => {

@@ -37,6 +37,12 @@ vi.mock('@/lib/printService', () => ({
   fetchCustomerChatNotes: vi.fn(async () => ''),
   // R229: stickerQueue อ่าน isPosStickerOrder จาก printService — mock fallback ไม่ใช่ POS
   isPosStickerOrder: (o: { source_channel?: string | null }) => String(o?.source_channel ?? '').trim().toUpperCase() === 'POS',
+  // R234: stickerQueue อ่านค่าค้างเมื่อไม่มี settings ส่งมา — mock คืน auto (พฤติกรรมเดิมของเทสต์นี้)
+  loadPrinterSettings: vi.fn(async () => ({ stickerTemplateMode: 'auto' as const })),
+  resolveStickerTemplate: (o: { source_channel?: string | null }, s?: { stickerTemplateMode?: string } | null) =>
+    s?.stickerTemplateMode === 'pos' ? 'pos'
+    : s?.stickerTemplateMode === 'bmb' ? 'bmb'
+    : String(o?.source_channel ?? '').trim().toUpperCase() === 'POS' ? 'pos' : 'bmb',
 }))
 vi.mock('@/lib/stickerPos50x30', () => ({
   renderPosStickerPngPages: vi.fn(async (o: { order_number: string }) => ['pngpos:' + o.order_number]),

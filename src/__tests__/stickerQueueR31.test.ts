@@ -64,7 +64,8 @@ describe('R31/R32 — wiring (source contracts)', () => {
     expect(src).toContain('buildPrintOrderData({ ...full, delivery_shift: shift })')
     expect(src).toContain('stickerRollForOrder(payload)')
     // R33: offset จาก settings ถูกส่งเข้า printStickerRoll (ทุกใบเลื่อนเท่ากัน) · R34: faceH ด้วย
-    expect(src).toContain('printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3 })')
+    // R234: ส่ง settings ทั้งก้อน (รวม stickerTemplateMode ค้างค่า) — ข้อความยาวขึ้นตามกติกาใหม่
+    expect(src).toContain('printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3, printerSettings: settings })')
     expect(src).toContain('describeStickerRollError')
   })
   it('AdminPrintSettings: checkbox คิว + preview รูป + คำแนะนำ Incognito/Allow', async () => {

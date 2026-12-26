@@ -7,6 +7,8 @@ import { loadPrinterSettings, savePrinterSettings, PrinterSettings, DEFAULT_PRIN
 import { describeQzError, qzConnect, qzPrintHtml } from '@/lib/qzTray'
 import { niimbotSupported, niimbotPrintSticker, describeNiimbotError } from '@/lib/niimbotBt'
 import { renderStickerPng, renderCalibrationPng, clampFeedOffset, clampFaceHeight, stickerPageHeight, stickerContentPageHeight, mmToStickerPx, planStickerLayout, describeStickerPlan } from '@/lib/stickerPng'
+import { renderPosStickerPngPages, POS_PX_W, POS_PX_H } from '@/lib/stickerPos50x30'
+import { resolveStickerTemplate, describeStickerTemplate, POS_STICKER_W_MM, POS_STICKER_H_MM } from '@/lib/printService'
 import { printStickerRoll } from '@/lib/stickerQueue'
 // R25: ไม่มี local flag — ทุกปุ่มทดสอบยิงผ่าน printHtmlInHiddenFrame (guard กลาง + afterprint cleanup ใน printService)
 // (เดิม: popup window.open + win.print() = popup ค้างหลัง Cancel + testPrintRole ไม่มี guard → ซ้อนได้)
@@ -172,7 +174,13 @@ export function AdminPrintSettings() {
       setBtPreview(png) // เห็นรูปทันที — ตรวจ "มีตัวอักษร?" + ตำแหน่งเนื้อก่อนเครื่องวิ่ง
       if (kind === 'sticker' && copies > 1) {
         // หลายใบ = job เดียวผ่านคิวเดียวกับงานออเดอร์จริง (ตรวจ "ข้ามดวงสะสม" ได้ตรงจริง)
-        await printStickerRoll(Array.from({ length: copies }, () => sampleSticker()), { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, density: settings.stickerDensity ?? 3 })
+        // R234: ปุ่มทดสอบเคารพเทมเพลตที่เลือกไว้ (sample ไม่มี source_channel POS → auto = แบบ 1 ตรงเดิม)
+        await printStickerRoll(Array.from({ length: copies }, () => sampleSticker()), { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, density: settings.stickerDensity ?? 3, printerSettings: settings })
+      } else if (kind === 'sticker' && resolveStickerTemplate(sampleSticker(), settings) === 'pos') {
+        // R234: ตัวอย่างเทมเพลต 2 (POS 50×30) — render ภาพหมุนจริงแล้วพิมพ์ตรงด้วย pageSizePx 591×354
+        const pngs = await renderPosStickerPngPages(sampleSticker())
+        setBtPreview(pngs[0] ?? '')
+        await niimbotPrintSticker(pngs[0], { onProgress: (s) => setBtProgress(s), density: settings.stickerDensity ?? 3, pageSizePx: { w: POS_PX_W, h: POS_PX_H } })
       } else {
         await niimbotPrintSticker(png, { onProgress: (s) => setBtProgress(s), offsetY: off, faceH, pageH: kind === 'sticker' ? stickerContentPageHeight(sampleSticker(), off, faceH) : undefined, density: settings.stickerDensity ?? 3 })
       }
@@ -429,6 +437,25 @@ export function AdminPrintSettings() {
               <span className="text-xs text-brand-muted">+ = เนื้อหาเลื่อนลง (แก้ภาพข้ามขอบบน) · − = เลื่อนขึ้น (จำกัด −40 กันหัวเรื่องโดนตัด) · พิมพ์ใบวัดฟีด → อ่านค่า → ใส่ → กดบันทึก = มีผลทุกทาง (ทดสอบ + ออโต้พิมพ์)</span>
             </div>
             {/* R34 (Owner: "ยังข้ามดวง"): ความสูงหน้าดวงจริง — ถ้าใบวัดฟีดเส้นขอบล่างเลยขอบล่างดวง = หน้าสั้นกว่า 709 → ใส่ค่าที่วัดได้ (QR เลื่อนขึ้นเอง ไม่ล้นดวง) */}
+            {/* R234 (Owner 2026-12-26): เลือกเทมเพลตหลังซิงก์เครื่องพิมพ์ — ค้างค่าไว้จนเปลี่ยนเอง
+                auto = ตามช่องทางออเดอร์เดิม (POS→แบบ 2 · อื่น ๆ→แบบ 1) · บังคับ = เปลี่ยนม้วนกระดาษเฉย ๆ */}
+            <div className="flex items-center gap-2 text-sm flex-wrap rounded-lg border border-brand-border p-2" data-testid="sticker-template-row">
+              <label htmlFor="sticker-template-mode" className="whitespace-nowrap font-medium">เทมเพลตสติกเกอร์ตอนพิมพ์</label>
+              <select
+                id="sticker-template-mode"
+                className="input w-72"
+                value={settings.stickerTemplateMode ?? 'auto'}
+                onChange={(e) => setSettings({ ...settings, stickerTemplateMode: e.target.value as PrinterSettings['stickerTemplateMode'] })}
+                data-testid="sticker-template-mode"
+              >
+                <option value="auto">อัตโนมัติตามออเดอร์ (POS → แบบ 2 · เว็บ/อื่น ๆ → แบบ 1)</option>
+                <option value="bmb">บังคับแบบ 1 · BMB 40×60 (แนวตั้ง) ทุกออเดอร์</option>
+                <option value="pos">บังคับแบบ 2 · POS 50×30 (แนวนอน) ทุกออเดอร์</option>
+              </select>
+              <span className="text-xs text-brand-muted" data-testid="sticker-template-live">
+                ตอนนี้พิมพ์ด้วย: <b>{describeStickerTemplate(resolveStickerTemplate(sampleSticker(), settings))}</b> (ตัวอย่างเว็บ) · ออเดอร์ POS = <b>{describeStickerTemplate(resolveStickerTemplate({ source_channel: 'POS' }, settings))}</b> — เลือกแล้วกด “บันทึก” ค่าจะค้างจนเปลี่ยนเอง
+              </span>
+            </div>
             <div className="flex items-center gap-2 text-sm flex-wrap" data-testid="bt-face-height-row">
               <label htmlFor="sticker-face-hpx" className="whitespace-nowrap font-medium">ความสูงหน้าดวง (px)</label>
               <input

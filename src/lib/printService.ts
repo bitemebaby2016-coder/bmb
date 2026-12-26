@@ -100,6 +100,14 @@ export interface PrinterSettings {
   kitchenPrinterName: string
   autoPrintReceipt: boolean
   autoPrintKitchen: boolean
+  /**
+   * R234 (Owner 2026-12-26): ตัวเลือกเทมเพลตสติกเกอร์หลังซิงก์เครื่องพิมพ์ — ค้างค่าไว้จนเปลี่ยนเอง
+   *   'auto'   = ตามช่องทางออเดอร์เดิม (POS → เทมเพลต 2 · อื่น ๆ → เทมเพลต 1) [default เดิมเป๊ะ]
+   *   'bmb'    = บังคับเทมเพลต 1 (40×60 แนวตั้ง) ทุกออเดอร์ (เปลี่ยนม้วนกระดาษเฉย ๆ ไม่ต้องแก้โค้ด)
+   *   'pos'    = บังคับเทมเพลต 2 (50×30 แนวนอนตะแคง) ทุกออเดอร์
+   * ค่านี้อยู่ใน print_settings (บันทึกถาวรฝั่งเซิร์ฟเวอร์) — ทุกเส้นทางพิมพ์ต้องผ่าน resolveStickerTemplate เท่านั้น
+   */
+  stickerTemplateMode?: 'auto' | 'bmb' | 'pos'
   // R31 (Owner 2026-10-30): พิมพ์สติกเกอร์ Bluetooth อัตโนมัติหลังรับออเดอร์ — 1 ดวง ต่อ 1 ชิ้น
   autoPrintStickers?: boolean
   // R33 (Owner 2026-10-30 — "พิมไม่ตรง/ข้ามดวง"): ชดเชยฟีดแนวตั้ง (px @300dpi) — + = เนื้อหาเลื่อนลง · − = ขึ้น
@@ -171,6 +179,8 @@ export const DEFAULT_PRINTER_SETTINGS: PrinterSettings = {
   kitchenPrinterId: null,
   qzEnabled: false,
   bluetoothDirect: true,
+  // R234: default = อัตโนมัติตามช่องทางออเดอร์ (พฤติกรรมเดิมเป๊ะจนกว่าแอดมินจะเปลี่ยนเอง)
+  stickerTemplateMode: 'auto',
   qzPrinterName: '',
 }
 
@@ -328,6 +338,28 @@ export { POS_STICKER_W_MM, POS_STICKER_H_MM }
  */
 export function isPosStickerOrder(o: Pick<PrintOrderData, 'source_channel'>): boolean {
   return String(o?.source_channel ?? '').trim().toUpperCase() === 'POS'
+}
+
+/**
+ * R234 (Owner 2026-12-26): ตัวตัดสินเทมเพลตเดียวของทั้งระบบ —
+ * ค่าใน print_settings.stickerTemplateMode ชนะช่องทางออเดอร์เสมอ:
+ *   'pos' → เทมเพลต 2 (50×30) ทุกออเดอร์ · 'bmb' → เทมเพลต 1 (40×60) ทุกออเดอร์
+ *   อื่น ๆ (auto/ว่าง/ค่าผิด) → ตามช่องทางเดิม (POS→2 · อื่น ๆ→1) — พฤติกรรมเดิมเป๊ะ
+ * ค่านี้บันทึกถาวรใน print_settings (เปลี่ยนที่หน้าตั้งค่าเครื่องพิมพ์) ค้างจนเปลี่ยนเอง
+ */
+export function resolveStickerTemplate(
+  order: Pick<PrintOrderData, 'source_channel'>,
+  settings?: Pick<PrinterSettings, 'stickerTemplateMode'> | null,
+): 'bmb' | 'pos' {
+  const mode = settings?.stickerTemplateMode
+  if (mode === 'pos') return 'pos'
+  if (mode === 'bmb') return 'bmb'
+  return isPosStickerOrder(order) ? 'pos' : 'bmb'
+}
+
+/** R234: ป้ายสั้น ๆ ของเทมเพลตที่เลือกจริง (โชว์ใน toast/หน้ายืนยันพิมพ์ — ห้ามเดา) */
+export function describeStickerTemplate(t: 'bmb' | 'pos'): string {
+  return t === 'pos' ? 'เทมเพลต 2 · POS 50×30 (แนวนอน)' : 'เทมเพลต 1 · BMB 40×60 (แนวตั้ง)'
 }
 const STICKER_QR_URL = 'https://biteme-baby.com'
 /** วงกลมติ๊ก/ไม่ติ๊ก — ● = อันที่ตรงกับออเดอร์นี้ (แบบ Owner วาดทุกช่องเป็น ○ ไว้ก่อน) */
@@ -533,7 +565,9 @@ async function printViaTransport(
   // ออเดอร์ + เบราว์เซอร์รองรับ · ยังไม่จับคู่/ล้ม = ตกไป QZ/dialog ตามเดิม (ไม่ทำให้ทางเดิมหาย)
   if (settings.bluetoothDirect !== false && order && niimbotSupported()) {
     try {
-      if (isPosStickerOrder(order)) {
+      // R234: เทมเพลตที่เลือกจริง (ค่าค้างใน print_settings ชนะช่องทางออเดอร์)
+      const tpl = resolveStickerTemplate(order, settings)
+      if (tpl === 'pos') {
         // R229: POS = เทมเพลต 2 (50×30 แนวตะแคง) — PNG/ขนาดหน้า/PrintSize คนละชุดกับเทมเพลต 1
         // หมายเหตุเครื่อง: กระดาษในเครื่องต้องเป็นม้วน 50×30 ตอนพิมพ์ POS (สลับม้วนเอง) — ถ้าเครื่องยังม้วน 40×60
         // ให้พิมพ์จาก warns รายละเอียดที่ console/log แทนการเดา (LIVE_TEST บนเครื่องจริงตาม WORK_QUEUE R229)
@@ -570,7 +604,8 @@ async function printViaTransport(
   if (settings.qzEnabled && settings.qzPrinterName) {
     try {
       const qz = await import('./qzTray')
-      const isPos = !!order && isPosStickerOrder(order)
+      // R234: ขนาดหน้า QZ ตามเทมเพลตที่เลือกจริง (ไม่ใช่ช่องทางออเดอร์)
+      const isPos = !!order && resolveStickerTemplate(order, settings) === 'pos'
       await qz.qzPrintHtml(settings.qzPrinterName, html, {
         widthMm: isPos ? POS_STICKER_W_MM : BMB_STICKER_W_MM,
         heightMm: isPos ? POS_STICKER_H_MM : BMB_STICKER_H_MM,
@@ -821,7 +856,8 @@ export async function runAutoPrint(order: PrintOrderData, type: PrintJobType, se
   )
   // R27 (Owner): ใบเสร็จ + ใบสั่งครัว = สติกเกอร์ BMB 40×60 แบบฟอร์มเดียวกันทั้งคู่
   // R229: POS = เทมเพลต 2 (50×30) อัตโนมัติ (buildPosStickerHtml ภายในใช้สนามเดียวกัน)
-  const html = isPosStickerOrder(order) ? await buildPosStickerHtml(order) : await buildBmbStickerHtml(order)
+  // R234: ค่าค้างใน print_settings ชนะช่องทางออเดอร์ (resolveStickerTemplate จุดเดียว)
+  const html = resolveStickerTemplate(order, settings) === 'pos' ? await buildPosStickerHtml(order) : await buildBmbStickerHtml(order)
   const results: Array<{ jobId: string; status: PrintJobStatus }> = []
   for (const job of jobs) {
     const outcome = await printViaTransport(html, settings, type === 'receipt' ? 'receipt' : 'kitchen', `${type}-${order.order_number}`, order)
@@ -856,7 +892,8 @@ export async function runAutoPrintPair(
   if (jobs.length === 0) return results
   // R27: ทั้งสองใบ = สติกเกอร์ BMB แบบเดียวกัน (Owner: ใช้สติกเกอร์รวมเดียวกันทั้งใบเสร็จและครัว)
   // R229: POS = เทมเพลต 2 อัตโนมัติ (ทั้งคู่ใบเดียวตามขนาด 50×30)
-  const sticker = isPosStickerOrder(order) ? await buildPosStickerHtml(order) : await buildBmbStickerHtml(order)
+  // R234: ค่าค้างใน print_settings ชนะช่องทางออเดอร์ (จุดตัดสินเดียวกับ runAutoPrint)
+  const sticker = resolveStickerTemplate(order, settings) === 'pos' ? await buildPosStickerHtml(order) : await buildBmbStickerHtml(order)
   const rHtml = wantReceipt ? sticker : ''
   const kHtml = wantKitchen ? sticker : ''
   const bodyInner = (h: string) => {
@@ -1076,7 +1113,8 @@ export async function printOrderTicket(
   const payload = await withCustomerChatNotes(buildPrintOrderData(order))
   // R27 (Owner): ใบเสร็จ + ใบสั่งครัว = สติกเกอร์ BMB 40×60 ใบเดียวกัน (แบบฟอร์มเดียวทั้งสองบทบาท)
   // R229: POS (source_channel ในแถว orders) = เทมเพลต 2 อัตโนมัติ
-  const html = isPosStickerOrder(payload) ? await buildPosStickerHtml(payload) : await buildBmbStickerHtml(payload)
+  // R234: ค่าค้างใน print_settings ชนะช่องทางออเดอร์ (พิมพ์เองที่ศูนย์ออเดอร์ก็เคารพค่าเดียวกัน)
+  const html = resolveStickerTemplate(payload, settings) === 'pos' ? await buildPosStickerHtml(payload) : await buildBmbStickerHtml(payload)
   const outcome = await printViaTransport(html, settings, type === 'receipt' ? 'receipt' : 'kitchen', `sticker-${order.order_number}`, payload)
 
   if (jobId) {

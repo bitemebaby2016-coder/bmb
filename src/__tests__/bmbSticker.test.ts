@@ -129,12 +129,12 @@ describe('สติกเกอร์ BMB 40×60 — แบบฟอร์มต
     expect(over).toContain('เมนู11')
     expect(over).not.toContain('…')
   })
-  it('ทั้งใบเสร็จและใบสั่งครัว = buildBmbStickerHtml ผ่าน printViaTransport (source contract) — R229: POS แยกเทมเพลต 2', () => {
-    // เทมเพลต 1 ยังอยู่ครบทุกเส้นทาง (เว็บ/แชท) — POS สลับไป buildPosStickerHtml ตาม isPosStickerOrder
+  it('ทั้งใบเสร็จและใบสั่งครัว = buildBmbStickerHtml ผ่าน printViaTransport (source contract) — R229: POS แยกเทมเพลต 2 · R234: ผ่าน resolveStickerTemplate จุดเดียว', () => {
+    // เทมเพลต 1 ยังอยู่ครบทุกเส้นทาง (เว็บ/แชท) — POS สลับไป buildPosStickerHtml ตามเทมเพลตที่เลือกจริง
     expect(printSrc).toMatch(/buildBmbStickerHtml\(order\)/)
     expect(printSrc).toMatch(/buildBmbStickerHtml\(payload\)/)
-    expect(printSrc).toContain('isPosStickerOrder(order) ? await buildPosStickerHtml(order)')
-    expect(printSrc).toContain('isPosStickerOrder(payload) ? await buildPosStickerHtml(payload)')
+    expect(printSrc).toContain("resolveStickerTemplate(order, settings) === 'pos' ? await buildPosStickerHtml(order)")
+    expect(printSrc).toContain("resolveStickerTemplate(payload, settings) === 'pos' ? await buildPosStickerHtml(payload)")
     expect(printSrc).toMatch(/printViaTransport/)
     // transport = QZ ก่อน fallback dialog
     expect(printSrc).toMatch(/settings\.qzEnabled && settings\.qzPrinterName/)

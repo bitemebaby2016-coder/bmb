@@ -36,8 +36,8 @@ import {
 import { writeAuditLog } from '@/lib/auditLog'
 import type { OrderForm } from '@/lib/bmbAdminApi_orders'
 import {
-  buildReceiptHtml, buildKitchenTicketHtml, printHtmlInHiddenFrame,
   fetchPrintJobs, markPrintJob, loadPrinterSettings, runAutoPrint, enqueuePrintJob,
+  printOrderTicket, resolveStickerTemplate, describeStickerTemplate,
   resolveStickerShift, buildPrintOrderData,
   // R231: วงจรพิมพ์รู้สถานะชุดเดียวกับ AdminOrders (begin→พิมพ์→finish) แทน mark ตรงแบบเดิม
   beginStickerPrintJob, finishStickerPrintJob,
@@ -111,6 +111,14 @@ export function AdminPos() {
   const [lines, setLines] = useState<PosLine[]>([])
   const [rounds, setRounds] = useState<PosRound[]>([])
   const [roundId, setRoundId] = useState('')
+  // R234 (Owner 2026-12-26): รอบล่วงหน้า (พรุ่งนี้/รอบถัดไปที่ยังเปิด) — ใช้ตอนนอกเวลาทำการ
+  // เพื่อ "พิมพ์สติกเกอร์ล่วงหน้าให้ลูกค้า" โดยไม่ต้องรอเวลาเปิดร้าน/รอรอบวันนี้
+  // (Master ปิดร้านยังบล็อกทุกอย่างเหมือนเดิม — ดู handleSubmit)
+  const [futureRounds, setFutureRounds] = useState<PosRound[]>([])
+  const [futureRoundId, setFutureRoundId] = useState('')
+  // R234: เปิดโหมด "พิมพ์ล่วงหน้า" เอง (default ปิด = ขายวันนี้เดิมเป๊ะทุกอย่าง)
+  // เปิดเมื่อนอกเวลา หรือเมื่อผู้ขายติ๊กเองเพื่อพิมพ์สติกเกอร์ล่วงหน้าให้ลูกค้า
+  const [advancePrint, setAdvancePrint] = useState(false)
   const [customerName, setCustomerName] = useState('')
   const [customerPhone, setCustomerPhone] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'cash_on_delivery' | 'promptpay_qr' | 'credit_card'>('cash_on_delivery')
@@ -261,6 +269,33 @@ export function AdminPos() {
       setRounds((data ?? []) as PosRound[])
       if ((data ?? []).length > 0) setRoundId((data as PosRound[])[0].id)
     })()
+    // R234: โหลดรอบล่วงหน้า (active ตั้งแต่วันนี้ขึ้นไป จำกัด 14 วัน) — รอบวันนี้ใช้เหมือนเดิมก่อน
+    // ถ้าวันนี้ไม่มีรอบ active (หมดวัน/ปิดรอบ) กล่องล่วงหน้าจะให้เลือกแทน ไม่ต้องแก้โค้ด/ตั้งรอบมือ
+    void (async () => {
+      try {
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+        const horizon = new Date(`${today}T00:00:00+07:00`)
+        horizon.setDate(horizon.getDate() + 14)
+        const horizonIso = horizon.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+        const { data } = await supabase
+          .from('delivery_rounds')
+          .select('id, display_name, round_key, cutoff_time, delivery_start, delivery_end, scheduled_date')
+          .eq('status', 'active')
+          .gte('scheduled_date', today)
+          .lte('scheduled_date', horizonIso)
+          .order('scheduled_date', { ascending: true })
+          .order('delivery_start', { ascending: true })
+          .limit(60)
+        const rows = (data ?? []) as Array<PosRound & { scheduled_date?: string }>
+        setFutureRounds(rows)
+        // ค่าเริ่มต้น: รอบ "พรุ่งนี้" รอบแรก (skips วันนี้ที่หมดแล้ว) — ถ้าไม่มี ใช้รายการแรก
+        const tomorrow = new Date(`${today}T00:00:00+07:00`)
+        tomorrow.setDate(tomorrow.getDate() + 1)
+        const tomorrowIso = tomorrow.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+        const pick = rows.find((r) => r.scheduled_date === tomorrowIso) ?? rows.find((r) => r.scheduled_date && r.scheduled_date > today) ?? rows[0]
+        if (pick) setFutureRoundId(pick.id)
+      } catch { /* โหลดรอบล่วงหน้าไม่ได้ = กล่องล่วงหน้าไม่ขึ้น (ขายวันนี้เดิมไม่กระทบ) */ }
+    })()
   }, [refresh])
 
   // R66-D ①: นาฬิกากะเดินจริงทุก 1 วิ + โหลด/รีเฟรชค่าเปิดปิดร้านจริงจาก business_settings
@@ -397,10 +432,18 @@ export function AdminPos() {
 
   async function handleSubmit() {
     if (lines.length === 0) { showToast('ยังไม่มีสินค้าในรายการ', 'error'); return }
-    if (!roundId) { showToast('กรุณาเลือกรอบ/ช่วงเวลารับ', 'error'); return }
+    // R234: โหมดล่วงหน้าใช้ futureRoundId + PRE_ORDER (พิมพ์สติกเกอร์ล่วงหน้าให้นอกเวลาได้)
+    const isAdvance = advancePrint || pastHours
+    const effectiveRoundId = isAdvance ? (futureRoundId || roundId) : roundId
+    const effRound = [...rounds, ...futureRounds].find((r) => r.id === effectiveRoundId)
+    const effScheduledDate = (effRound as (PosRound & { scheduled_date?: string }) | undefined)?.scheduled_date
+    const isPreOrderSale = isAdvance && !!effScheduledDate && effScheduledDate > new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+    if (!effectiveRoundId) { showToast(isAdvance ? 'ไม่มีรอบล่วงหน้าที่เปิดอยู่ — เปิดรอบพรุ่งนี้ที่หน้า “รอบจัดส่ง” ก่อน' : 'กรุณาเลือกรอบ/ช่วงเวลารับ', 'error'); return }
     if (!customerName.trim()) { showToast('กรุณากรอกชื่อลูกค้า', 'error'); return }
     // R229: ต้องเปิดกะเฉพาะขายเก็บเงินสดทันที — ส่งบ้านแบบ COD ปลายทาง (D3) ไม่ต้องเปิดกะก่อน
-    const isCounterCash = paymentMethod === 'cash_on_delivery' && !isTakeaway
+    // R234: ล่วงหน้า+เงินสดหน้าเคาน์เตอร์ = ยังไม่เก็บเงินตอนนี้ (พิมพ์ล่วงหน้า) → ไม่บังคับเปิดกะ
+    // (เงินสดจริงเก็บตอนส่งมอบ/ปิดขายที่ศูนย์ออเดอร์ — ห้าม posCloseout ในโหมดล่วงหน้า ดูท้ายฟังก์ชัน)
+    const isCounterCash = paymentMethod === 'cash_on_delivery' && !isTakeaway && !isPreOrderSale
     if (isCounterCash && !shift) { showToast('กรุณาเปิดกะก่อนขาย (เงินสด)', 'warning'); return }
     if (!serviceFlags[serviceType]) { showToast('หมวดบริการนี้ถูกปิดอยู่ — เปิดที่กล่อง "เปิด/ปิดหมวดบริการ" ก่อน', 'error'); return }
     // R231: ส่งที่บ้าน = ร้านกดแทนลูกค้า — "ที่อยู่" เป็นของบังคับ (ร้านต้องรู้จะส่งไปไหน) แต่ "พิกัด/ค่าส่ง"
@@ -412,7 +455,8 @@ export function AdminPos() {
       if (homeTier === 'pickup_only') { showToast(`อยู่นอกพื้นที่จัดส่ง (เกิน ${deliveryCfg.maxServiceKm} กม.) — เปลี่ยนเป็นรับที่ร้าน`, 'error'); return }
     }
     // R66-D: เตือนตามเวลาเปิดปิดร้าน "จริง" ก่อนขาย (server ยังเป็นคนตัดสิน INSERT — ที่นี่คือประตูหน้าร้าน)
-    if (pastHours) {
+    // R234: นอกเวลา + โหมดล่วงหน้า = ตั้งใจพิมพ์ล่วงหน้า ไม่ต้องถามซ้ำ (Master ปิดยังบล็อกด้านล่าง)
+    if (pastHours && !isAdvance) {
       const okSell = window.confirm(
         `${closeLabel || 'เวลาเปิดร้าน'} ผ่านไปแล้ว — เวลาจริง ${new Date(nowMs).toLocaleTimeString('th-TH')} น. ` +
         'จะขายกรณีพิเศษต่อไหม? (ถ้าหมดวันแล้วให้กด "ปิดกะ + กระทบยอด")',
@@ -435,14 +479,17 @@ export function AdminPos() {
         } : undefined,
         special_request: l.note ?? '',
       })),
-      delivery_round_id: roundId,
+      delivery_round_id: effectiveRoundId,
       // R229: ส่งที่บ้าน = fulfillment delivery เข้า Order Hub เดิม (คิวจัดส่ง/ศูนย์ขนส่ง) — หน้าเคาน์เตอร์คง pickup เดิม
       fulfillment: (isTakeaway ? 'delivery' : 'pickup') as 'delivery' | 'pickup',
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
       payment_method: paymentMethod,
       special_instructions: [serviceNote, notes.trim()].filter(Boolean).join(' · ') || undefined,
-      order_mode: 'SAME_DAY' as const,
+      // R234: โหมดล่วงหน้า (รอบวันอื่น) = PRE_ORDER + scheduled_date ของรอบนั้น
+      // (server ตรวจ cutoff/รอบวันเองเหมือนเว็บ — นอกเวลาตามนาฬิกาขายวันนี้ไม่ได้แต่จองล่วงหน้าได้)
+      order_mode: (isPreOrderSale ? 'PRE_ORDER' : 'SAME_DAY') as 'PRE_ORDER' | 'SAME_DAY',
+      ...(isPreOrderSale && effScheduledDate ? { scheduled_date: effScheduledDate } : {}),
       ...(isTakeaway ? {
         delivery_address: homeAddress.trim(),
         delivery_method: deliveryMethodForTier(homeTier ?? 'own') ?? 'self_delivery',
@@ -556,6 +603,8 @@ export function AdminPos() {
                   offsetY: settings.stickerOffsetYPx ?? 0,
                   faceH: settings.stickerFaceHPx ?? 709,
                   density: settings.stickerDensity ?? 3,
+                  // R234: ส่ง settings ทั้งก้อน — หลังขายเคารพเทมเพลตค้างค่า (auto/bmb/pos) ชุดเดียวกับศูนย์ออเดอร์
+                  printerSettings: settings,
                 })
                 await finishStickerPrintJob(begun.jobId, true)
                 showToast(`✅ สติกเกอร์ ${roll.length} ใบ (Bluetooth) — เครื่องยืนยันครบแล้ว`, 'success')
@@ -581,7 +630,9 @@ export function AdminPos() {
 
     // R229 D3(ก): ส่งบ้าน+เงินสด = COD ปลายทาง — ห้ามปิดการขายที่ POS (รอไรเดอร์ส่งสำเร็จ/แอดมินยืนยันรับชำระ)
     // cash counter sale: close out immediately (legal transitions + paid) — เฉพาะหน้าเคาน์เตอร์เท่านั้น
-    if (paymentMethod === 'cash_on_delivery' && !isTakeaway) {
+    // R234: โหมดล่วงหน้า (PRE_ORDER) ห้ามปิดการขายเงินสดที่ POS — เงินยังไม่เก็บตอนพิมพ์ล่วงหน้า
+    // (เก็บตอนส่งมอบ/ยืนยันชำระที่ศูนย์ออเดอร์เหมือน COD ปลายทาง) · ขายวันนี้เดิมปิดทันทีเหมือนเดิม
+    if (paymentMethod === 'cash_on_delivery' && !isTakeaway && !isPreOrderSale) {
       const close = await posCloseoutOrder(result.order_number, true)
       if (close.ok) {
         showToast(`ปิดการขาย #${result.order_number} — รับชำระแล้ว`, 'success')
@@ -654,17 +705,53 @@ export function AdminPos() {
   // ---------- manual print (honest states) ----------
   // R231: พิมพ์เองจาก POS ต้องอ่านแถวจริงจากศูนย์ออเดอร์ก่อน (source_channel จริง = POS เทมเพลต 2 + ค่าส่งจริง)
   // เดิมประกอบ payload จาก state ปัจจุบัน (lines ว่างหลังเคลียร์/totals เดา) → พิมพ์ผิด/ว่าง ทั้งที่ออเดอร์มีจริง
+  // R234: ปุ่มพิมพ์เองใช้เส้นทางเดียวกับศูนย์ออเดอร์ —
+  //   ใบเสร็จ/ใบครัว = printOrderTicket (เคารพเทมเพลตค้างค่า + transport เดิม)
+  //   สติกเกอร์ = begin/finish + printStickerRoll ผ่านบลูทูธจริง (ไม่ใช่หน้าต่างพิมพ์ HTML)
+  //   Master ปิดร้านยังบล็อกใหม่เสมอ (พิมพ์ซ้ำออเดอร์เดิมก็บล็อก — lib/storeMaster + server gate)
   async function manualPrint(orderNumber: string, type: 'receipt' | 'kitchen_ticket') {
     const full = await getOrder(orderNumber)
     if (!full) { showToast('โหลดข้อมูลออเดอร์จริงไม่สำเร็จ — เปิดศูนย์ออเดอร์แล้วพิมพ์จากรายการออเดอร์', 'error'); return }
     const shift = await resolveStickerShift(full.delivery_round_id)
     const data = buildPrintOrderData({ ...full, delivery_shift: shift })
     const st = await loadPrinterSettings()
-    const html = type === 'receipt' ? buildReceiptHtml(data, st.paperWidthMm) : buildKitchenTicketHtml(data, st.paperWidthMm)
-    const outcome = printHtmlInHiddenFrame(html)
+    const outcome = await printOrderTicket(full, type, st)
     showToast(outcome === 'sent'
-      ? 'ส่งงานพิมพ์แล้ว (sent) — กรุณากด "ยืนยันพิมพ์จริง" เมื่อกระดาษออก'
+      ? `ส่งงาน${type === 'receipt' ? 'ใบเสร็จ' : 'ใบสั่งครัว'}แล้ว (${describeStickerTemplate(resolveStickerTemplate(data, st))}) — กรุณากด “ยืนยันพิมพ์จริง” เมื่อกระดาษออก`
       : 'ส่งงานพิมพ์ไม่สำเร็จ — ออเดอร์ไม่ได้รับผลกระทบ', outcome === 'sent' ? 'info' : 'warning')
+    setPrintJobs(await fetchPrintJobs(orderNumber))
+  }
+
+  // R234: พิมพ์สติกเกอร์เองจาก POS (ปุ่ม “พิมพ์สติกเกอร์ซ้ำ” ที่กล่องงานพิมพ์ล่าสุด)
+  // ข้ามสวิตช์ Auto-Print เสมอ (กดเอง = เจตนาชัด) · เคารพเทมเพลตค้างค่า + state machine เดิม
+  async function manualPrintSticker(orderNumber: string) {
+    const st = await loadPrinterSettings()
+    if (!niimbotSupported()) {
+      showToast('ข้ามพิมพ์สติกเกอร์: เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth — เปิดด้วย Chrome/Edge (https) แล้วลองใหม่', 'warning')
+      return
+    }
+    const full = await getOrder(orderNumber)
+    if (!full) { showToast('โหลดข้อมูลออเดอร์จริงไม่สำเร็จ — เปิดศูนย์ออเดอร์แล้วพิมพ์จากรายการออเดอร์', 'error'); return }
+    const shift = await resolveStickerShift(full.delivery_round_id)
+    const data = buildPrintOrderData({ ...full, delivery_shift: shift })
+    const roll = stickerRollForOrder(data)
+    const begun = await beginStickerPrintJob(orderNumber)
+    let stickerJobId: string | null = begun.alreadyPrinted ? null : begun.jobId
+    try {
+      showToast(begun.alreadyPrinted ? `กำลังพิมพ์สติกเกอร์ซ้ำ (${describeStickerTemplate(resolveStickerTemplate(data, st))})…` : `กำลังพิมพ์สติกเกอร์ (${describeStickerTemplate(resolveStickerTemplate(data, st))})…`, 'info')
+      await printStickerRoll(roll, {
+        offsetY: st.stickerOffsetYPx ?? 0,
+        faceH: st.stickerFaceHPx ?? 709,
+        density: st.stickerDensity ?? 3,
+        printerSettings: st,
+      })
+      await finishStickerPrintJob(stickerJobId, true)
+      showToast(begun.alreadyPrinted ? '✅ พิมพ์สติกเกอร์ซ้ำแล้ว' : '✅ สติกเกอร์พิมพ์แล้ว — เครื่องยืนยันครบ', 'success')
+    } catch (e) {
+      await finishStickerPrintJob(stickerJobId, false, describeStickerRollError(e))
+      showToast('พิมพ์สติกเกอร์ไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
+    }
+    setPrintJobs(await fetchPrintJobs(orderNumber))
   }
   return (
     <div className="space-y-6">
@@ -679,17 +766,23 @@ export function AdminPos() {
         ))}
       </div>
 
-      {/* R66-D: เตือนตามเวลาเปิดปิดร้านจริง / สวิตช์ Master — พร้อมบอกให้ปิดกะให้ตรงเวลา */}
+      {/* R66-D: เตือนตามเวลาเปิดปิดร้านจริง / สวิตช์ Master — พร้อมบอกให้ปิดกะให้ตรงเวลา
+          R234: นอกเวลา (ไม่ใช่ Master) จะมีป้ายล่วงหน้าแทนการบล็อก — Master ยังบล็อกทุกอย่างเหมือนเดิม */}
       {(pastHours || masterClosed) && (
         <div className="card border-2 border-red-300 bg-red-50" data-testid="pos-after-hours-banner">
           <b className="text-red-700">
-            ⏰ {masterClosed ? 'ร้านถูกปิดจากสวิตช์ Master ของแอดมิน' : `เลยเวลาเปิดร้าน ${closeLabel} แล้ว`} — เวลาจริง{' '}
+            ⏰ {masterClosed ? 'ร้านถูกปิดจากสวิตช์ Master ของแอดมิน (พิมพ์ล่วงหน้าก็ทำไม่ได้ — รอเปิด Master ก่อน)' : `เลยเวลาเปิดร้าน ${closeLabel} แล้ว`} — เวลาจริง{' '}
             <span data-testid="pos-banner-clock">{new Date(nowMs).toLocaleTimeString('th-TH')}</span> น.
           </b>
+          {!masterClosed && (
+            <p className="text-sm text-slate-700 mt-1" data-testid="pos-advance-hint">
+              นอกเวลาแบบนี้ยัง <b>พิมพ์สติกเกอร์ล่วงหน้า</b> ให้ลูกค้าได้: ติ๊ก “พิมพ์ล่วงหน้า” ที่กล่องรายการขาย แล้วเลือกรอบวันถัดไป — ระบบจะจองล่วงหน้า (PRE_ORDER) ให้และพิมพ์ใบครัว+สติกเกอร์ทันที (ไม่เก็บเงินสดตอนนี้)
+            </p>
+          )}
           <p className="text-sm text-slate-700 mt-1">
             {shift
               ? 'ยังเปิดกะอยู่ → กด "ปิดกะ + กระทบยอด" เพื่อปิดกะของวันนี้ให้ตรงเวลาจริง'
-              : 'ไม่มีกะเปิดค้างอยู่ — ขายใหม่ต้องเปิดกะก่อน'}
+              : 'ไม่มีกะเปิดค้างอยู่ — ขายวันนี้แบบเงินสดต้องเปิดกะก่อน (พิมพ์ล่วงหน้าไม่ต้องเปิดกะ)'}
           </p>
         </div>
       )}
@@ -876,6 +969,39 @@ export function AdminPos() {
               <option value="">— เลือกช่วงเวลารับ —</option>
               {rounds.map((r) => <option key={r.id} value={r.id}>{r.display_name || r.round_key} ({String(r.delivery_start).slice(0, 5)}–{String(r.delivery_end).slice(0, 5)})</option>)}
             </select>
+            {/* R234: พิมพ์ล่วงหน้านอกเวลา — ติ๊กแล้วเลือกรอบวันถัดไป (PRE_ORDER) พิมพ์สติกเกอร์ให้ลูกค้าได้เลย */}
+            <label className="flex items-center gap-2 text-sm" data-testid="pos-advance-box">
+              <input
+                type="checkbox"
+                checked={advancePrint}
+                onChange={(e) => setAdvancePrint(e.target.checked)}
+                data-testid="pos-advance-print"
+              />
+              <span>🖨️ พิมพ์ล่วงหน้า (ใช้เมื่อนอกเวลาขาย / พิมพ์สติกเกอร์ให้ลูกค้าก่อน)</span>
+            </label>
+                {(advancePrint || pastHours) && (
+              <div className="space-y-1" data-testid="pos-future-round-box">
+                <label className="text-xs text-brand-muted" htmlFor="pos-future-round">รอบล่วงหน้าที่จะพิมพ์ให้ (วันถัดไป)</label>
+                <select
+                  id="pos-future-round"
+                  className="input"
+                  value={futureRoundId || roundId}
+                  onChange={(e) => setFutureRoundId(e.target.value)}
+                  data-testid="pos-future-round"
+                >
+                  <option value="">— เลือกรอบล่วงหน้า —</option>
+                  {[...rounds, ...futureRounds].filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i).map((r) => {
+                    const sd = (r as PosRound & { scheduled_date?: string }).scheduled_date
+                    return <option key={r.id} value={r.id}>{sd ? `${sd} · ` : ''}{r.display_name || r.round_key} ({String(r.delivery_start).slice(0, 5)}–{String(r.delivery_end).slice(0, 5)})</option>
+                  })}
+                </select>
+                <p className="text-xs text-brand-muted">
+                  {futureRounds.length === 0
+                    ? 'ยังไม่มีรอบล่วงหน้าที่เปิดอยู่ — เปิดรอบพรุ่งนี้ที่หน้า “รอบจัดส่ง” ก่อน (โหมดนี้จะไม่ขายเงินสดทันที)'
+                    : 'ขายแบบจองล่วงหน้า: ระบบยืนยัน+พิมพ์ใบครัว/สติกเกอร์ทันที แต่จะไม่ปิดขายเงินสดที่ POS (เก็บเงินตอนส่งมอบ)'}
+                </p>
+              </div>
+            )}
             <select className="input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)} data-testid="pos-payment">
               {/* R229 D2(ก): เงินสดหน้าเคาน์เตอร์โชว์เสมอ · ส่งบ้านโชว์เฉพาะเมื่อสวิตช์ COD ของร้านเปิด */}
               {(!isTakeaway || codEnabled) && (
@@ -887,8 +1013,10 @@ export function AdminPos() {
               <option value="credit_card">บัตรเครดิต</option>
             </select>
             <input className="input" placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeTier === 'pickup_only')} onClick={() => void handleSubmit()} data-testid="pos-submit">
-              {busy ? '⏳ กำลังส่ง...' : isTakeaway ? `✅ ขาย (ส่งที่บ้าน${homeFee != null ? ` — รวม ${money(grandTotal)}` : ''})` : `✅ ขาย (${POS_SERVICE_META[serviceType].label})`}
+            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeTier === 'pickup_only') || masterClosed || ((advancePrint || pastHours) && !(futureRoundId || roundId))} onClick={() => void handleSubmit()} data-testid="pos-submit">
+              {busy ? '⏳ กำลังส่ง...' : (advancePrint || pastHours)
+                ? `🖨️ พิมพ์ล่วงหน้า (${POS_SERVICE_META[serviceType].label})`
+                : isTakeaway ? `✅ ขาย (ส่งที่บ้าน${homeFee != null ? ` — รวม ${money(grandTotal)}` : ''})` : `✅ ขาย (${POS_SERVICE_META[serviceType].label})`}
             </button>
             <p className="text-xs text-brand-muted">
               {isTakeaway
@@ -995,6 +1123,7 @@ export function AdminPos() {
           <div className="flex gap-2 mb-3">
             <button className="btn btn-outline" onClick={() => void manualPrint(lastResult.order_number, 'receipt')}>พิมพ์ใบเสร็จซ้ำ</button>
             <button className="btn btn-outline" onClick={() => void manualPrint(lastResult.order_number, 'kitchen_ticket')}>พิมพ์คิวครัวซ้ำ</button>
+            <button className="btn btn-outline" onClick={() => void manualPrintSticker(lastResult.order_number)} data-testid="pos-reprint-sticker">พิมพ์สติกเกอร์ซ้ำ</button>
             <Link to={`/admin/orders?q=${encodeURIComponent(lastResult.order_number)}`} className="btn btn-outline" data-testid="pos-link-last-order">📦 เปิดหน้าออเดอร์ (รายการนี้)</Link>
           </div>
           <div className="space-y-1">

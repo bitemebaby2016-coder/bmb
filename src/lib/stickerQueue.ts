@@ -5,8 +5,8 @@
 // → หลังแอดมินกด "รับออเดอร์" ให้พิมพ์ต่อคิวอัตโนมัติหลาย ๆ ใบ · เทมเพลต BMB เดิม 40×60
 // แต่ 1 สติกเกอร์ = 1 ชิ้น (จำนวน 2 = 2 ใบ) แม้ออเดอร์/ลูกค้าเดียวกัน · resolve = เครื่องยืนยันครบ
 // ============================================
-import type { PrintOrderData } from './printService'
-import { fetchCustomerChatNotes } from './printService'
+import type { PrintOrderData, PrinterSettings } from './printService'
+import { fetchCustomerChatNotes, loadPrinterSettings, resolveStickerTemplate } from './printService'
 import { renderStickerPngPages, planStickerLayout, describeStickerPlan, createCanvasTextMeasurer } from './stickerPng'
 // R229: POS = เทมเพลต 2 (50×30) — เลือกจาก source_channel ของใบเอง (ไม่พึ่ง opts)
 import { isPosStickerOrder } from './printService'
@@ -30,6 +30,12 @@ export interface StickerPrintOpts {
   density?: number
   /** R229: เทมเพลต 2 (POS 50×30) — POS roll ออกขนาดนี้อัตโนมัติ ไม่ต้องส่ง */
   posTemplate?: boolean
+  /**
+   * R234: ค่าเทมเพลตค้างใน print_settings (จากหน้าตั้งค่าเครื่องพิมพ์) — ชนะช่องทางออเดอร์
+   * ผู้เรียกพิมพ์จริงส่ง settings นี้เข้ามา; ไม่ส่ง = โหลดค่าปัจจุบันจากเซิร์ฟเวอร์เอง
+   * (เฉพาะทางที่ผู้เรียกไม่ได้โหลด settings ไว้ — ค่าชนะคือค่าเดียวกับทุกเส้นทาง)
+   */
+  printerSettings?: PrinterSettings
 }
 
 /** R74 (Owner: "รับออเดอร์หลายใดพร้อมกันแล้วสั่งปริ้นต้องอย่าให้เอ๋อ/ค้าง"):
@@ -57,9 +63,13 @@ async function doPrintStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpt
   if (notes) roll = roll.map((p) => (p.customerMessages == null ? { ...p, customerMessages: notes } : p))
   const off = opts?.offsetY ?? 0
   const faceH = opts?.faceH
+  // R234: เทมเพลตที่เลือกจริงจากค่าค้างใน print_settings (ชนะช่องทางออเดอร์)
+  // ไม่ส่ง settings มา = โหลดค่าปัจจุบันครั้งเดียวต่อ roll (ไม่อ่านซ้ำทุกใบ)
+  const tplSettings: PrinterSettings | null = opts?.printerSettings ?? (await loadPrinterSettings().catch(() => null))
+  const resolveTpl = (piece: PrintOrderData) => resolveStickerTemplate(piece, tplSettings)
   const pngs: string[] = []
   for (const piece of roll) {
-    if (isPosStickerOrder(piece)) {
+    if (resolveTpl(piece) === 'pos') {
       // R229: POS roll = เทมเพลต 2 (50×30) — ทุกใบใน roll เป็น POS ชุดเดียวกัน (caller แยกคิวเอง)
       console.info('[sticker-plan-pos]', piece.order_number, describePosStickerPlan(planPosStickerLayout(piece, {
         measurer: createCanvasTextMeasurer() ?? undefined,
@@ -76,7 +86,7 @@ async function doPrintStickerRoll(roll: PrintOrderData[], opts?: StickerPrintOpt
       pngs.push(...await renderStickerPngPages(piece, off, faceH))
     }
   }
-  const anyPos = (roll[0] ? isPosStickerOrder(roll[0]) : false) || opts?.posTemplate === true
+  const anyPos = (roll[0] ? resolveTpl(roll[0]) === 'pos' : false) || opts?.posTemplate === true
   await niimbotPrintStickers(pngs, anyPos
     ? { onProgress: opts?.onProgress, density: opts?.density, pageSizePx: { w: POS_PX_W, h: POS_PX_H } }
     : { onProgress: opts?.onProgress, offsetY: off, faceH, density: opts?.density })
