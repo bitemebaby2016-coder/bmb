@@ -250,10 +250,18 @@ describe('R229-F · เทมเพลต 2 POS 50×30 เลือกอัต�
     }
     const html = await buildPosStickerHtml(posOrder, new Date('2026-12-25T10:00:00+07:00'))
     expect(html).toContain('@page { size: 50mm 30mm;')
-    expect(html).toContain('[ DELIVERY FEE ]')
-    expect(html).toContain('PROMPT PAY')
-    expect(html).toContain('CASH')
-    expect(html).toContain('ส่งที่บ้าน')
+    // R233: ทางหลัก (มี canvas จริง) ต้องใช้ภาพหมุนแล้วเต็มหน้า — ข้อความอยู่ในภาพ
+    // ทางสำรอง (ไม่มี canvas ในเทสต์) เท่านั้นที่ยังคืนข้อความเดิมครบทุกช่อง
+    // ตรวจด้วยป้ายภาพเต็มหน้า posimg (ภาพ QR ในทางสำรองเป็น <img> เปล่า ไม่มีคลาสนี้)
+    if (html.includes('class="posimg"')) {
+      expect(html).toContain('data:image/')
+      expect(html).not.toContain('rotate(-90deg)')
+    } else {
+      expect(html).toContain('[ DELIVERY FEE ]')
+      expect(html).toContain('PROMPT PAY')
+      expect(html).toContain('CASH')
+      expect(html).toContain('ส่งที่บ้าน')
+    }
   })
   it('planner POS: ยาวมากแบ่งดวง ไม่ตัดเมนู (เหมือนเทมเพลต 1)', () => {
     const huge: PrintOrderData = {

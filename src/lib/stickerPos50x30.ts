@@ -277,16 +277,22 @@ export function rotatePosOps(ops: VOp[], measurer: TextMeasurer = defaultTextMea
   return out
 }
 
-/** ดวงพิมพ์จริงของเทมเพลต 2 (ops บนผืน 50×30 แล้ว — พร้อม rasterize/เทสต์ขอบ) */
-export function posStickerDrawPages(o: PrintOrderData, at: Date | number = Date.now(), measurer?: TextMeasurer): StickerOp[][] {
+/** ทุกดวงของเทมเพลต 2 เป็น PNG แนวตั้ง VW×VH (ก่อนหมุน) — ใช้สร้าง HTML ภาพหมุนจริง */
+export function posStickerVerticalPages(o: PrintOrderData, at: Date | number = Date.now(), measurer?: TextMeasurer): StickerOp[][] {
   const m = measurer ?? defaultTextMeasurer
   const f = stickerFormFields(o, at)
   const plan = planPosStickerLayout(o, { at, measurer: m })
-  return plan.pageLines.map((lines, i) => rotatePosOps(buildPosPageOps(
+  return plan.pageLines.map((lines, i) => buildPosPageOps(
     f, lines,
     { continuationHeader: i > 0, withBottom: i === plan.pageLines.length - 1, padMinRows: plan.padMinRows },
     { noticeLines: plan.noticeLines, hasQr: plan.hasQr, hasThankYou: plan.hasThankYou },
-  ), m))
+  ) as StickerOp[])
+}
+
+/** ดวงพิมพ์จริงของเทมเพลต 2 (ops บนผืน 50×30 แล้ว — พร้อม rasterize/เทสต์ขอบ) */
+export function posStickerDrawPages(o: PrintOrderData, at: Date | number = Date.now(), measurer?: TextMeasurer): StickerOp[][] {
+  const m = measurer ?? defaultTextMeasurer
+  return posStickerVerticalPages(o, at, m).map((ops) => rotatePosOps(ops, m))
 }
 
 /** ดวงแรกของเทมเพลต 2 (compat/เทสต์) */
@@ -294,11 +300,22 @@ export function posStickerDrawList(o: PrintOrderData, at?: Date | number, measur
   return posStickerDrawPages(o, at ?? Date.now(), measurer)[0]
 }
 
-/** rasterize ops ของเทมเพลต 2 ลง canvas 50×30 (591×354) — ตรรกะวาดเดียวกับเทมเพลต 1 (Tahoma+stroke) */
+/**
+ * R233 (Owner live-test photo 2026-12-26): ตัววาด PNG ของเทมเพลต 2 ต้อง
+ * "หมุนตัวอักษรจริง" ไม่ใช่แค่หมุนตำแหน่ง — เดิม rotatePosOps แปลงจุดปลาย
+ * ข้อความแล้ววาดตัวตั้งตรงแนวนอนทับกัน อ่านแนวตั้งไม่ได้ (ภาพสดพิสูจน์) และ
+ * ทาง HTML (QZ/dialog) ยังหมุน -90° ผ่าน CSS ซึ่งเครื่องพิมพ์/ไดรเวอร์บางตัว
+ * ไม่รองรับ/บีบรูป → แก้สองทางให้ใช้ภาพหมุนจริงชุดเดียวกัน:
+ * 1) rasterize: วาดบนcanvas แนวตั้ง VW×VH แล้ว rotate(-90°) ทั้งผืนก่อนส่งเครื่อง
+ *    (ทิศเดียวกับ HTML เดิม rotate(-90deg) — ตัวอ่านต้องตะแคงสติกเกอร์ตามแบบ)
+ * 2) HTML: ใช้ PNG หมุนแล้ว (ไฟล์รูปที่ render เอง) วางเต็มหน้า 50×30 ไม่พึ่ง CSS rotate
+ * rotatePosOps คงไว้เพื่อ compat/เทสต์ขอบ (ไม่ใช้ในทางพิมพ์จริงอีก)
+ */
 async function rasterizePosOps(ops: StickerOp[]): Promise<string> {
   const canvas = document.createElement('canvas')
-  canvas.width = POS_PX_W
-  canvas.height = POS_PX_H
+  /** R233: วาดแนวตั้งก่อนหมุน — ops ที่ส่งเข้ามายังเป็นพิกัดแนวตั้ง (VW×VH) */
+  canvas.width = VW
+  canvas.height = VH
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas 2d ไม่พร้อมใช้งานใน environment นี้')
   let qrImg: HTMLImageElement | null = null
@@ -356,7 +373,19 @@ async function rasterizePosOps(ops: StickerOp[]): Promise<string> {
       }
     }
   }
-  return canvas.toDataURL('image/png')
+  // R233: หมุนทั้งผืน -90° (ทิศเดียวกับ CSS rotate(-90deg) เดิม) → ภาพจริง 591×354
+  // ตัวอักษรหมุนตามทั้งบรรทัด ไม่ซ้อน ไม่แตก — ตรงรูปต้นแบบ Nimbot แนวตะแคง
+  const out = document.createElement('canvas')
+  out.width = POS_PX_W
+  out.height = POS_PX_H
+  const octx = out.getContext('2d')
+  if (!octx) throw new Error('canvas 2d ไม่พร้อมใช้งานใน environment นี้')
+  octx.fillStyle = '#fff'
+  octx.fillRect(0, 0, POS_PX_W, POS_PX_H)
+  octx.translate(POS_PX_W, 0)
+  octx.rotate(Math.PI / 2)
+  octx.drawImage(canvas, 0, 0)
+  return out.toDataURL('image/png')
 }
 
 /** render ทุกดวงของเทมเพลต 2 เป็น PNG 591×354 (ส่งเข้า niimbotPrintStickers ด้วย pageSizePx 50×30) */
@@ -365,7 +394,7 @@ export async function renderPosStickerPngPages(
   at: Date | number = Date.now(),
   measurer?: TextMeasurer,
 ): Promise<string[]> {
-  const pages = posStickerDrawPages(o, at, measurer ?? undefined)
+  const pages = posStickerVerticalPages(o, at, measurer ?? undefined)
   const out: string[] = []
   for (const page of pages) out.push(await rasterizePosOps(page))
   return out
@@ -377,9 +406,25 @@ function esc(s: unknown): string {
 
 /**
  * HTML ของเทมเพลต 2 (ทาง QZ/dialog) — @page 50×30mm แนวตะแคง
- * เนื้อหาวางแนวตั้งในกรอบ 28.8×48.8มม. แล้วหมุน -90° ด้วย CSS ให้ตรง PNG ทุกหมวด
+ * R233: ใช้ PNG หมุนจริงชุดเดียวกับบลูทูธ (renderPosStickerPngPages) วางเต็มหน้า
+ * ไม่หมุนด้วย CSS อีก — ไดรเวอร์/QZ บางตัวไม่รองรับ CSS rotate หรือบีบรูปจนตัวแตก
+ * (ภาพสด Owner: ตัวอักษรซ้อนอ่านไม่ได้) · fallback โค้ดเดิมคงไว้เมื่อ render ภาพไม่ได้
+ * (เนื้อหาตัวหนังสือยังอยู่ให้พิมพ์ได้แบบอ่านออกบนกระดาษยาว — ไม่เงียบ)
  */
 export async function buildPosStickerHtml(o: PrintOrderData, at: Date | number = Date.now()): Promise<string> {
+  try {
+    const pngs = await renderPosStickerPngPages(o, at)
+    if (pngs.length > 0 && pngs.every((p) => typeof p === 'string' && p.startsWith('data:image/'))) {
+      const sheets = pngs.map((p) => `<div class="sheet"><img class="posimg" src="${p}" alt="สติกเกอร์ POS"></div>`).join('<div style="page-break-after: always"></div>')
+      return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สติกเกอร์ POS ${esc(o.order_number)}</title><style>
+  @page { size: ${POS_STICKER_W_MM}mm ${POS_STICKER_H_MM}mm; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .sheet { width: ${POS_STICKER_W_MM}mm; height: ${POS_STICKER_H_MM}mm; overflow: hidden; }
+  .posimg { display: block; width: 100%; height: 100%; }
+  </style></head><body>${sheets}</body></html>`
+    }
+  } catch { /* ตกไปทางข้อความเดิมด้านล่าง — พิมพ์ยังเดินหน้า ห้ามเงียบ */ }
   let qrImg = ''
   try {
     const QR = await import('qrcode')
