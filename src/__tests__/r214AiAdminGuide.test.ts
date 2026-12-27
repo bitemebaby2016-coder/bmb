@@ -84,9 +84,10 @@ describe('ADMIN_GUIDE_LINES — ครอบคลุมทุกส่วนข
     expect(guide).toContain('สติกเกอร์ 2 ขนาด (R229)')
     expect(guide).toContain('[ DELIVERY FEE ]')
     expect(guide).toContain('PROMPT PAY · CASH')
-    // R230: POS แอดออนไม่มี upsell
+    // R230: POS แอดออน · R239: ข้อความ "ไม่มี upsell เด็ดขาด" ถูก supersede โดยบรรทัดซิงก์ใหม่
     expect(guide).toContain('POS แอดออน (R230)')
-    expect(guide).toContain('ไม่มี** upsell/เมนูแนะนำเด็ดขาด')
+    expect(guide).not.toContain('ไม่มี** upsell/เมนูแนะนำเด็ดขาด')
+    expect(guide).toContain('POS หมวดหมู่/อัพเซลซิงก์หน้าร้าน (R239)')
     // R231: POS พิมพ์วงจรเดียวกับศูนย์ออเดอร์ + ส่งที่บ้านไม่รอพิกัด
     // R236 ทาง A: เส้นคู่มือส่งที่บ้านเปลี่ยนหัวข้อเป็นกฎใหม่ (ไม่ต้องกรอกที่อยู่ด้วย)
     // — สาระเดิม "ไม่ต้องปักหมุดตอนยืนยัน" คงอยู่ เปลี่ยนเฉพาะหัวข้อตามกฎปัจจุบัน

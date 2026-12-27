@@ -14,7 +14,12 @@
 //   จำลูกค้าด้วยเบอร์ (หนังสือที่จำฝั่ง server migration 262 — พิมพ์เบอร์แล้วเติมชื่อ/ที่ล่าสุดให้)
 // * R230 (Owner live feedback จากภาพจริง): จัดแถวรายการขายใหม่ (ชื่อเต็ม 2 บรรทัด ไม่อัดปุ่มไว้แถวเดียว
 //   จนแตกตัวอักษร) · POS ผูกแอดออนของเมนูได้แบบเว็บ (radio/checkbox/text + ราคาชุดเดียวกับเว็บ
-//   promo_price/option_prices — server คิดเงินจริง) โดย **ไม่มี upsell/เมนูแนะนำเลย** ตามสั่ง
+//   promo_price/option_prices — server คิดเงินจริง)
+// * R239 (Owner 2026-12-27 "แยกหมวดหมู่เหมือนกับที่มีให้ถูกต้อง + แอดออน/อัพเซลซิ้ง"): POS แยกหมวด
+//   ตามโครงสร้างหน้าร้านตัวเดียวกับ /menu (buildHeadingGroups ผ่าน posCatalog — ลำดับหมวด/สินค้า
+//   ตรงเว็บ · หมวดปิด/อาร์ไคฟ์สินค้ายังโชว์กลุ่มสำรอง "อื่นๆ" ไม่หายจากจอ) + ค้นหา/ชิปหมวด +
+//   อัพเซลในกล่องแอดออนด้วย resolveUpsellProducts ชุดเดียวกับเว็บ (supersede กติกาเดิม R230
+//   "ไม่มี upsell" ตามคำสั่ง Owner รอบนี้ — ปิดสวิตช์อัปเซลที่ตั้งค่าเครื่องพิมพ์/แอดออน = ไม่โชว์)
 // * R231 (Owner live-test รอบ 2026-12-26 — "ปริ้นไม่ได้ ไม่มีรายการคิวพิมพ์"): POS เดินวงจรเดียวกับ
 //   ศูนย์ออเดอร์ (AdminOrders) เป๊ะ — โหลดออเดอร์จริงจาก orders หลังสร้าง→ยืนยัน (pending→confirmed)
 //   ก่อนพิมพ์→พิมพ์คิวครัว/สติกเกอร์แบบรู้สถานะ (begin/finish) แทน payload จำลองเดิม·
@@ -24,7 +29,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { showToast } from '@/components/ui/ToastContainer'
 import { supabase } from '@/lib/supabase'
-import { getProductsAdmin } from '@/lib/bmbAdminApi_products'
+import { getProductsAdmin, getCategoriesAdmin } from '@/lib/bmbAdminApi_products'
 import {
   createPosOrder, createPosOrderDetailed, setAgreedDeliveryFee, posCloseoutOrder, listPickupOrders,
   openShift, closeShift, getCurrentShift, PosOrderInput,
@@ -71,18 +76,31 @@ import { normalizeReferralPhone } from '@/lib/referralClient'
 import { lookupDeliveryPlacesByPhone, recordDeliveryPlace, type DeliveryPlaceRow } from '@/lib/deliveryPlaceBook'
 // R230: แอดออน POS — โหลด addons มาด้วย (เดิมคัดทิ้ง) + ราคาชุดเดียวกับเว็บ (addonDisplay/addonMarginGuard)
 // server ยัง re-derive ราคาจริงเสมอ (compute_addons_price) — ตัวเลขที่นี่คือพรีวิวตรงเว็บเท่านั้น
-import type { Product, ProductAddon } from '@/types'
+import type { Product, ProductAddon, ProductCategory } from '@/types'
 import { addonOptionPrice, addonSelectionsPrice, addOnSummaryText } from '@/lib/addonDisplay'
 import { effectiveAddonPrice } from '@/lib/addonMarginGuard'
 // R237: POS คิดโหมดขายอัตโนมัติจากตะกร้า (Owner live-test 2026-12-27) — mirror
 // engine จริง (142 เมนูปฏิทิน · 143/145 คัทออฟพรีออเดอร์ · 148 เซมเดย์ไม่มีคัทออฟ
 // · 141 สินค้าทั่วไปขี่รอบพรีออเดอร์ได้) ใน src/lib/posOrderMode.ts
 import { resolvePosCartModeWithPreference, type PosModeResolution, type PosRoundLike } from '@/lib/posOrderMode'
-import { bangkokTodayISO } from '@/lib/productSchedule'
+import { bangkokTodayISO, pickNextScheduleDates } from '@/lib/productSchedule'
 import type { MenuScheduleRow } from '@/lib/bmbMenuSchedule'
+// R239: POS แยกหมวดตามโครงสร้างหน้าร้าน + แอดออน/อัปเซลซิงก์ชุดเดียวกับเว็บ
+// (Owner 2026-12-27) — helper pure อยู่ใน posCatalog (buildHeadingGroups +
+// resolveUpsellProducts ตัวเดียวกับ /menu และ OrderBuilderModal ไม่ hardcode)
+import {
+  groupPosProductsByCategory, posCategoryChips, posActiveAddonGroups, resolvePosUpsell,
+} from '@/lib/posCatalog'
+import {
+  UPSELL_CONFIG_KEY, DEFAULT_UPSELL_CONFIG, parseUpsellConfig, type UpsellConfig,
+} from '@/lib/upsellConfig'
 
 interface PosProduct {
   id: string; name: string; price: number; is_available?: boolean; addons?: ProductAddon[]
+  // R239: ฟิลด์แค็ตตาล็อกสำหรับแยกหมวด/อัปเซล (select('*') มีอยู่แล้ว เดิม type ทิ้ง)
+  category_id?: string | null
+  is_featured?: boolean | null
+  sort_order?: number | null
   // R237: ฟิลด์โหมด canonical (migration 023) — โหลดมาด้วย select('*') เดิม
   // อยู่แล้ว แต่เดิม type ทิ้งไป ทำให้ POS คิดโหมดจากตะกร้าไม่ได้เลย
   available_same_day?: boolean | null
@@ -101,7 +119,17 @@ interface PosLine {
   /** R230: หมายเหตุรายเมนู (พิมพ์ลงสติกเกอร์ช่อง ORDER LIST + คิวครัว) */
   note?: string
 }
-interface PosAddonDraft { product: PosProduct; quantity: number; selected: Record<string, string[]>; notes: Record<string, string>; notice: string }
+interface PosAddonDraft {
+  product: PosProduct
+  quantity: number
+  selected: Record<string, string[]>
+  notes: Record<string, string>
+  notice: string
+  /** R239: ชุดอัปเซลหน้ากล่อง (resolver ชุดเดียวกับเว็บ — คำนวณจาก catalog+config ณ ตอนเปิดกล่อง) */
+  upsell: PosProduct[]
+  /** R239: id ของเมนูอัปเซลที่ติ๊ก "เพิ่ม" แล้ว (กดเพิ่ม = ลงบรรทัดรถเข็นทันทีทางปุ่มในกล่อง) */
+  upsellPicked: string[]
+}
 interface PosRound {
   id: string; display_name: string; round_key?: string; cutoff_time: string; delivery_start: string; delivery_end: string
   // R237: ฟิลด์สำหรับตัดสินโหมดอัตโนมัติ (วันของรอบ + คัทออฟพรีออเดอร์ 145 + ความจุ)
@@ -132,6 +160,11 @@ function elapsedText(fromIso: string, nowMs: number): string {
 
 export function AdminPos() {
   const [products, setProducts] = useState<PosProduct[]>([])
+  // R239: โครงสร้างแค็ตตาล็อกชุดเดียวกับหน้าร้าน — หมวดทั้งหมด (admin อ่านรวมหมวดปิดไว้จัดกลุ่มสำรอง) + ค่าอัพเซลล่าสุดจาก settings เดิมใน refresh
+  const [categories, setCategories] = useState<ProductCategory[]>([])
+  const [upsellCfg, setUpsellCfg] = useState<UpsellConfig>({ ...DEFAULT_UPSELL_CONFIG })
+  const [posSearch, setPosSearch] = useState('')
+  const [posCategoryId, setPosCategoryId] = useState('all')
   const [lines, setLines] = useState<PosLine[]>([])
   const [rounds, setRounds] = useState<PosRound[]>([])
   const [roundId, setRoundId] = useState('')
@@ -168,7 +201,7 @@ export function AdminPos() {
   const [agreedFeeText, setAgreedFeeText] = useState('')
   const [savedPlaces, setSavedPlaces] = useState<DeliveryPlaceRow[]>([])
   const [busy, setBusy] = useState(false)
-  // R230: กล่องเลือกแอดออนของเมนูที่จิ้ม (เฉพาะเมนูที่มีแอดออนเปิดขาย — ไม่มี upsell/แนะนำอะไรทั้งสิ้น)
+  // R230: กล่องเลือกแอดออนของเมนูที่จิ้ม (เฉพาะเมนูที่มีแอดออนเปิดขาย) · R239: รวมแถบอัปเซลชุดเดียวกับเว็บในกล่องเดียวกัน
   const [addonDraft, setAddonDraft] = useState<PosAddonDraft | null>(null)
   const [lastResult, setLastResult] = useState<{ order_number: string; pickup_code?: string | null; total_amount: number } | null>(null)
   const [pickupOrders, setPickupOrders] = useState<OrderForm[]>([])
@@ -267,14 +300,19 @@ export function AdminPos() {
   }, [customerPhone])
 
   const refresh = useCallback(async () => {
-    const [prods, pickups, sh, svc, bset] = await Promise.all([
+    const [prods, pickups, sh, svc, bset, cats] = await Promise.all([
       getProductsAdmin() as unknown as Promise<PosProduct[]>,
       listPickupOrders(),
       getCurrentShift(),
       loadPosServiceFlags(),
       getBusinessSettings(),
+      // R239: หมวดทั้งหมดชุดเดียวกับแอดมินตั้ง (ปิด/อาร์ไคฟ์ยังอ่านมาเพื่อจัดกลุ่มสำรอง ไม่ให้สินค้าหายจากจอ POS)
+      getCategoriesAdmin().catch(() => [] as ProductCategory[]),
     ])
     setCodEnabled(isCodEnabled(bset))
+    // R239: อัพเซลอ่านจาก settings ชุดเดียวกับเว็บ — แอดมินแก้ upsell_config แล้ว POS เห็นรอบถัดไป (plain parse ไม่พัง = default)
+    setUpsellCfg(parseUpsellConfig((bset as Record<string, unknown> | null)?.[UPSELL_CONFIG_KEY]))
+    setCategories(cats ?? [])
     setProducts((prods ?? []).filter((p) => p.is_available !== false))
     setPickupOrders(pickups)
     setShift(sh)
@@ -403,15 +441,65 @@ export function AdminPos() {
     nowUtcMs: nowMs,
   }), [lines, scheduleRows, allRounds, cutoffHours, advancePrint, pastHours, futureRoundId, nowMs])
 
+  // R239: scheduleMap จากปฏิทิน published ชุดเดียวกับเว็บ (product_id → วันถัดไป)
+  // ใช้กรองอัปเซลโหมดพรีออเดอร์ — ปฏิทินยังไม่เผยแพร่ = เมนูพรีไม่โผล่ในแถบแนะนำ (ปลอดภัยกว่าโชว์ผิด)
+  const posScheduleMap = useMemo(
+    () => pickNextScheduleDates(scheduleRows, bangkokTodayISO()),
+    [scheduleRows],
+  )
+
+  // R239: หมวดที่โชว์ + ชิปกรอง — ชุดเดียวกับหัวข้อจริง (buildHeadingGroups ผ่าน posCatalog)
+  const posGroups = useMemo(
+    () => groupPosProductsByCategory(products, categories),
+    [products, categories],
+  )
+  const posChips = useMemo(
+    () => posCategoryChips(products, categories),
+    [products, categories],
+  )
+  const posVisibleGroups = useMemo(() => {
+    const q = posSearch.trim().toLowerCase()
+    return posGroups
+      .filter((g) => posCategoryId === 'all' || (g.category?.id ?? '__pos_fallback__') === posCategoryId)
+      .map((g) => ({
+        ...g,
+        products: g.products.filter((p) => !q || p.name.toLowerCase().includes(q)),
+      }))
+      .filter((g) => g.products.length > 0)
+  }, [posGroups, posCategoryId, posSearch])
+
+  // R239: รีเฟรชแค็ตตาล็อกเมื่อแท็บกลับมา visible (แอดมินแก้หมวด/แอดออน/อัปเซลในแท็บอื่นแล้ว POS เห็นทันที — แบบ MenuPage ฝั่งลูกค้า)
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refresh])
+
   function openProduct(p: PosProduct) {
-    // R230: เมนูมีแอดออนเปิดขาย → เปิดกล่องเลือกแอดออนเฉพาะเมนูนี้ก่อน (ไม่มี upsell/แนะนำ)
-    // เมนูไม่มีแอดออน → เพิ่มบรรทัดปกติทันทีแบบเดิม (จิ้มซ้ำ = +1)
-    const groups = (p.addons ?? []).filter((a) => a.is_active !== false)
-    if (groups.length === 0) {
+    // R230 เดิม: เมนูมีแอดออนเปิดขาย → เปิดกล่องเลือกแอดออนก่อน · ไม่มี → เพิ่มบรรทัดตรง ๆ
+    // R239: กล่องเปิดเมื่อมีแอดออนเปิดขาย **หรือ** มีอัปเซลชุดเดียวกับเว็บ (resolvePosUpsell)
+    // เมนูไม่มีทั้งคู่ = พฤติกรรมเดิมเป๊ะ (จิ้มซ้ำ = +1 ทันที ไม่เปิดกล่อง)
+    const groups = posActiveAddonGroups(p)
+    const upsell = resolvePosUpsell(p, products, upsellCfg, posScheduleMap)
+    if (groups.length === 0 && upsell.length === 0) {
       addLine(p)
       return
     }
-    setAddonDraft({ product: p, quantity: 1, selected: {}, notes: {}, notice: '' })
+    setAddonDraft({ product: p, quantity: 1, selected: {}, notes: {}, notice: '', upsell, upsellPicked: [] })
+  }
+
+  /** R239: กด "เพิ่ม" ที่การ์ดอัปเซลในกล่อง = ลงบรรทัดรถเข็นทันที (เมนูมีแอดออนของมันเอง = เปิดกล่องแยกให้เลือกต่อ) */
+  function pickPosUpsell(rec: PosProduct) {
+    if (!addonDraft) return
+    setAddonDraft((d) => (d ? { ...d, upsellPicked: d.upsellPicked.includes(rec.id) ? d.upsellPicked : [...d.upsellPicked, rec.id] } : d))
+    if (posActiveAddonGroups(rec).length > 0) {
+      const ownUpsell = resolvePosUpsell(rec, products, upsellCfg, posScheduleMap)
+      setAddonDraft({ product: rec, quantity: 1, selected: {}, notes: {}, notice: '', upsell: ownUpsell, upsellPicked: [] })
+      return
+    }
+    addLine(rec)
   }
 
   function addLine(p: PosProduct) {
@@ -423,10 +511,10 @@ export function AdminPos() {
   }
 
   // R230: กลุ่มแอดออนที่ขายได้ของเมนูในกล่อง (ปิดขาย = ไม่โชว์/ไม่คิดราคา — ชุดเดียวกับเว็บ OrderBuilderModal)
+  // R239: ใช้ posActiveAddonGroups ตัวเดียวกับ openProduct/การ์ด (แหล่งเดียว ไม่คำนวณซ้ำ)
   function draftGroups(): ProductAddon[] {
     if (!addonDraft) return []
-    return [...(addonDraft.product.addons ?? []).filter((a) => a.is_active !== false)]
-      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    return posActiveAddonGroups(addonDraft.product)
   }
 
   function draftAddonUnitPrice(): number {
@@ -943,23 +1031,62 @@ export function AdminPos() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Product grid */}
+        {/* R239: Product grid แยกหมวดตามโครงสร้างหน้าร้าน (buildHeadingGroups ชุดเดียวกับ /menu)
+            + ค้นหา/ชิปหมวด — แอดมินเพิ่มแก้หมวดหรือเมนูแล้ว POS เห็นทันทีรอบ refresh ถัดไป */}
         <div className="lg:col-span-2 card">
           <h3 className="font-bold text-brand-accent mb-3">🍽️ เมนู</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {products.map((p) => (
-              <button key={p.id} onClick={() => openProduct(p)} className="p-3 rounded-lg border-2 border-brand-border hover:border-brand-primary text-left" data-testid={`pos-product-${p.id}`}>
-                <div className="font-medium text-slate-900 text-sm">{p.name}</div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-brand-primary font-bold">{money(p.price)}</span>
-                  {(p.addons ?? []).some((a) => a.is_active !== false) && (
-                    <span className="text-xs text-brand-muted" data-testid={`pos-product-addons-${p.id}`}>มีแอดออน</span>
-                  )}
-                </div>
+          <div className="space-y-2 mb-3">
+            <input
+              className="input w-full"
+              placeholder="ค้นเมนู…"
+              value={posSearch}
+              onChange={(e) => setPosSearch(e.target.value)}
+              data-testid="pos-search"
+            />
+            <div className="flex gap-1.5 overflow-x-auto pb-1" data-testid="pos-category-chips">
+              <button
+                type="button"
+                data-testid="pos-cat-all"
+                onClick={() => setPosCategoryId('all')}
+                className={`btn btn-sm shrink-0 ${posCategoryId === 'all' ? 'btn-primary' : 'btn-outline'}`}
+              >
+                🍽️ ทั้งหมด
               </button>
-            ))}
-            {products.length === 0 && <p className="text-sm text-brand-muted">ไม่มีเมนูพร้อมขาย</p>}
+              {posChips.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  data-testid={`pos-cat-${c.id}`}
+                  onClick={() => setPosCategoryId(c.id)}
+                  className={`btn btn-sm shrink-0 ${posCategoryId === c.id ? 'btn-primary' : 'btn-outline'}`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
           </div>
+          {posVisibleGroups.map((g) => (
+            <section key={g.category?.id ?? '__pos_fallback__'} className="mb-5" data-testid={`pos-category-section-${g.category?.id ?? 'fallback'}`}>
+              <h4 className="font-semibold text-brand-accent mb-2 text-sm">{g.label}</h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {g.products.map((p) => (
+                  <button key={p.id} onClick={() => openProduct(p)} className="p-3 rounded-lg border-2 border-brand-border hover:border-brand-primary text-left" data-testid={`pos-product-${p.id}`}>
+                    <div className="font-medium text-slate-900 text-sm">{p.name}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-brand-primary font-bold">{money(p.price)}</span>
+                      {posActiveAddonGroups(p).length > 0 && (
+                        <span className="text-xs text-brand-muted" data-testid={`pos-product-addons-${p.id}`}>มีแอดออน</span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+          {products.length === 0 && <p className="text-sm text-brand-muted">ไม่มีเมนูพร้อมขาย</p>}
+          {products.length > 0 && posVisibleGroups.length === 0 && (
+            <p className="text-sm text-brand-muted" data-testid="pos-no-results">ไม่พบเมนูที่ตรงกับการค้นหา/หมวดที่เลือก</p>
+          )}
         </div>
 
         {/* Cart */}
@@ -1165,14 +1292,16 @@ export function AdminPos() {
         </div>
       </div>
 
-      {/* R230: กล่องเลือกแอดออนเฉพาะเมนูที่จิ้ม — ไม่มี upsell/เมนูแนะนำตามสั่ง Owner (ราคาชุดเดียวกับเว็บ · server คิดจริง) */}
+      {/* R230: กล่องเลือกแอดออนเฉพาะเมนูที่จิ้ม (ราคาชุดเดียวกับเว็บ · server คิดจริง)
+          R239: ชุดอัปเซลในกล่องเดียวกัน — resolver เดียวกับเว็บ (resolveUpsellProducts ผ่าน posCatalog)
+          หัวข้อตามที่แอดมินตั้ง (upsellCfg.title) · ปิดสวิตช์อัปเซลที่ตั้งค่า = ไม่โชว์ */}
       {addonDraft && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-3" data-testid="pos-addon-dialog" onClick={() => setAddonDraft(null)}>
           <div className="card w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`เลือกแอดออน ${addonDraft.product.name}`}>
             <div className="flex items-start justify-between gap-3 mb-2">
               <div className="min-w-0">
                 <h3 className="font-bold text-brand-accent leading-snug" style={{ overflowWrap: 'anywhere' }}>{addonDraft.product.name}</h3>
-                <div className="text-sm text-brand-muted">{money(addonDraft.product.price)} · เลือกแอดออนของเมนูนี้ (ไม่มีเมนูแนะนำ)</div>
+                <div className="text-sm text-brand-muted">{money(addonDraft.product.price)} · เลือกแอดออนของเมนูนี้{addonDraft.upsell.length > 0 ? ' + เมนูแนะนำด้านล่าง' : ''}</div>
               </div>
               <button type="button" className="btn btn-outline btn-sm shrink-0" onClick={() => setAddonDraft(null)} aria-label="ปิด">✕</button>
             </div>
@@ -1220,6 +1349,34 @@ export function AdminPos() {
                   )}
                 </div>
               ))}
+              {/* R239: อัพเซลชุดเดียวกับเว็บ — การ์ดกด "เพิ่ม" ลงบรรทัดทันที (มีแอดออนของตัวเอง = เปิดกล่องต่อ) */}
+              {addonDraft.upsell.length > 0 && (
+                <section data-testid="pos-upsell-section">
+                  <h4 className="font-medium text-sm mb-1.5">✨ {upsellCfg.title}</h4>
+                  <div className="space-y-1.5" data-testid="pos-upsell-list">
+                    {addonDraft.upsell.map((rec) => {
+                      const picked = addonDraft.upsellPicked.includes(rec.id)
+                      return (
+                        <div key={rec.id} className="flex items-center justify-between gap-2 rounded-lg border border-brand-border px-2.5 py-1.5" data-testid={`pos-upsell-${rec.id}`}>
+                          <div className="min-w-0">
+                            <div className="font-medium text-sm leading-snug" style={{ overflowWrap: 'anywhere' }}>{rec.name}</div>
+                            <div className="text-xs text-brand-muted">{money(rec.price)}{posActiveAddonGroups(rec).length > 0 ? ' · มีแอดออน' : ''}</div>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={picked}
+                            onClick={() => pickPosUpsell(rec)}
+                            data-testid={`pos-upsell-add-${rec.id}`}
+                            className={`btn btn-sm shrink-0 ${picked ? 'btn-primary' : 'btn-outline'}`}
+                          >
+                            {picked ? '✓ เพิ่มแล้ว' : '+ เพิ่ม'}
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )}
               <div>
                 <label className="text-sm font-medium" htmlFor="pos-addon-notice">หมายเหตุถึงร้าน (ไม่บังคับ)</label>
                 <textarea

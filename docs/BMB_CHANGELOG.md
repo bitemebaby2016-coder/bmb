@@ -4,6 +4,18 @@
 
 ---
 
+## R239 — 2026-12-27 — POS แยกหมวดตามหน้าร้าน + แอดออน/อัปเซลซิงก์เว็บ (supersede กติกา R230 "ไม่มี upsell")
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **366 ไฟล์/4,047 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **CLIENT-ONLY ไม่มี migration** · LIVE_TEST_PENDING (WORK_QUEUE R239)
+- **ตามคำสั่ง Owner 27 ธ.ค.:** “รายการในเมนู POS ให้แยกหมวดหมู่เหมือนกับที่มีให้ถูกต้อง รวมถึงแอดออนและอัพเซลซิ้งให้ถูกต้องทั้งปัจจุบันและที่แอดมินปรับปรุงหรือเพิ่มในอนาคต”
+- **ต้นเหตุที่พิสูจน์:** POS โหลดสินค้าแบบแบน (`getProductsAdmin` กริดเดียว `products.map`) ไม่โหลดหมวดเลย + `PosProduct` ทิ้งฟิลด์แค็ตตาล็อก (`category_id/sort_order/is_featured`) · แอดออนอ่านจาก `products.addons` JSON (snapshot ที่ compose เขียน — ถูกต้องอยู่แล้ว) แต่เรียง/กรองซ้ำในหน้า · อัปเซลถูกตัดออกโดยตั้งใจตั้งแต่ R230 (“POS ไม่มี upsell”) โดยที่เว็บใช้ `resolveUpsellProducts` + `upsell_config` จากแอดมินมาตลอด — แอดมินแก้หมวด/อัปเซลแล้ว POS ไม่เห็น และลำดับเมนู POS ไม่ตรงหัวข้อ /menu
+- **แก้ (`src/lib/posCatalog.ts` ใหม่ pure + `AdminPos.tsx`):** หมวด = `buildHeadingGroups` ตัวเดียวกับ /menu (ลำดับ `categoryDisplayRank` → `sort_order`, หมวดปิด/อาร์ไคฟ์ไม่โชว์เป็นหัวข้อ, สินค้าเรียง `sort_order`) ผ่าน `groupPosProductsByCategory` — ต่างจุดเดียวโดยตั้งใจ: สินค้าที่หมวดปิด/อาร์ไคฟ์/ถูกลบ/ไม่มีหมวด เก็บไว้กลุ่มสำรอง “อื่นๆ” ท้ายสุด (server ยังเป็นคนตัดสินตอนสร้างออเดอร์ ห้ามซ่อนจากเครื่องคิดเงิน) · ชิปกรองหมวดใช้ชุดเดียวกับที่โชว์จริง (`posCategoryChips`) + ช่องค้นหา · แอดออน = `posActiveAddonGroups` (เปิดขายเท่านั้น + `sort_order` ชุดเดียวกับ OrderBuilderModal, แหล่งเดียวทั้งการ์ด/กล่อง/ปุ่มอัปเซล) · อัปเซล = `resolvePosUpsell` wrap `resolveUpsellProducts` ตัวเดียวกับเว็บ + `deriveOrderMode` ของสินค้าหลัก + `scheduleMap` จาก `pickNextScheduleDates` (published, ชุดเดียวกับเว็บ) — auto/manual/perProduct/disabled/maxItems ตาม `upsell_config` ที่แอดมินตั้งเป๊ะ, โหมดพรีไม่ส่ง map = ไม่แนะนำ (ปลอดภัยกว่าโชว์ผิด) · `refresh` โหลด `getCategoriesAdmin` + parse `upsell_config` จาก settings เดิม · กล่องแอดออนเพิ่มแถบ “✨ {title ที่แอดมินตั้ง}” กดเพิ่มลงบรรทัดทันที (การ์ดมีแอดออนของตัวเอง = เปิดกล่องต่อ) · รีเฟรชแค็ตตาล็อกเมื่อแท็บกลับ visible (แบบ MenuPage ฝั่งลูกค้า — แก้ในแท็บอื่นเห็นทันที) · เมนูไม่มีทั้งแอดออนและอัปเซล = พฤติกรรมเดิมเป๊ะ (จิ้มซ้ำ +1)
+- **เทส:** ใหม่ `r239PosCatalogSync` **18 เคส** (ลำดับหมวดตาม rank เว็บ · กลุ่มสำรองครบทุกเคสหมวดหาย · อาร์ไคฟ์/ปิดขายไม่เข้ากลุ่ม · หมวดใหม่ dynamic · แอดออนเปิดขาย+เรียง · อัปเซลโหมดเดียวกัน/manual/disabled/perProduct ว่าง/enabled=false/พรีต้องมีวันปฏิทิน/สินค้าใหม่โผล่เอง/maxItems · source contracts ไม่ hardcode) · อัปเดตสัญญาเดิม `r230PosAddonLayout` + `r229PosHomeDeliverySticker` + `r214AiAdminGuide` (ข้อความล็อก “ไม่มี upsell/เมนูแนะนำ” ถูก supersede โดยคำสั่ง Owner รอบนี้ — สัญญาแอดออน/แถวรายการเดิมคงไว้ทั้งหมด) · targeted 118/118
+- **ไฟล์:** `src/lib/posCatalog.ts` (ใหม่) · `src/pages/admin/AdminPos.tsx` · `src/lib/aiAdminGuide.ts` (คู่มือสอนเพิ่มบรรทัด R239) · เทส `r239*` + สัญญาเดิม `r230*`/`r229*`/`r214*`
+
+---
+
+
 ## R238 — 2026-12-27 — กันออก 2 ดวง: เหลือทางพิมพ์กระดาษเดียว (สติกเกอร์ Bluetooth) ทุกช่องทาง POS + ศูนย์ออเดอร์
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **365 ไฟล์/4,029 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **CLIENT-ONLY ไม่มี migration** (ใช้ `print_jobs` + state machine m128/m236 เดิมเป๊ะ) · LIVE_TEST_PENDING (WORK_QUEUE R238)

@@ -2,7 +2,9 @@
 // Bite Me Baby — R230 tests (Owner live feedback 2026-12-25 จากภาพ POS จริง)
 // ภาพต้นเรื่อง: แถวรายการขายบีบชื่อเมนูจนแตกตัวอักษรทีละตัว (ปุ่ม −/ช่อง/＋/ราคา/✕ อัดแถวเดียว)
 //  → R230 จัดแถวใหม่: บรรทัด 1 = ชื่อเต็ม+แอดออน+✕ · บรรทัด 2 = − จำนวน + ราคา
-// และ POS ต้องผูกแอดออนได้แบบเว็บ (radio/checkbox/text) โดย **ไม่มี upsell/เมนูแนะนำเลย**
+// และ POS ต้องผูกแอดออนได้แบบเว็บ (radio/checkbox/text)
+// R239 (Owner 2026-12-27): สั่งซิงก์อัพเซลเพิ่ม — สัญญา "ห้ามมี upsell" ในไฟล์นี้ถูก supersede
+//   โดย r239PosCatalogSync (resolver ตัวเดียวกับเว็บ) · สัญญาเดิมที่เหลือในไฟล์นี้คงไว้ทั้งหมด
 //   ราคาพรีวิวใช้ helper ชุดเดียวกับเว็บ (addonDisplay/addonMarginGuard) — server คิดเงินจริงเสมอ
 // ============================================
 import { describe, it, expect } from 'vitest'
@@ -53,23 +55,25 @@ describe('R230 · โครงสร้าง POS (source contract)', () => {
     expect(adminPosSrc).not.toContain('className="flex items-center gap-2 py-1 border-b border-brand-border"')
   })
 
-  it('กล่องแอดออน: radio/checkbox/text + เพดานเลือก + หมายเหตุรายเมนู — และไม่มี upsell ใด ๆ', () => {
+  it('กล่องแอดออน: radio/checkbox/text + เพดานเลือก + หมายเหตุรายเมนู (R239 supersede เฉพาะส่วน upsell)', () => {
     expect(adminPosSrc).toContain('data-testid="pos-addon-dialog"')
     expect(adminPosSrc).toContain('data-testid={`pos-addon-radio-${a.id}-${opt}`}')
     expect(adminPosSrc).toContain('data-testid={`pos-addon-check-${a.id}-${opt}`}')
     expect(adminPosSrc).toContain('data-testid={`pos-addon-text-${a.id}`}')
     expect(adminPosSrc).toContain('data-testid="pos-addon-notice"')
     expect(adminPosSrc).toContain('data-testid="pos-addon-confirm"')
-    expect(adminPosSrc).toContain('ไม่มีเมนูแนะนำ')
+    // R239: อัพเซลซิงก์เว็บแล้ว — ห้ามมีข้อความล็อกเก่า "ไม่มีเมนูแนะนำ" และห้ามใช้ตัวตัดสินของเว็บตรง ๆ
+    // (POS ต้องผ่าน resolvePosUpsell ชุดเดียวกับ resolveUpsellProducts เท่านั้น — ดู r239PosCatalogSync)
+    expect(adminPosSrc).not.toContain('ไม่มีเมนูแนะนำ')
     expect(adminPosSrc).not.toContain('pickRecommendations')
-    expect(adminPosSrc).not.toContain('resolveUpsellProducts')
-    expect(adminPosSrc).not.toContain('UPSELL_CONFIG_KEY')
-    expect(adminPosSrc).not.toContain('data-testid="ob-recs"')
+    expect(adminPosSrc).toContain('resolvePosUpsell(')
+    expect(adminPosSrc).toContain('data-testid="pos-upsell-section"')
   })
 
-  it('เมนูไม่มีแอดออนเปิดขาย = เพิ่มบรรทัดตรง ๆ (จิ้มซ้ำ +1) · มีแอดออน = เปิดกล่องก่อน', () => {
+  it('เมนูไม่มีแอดออนเปิดขายและไม่มีอัปเซล = เพิ่มบรรทัดตรง ๆ (จิ้มซ้ำ +1) · มีแอดออน = เปิดกล่องก่อน', () => {
     expect(adminPosSrc).toContain('function openProduct(p: PosProduct)')
-    expect(adminPosSrc).toContain('a.is_active !== false')
+    // R239: เกรด "เปิดขาย" ใช้ posActiveAddonGroups (is_active !== false เรียง sort_order) แหล่งเดียว
+    expect(adminPosSrc).toContain('posActiveAddonGroups(p)')
     expect(adminPosSrc).toContain('onClick={() => openProduct(p)}')
     expect(adminPosSrc).toContain('!l.addOns?.length && !l.note')
   })
