@@ -16,7 +16,9 @@ describe('R231 · POS เดินวงจรเดียวกับศูน�
   it('หลังสร้างสำเร็จ: โหลด getOrder จริง → updateOrderStatus confirmed → buildPrintOrderData จากแถวจริง', () => {
     expect(adminPosSrc).toContain('const full = await getOrder(result.order_number)')
     expect(adminPosSrc).toContain("updateOrderStatus(result.order_number, 'confirmed')")
-    expect(adminPosSrc).toContain('buildPrintOrderData({ ...confirmedRow, delivery_shift: shift })')
+    // R236: พิมพ์จาก printRow = แถวจริงหลัง refetch ค่าตกลงแล้ว (เดิม confirmedRow ตรง ๆ
+    // ทำให้สติกเกอร์โชว์ค่าส่ง 0) — สาระเดิมคงเดิม: ต้องอ่านแถวจริงจากศูนย์ออเดอร์ก่อนพิมพ์
+    expect(adminPosSrc).toContain('buildPrintOrderData({ ...printRow, delivery_shift: shift })')
     expect(adminPosSrc).toContain("runAutoPrint(printData, 'kitchen_ticket', settings)")
   })
 

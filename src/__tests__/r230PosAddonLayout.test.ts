@@ -79,7 +79,8 @@ describe('R230 · โครงสร้าง POS (source contract)', () => {
     expect(adminPosSrc).toContain('addOnTotal: Number(((l.addOnUnitPrice ?? 0) * l.quantity).toFixed(2))')
     expect(adminPosSrc).toContain("options: (l.addOns?.length || l.note)")
     // R231: พิมพ์อ่านแถวจริงจากศูนย์ออเดอร์ (customizations มาจาก order_items จริง ไม่ประกอบจาก state)
-    expect(adminPosSrc).toContain('buildPrintOrderData({ ...confirmedRow, delivery_shift: shift })')
+    // R236: แถวจริงนั้นคือ printRow หลัง refetch ค่าตกลงแล้ว (ไม่ใช่ confirmedRow ก่อนบันทึก)
+    expect(adminPosSrc).toContain('buildPrintOrderData({ ...printRow, delivery_shift: shift })')
     expect(adminPosSrc).toContain('const full = await getOrder(result.order_number)')
   })
 

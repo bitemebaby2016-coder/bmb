@@ -84,7 +84,9 @@ describe('R229-B · ส่งที่บ้าน (แทน สั่งกล
 describe('R229-C · POS ส่งที่บ้านผูกศูนย์ขนส่ง (D2/D3)', () => {
   it('เลือก fulfillment delivery เฉพาะส่งบ้าน + ส่งที่อยู่/พิกัด/ระยะเข้า Order Hub', () => {
     expect(adminPosSrc).toContain("isTakeaway ? 'delivery' : 'pickup'")
-    expect(adminPosSrc).toContain('delivery_address: homeAddress.trim()')
+    // R236 ทาง A: ส่ง effectiveHomeAddress (ที่พิมพ์เอง) หรือ fallback ชื่อ+เบอร์เมื่อเว้นว่าง
+    // — สาระเดิมคงเดิม: ต้องส่งที่อยู่/พิกัด/ระยะเข้า Order Hub ทุกครั้งที่ส่งที่บ้าน
+    expect(adminPosSrc).toContain('delivery_address: effectiveHomeAddress,')
     expect(adminPosSrc).toContain('dropoff_latitude: homeLat ?? undefined')
     expect(adminPosSrc).toContain('distance_km: homeDistanceKm ?? undefined')
   })

@@ -446,12 +446,18 @@ export function AdminPos() {
     const isCounterCash = paymentMethod === 'cash_on_delivery' && !isTakeaway && !isPreOrderSale
     if (isCounterCash && !shift) { showToast('กรุณาเปิดกะก่อนขาย (เงินสด)', 'warning'); return }
     if (!serviceFlags[serviceType]) { showToast('หมวดบริการนี้ถูกปิดอยู่ — เปิดที่กล่อง "เปิด/ปิดหมวดบริการ" ก่อน', 'error'); return }
-    // R231: ส่งที่บ้าน = ร้านกดแทนลูกค้า — "ที่อยู่" เป็นของบังคับ (ร้านต้องรู้จะส่งไปไหน) แต่ "พิกัด/ค่าส่ง"
-    // เป็นทางเลือก: ปักพิกัด = ค่าส่งศูนย์ขนส่งเด๊ะ ๆ / ไม่ปัก = ตกลงหน้าร้านกันเอง พิกัดจริงไรเดอร์ปักตอน POD
-    // (กติกาเดิม R229: ถ้าปักแล้วลากเกินเพดานสูงสุด = นอกพื้นที่ ส่งให้ไม่ได้ — คงไว้เฉพาะตอนมีพิกัดเท่านั้น)
+    // R231: ส่งที่บ้าน = ร้านกดแทนลูกค้า — "พิกัด/ค่าส่ง" เป็นทางเลือก: ปักพิกัด = ค่าส่งศูนย์ขนส่งเด๊ะ ๆ /
+    // ไม่ปัก = ตกลงหน้าร้านกันเอง พิกัดจริงไรเดอร์ปักตอน POD
+    // R236 (Owner 2026-12-27 "POS พริ้นท์สติกเกอร์ ไม่ต้องบังคับที่อยู่ไม่ใช่เหรอ" —
+    // ทาง A ที่ Owner เลือกหลังอ่าน Master Rules: ไม่มี migration ใหม่):
+    // ที่อยู่ช่องกรอก "ไม่บังคับ" ที่ POS แล้ว — ด่านกิ่งส่งที่บ้านเหลือแค่เบอร์ 9+ หลัก
+    // (หนังสือเบอร์ใช้เบอร์จำลูกค้ารอบหน้า) + ปักแล้วเกินเพดานสูงสุดยัง ERR เหมือนเดิม
+    // ส่วนโหมดล่วงหน้า (PRE_ORDER): trigger เดิม validate_pre_order_delivery (m037)
+    // ยังบังคับ dropoff_detail ไม่ว่างทุกช่องทาง เราจึงไม่แตะฐานข้อมูลเลย — POS เติม
+    // ที่อยู่สำรองจากชื่อ+เบอร์ให้ตอนส่งออเดอร์เท่านั้น (ดู effectiveHomeAddress ด้านล่าง)
+    // เว็บลูกค้ายังบังคับที่อยู่พรีออเดอร์จากช่องกรอกของตัวเองเหมือนเดิมเป๊ะ
     if (isTakeaway) {
       if (normalizeReferralPhone(customerPhone).length < 9) { showToast('ส่งที่บ้านต้องกรอกเบอร์ลูกค้า (ใช้จำชื่อ/สถานที่ให้อัตโนมัติรอบหน้า)', 'error'); return }
-      if (!homeAddress.trim()) { showToast('กรุณากรอกที่อยู่สำหรับจัดส่ง', 'error'); return }
       if (homeTier === 'pickup_only') { showToast(`อยู่นอกพื้นที่จัดส่ง (เกิน ${deliveryCfg.maxServiceKm} กม.) — เปลี่ยนเป็นรับที่ร้าน`, 'error'); return }
     }
     // R66-D: เตือนตามเวลาเปิดปิดร้าน "จริง" ก่อนขาย (server ยังเป็นคนตัดสิน INSERT — ที่นี่คือประตูหน้าร้าน)
@@ -467,6 +473,13 @@ export function AdminPos() {
     setBusy(true)
     // R51: ป้ายชนิดบริการแนบหัว special_instructions (ครัว/สติกเกอร์ Notice เห็นทันที) — engine เดิม 127
     const serviceNote = posServiceInstruction(serviceType, seat)
+    // R236 ทาง A: ที่อยู่ว่างที่ POS ไม่บล็อกการขาย — แต่ PRE_ORDER ถูก trigger เดิม (m037)
+    // บังคับ dropoff_detail ไม่ว่าง เราจึงส่งที่อยู่สำรอง "ชื่อ + เบอร์" ให้เฉพาะตอนสร้างออเดอร์
+    // (ผ่าน trigger เดิมเป๊ะ ไม่แตะ DB/RLS) — ค่านี้ไม่ใช่สถานที่จริง ห้ามบันทึกเป็นสถานที่จำ
+    // ลงหนังสือเบอร์ (ดู recordDeliveryPlace ด้านล่างที่เช็ก homeAddress ดิบเท่านั้น)
+    const typedHomeAddress = homeAddress.trim()
+    const effectiveHomeAddress = typedHomeAddress || `${customerName.trim()} ${customerPhone.trim()}`.trim()
+    const usedAddressFallback = isTakeaway && !typedHomeAddress
     const input = {
       // R230: แอดออนส่งเป็น options ชุดเดียวกับเว็บ (addOns+notice+addOnTotal พรีวิว) — server re-derive ราคาจริง
       items: lines.map((l) => ({
@@ -491,7 +504,8 @@ export function AdminPos() {
       order_mode: (isPreOrderSale ? 'PRE_ORDER' : 'SAME_DAY') as 'PRE_ORDER' | 'SAME_DAY',
       ...(isPreOrderSale && effScheduledDate ? { scheduled_date: effScheduledDate } : {}),
       ...(isTakeaway ? {
-        delivery_address: homeAddress.trim(),
+        // R236 ทาง A: ส่ง effectiveHomeAddress (พิมพ์เองหรือ fallback ชื่อ+เบอร์เมื่อเว้นว่าง)
+        delivery_address: effectiveHomeAddress,
         delivery_method: deliveryMethodForTier(homeTier ?? 'own') ?? 'self_delivery',
         dropoff_latitude: homeLat ?? undefined,
         dropoff_longitude: homeLng ?? undefined,
@@ -569,16 +583,21 @@ export function AdminPos() {
         // R232: ค่าขนส่งตกลงหน้าร้าน (ส่งที่บ้านแบบไม่ปักพิกัดเท่านั้น — 264)
         // server บันทึกจริงและคำนวณยอดรวมใหม่ให้; ไม่ apply = ค่าส่งคง 0 ตาม R231
         // (degrade อย่างซื่อสัตย์ พร้อมเตือนชัด ไม่เงียบ)
+        // R236: บันทึกก่อนพิมพ์เสมอ + โหลดแถวใหม่หลังบันทึก — เดิมพิมพ์จาก confirmedRow ที่โหลดก่อน
+        // บันทึกค่าตกลง (ค่าส่งยัง 0) ทำให้สติกเกอร์โชว์ค่าส่งผิดแม้บิลจริงถูกต้องแล้ว:
+        // "พิมพ์ใส่คือมีค่าส่ง ไม่พิมพ์คือโปรระบบ" ต้องตรงกันทั้งบิลและสติกเกอร์
+        let printRow = confirmedRow
         if (isTakeaway && agreedFee > 0) {
           const feeRes = await setAgreedDeliveryFee(result.order_number, agreedFee)
           if (!feeRes.ok) {
             showToast(`บันทึกค่าขนส่งที่ตกลง ฿${agreedFee} ไม่สำเร็จ: ${feeRes.error} — ค่าส่งในบิลยังเป็น 0 ให้แก้ที่ศูนย์ออเดอร์`, 'warning')
           } else {
             showToast(`บันทึกค่าขนส่งที่ตกลงหน้าร้าน ฿${agreedFee} ลงบิลแล้ว`, 'success')
+            printRow = (await getOrder(result.order_number)) ?? printRow
           }
         }
-        const shift = await resolveStickerShift(confirmedRow.delivery_round_id)
-        const printData = buildPrintOrderData({ ...confirmedRow, delivery_shift: shift })
+        const shift = await resolveStickerShift(printRow.delivery_round_id)
+        const printData = buildPrintOrderData({ ...printRow, delivery_shift: shift })
         // ใบสั่งครัวผ่านคิวงานจริง (kitchen_ticket ที่ trigger สร้างตอน confirmed) — ชุดเดียวกับ AdminOrders
         const kitchenResults = await runAutoPrint(printData, 'kitchen_ticket', settings)
         if (kitchenResults.length === 0 && settings.autoPrintKitchen) {
@@ -641,7 +660,9 @@ export function AdminPos() {
     }
 
     // R229: จำสถานที่ลงหนังสือด้วยเบอร์ (เบอร์เดียวกัน = คนเดียวกันทุกช่องทาง) — พังเงียบ ไม่บล็อกการขาย
-    if (isTakeaway && normalizeReferralPhone(customerPhone).length >= 9) {
+    // R236 ทาง A: ใช้ที่อยู่ "ดิบที่พิมพ์เอง" เท่านั้น — ค่า fallback ชื่อ+เบอร์ไม่ใช่สถานที่จริง
+    // ห้ามบันทึกเป็นสถานที่จำ (กันสถานที่ปลอมปนหนังสือเบอร์จนรอบหน้าดึงมาใช้ผิด)
+    if (isTakeaway && !usedAddressFallback && normalizeReferralPhone(customerPhone).length >= 9) {
       void recordDeliveryPlace({
         phone: customerPhone,
         customerName: customerName.trim(),
@@ -939,7 +960,7 @@ export function AdminPos() {
                     ))}
                   </div>
                 )}
-                <input className="input" placeholder="ที่อยู่สำหรับจัดส่ง *" value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} data-testid="pos-home-address" />
+                <input className="input" placeholder="ที่อยู่สำหรับจัดส่ง (ไม่บังคับที่ POS — ปักพิกัดหรือพิมพ์เท่าที่รู้)" value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} data-testid="pos-home-address" />
                 <DeliveryMapPicker
                   latitude={homeLat}
                   longitude={homeLng}
