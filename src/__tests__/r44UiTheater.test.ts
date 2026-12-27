@@ -58,9 +58,11 @@ describe('R44 — auto-print ห้ามข้ามเงียบ (Owner: ป
     expect(adminOrdersSrc).toContain('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: สวิตช์ Auto-Print ปิดอยู่')
     expect(adminOrdersSrc).toContain('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: เบราว์เซอร์นี้ไม่รองรับ Web Bluetooth')
     expect(adminOrdersSrc).toContain('ข้ามพิมพ์ใบสั่งครัวอัตโนมัติ: สวิตช์ Auto-Print ใบสั่งครัวปิดอยู่')
-    // wiring เดิมคงอยู่: รับออเดอร์ = ยิงทั้งคิว (ใบสั่งครัว + สติกเกอร์ต่อคิว)
-    expect(adminOrdersSrc).toMatch(/void autoPrintKitchenTicket\(orderNumber\)/)
-    expect(adminOrdersSrc).toMatch(/void autoPrintStickerRoll\(orderNumber\)/)
+    // R238 (Owner "ออกมาสองดวง" + ขยายศูนย์ออเดอร์): รับออเดอร์ยังยิงทั้งคิว
+    // (ใบครัว + สติกเกอร์) แต่เป็นวงจรเรียงลำดับเดียว — settings โหลดครั้งเดียว
+    // ใบครัว defer ให้สติกเกอร์ Bluetooth เป็นทางพิมพ์กระดาษเดียว (กันซ้ำ 2 ดวง)
+    expect(adminOrdersSrc).toMatch(/await autoPrintKitchenTicket\(orderNumber, settings, stickerWillPrint\)/)
+    expect(adminOrdersSrc).toMatch(/await autoPrintStickerRoll\(orderNumber, settings, deferredKitchenJobIds, stickerWillPrint\)/)
   })
   it('RiderPwaPage: เหลือปุ่มนำทาง 2 จุด (เส้นทางรวม + จุดส่งงานนี้) — รายจุดซ้ำถูกถอด', () => {
     expect(riderSrc).toContain('data-testid="rider-open-gmaps"')

@@ -4,6 +4,18 @@
 
 ---
 
+## R238 — 2026-12-27 — กันออก 2 ดวง: เหลือทางพิมพ์กระดาษเดียว (สติกเกอร์ Bluetooth) ทุกช่องทาง POS + ศูนย์ออเดอร์
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **365 ไฟล์/4,029 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **CLIENT-ONLY ไม่มี migration** (ใช้ `print_jobs` + state machine m128/m236 เดิมเป๊ะ) · LIVE_TEST_PENDING (WORK_QUEUE R238)
+- **ตามรายงาน Owner live 27 ธ.ค. (ภาพจริง BMB-20261227-300 ออกซ้ำ 15:10/15:11 เนื้อหาเดียวกัน):** “ได้แล้วแต่หลังเชื่อมแล้วพิมพ์อัตโนมัติเอง ทำไมมันออกมาสองดวง” + เลือกทางเดียว “เหลือรอบสติกเกอร์ Bluetooth อย่างเดียว” และยืนยัน “ขยายไปศูนย์ออเดอร์ด้วย”
+- **ต้นเหตุที่พิสูจน์:** ใบครัวกับสติกเกอร์คือกระดาษใบเดียวกัน (R27) แต่หลังขาย/รับออเดอร์ยิงคนละระบบ — ① `runAutoPrint(kitchen_ticket)` ผ่าน `printViaTransport` พิมพ์สติกเกอร์ออกจริงแล้ว mark แค่ `sent` ② รอบสติกเกอร์ Bluetooth (`printStickerRoll`) พิมพ์ใบเดียวกันอีกครั้ง · สองแถวคนละ `job_type` (`kitchen_ticket`/`sticker` — deterministic id คนละใบ m128/236) ข้ามกันไม่ได้ และแถวครัวจบแค่ `sent` จึงไม่มีตัวกัน · ศูนย์ออเดอร์ (`acceptOrderCore`) ยิงคู่ขนานแบบเดียวกันจึงเป็นอาการเดียวกันทุกช่องทาง
+- **แก้ (`printService.ts` + จุดตัดสินเดียวที่ caller):** `runAutoPrint(..., { deferKitchenToSticker })` — defer=true: ใบครัวไม่ยิงกระดาษ mark แค่ `sent` รอไว้ (failed→requested→sent ตาม state machine) · `settleDeferredKitchenJobs(ids, ok, error)` ปิดวงจรหลังสติกเกอร์จบ: สำเร็จจริง → `printed` · ล้ม → `failed` ด้วยเหตุเดียวกัน (พิมพ์ซ้ำได้จากปุ่มเดิม) · **ศูนย์ออเดอร์:** `acceptOrderCore` โหลด settings ครั้งเดียว ส่ง `stickerWillPrint` ให้ทั้งสองรอบเรียงลำดับเดียว (กันสองรอบอ่านค่าคนละชุดจน defer ผิดฝั่ง) · **POS:** คำนวณ `stickerWillPrint` ชุดเดียวแล้ว settle ในทุกกิ่ง (สำเร็จ/alreadyPrinted/ล้ม) · ปิดสวิตช์สติกเกอร์หรือเบราว์เซอร์ไม่มี Bluetooth = ไม่ defer ใบครัวพิมพ์เองตามเดิมทุกตัวอักษร · พิมพ์เอง (ปุ่มใบครัว/สติกเกอร์) **ไม่ผ่าน defer เลย** (เจตนากดเองชัดแล้ว)
+- **เทส:** ใหม่ `r238PosSinglePrint` **10 เคส** (defer ไม่แตะเครื่อง/mark sent เท่านั้น · ไม่มี defer = พิมพ์จริงเดิม · failed+defer retry marks · settle สำเร็จ/ล้ม/ว่าง · source contracts POS + ศูนย์ออเดอร์ + พิมพ์เองไม่ defer) · อัปเดตสัญญาเดิม `r229PosHomeDeliverySticker` + `r231PosPrintNoCoords` + `r44UiTheater` + `stickerQueueR31` (wiring เดิมถูก supersede โดยวงจรเรียงลำดับเดียวของ R238) · targeted 49/49
+- **ไฟล์:** `src/lib/printService.ts` · `src/pages/admin/AdminPos.tsx` · `src/pages/admin/AdminOrders.tsx` · เทส `r238*` + สัญญาเดิม `r229*`/`r231*`/`r44*`/`stickerQueueR31`
+
+---
+
+
 ## R237 — 2026-12-27 — POS โหมดขายอัตโนมัติ (คิดโหมดจากตะกร้า) + กระดิ่งกดไม่ขึ้น (แผงโดน overflow-hidden ตัด → portal)
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **364 ไฟล์/4,019 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **CLIENT-ONLY ไม่มี migration** · LIVE_TEST_PENDING (WORK_QUEUE R237)

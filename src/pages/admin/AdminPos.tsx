@@ -41,6 +41,8 @@ import {
   resolveStickerShift, buildPrintOrderData,
   // R231: วงจรพิมพ์รู้สถานะชุดเดียวกับ AdminOrders (begin→พิมพ์→finish) แทน mark ตรงแบบเดิม
   beginStickerPrintJob, finishStickerPrintJob,
+  // R238: ปิดงานใบครัวที่เลื่อนไว้หลังสติกเกอร์พิมพ์จบ (กันออก 2 ดวง)
+  settleDeferredKitchenJobs,
   PrintOrderData, PrintJobRow,
 } from '@/lib/printService'
 // R231: อ่านออเดอร์จริงจากศูนย์กลางหลังสร้าง + ยืนยันออเดอร์ด้วย RPC เดิม (transition_order_status ผ่าน updateOrderStatus)
@@ -689,11 +691,17 @@ export function AdminPos() {
         }
         const shift = await resolveStickerShift(printRow.delivery_round_id)
         const printData = buildPrintOrderData({ ...printRow, delivery_shift: shift })
-        // ใบสั่งครัวผ่านคิวงานจริง (kitchen_ticket ที่ trigger สร้างตอน confirmed) — ชุดเดียวกับ AdminOrders
-        const kitchenResults = await runAutoPrint(printData, 'kitchen_ticket', settings)
+        // R238 (Owner live 2026-12-27 "ออกมาสองดวง"): ใบครัวกับสติกเกอร์คือกระดาษ
+        // ใบเดียวกัน (R27) — หลังขาย POS เหลือทางพิมพ์กระดาษเดียว = รอบสติกเกอร์
+        // Bluetooth (autoPrintStickers) · ใบครัวเปิดงาน/ยืนยันสถานะตามเดิม แต่ไม่ยิง
+        // กระดาษซ้ำ (defer: sent รอไว้ แล้วปิด printed หลังสติกเกอร์สำเร็จจริง)
+        // สวิตช์สติกเกอร์ปิด/เบราว์เซอร์ไม่มี Bluetooth = ใบครัวพิมพ์เองตามเดิมเป๊ะ
+        const stickerWillPrint = settings.autoPrintStickers === true && niimbotSupported()
+        const kitchenResults = await runAutoPrint(printData, 'kitchen_ticket', settings, { deferKitchenToSticker: stickerWillPrint })
+        const deferredKitchenJobIds = stickerWillPrint ? kitchenResults.map((r) => r.jobId) : []
         if (kitchenResults.length === 0 && settings.autoPrintKitchen) {
           showToast('ข้ามพิมพ์ใบสั่งครัวอัตโนมัติ: ไม่มีงานคิวครัวค้างอยู่ (อาจพิมพ์ไปแล้ว) — กดพิมพ์เองที่ศูนย์ออเดอร์ได้', 'info')
-        } else if (kitchenResults.some((r) => r.status === 'failed')) {
+        } else if (!stickerWillPrint && kitchenResults.some((r) => r.status === 'failed')) {
           showToast('พิมพ์ใบสั่งครัวไม่สำเร็จ — ตรวจเครื่องพิมพ์แล้วกดพิมพ์ใหม่ที่ศูนย์ออเดอร์', 'warning')
         }
         setPrintJobs(await fetchPrintJobs(result.order_number))
@@ -706,6 +714,8 @@ export function AdminPos() {
             const begun = await beginStickerPrintJob(result.order_number)
             if (begun.alreadyPrinted) {
               showToast('ออเดอร์นี้พิมพ์สติกเกอร์ไปแล้ว — ข้ามพิมพ์อัตโนมัติ (พิมพ์ซ้ำได้จากปุ่มที่ศูนย์ออเดอร์)', 'info')
+              // R238: สติกเกอร์เคยพิมพ์แล้ว = กระดาษออกแล้วจริง งานครัวที่เลื่อนไว้ปิด printed ให้จบวงจร
+              await settleDeferredKitchenJobs(deferredKitchenJobIds, true)
             } else {
               showToast(`กำลังพิมพ์สติกเกอร์ ${roll.length} ใบ (Bluetooth ต่อคิว)…`, 'info')
               try {
@@ -717,9 +727,13 @@ export function AdminPos() {
                   printerSettings: settings,
                 })
                 await finishStickerPrintJob(begun.jobId, true)
+                // R238: สติกเกอร์สำเร็จ = ใบครัวใบเดียวกันสำเร็จ — ปิดงานครัวที่เลื่อนไว้เป็น printed
+                await settleDeferredKitchenJobs(deferredKitchenJobIds, true)
                 showToast(`✅ สติกเกอร์ ${roll.length} ใบ (Bluetooth) — เครื่องยืนยันครบแล้ว`, 'success')
               } catch (e) {
                 await finishStickerPrintJob(begun.jobId, false, describeStickerRollError(e))
+                // R238: สติกเกอร์ล้ม = งานครัวที่เลื่อนไว้ต้องไม่ค้าง printed ปลอม — mark failed ด้วยเหตุเดียวกัน (พิมพ์ซ้ำได้จากปุ่ม)
+                await settleDeferredKitchenJobs(deferredKitchenJobIds, false, describeStickerRollError(e))
                 showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
               }
             }

@@ -117,7 +117,9 @@ describe('R229-C · POS ส่งที่บ้านผูกศูนย์�
     // R231: พิมพ์จากแถวจริง + ยืนยันออเดอร์ก่อนพิมพ์ (วงจรเดียวกับ AdminOrders) + ขนาดหน้า px จริง
     expect(adminPosSrc).toContain("updateOrderStatus(result.order_number, 'confirmed')")
     expect(adminPosSrc).toContain('beginStickerPrintJob(result.order_number)')
-    expect(adminPosSrc).toContain('runAutoPrint(printData, \'kitchen_ticket\', settings)')
+    // R238 supersedes: หลังขาย POS เหลือทางพิมพ์กระดาษเดียว (สติกเกอร์ Bluetooth)
+    // ใบครัวถูก defer ไว้ไม่ยิงซ้ำ — สัญญาเดิม (runAutoPrint ตรง ๆ = ออก 2 ดวง) ถูกแทนที่
+    expect(adminPosSrc).toContain("runAutoPrint(printData, 'kitchen_ticket', settings, { deferKitchenToSticker: stickerWillPrint })")
     expect(adminPosSrc).not.toContain('runAutoPrintPair(printData')
     expect(printSrc).toContain('pageSizePx: { w: POS_PX_W, h: POS_PX_H }')
     expect(printSrc).not.toContain('pageSizePx: { w: POS_STICKER_W_MM')

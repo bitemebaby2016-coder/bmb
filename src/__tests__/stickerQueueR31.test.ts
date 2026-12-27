@@ -59,7 +59,8 @@ describe('R32 — pricesAreReal: ราคาในแคปชันต้อ�
 describe('R31/R32 — wiring (source contracts)', () => {
   it('AdminOrders: รับออเดอร์ → autoPrintStickerRoll + import ครบ', async () => {
     const src = (await import('@/pages/admin/AdminOrders?raw')).default as string
-    expect(src).toMatch(/void autoPrintStickerRoll\(orderNumber\)/)
+    // R238: เรียกในวงจรเรียงลำดับเดียวพร้อม deferredKitchenJobIds (กันพิมพ์ซ้ำ 2 ดวง)
+    expect(src).toMatch(/await autoPrintStickerRoll\(orderNumber, settings, deferredKitchenJobIds, stickerWillPrint\)/)
     // R74: payload จับคู่สถานะรอบก่อน buildPrintOrderData แล้วส่งเข้า stickerRollForOrder
     expect(src).toContain('buildPrintOrderData({ ...full, delivery_shift: shift })')
     expect(src).toContain('stickerRollForOrder(payload)')

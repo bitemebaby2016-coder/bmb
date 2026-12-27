@@ -19,7 +19,8 @@ describe('R231 · POS เดินวงจรเดียวกับศูน�
     // R236: พิมพ์จาก printRow = แถวจริงหลัง refetch ค่าตกลงแล้ว (เดิม confirmedRow ตรง ๆ
     // ทำให้สติกเกอร์โชว์ค่าส่ง 0) — สาระเดิมคงเดิม: ต้องอ่านแถวจริงจากศูนย์ออเดอร์ก่อนพิมพ์
     expect(adminPosSrc).toContain('buildPrintOrderData({ ...printRow, delivery_shift: shift })')
-    expect(adminPosSrc).toContain("runAutoPrint(printData, 'kitchen_ticket', settings)")
+    // R238 supersedes: ใบครัว defer ไปสติกเกอร์ Bluetooth (กันออก 2 ดวง) — ไม่ใช่ runAutoPrint ตรง ๆ อีก
+    expect(adminPosSrc).toContain("runAutoPrint(printData, 'kitchen_ticket', settings, { deferKitchenToSticker: stickerWillPrint })")
   })
 
   it('สติกเกอร์ POS ใช้ begin/finish (รู้สถานะ) — ไม่ mark ตรง requested→sent แบบเดิมอีก', () => {

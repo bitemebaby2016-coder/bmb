@@ -815,6 +815,21 @@ export async function finishStickerPrintJob(jobId: string | null, ok: boolean, e
 }
 
 /**
+ * R238: ปิดงานใบครัวที่ถูกเลื่อนไว้ (deferKitchenToSticker) หลังสติกเกอร์ Bluetooth
+ * พิมพ์จบ — สำเร็จจริงจึงเลื่อน sent→printed ให้ครบวงจร · พิมพ์สติกเกอร์ล้ม =
+ * เลื่อน sent→failed ด้วยเหตุ เดียวกัน (งานครัวกลับมาพิมพ์ซ้ำได้จากปุ่มเดิม)
+ * jobIds ว่าง = ไม่มีงานถูกเลื่อน (no-op) · คืนจำนวนแถวที่ปิดได้จริง
+ */
+export async function settleDeferredKitchenJobs(jobIds: string[], ok: boolean, error?: string): Promise<number> {
+  let settled = 0
+  for (const id of jobIds ?? []) {
+    if (!id) continue
+    if (await markPrintJob(id, ok ? 'printed' : 'failed', error)) settled += 1
+  }
+  return settled
+}
+
+/**
  * R73 (Owner 2026-11-05: "Notice ต้องพิมพ์จากลิงก์จริงของลูกค้ามาปริ้นด้วย"):
  * ดึงข้อความแชตที่ "ลูกค้า" พิมพ์จากลิงก์จริงของตน (order_messages.sender_role='customer')
  * มารวมเป็นโน้ตสำหรับช่อง NOTICE ของสติกเกอร์ — ล้มเหลว = คืน '' (การพิมพ์เดินหน้าต่อเสมอ)
@@ -843,10 +858,23 @@ export async function withCustomerChatNotes(order: PrintOrderData): Promise<Prin
   return { ...order, customerMessages: (await fetchCustomerChatNotes(order.order_number)) || null }
 }
 
+export interface RunAutoPrintOpts {
+  /**
+   * R238 (Owner live 2026-12-27 — ออเดอร์เดียวออก 2 ดวง): ใบครัวกับสติกเกอร์คือ
+   * กระดาษใบเดียวกัน (R27) แต่หลังขาย POS ยิงทั้ง runAutoPrint(ครัว) และรอบ
+   * สติกเกอร์ Bluetooth คนละระบบ = ซ้ำ 2 ดวง/ออเดอร์. เมื่อ defer=true:
+   * ใบครัวไม่ยิงกระดาษในรอบนี้ — mark เฉพาะ 'sent' (รอการพิมพ์จริงจากรอบ
+   * สติกเกอร์ Bluetooth) แล้ว caller ส่งต่อเป็น 'printed' หลังสติกเกอร์สำเร็จ
+   * ผ่าน settleDeferredKitchenJobs. ใช้เฉพาะจุดที่สติกเกอร์ Bluetooth จะพิมพ์
+   * ต่อทันทีใน caller เดียวกัน (POS หลังขาย) — ศูนย์ออเดอร์ไม่ส่งค่านี้.
+   */
+  deferKitchenToSticker?: boolean
+}
+
 /** Full auto-print pass for one order: render + print every pending job of the
  *  given type. Returns per-job results — the ORDER itself is never affected by
  *  print failures (print is an async side-effect, order is the source of truth). */
-export async function runAutoPrint(order: PrintOrderData, type: PrintJobType, settings: PrinterSettings): Promise<Array<{ jobId: string; status: PrintJobStatus }>> {
+export async function runAutoPrint(order: PrintOrderData, type: PrintJobType, settings: PrinterSettings, opts?: RunAutoPrintOpts): Promise<Array<{ jobId: string; status: PrintJobStatus }>> {
   if (type === 'receipt' && !settings.autoPrintReceipt) return []
   if (type === 'kitchen_ticket' && !settings.autoPrintKitchen) return []
   // R73: NOTICE ต้องมีข้อความลูกค้าจากลิงก์จริง — เติมโน้ตแชตก่อน render ทุกใบ
@@ -854,6 +882,16 @@ export async function runAutoPrint(order: PrintOrderData, type: PrintJobType, se
   const jobs = (await fetchPrintJobs(order.order_number)).filter(
     (j) => j.job_type === type && (j.status === 'requested' || j.status === 'failed'),
   )
+  // R238: เลื่อนการพิมพ์กระดาษของใบครัวไปรอบสติกเกอร์ Bluetooth (caller ตัดสิน)
+  if (type === 'kitchen_ticket' && opts?.deferKitchenToSticker) {
+    const deferred: Array<{ jobId: string; status: PrintJobStatus }> = []
+    for (const job of jobs) {
+      if (job.status === 'failed') await markPrintJob(job.id, 'requested')
+      await markPrintJob(job.id, 'sent')
+      deferred.push({ jobId: job.id, status: 'sent' })
+    }
+    return deferred
+  }
   // R27 (Owner): ใบเสร็จ + ใบสั่งครัว = สติกเกอร์ BMB 40×60 แบบฟอร์มเดียวกันทั้งคู่
   // R229: POS = เทมเพลต 2 (50×30) อัตโนมัติ (buildPosStickerHtml ภายในใช้สนามเดียวกัน)
   // R234: ค่าค้างใน print_settings ชนะช่องทางออเดอร์ (resolveStickerTemplate จุดเดียว)

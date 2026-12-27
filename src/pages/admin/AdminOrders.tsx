@@ -12,7 +12,7 @@ import {
 // R21 (Owner 2026-10-29): พิมพ์ใบสั่งอาหารเข้าครัว/ใบเสร็จจากเทมเพลตเดิมของระบบ
 import {
   loadPrinterSettings, runAutoPrint, printOrderTicket, describePrinterTarget, buildPrintOrderData,
-  resolveStickerShift, beginStickerPrintJob, finishStickerPrintJob, fetchStickerJobStatuses,
+  resolveStickerShift, beginStickerPrintJob, finishStickerPrintJob, settleDeferredKitchenJobs, fetchStickerJobStatuses,
   stickerStatusBadge, isStickerOutstanding, stickerQueueState,
   type PrintJobType, type PrintJobStatus,
 } from '@/lib/printService'
@@ -302,11 +302,19 @@ export function AdminOrders() {
     }
     useNotificationStore.getState().triggerEvent('order_confirmed', { orderNumber })
     showToast('ยืนยันออเดอร์แล้ว (pending → confirmed)', 'success')
-    // R21: รับออเดอร์แล้ว → พิมพ์ใบสั่งอาหารเข้าครัวอัตโนมัติจากเทมเพลตเดิม
-    // (fire-and-forget: การพิมพ์พังไม่มีผลกับออเดอร์ — ออเดอร์ยืนยันแล้ว)
-    void autoPrintKitchenTicket(orderNumber)
-    // R31 (Owner): คิวสติกเกอร์ Bluetooth ต่อทันที — 1 ดวง/ชิ้น หลายใบต่อกัน (ทุกช่องทาง = orders กลาง)
-    void autoPrintStickerRoll(orderNumber)
+    // R238 (Owner 2026-12-27 "ออกมาสองดวง" + ขยายศูนย์ออเดอร์): รับออเดอร์เหลือ
+    // ทางพิมพ์กระดาษเดียว = สติกเกอร์ Bluetooth — ใบครัวไม่ยิงซ้ำ (defer) แล้วปิด
+    // printed หลังสติกเกอร์สำเร็จ · โหลด settings ครั้งเดียวส่งต่อให้ทั้งสองรอบ
+    // (กันอ่านคนละค่าจน defer ผิดฝั่ง) · fire-and-forget เหมือนเดิม
+    void (async () => {
+      const settings = await loadPrinterSettings().catch(() => null)
+      const stickerWillPrint = settings?.autoPrintStickers === true && niimbotSupported()
+      const kitchenResults = settings
+        ? await autoPrintKitchenTicket(orderNumber, settings, stickerWillPrint)
+        : []
+      const deferredKitchenJobIds = stickerWillPrint ? kitchenResults.map((r) => r.jobId) : []
+      await autoPrintStickerRoll(orderNumber, settings, deferredKitchenJobIds, stickerWillPrint)
+    })()
     // [Task 3 · T3-a] เสียงเตือนพร้อมใบสั่งครัว — อยู่ในจังหวะ click (user gesture)
     // จึงไม่ติดนโยบาย autoplay ของเบราว์เซอร์
     playKitchenChime()
@@ -325,22 +333,27 @@ export function AdminOrders() {
   // R21 (Owner 2026-10-29) — พิมพ์อัตโนมัติหลัง "รับออเดอร์": ใช้ buildKitchenTicketHtml
   // (เทมเพลตที่มีอยู่แล้ว) + สถานะ autoPrintKitchen + เครื่องพิมพ์ที่ผูกไว้ในตั้งค่า
   // R23 (2026-10-30): แก้ auto-print ไม่ทำงาน — frame ถูกลบก่อน print() เสร็จ → ยิง print แล้วค่อยลบ
-  async function autoPrintKitchenTicket(orderNumber: string) {
+  async function autoPrintKitchenTicket(
+    orderNumber: string,
+    // R238: settings โหลดจาก acceptOrderCore ครั้งเดียว (กันสองรอบอ่านคนละค่า)
+    settings: Awaited<ReturnType<typeof loadPrinterSettings>>,
+    // R238: true = สติกเกอร์ Bluetooth จะพิมพ์ต่อทันที → ใบครัว defer ไม่ยิงกระดาษซ้ำ
+    deferKitchenToSticker = false,
+  ): Promise<Array<{ jobId: string; status: PrintJobStatus }>> {
     try {
-      const settings = await loadPrinterSettings()
       // R44: ห้ามข้ามเงียบ — บอกทุกครั้งที่ใบสั่งครัวไม่ถูกยิงอัตโนมัติ
       if (!settings.autoPrintKitchen) {
         showToast('ข้ามพิมพ์ใบสั่งครัวอัตโนมัติ: สวิตช์ Auto-Print ใบสั่งครัวปิดอยู่ — เปิดได้ที่ ตั้งค่า → เครื่องพิมพ์', 'warning')
-        return
+        return []
       }
       const full = await getOrder(orderNumber)
       if (!full) {
         showToast('ข้ามพิมพ์ใบสั่งครัว: โหลดออเดอร์ไม่สำเร็จ — กดพิมพ์เองจากแถบออเดอร์ได้', 'warning')
-        return
+        return []
       }
       const target = describePrinterTarget(settings, 'kitchen')
-      const results = await runAutoPrint(buildPrintOrderData(full), 'kitchen_ticket', settings)
-      if (results.length > 0) {
+      const results = await runAutoPrint(buildPrintOrderData(full), 'kitchen_ticket', settings, { deferKitchenToSticker })
+      if (results.length > 0 && !deferKitchenToSticker) {
         const failed = results.filter((r) => r.status === 'failed')
         if (failed.length > 0) {
           showToast(`พิมพ์ใบสั่งครัวไม่สำเร็จ — ตรวจเครื่องพิมพ์แล้วกดพิมพ์ใหม่`, 'warning')
@@ -348,8 +361,10 @@ export function AdminOrders() {
           showToast(`ส่งใบสั่งครัวไปที่ "${target}" แล้ว (สถานะ sent ยังไม่ยืนยันว่ากระดาษออกจริง)`, 'info')
         }
       }
+      return results
     } catch (e) {
       console.warn('[AdminOrders] auto-print failed (order unaffected):', e)
+      return []
     }
   }
 
@@ -364,10 +379,22 @@ export function AdminOrders() {
 
   // R31 (Owner 2026-10-30): คิวสติกเกอร์ Bluetooth อัตโนมัติหลังรับออเดอร์ — 1 ดวง/ชิ้น ต่อกันหลายใบ
   // (เว็บ/โซเชียล/ข้อความ = orders กลางอยู่แล้ว → getOrder ตัวเดิม cover ทุกช่องทาง · fire-and-forget)
-  async function autoPrintStickerRoll(orderNumber: string) {
+  async function autoPrintStickerRoll(
+    orderNumber: string,
+    // R238: settings ชุดเดียวกับรอบใบครัว (null = โหลดไม่สำเร็จทั้งก้อน → ห้ามเดาว่าจะพิมพ์)
+    preloadedSettings: Awaited<ReturnType<typeof loadPrinterSettings>> | null = null,
+    // R238: งานใบครัวที่ถูกเลื่อนไว้ (defer) — ปิด printed/failed หลังรอบนี้จบ
+    deferredKitchenJobIds: string[] = [],
+    // R238: true = รอบนี้คือทางพิมพ์กระดาษเดียวจริง (ใบครัว deferred ถูก settle ที่นี่)
+    stickerWillPrint = false,
+  ) {
     let stickerJobId: string | null = null
     try {
-      const settings = await loadPrinterSettings()
+      const settings = preloadedSettings ?? (await loadPrinterSettings().catch(() => null))
+      if (!settings) {
+        showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: โหลดค่าตั้งค่าเครื่องพิมพ์ไม่สำเร็จ — กดพิมพ์เองจากแถบออเดอร์ได้', 'warning')
+        return
+      }
       // R44 (Owner 2026-11-01: "ปริ้นอัตโนมัติหายไป"): ห้ามข้ามเงียบ — ทุกจุดที่ไม่พิมพ์ต้องบอกสาเหตุ
       if (!settings.autoPrintStickers) {
         showToast('ข้ามพิมพ์สติกเกอร์อัตโนมัติ: สวิตช์ Auto-Print ปิดอยู่ — เปิดได้ที่ ตั้งค่า → เครื่องพิมพ์ หรือกด “พิมพ์สติกเกอร์” ที่การ์ดออเดอร์', 'warning')
@@ -390,6 +417,8 @@ export function AdminOrders() {
       const begun = await beginStickerPrintJob(orderNumber)
       if (begun.alreadyPrinted) {
         showToast('ออเดอร์นี้พิมพ์สติกเกอร์ไปแล้ว — ข้ามพิมพ์อัตโนมัติ (พิมพ์ซ้ำได้จากปุ่มที่การ์ดออเดอร์)', 'info')
+        // R238: สติกเกอร์เคยพิมพ์แล้ว = กระดาษออกแล้วจริง ปิดงานครัวที่เลื่อนไว้ให้จบวงจร
+        if (stickerWillPrint) await settleDeferredKitchenJobs(deferredKitchenJobIds, true)
         return
       }
       stickerJobId = begun.jobId
@@ -399,10 +428,16 @@ export function AdminOrders() {
       // R234: ส่ง settings ทั้งก้อน (รวม stickerTemplateMode ค้างค่า) ให้คิวเคารพเทมเพลตที่เลือก
       await printStickerRoll(roll, { offsetY: settings.stickerOffsetYPx ?? 0, faceH: settings.stickerFaceHPx ?? 709, density: settings.stickerDensity ?? 3, printerSettings: settings })
       await finishStickerPrintJob(stickerJobId, true)
+      // R238: สติกเกอร์สำเร็จ = ใบครัวใบเดียวกันสำเร็จ — ปิดงานครัวที่เลื่อนไว้เป็น printed
+      if (stickerWillPrint) await settleDeferredKitchenJobs(deferredKitchenJobIds, true)
       showToast(`✅ สติกเกอร์ 1 ใบ — เครื่องยืนยันครบแล้ว`, 'success')
     } catch (e) {
       console.warn('[AdminOrders] auto sticker roll failed (order unaffected):', e)
       await finishStickerPrintJob(stickerJobId, false, describeStickerRollError(e))
+      // R238: สติกเกอร์ล้ม = งานครัวที่เลื่อนไว้ mark failed ด้วยเหตุเดียวกัน (พิมพ์ซ้ำได้จากปุ่ม)
+      if (stickerWillPrint && deferredKitchenJobIds.length > 0) {
+        await settleDeferredKitchenJobs(deferredKitchenJobIds, false, describeStickerRollError(e))
+      }
       showToast('พิมพ์สติกเกอร์อัตโนมัติไม่สำเร็จ: ' + describeStickerRollError(e), 'warning')
     } finally {
       void refreshStickerStatus(orderNumber)
