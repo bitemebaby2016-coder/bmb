@@ -44,7 +44,7 @@ describe('stickerDrawList — layout บนผืน 472×709 (40×60 @300dpi)',
     expect(t).toContain('Attn :')
     expect(t).toContain('Add :')
     expect(t).toContain('[ TOTAL NET ] :')
-    expect(t.some((x) => x.includes('[ DELIVERY FEE ]'))).toBe(true) // R229 บรรทัดใหม่เหนือ/คู่ TOTAL
+    expect(t.some((x) => x.includes('[ DELIVERY FEE ]'))).toBe(true) // R240: แยกบรรทัดเหนือ TOTAL
     expect(t.some((x) => x.startsWith('[PAID] :'))).toBe(true)
     expect(t.some((x) => x.includes('PROMPT PAY'))).toBe(true) // R229: เดิม QR PROMPTPAY
     expect(t.some((x) => x.includes('CASH'))).toBe(true) // R229: เดิม COD
@@ -58,7 +58,9 @@ describe('stickerDrawList — layout บนผืน 472×709 (40×60 @300dpi)',
     // R187: stream เต็มบรรทัด — ข้อความรายการต่อกันในบรรทัดเดียวได้ ไม่ใช่ op ต่อรายการ
     expect(t.some((x) => x.includes('ข้าวมันไก่ x1'))).toBe(true)
     expect(t.join('')).toContain('น้ำชา x2')
-    expect(t.join('')).toContain('(ไม่หวาน)')
+    // R240: โน้ตรายเมนู (special_request) ไม่พิมพ์ลง ORDER LIST แล้ว (ไปช่อง NOTICE แทน — collectOrderNotices)
+    expect(t.join('')).not.toContain('(ไม่หวาน)')
+    expect(t.join('')).toContain('ไม่หวาน')
     expect(t).toContain('BMB-20261030-0042')
   })
 it('R59 (Owner): mode/svc = เท่ากัน 26px (ใหญ่สุดตามวัด — วงกลมใหญ่ขึ้นตาม) · paid = 20 · ระยะบรรทัดไม่ทับกัน', () => {
@@ -344,7 +346,7 @@ describe('R51+R66 — stroke: ทุก op ยกเว้น 3 คำ noStroke 
 })
 
 describe('R56+R66 — ORDER LIST/NOTICE หลัง ":" คอลัมน์เดียวกัน (block 4 แถวคงที่) · QR เว้นขอบล่าง 5%', () => {
-  it('ค่า ORDER LIST/NOTICE เริ่ม x=186 บน y เดียวกับป้าย · block = 4 แถวคงที่ (96px ช่องไฟ 24) · NOTICE = 1 บรรทัด', () => {
+  it('ค่า ORDER LIST/NOTICE เริ่ม x=186 บน y เดียวกับป้าย · block = 4 แถวคงที่ (100px ช่องไฟ 25 — R240) · NOTICE = 1 บรรทัด', () => {
     const ops = stickerDrawList(order)
     const lab = (s: string) => ops.find((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === s)
     const listLab = lab('ORDER LIST')
@@ -357,8 +359,8 @@ describe('R56+R66 — ORDER LIST/NOTICE หลัง ":" คอลัมน์�
     expect(listVals.length).toBeGreaterThanOrEqual(1)
     expect(listVals.length).toBeLessThanOrEqual(4) // R66: label 1 + เนื้อหาต่อ 3 (สูงสุด 4 แถว)
     expect(listVals.some((v) => v.y === listY)).toBe(true) // ค่าบรรทัดแรก = บรรทัดเดียวกับป้าย
-    // R66/R196: block คงที่เสมอ = 4 แถว × ช่องไฟ OL (24px) — NOTICE เริ่มที่ listY+96 แม้รายการน้อย (เว้นว่าง 3 บรรทัด)
-    expect(noticeY - listY).toBe(96)
+    // R240: block คงที่เสมอ = 4 แถว × ช่องไฟ OL (25px) — NOTICE เริ่มที่ listY+100 แม้รายการน้อย (เว้นว่าง 3 บรรทัด)
+    expect(noticeY - listY).toBe(100)
     // บรรทัดต่อของ ORDER LIST = ':' ชิดซ้าย (x=M) — เฉพาะแถวที่มีค่า (แถวว่างไม่มี ':' ไม่มีค่า)
     const contColons = ops.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.text === ':' && o.x === 16 && o.y > listY && o.y < noticeY)
     expect(contColons.length).toBe(listVals.length - 1)

@@ -62,10 +62,10 @@ function valueTexts(page: StickerOp[]): string[] {
 }
 
 describe('R186 — ศักยภาพดวง (geometry จริง · แหล่งเดียว PNG/HTML)', () => {
-  it('planner metadata (R196): สเกลเดียว 20px rowPx=24 มี QR', () => {
-    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 20, rowPx: 24, qr: true })
+  it('planner metadata (R240 supersede R196): สเกลเดียว 22px rowPx=25 มี QR', () => {
+    expect(STICKER_PLAN_CANDIDATES[0]).toEqual({ scale: 1, fontPx: 22, rowPx: 25, qr: true })
     const plan = planStickerLayout(hugeOrder)
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
   })
@@ -95,9 +95,9 @@ describe('R186 — ตัด emoji ตอนพิมพ์ (เครื่อ�
 })
 
 describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัดข้อความ', () => {
-  it('ออเดอร์ยาวแบบรูป: R188 ลงดวงเดียว (เกินชั้นปกติแต่พอชั้นบีบ) · ทุกดวงสูง 709 · ทุกแอดออนครบ · QR อยู่ดวงเดียว', () => {
+  it('ออเดอร์ยาวแบบรูป: R240 ลงดวงเดียว (ชื่อ+จำนวนสั้นลง) · ทุกดวงสูง 709 · รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์ · QR อยู่ดวงเดียว', () => {
     const f = stickerFormFields(hugeOrder)
-    expect(f.orderListLines.length).toBe(6) // R189: พอดีศักยภาพดวงเดียวชั้นปกติ (แถวต่อกว้าง 44 คลัสเตอร์)
+    expect(f.orderListLines.join('')).not.toContain('น้ำจิ้มแจ่วรมควัน')
     const pages = stickerDrawPages(hugeOrder, 0, STICKER_PX_H, new Date('2026-12-10T08:08:00+07:00'))
     expect(pages.length).toBe(1) // R188: โหมดบีบลงดวงเดียวได้ (เดิมแบ่ง 2 ดวงที่ @28 อักขระ)
     for (const page of pages) {
@@ -115,9 +115,10 @@ describe('R186 — fit-or-split: ไม่ล้นดวง ไม่ตัด�
       .join('')
       .split(hugeOrder.order_number)
       .join('')
-    for (const w of ALL_ADDON_WORDS) expect(joined).toContain(w)
+    for (const w of ALL_ADDON_WORDS) expect(joined).not.toContain(w) // R240: ไม่พิมพ์รายละเอียดแอดออนลง ORDER LIST
+    expect(joined.replace(/ /g, '')).toContain('ข้าวราดเนื้อผัดซอสx1')
     expect(joined).not.toContain('…')
-    // R188: ดวงเดียวจบ — โลโก้+ส่วนท้าย+QR อยู่ใบเดียวกัน ไม่มีเครื่องหมายต่อ
+    // R240: ดวงเดียวจบ — โลโก้+ส่วนท้าย+QR อยู่ใบเดียวกัน ไม่มีเครื่องหมายต่อ
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
     expect(pageTexts(pages[0])).toContain('BITE ME BABY')
@@ -185,7 +186,7 @@ describe('R186 — NOTICE ไดนามิก: สั้นแถวเดี�
 })
 
 describe('R186 — HTML หลายใบต่อกัน (เส้นทางสำรองตรงกับ PNG)', () => {
-  it('ออเดอร์ยาว: R189 ลงใบเดียว (แถวต่อกว้างขึ้น) · ทุกแอดออนครบ ไม่มี …', async () => {
+  it('ออเดอร์ยาว: R240 ลงใบเดียว · รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์ ไม่มี …', async () => {
     const html = await buildBmbStickerHtml(hugeOrder, new Date('2026-12-10T08:08:00+07:00'))
     expect((html.match(/class="sheet"/g) || []).length).toBe(1)
     expect(html).not.toContain('(มีต่อดวงหน้า)')
@@ -195,7 +196,8 @@ describe('R186 — HTML หลายใบต่อกัน (เส้นทา
       .replace('(มีต่อดวงหน้า)', '')
       .split(hugeOrder.order_number)
       .join('')
-    for (const w of ALL_ADDON_WORDS) expect(spanText).toContain(w)
+    for (const w of ALL_ADDON_WORDS) expect(spanText).not.toContain(w)
+    expect(spanText).toContain('ข้าวราด เนื้อผัดซอส')
     expect(spanText).not.toContain('…')
     expect(spanText).not.toMatch(EMOJI_RE)
   })

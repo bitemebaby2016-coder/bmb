@@ -173,9 +173,15 @@ describe('R229-E · เทมเพลต 1: DELIVERY FEE + PROMPT PAY / CASH (D
     expect(f.deliveryFee).toBe('FREE')
     expect(f.deliveryFeeFreePromo).toBe(true)
   })
-  it('PNG + HTML วาด DELIVERY FEE คู่ TOTAL NET และป้ายใหม่ตรงกัน', async () => {
+  it('PNG + HTML วาด DELIVERY FEE แยกบรรทัดเหนือ TOTAL NET (R240) และป้ายใหม่ตรงกัน', async () => {
     const t = textsOf(stickerDrawList(base) as never)
-    expect(t.some((x) => x.includes('[ DELIVERY FEE ] : 25.00 THB'))).toBe(true)
+    // R240: ป้าย+ค่าคนละ op คนละบรรทัด (FEE ขึ้นก่อน TOTAL) — เดิม op เดียว "[ DELIVERY FEE ] : 25.00 THB" ข้าง TOTAL
+    expect(t.some((x) => x.includes('[ DELIVERY FEE ]'))).toBe(true)
+    expect(t.some((x) => x.includes('25.00 THB'))).toBe(true)
+    const feeIdx = t.findIndex((x) => x.includes('[ DELIVERY FEE ]'))
+    const totalIdx = t.findIndex((x) => x.includes('[ TOTAL NET ]'))
+    expect(feeIdx).toBeGreaterThan(-1)
+    expect(totalIdx).toBeGreaterThan(feeIdx)
     expect(t.some((x) => x.includes('PROMPT PAY'))).toBe(true)
     expect(t.some((x) => x.includes('CASH'))).toBe(true)
     expect(t.some((x) => x.includes('QR PROMPTPAY'))).toBe(false)
@@ -232,8 +238,11 @@ describe('R229-F · เทมเพลต 2 POS 50×30 เลือกอัต�
     expect(t.join('')).toContain('ข้าวมันไก่ x2')
     expect(t).toContain('NOTICE')
     expect(t).toContain('[ DELIVERY / CUSTOMER ]')
-    expect(t.some((x) => x.includes('[ DELIVERY FEE ] : 25.00 THB'))).toBe(true)
+    // R240: FEE แยกบรรทัดเหนือ TOTAL (คนละ op) — ตรวจลำดับใน ops หลังหมุนด้วย
+    expect(t.some((x) => x.includes('[ DELIVERY FEE ]'))).toBe(true)
+    expect(t.some((x) => x.includes('25.00 THB'))).toBe(true)
     expect(t.some((x) => x.includes('[ TOTAL NET ]'))).toBe(true)
+    expect(t.findIndex((x) => x.includes('[ DELIVERY FEE ]'))).toBeLessThan(t.findIndex((x) => x.includes('[ TOTAL NET ]')))
     expect(t.some((x) => x.includes('PROMPT PAY'))).toBe(true)
     expect(t.some((x) => x.includes('CASH'))).toBe(true)
     for (const page of pages) {

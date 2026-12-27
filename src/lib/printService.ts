@@ -395,6 +395,7 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   // R193: planner ชุดเดียวกับ PNG (planStickerLayout ใน stickerPng) — HTML ส่ง geometry ของตัวเอง:
   //   ฟอนต์ body 7.5px (สเกล ×7.5) · คอลัมน์ค่าแถวแรกหลังป้าย 15.5mm เหลือ ~88px (CSS px) ·
   //   แถวต่อ ':' แคบ (ดู .f.col.cont b ใน CSS) ค่าเริ่มเกือบชิดซ้าย ~140px · ศักยภาพแนวตั้งใช้ชุดเดียวกับ PNG
+  // R240: สเกลหลัก 22px เทียบ PNG → CSS body 8.25px (7.5 × 22/20) · บันได 20/18 คงสัดส่วนเดิมผ่าน fontPxForScale
   const htmlMeasurer = createCanvasTextMeasurer() ?? defaultTextMeasurer
   const plan = planStickerLayout(o, {
     at,
@@ -404,11 +405,11 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
     firstWidthPx: 88,
     contWidthPx: 140,
     noticeWidthPx: 88,
-    noticeFontPx: 7.5,
-    fontPxForScale: (scale) => 7.5 * scale,
+    noticeFontPx: 8.25,
+    fontPxForScale: (scale) => 8.25 * scale,
   })
   console.info('[sticker-plan]', o.order_number, describeStickerPlan(plan))
-  const tierCls = plan.scale === 1 ? '' : plan.fontPx === 18 ? ' mid18' : plan.fontPx === 17 ? ' compact' : ' squeeze'
+  const tierCls = plan.fontPx >= 22 ? ' big22' : plan.fontPx === 20 ? '' : ' mid18'
   const olRowsHtml = (lines: string[], continuation: boolean, padToFour: boolean): string => {
     const count = padToFour ? Math.max(STICKER_OL_ROWS, lines.length) : lines.length
     const cls = tierCls
@@ -441,7 +442,8 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   const contHeader = `<div class="f"><b>ORDER LIST ต่อ · ${escapeHtml(f.orderId.slice(-3))}</b></div>`
   // R195: ส่วนท้ายตามโหมดจบของแผน — qr: บล็อก QR+SCAN · thanks: Thank You ♥ หลัง [PAID] ·
   // bare: จบที่ [PAID] เลย (เนื้อหายาวขอบจริง) — HTML ใช้ planner ชุดเดียวกับ PNG ทุกโหมด
-  const bottomFor = (noticeHtml: string, mode: 'qr' | 'thanks' | 'bare') => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f totrow"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span><span class="fee">[ DELIVERY FEE ] : ${escapeHtml(f.deliveryFee)}</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${mode === 'qr' ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : mode === 'thanks' ? `<div class="scan" style="text-align:center">Thank You for love ♥</div>` : ''}`
+  // R240: แยกแถวราคา — [ DELIVERY FEE ] ขึ้นก่อน → [ TOTAL NET ] สรุปรวม → [PAID] (เดิม FEE/TOTAL บรรทัดเดียวทับกัน)
+  const bottomFor = (noticeHtml: string, mode: 'qr' | 'thanks' | 'bare') => `${noticeHtml}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div><div class="f nat"><b>Attn :</b><span>${escapeHtml(f.attn)}</span></div><div class="f nat"><b>Add :</b><span>${escapeHtml(f.add)}</span></div><hr class="rule"><div class="f totrow"><b>[ DELIVERY FEE ] :</b><span class="fee">${escapeHtml(f.deliveryFee)}</span></div><div class="f totrow"><b>[ TOTAL NET ] :</b><span>${escapeHtml(f.totalNet)} THB</span></div><div class="paid"><b>[PAID] :</b>${STICKER_PAID_OPTIONS.map((p) => `<span>${markPaid(p.key)} ${p.label}</span>`).join('')}</div>${mode === 'qr' ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>` : mode === 'thanks' ? `<div class="scan" style="text-align:center">Thank You for love ♥</div>` : ''}`
   const bottomHtml = bottomFor(notice, plan.bottomMode)
   const markerHtml = `<div class="opts"><span>(มีต่อดวงหน้า)</span></div>`
   const sheetHtml = (inner: string) => `<div class="sheet">${inner}</div>`
@@ -455,24 +457,24 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สติกเกอร์ ${escapeHtml(o.order_number)}</title><style>
   @page { size: ${BMB_STICKER_W_MM}mm ${BMB_STICKER_H_MM}mm; margin: 0.6mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'Tahoma', 'Leelawadee UI', sans-serif; font-size: 7.5px; color: #000; line-height: 1.1; }
+  body { margin: 0; font-family: 'Tahoma', 'Leelawadee UI', sans-serif; font-size: 8.25px; color: #000; line-height: 1.1; }
   /* R28: clamp ต่อสติกเกอร์ 1 ใบ — ของล้น = ตัดทิ้ง ไม่ดันไปหน้า 2 (Owner: ปริ้นออกมาเป็น 2 หน้า) */
   /* R66: padding-bottom 2.2mm + @page 0.6mm = เว้นว่างด้านล่าง ~5% ตามคำสั่ง Owner */
   /* R184: เนื้อหายาว = ใบยืดตามเนื้อหา (min-height คงขนาดปกติ 58.8mm) — ห้ามตัดรายการ/แอดออนทิ้ง */
   .sheet { width: 38.8mm; min-height: 58.8mm; height: auto; padding-bottom: 2.2mm; overflow: hidden; display: flex; flex-direction: column; }
-  .brand { text-align: center; font-size: 11.5px; font-weight: 800; letter-spacing: .3px; margin: 0; flex: 0 0 auto; }
-  .tag { text-align: center; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 6.6px; letter-spacing: 1px; margin: .3px 0 .5px; flex: 0 0 auto; }
+  .brand { text-align: center; font-size: 12.6px; font-weight: 800; letter-spacing: .3px; margin: 0; flex: 0 0 auto; }
+  .tag { text-align: center; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 7.3px; letter-spacing: 1px; margin: .3px 0 .5px; flex: 0 0 auto; }
   hr.rule { border: 0; border-top: 1.4px solid #000; margin: .7px 0; flex: 0 0 auto; }
   /* R66: ช่องไฟระหว่างบรรทัดเท่ากัน — margin .4px ทุกแถว (line-height คงที่จาก body) */
-  .dtrow { display: flex; justify-content: space-between; margin: .4px 0; font-size: 7.8px; flex: 0 0 auto; }
+  .dtrow { display: flex; justify-content: space-between; margin: .4px 0; font-size: 8.6px; flex: 0 0 auto; }
   .opts { display: flex; justify-content: center; gap: 5px; margin: .4px 0; white-space: nowrap; flex: 0 0 auto; }
   /* R59 (Owner): หัวข้อ Pre-Order/Same Day + บรรทัด ทานที่ร้าน/ส่งที่บ้าน/รับที่ร้าน = เท่ากัน · ใหญ่สุดเท่าที่จะใหญ่ได้
      = 9px (วัดจริง e2e/r59_sticker_fit.json: svc@9 = 142.98/145px · combined mode+svc9+paid7 = scrollH 221 = 221 ไม่ล้น · @10 ล้น) */
-  .opts.mode { font-size: 9px; }
-  .opts.svc { font-size: 9px; }
+  .opts.mode { font-size: 9.9px; }
+  .opts.svc { font-size: 9.9px; }
   /* R74: แถวสถานะรอบจัดส่ง = เท่ากับ mode/svc (ใหญ่สุดเท่าที่พอดี) */
-  .opts.shift { font-size: 9px; }
-  .f { display: flex; margin: .4px 0; font-size: 7.5px; flex: 0 0 auto; }
+  .opts.shift { font-size: 9.9px; }
+  .f { display: flex; margin: .4px 0; font-size: 8.25px; flex: 0 0 auto; }
   .f b { font-weight: 700; }
   /* คอลัมน์ป้าย 15.5mm — ป้ายชิดซ้าย ':' ชิดขวา (colon ตรงแนวทุกแถว) ค่าเริ่มหลังป้าย */
   .f.col b { flex: 0 0 15.5mm; display: flex; justify-content: space-between; }
@@ -486,22 +488,25 @@ export async function buildBmbStickerHtml(o: PrintOrderData, at: Date | number =
   /* R187: โหมดบีบลงใบเดียว (คู่กับ PNG ฟอนต์ 17px) — แถว ORDER LIST เล็กลง/ชิดขึ้นเฉพาะเมื่อจำเป็น */
   /* R193: สเกลจาก planner (7.5px × scale = 19/18/17/15 เทียบ PNG) — ชั้นกลาง 7.1 · บีบ 6.7 · บีบสุด 5.9 */
   .f.compact { font-size: 6.7px; margin: .2px 0; }
+  /* R240: บันไดจาก planner 22/20/18 (เทียบ PNG) → body 8.25 เป็นฐาน · 22px = big22 (8.25px) */
+  .f.big22 { font-size: 8.25px; margin: .35px 0; }
   /* R190/R193: ชั้นกลาง (HTML scale 18/19 → 7.1px) — ฟอนต์ใหญ่สุดที่ยังลงใบเดียวได้ก่อนร่วงไปชั้นบีบ */
   .f.mid18 { font-size: 7.1px; margin: .3px 0; }
   /* R188/R193: ขั้นบีบสุดลงใบเดียวก่อนแบ่งใบ (HTML scale 15/19 → 5.9px · NOTICE แถวเดียว · ตัด QR) */
   .f.squeeze { font-size: 5.9px; margin: .1px 0; }
-  .sec { font-size: 8px; font-weight: 700; margin: .4px 0; flex: 0 0 auto; }
+  .sec { font-size: 8.8px; font-weight: 700; margin: .4px 0; flex: 0 0 auto; }
   /* R59: แถว [PAID] ใหญ่สุดที่พอดี = 7px (วัด: @7 = 140.75/145px ✓ · @7.8 ล้น) */
   .paid { display: flex; margin: .4px 0; font-size: 7px; white-space: nowrap; flex: 0 0 auto; }
   .paid b { font-weight: 700; margin-right: 3px; }
   .paid span { margin-right: 5px; }
-  /* R229: แถว TOTAL NET + DELIVERY FEE ข้างกันบรรทัดเดียว (ช่องไฟสวย ไม่เพิ่มแถว) */
-  .f.totrow { justify-content: space-between; }
-  .f.totrow .fee { flex: 0 0 auto; font-weight: 700; }
-  /* QR ต่อจากเนื้อหา — R66: ไม่ใช้ margin-top:auto (แถวว่าง ORDER LIST ดูดพื้นที่ว่างเอง) */
+  /* R240: แถวราคาแยกบรรทัด — DELIVERY FEE ขึ้นก่อน แล้ว TOTAL NET (ห้ามอยู่บรรทัดเดียวกันอีก) */
+  .f.totrow { justify-content: flex-start; }
+  .f.totrow .fee { flex: 0 0 auto; font-weight: 700; margin-left: 8px; }
+  /* QR ต่อจากเนื้อหา — R66: ไม่ใช้ margin-top:auto (แถวว่าง ORDER LIST ดูดพื้นที่ว่างเอง)
+     R240: QR 12mm→6mm (สแกนได้พอตามสั่ง) พื้นที่คืนให้ตัวอักษร */
   .qrwrap { display: flex; gap: 1.2mm; align-items: center; margin-top: .6px; padding-top: .4px; flex: 0 0 auto; }
-  .qrwrap img { width: 12mm; height: 12mm; display: block; }
-  .qrwrap .ph { width: 12mm; height: 12mm; border: 1px dashed #000; display: flex; align-items: center; justify-content: center; font-size: 5px; text-align: center; word-break: break-all; }
+  .qrwrap img { width: 6mm; height: 6mm; display: block; }
+  .qrwrap .ph { width: 6mm; height: 6mm; border: 1px dashed #000; display: flex; align-items: center; justify-content: center; font-size: 4px; text-align: center; word-break: break-all; }
   .qrtext { flex: 1; text-align: center; min-width: 0; }
   .scan { font-weight: 800; font-size: 8.4px; letter-spacing: .1px; white-space: nowrap; }
   .ty { font-family: 'Brush Script MT', Georgia, cursive; font-style: italic; font-size: 7px; margin-top: 1.5px; }

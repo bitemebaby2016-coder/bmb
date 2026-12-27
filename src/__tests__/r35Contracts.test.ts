@@ -28,14 +28,14 @@ describe('R56+R66 · สติกเกอร์ — ค่าหลัง ":" �
     expect(stickerSrc).toContain('const f = stickerFormFields(o, at)')
     expect(stickerSrc).toContain('const colX = M + 170')
     // R187: ป้าย ORDER LIST (ดวงแรก/เดียว) + หัวดวงต่อไร้โลโก้ "ORDER LIST ต่อ · {เลขท้าย}"
-    expect(stickerSrc).toContain("text: 'ORDER LIST', size: 20, weight: 700")
+    expect(stickerSrc).toContain("text: 'ORDER LIST', size: 22, weight: 700") // R240: 20→22
     expect(stickerSrc).toContain('ORDER LIST ต่อ ·')
     expect(stickerSrc).toContain('text: ln, size: olFont')
     // R74+R186: NOTICE ไดนามิก 1-2 บรรทัดผ่าน loop noticeLines[i] — ค่าเดียวกับ HTML
-    expect(stickerSrc).toContain('noticeToDraw[i] ?? \'-\', size: 19')
+    expect(stickerSrc).toContain('noticeToDraw[i] ?? \'-\', size: NOTICE_FONT_PX') // R240: คงที่ NOTICE_FONT_PX (21)
     expect(stickerSrc).toContain('const noticeRowCount = Math.max(1, noticeToDraw.length)')
     // บล็อกต่อของ ORDER LIST = ':' ชิดซ้าย (x = M) ตามแบบ Owner
-    expect(stickerSrc).toContain("x: M, y, text: ':', size: 20, weight: 700")
+    expect(stickerSrc).toContain("x: M, y, text: ':', size: 22, weight: 700") // R240: 20→22
     // N-6c (R66 contract ใหม่ 2026-11-05 — เดิม "QR ผูกขอบล่างล้วน min 70" = ต้นเหตุทับ [PAID]):
     //   ① ห้ามทับเนื้อหาเด็ดขาด ② ผูกขอบล่าง −5% เมื่อพื้นที่พอ ③ ย่อ QR (≥55) ก่อน ④ ค่อยลงใต้เนื้อหา
     expect(stickerSrc).toContain('const contentBottom = y + 16 + off')

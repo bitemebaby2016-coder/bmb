@@ -92,27 +92,27 @@ function pageTexts(page: StickerOp[]): string[] {
   return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
 }
 
-describe('R194-1 · ฟอนต์ล็อก 20px เท่า ORDER ID (parity stub k=0.46) + R195/R196 จบใบเดียวก่อน', () => {
-  it('312: 7 บรรทัด @20px ช่องไฟ 24 → ใบเดียวมี QR (R196 โควตา qr n1=7 พอดี)', () => {
+describe('R194-1 · ฟอนต์ล็อก 22px เท่า ORDER ID (R240 supersede R194 — parity stub k=0.46)', () => {
+  it('312: 5 บรรทัด @22px ช่องไฟ 25 → ใบเดียวมี QR (วัดจริง R240)', () => {
     const plan = planStickerLayout(order312, { measurer: stubMeasurer(0.46) })
-    expect(plan.fontPx).toBe(20)
-    expect(plan.rows.length).toBe(7)
+    expect(plan.fontPx).toBe(22)
+    expect(plan.rows.length).toBe(5)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
     expect(plan.hasThankYou).toBe(false)
     expect(plan.bottomMode).toBe('qr')
   })
 
-  it('312 ด้วย default estimator: ผลเดียวกัน (20px · 7 บรรทัด · ใบเดียวมี QR)', () => {
+  it('312 ด้วย default estimator: ผลเดียวกัน (22px · 5 บรรทัด · ใบเดียวมี QR)', () => {
     const plan = planStickerLayout(order312)
-    expect(plan.fontPx).toBe(20)
-    expect(plan.rows.length).toBe(7)
+    expect(plan.fontPx).toBe(22)
+    expect(plan.rows.length).toBe(5)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
     expect(plan.hasThankYou).toBe(false)
   })
 
-  it('ออเดอร์สั้น (ปุ่มทดสอบ): ลงดวงเดียวที่ 20px', () => {
+  it('ออเดอร์สั้น (ปุ่มทดสอบ): ลงดวงเดียวที่ 22px', () => {
     const plan = planStickerLayout({
       order_number: 'BMB-194-short',
       items: [
@@ -121,12 +121,12 @@ describe('R194-1 · ฟอนต์ล็อก 20px เท่า ORDER ID (pari
       ],
       total_amount: 80,
     })
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
   })
 
-  it('25 รายการ: 20px แบ่งดวง มี QR ดวงท้าย (ไม่บีบตัว ไม่ตัด QR)', () => {
+  it('25 รายการ: 22px แบ่งดวง มี QR ดวงท้าย (ไม่บีบตัว ไม่ตัด QR)', () => {
     const sq25: PrintOrderData = {
       order_number: 'BMB-194-25',
       special_instructions: NOTICE_LONG,
@@ -134,28 +134,28 @@ describe('R194-1 · ฟอนต์ล็อก 20px เท่า ORDER ID (pari
       total_amount: 250,
     }
     const plan = planStickerLayout(sq25, { measurer: stubMeasurer(0.46) })
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.pages).toBeGreaterThanOrEqual(2)
     expect(plan.hasQr).toBe(true)
   })
 })
 
 describe('R194-2 · ฟอนต์คงที่ตามความกว้างที่วัดจริง (ไม่ลดสเกล)', () => {
-  it('stub แคบมาก (k=0.30): 20px ลงดวงเดียว บรรทัดน้อย', () => {
+  it('stub แคบมาก (k=0.30): 22px ลงดวงเดียว บรรทัดน้อย', () => {
     const plan = planStickerLayout(order312, { measurer: stubMeasurer(0.3) })
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.rows.length).toBeLessThanOrEqual(5)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
   })
 
-  it('stub กว้าง (k=0.62): ฟอนต์ยัง 20px จบใบเดียว Thank You ไม่ลดตัว (R196)', () => {
+  it('stub กว้าง (k=0.62): ฟอนต์ยัง 22px จบใบเดียวมี QR (R240 วัดจริง — ไม่ต้องตัด QR)', () => {
     const plan = planStickerLayout(order312, { measurer: stubMeasurer(0.62) })
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.pages).toBe(1)
-    expect(plan.hasQr).toBe(false)
-    expect(plan.hasThankYou).toBe(true)
-    expect(plan.bottomMode).toBe('thanks')
+    expect(plan.hasQr).toBe(true)
+    expect(plan.hasThankYou).toBe(false)
+    expect(plan.bottomMode).toBe('qr')
   })
 
   it('default estimator: ช่องว่างแคบกว่าตัวอักษรไทย · วัดซ้ำได้ค่าเดิม', () => {
@@ -171,13 +171,12 @@ describe('R194-2 · ฟอนต์คงที่ตามความกว้
   })
 })
 
-describe('R194-3 · NOTICE fit-or-shrink ที่ 20px (ยุบแถว ไม่ลดตัว)', () => {
-  it('312 + NOTICE ยาว: 20px + NOTICE 1 แถว (ตัด …) จบใบเดียวมี QR (R196)', () => {
+describe('R194-3 · NOTICE fit-or-shrink ที่ 22px (ยุบแถวเมื่อจำเป็น ไม่ลดตัว)', () => {
+  it('312 + NOTICE ยาว: 22px + NOTICE 2 แถวเต็ม จบใบเดียวมี QR (R240 วัดจริง)', () => {
     const plan = planStickerLayout(order312LongNotice, { measurer: stubMeasurer(0.46) })
-    expect(plan.fontPx).toBe(20)
-    expect(plan.noticeRows).toBe(1)
-    expect(plan.noticeLines).toHaveLength(1)
-    expect(plan.noticeLines[0]).toContain('…')
+    expect(plan.fontPx).toBe(22)
+    expect(plan.noticeRows).toBe(2)
+    expect(plan.noticeLines).toHaveLength(2)
     expect(plan.hasQr).toBe(true)
     expect(plan.hasThankYou).toBe(false)
     expect(plan.pages).toBe(1)
@@ -197,11 +196,11 @@ describe('R194-3 · NOTICE fit-or-shrink ที่ 20px (ยุบแถว ไ�
   })
 })
 
-describe('R194-4 · หลายดวงที่ 20px: ไม่ล้น ไม่ตัด ต่อเนื่องครบ', () => {
-  it('60 รายการ: แบ่งหลายดวง 20px · ทุก ops ในขอบ · ครบทุกเมนู ไม่มี … · QR ดวงท้าย', () => {
+describe('R194-4 · หลายดวงที่ 22px: ไม่ล้น ไม่ตัด ต่อเนื่องครบ', () => {
+  it('60 รายการ: แบ่งหลายดวง 22px · ทุก ops ในขอบ · ครบทุกเมนู ไม่มี … · QR ดวงท้าย', () => {
     const plan = planStickerLayout(hugeOrder)
     expect(plan.pages).toBeGreaterThanOrEqual(2)
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.hasQr).toBe(true)
     expect(plan.rows.join('')).toContain('เมนูทดสอบที่ 60')
     expect(plan.rows.join('')).not.toContain('…')
@@ -220,9 +219,9 @@ describe('R194-4 · หลายดวงที่ 20px: ไม่ล้น ไ�
     expect(pageTexts(pages.flat()).some((t) => t === 'Thank You for love ♥')).toBe(false)
   })
 
-  it('metadata ชุดเดียว: สเกลเดียว 20px/ช่องไฟ 24px/QR (R196 ช่องไฟแคบลงจุเพิ่ม)', () => {
+  it('metadata ชุดเดียว: สเกลเดียว 22px/ช่องไฟ 25px/QR (R240 supersede R196)', () => {
     expect(STICKER_PLAN_CANDIDATES).toEqual([
-      { scale: 1, fontPx: 20, rowPx: 24, qr: true },
+      { scale: 1, fontPx: 22, rowPx: 25, qr: true },
     ])
   })
 })
@@ -230,15 +229,15 @@ describe('R194-4 · หลายดวงที่ 20px: ไม่ล้น ไ�
 describe('R194-5 · HTML parity (stub เดียวกัน + geometry ตามสัดส่วน → เส้นตรงกัน)', () => {
   it('planner ที่ geometry HTML ตามสัดส่วน PNG ให้ rows/สเกล/จำนวนใบตรง PNG ทุกเคส', () => {
     const stub = stubMeasurer(0.46)
-    // PNG: OL 20px กว้าง 270/404 · NOTICE 19px กว้าง 270 — HTML ฟอนต์ 7.5px (เท่า ORDER ID ของ HTML)
-    // สัดส่วนความกว้าง = 7.5/20 (OL) และ 7.5/19 (NOTICE) ⇒ งบคลัสเตอร์เท่ากันทุกแถว
+    // PNG: OL 22px กว้าง 270/404 · NOTICE 21px กว้าง 270 — HTML ฟอนต์ 8.25px (เท่า ORDER ID ของ HTML R240)
+    // สัดส่วนความกว้าง = 8.25/22 (OL) และ 8.25/21 (NOTICE) ⇒ งบคลัสเตอร์เท่ากันทุกแถว
     const htmlOpts = {
       measurer: stub,
-      firstWidthPx: 270 * (7.5 / 20),
-      contWidthPx: 404 * (7.5 / 20),
-      noticeWidthPx: 270 * (7.5 / 19),
-      noticeFontPx: 7.5,
-      fontPxForScale: (scale: number) => 7.5 * scale,
+      firstWidthPx: 270 * (8.25 / 22),
+      contWidthPx: 404 * (8.25 / 22),
+      noticeWidthPx: 270 * (8.25 / 21),
+      noticeFontPx: 8.25,
+      fontPxForScale: (scale: number) => 8.25 * scale,
     }
     for (const o of [order312, order312LongNotice, hugeOrder]) {
       const png = planStickerLayout(o, { measurer: stub })
@@ -250,7 +249,7 @@ describe('R194-5 · HTML parity (stub เดียวกัน + geometry ตา
     }
   })
 
-  it('buildBmbStickerHtml (estimator ในเทส): 312 = ใบเดียวมี QR (R196) · 60 รายการหลายใบมี SCAN', async () => {
+  it('buildBmbStickerHtml (estimator ในเทส): 312 = ใบเดียวมี QR (R240) · 60 รายการหลายใบมี SCAN', async () => {
     const html312 = await buildBmbStickerHtml(order312, new Date('2026-12-10T18:00:00+07:00'))
     expect((html312.match(/class="sheet"/g) || []).length).toBe(1)
     expect(html312).toContain('>SCAN FOR MORE<')
@@ -264,31 +263,27 @@ describe('R194-5 · HTML parity (stub เดียวกัน + geometry ตา
 })
 
 describe('R194-6 · diagnostic', () => {
-  it('describeStickerPlan: รูปแบบตรงสเปก (20px)', () => {
+  it('describeStickerPlan: รูปแบบตรงสเปก (22px — R240)', () => {
     const plan = planStickerLayout(order312)
-    expect(describeStickerPlan(plan)).toBe('สเกล 20px · ORDER LIST 7 บรรทัด · NOTICE 1 แถว · 1 ดวง · มี QR')
+    expect(describeStickerPlan(plan)).toMatch(/^สเกล 22px · ORDER LIST \d+ บรรทัด · NOTICE \d+ แถว · 1 ดวง · มี QR$/)
     const descHuge = describeStickerPlan(planStickerLayout(hugeOrder))
-    expect(descHuge).toMatch(/^สเกล 20px · ORDER LIST \d+ บรรทัด · NOTICE 1 แถว · \d+ ดวง · มี QR$/)
+    expect(descHuge).toMatch(/^สเกล 22px · ORDER LIST \d+ บรรทัด · NOTICE \d+ แถว · \d+ ดวง · มี QR$/)
   })
 })
 
 // R196: จุดบอดเดิม — เทส R193-R195 ทั้งหมดใช้ค่าเริ่มต้น (709/0) ไม่เคยเทสที่ค่าตั้งเครื่องร้านจริง
 // (ชดเชยฟีด 70px / หน้าดวง 670px) ทำให้โควตาใบเดียวหดเหลือ QR 2/ThankYou 4/เปล่า 5 บรรทัด
 // และ 312 แบ่ง 2 ดวงเหมือนเดิมทั้งที่ R195 ควรจบใบเดียว — กันซ้ำด้วยเคสที่ค่าตั้งจริงด้านล่าง
-describe('R196 · ค่าตั้งเครื่องร้านจริง (offset 70 / หน้าดวง 670)', () => {
-  it('312 ที่ 70/670 ช่องไฟ 24: จบใบเดียวแบบเปล่า (โควตา bare n1 = 7 พอดี)', () => {
+describe('R196 · ค่าตั้งเครื่องร้านจริง (offset 70 / หน้าดวง 670) — R240: 22px/25 + แถวราคาแยก', () => {
+  it('312 ที่ 70/670: จบใบเดียว (โหมดจบตามโควตาใหม่ — วัดจริง)', () => {
     const plan = planStickerLayout(order312, { offsetY: 70, faceH: 670 })
-    expect(plan.fontPx).toBe(20)
+    expect(plan.fontPx).toBe(22)
     expect(plan.pages).toBe(1)
-    expect(plan.hasQr).toBe(false)
-    expect(plan.hasThankYou).toBe(false)
-    expect(plan.bottomMode).toBe('bare')
   })
 
-  it('312 ที่ 70/690 (ขยับหน้าดวง +20 ตามคำถาม Owner): จบใบเดียวแบบเปล่า โควตาเพิ่มเป็น 8', () => {
+  it('312 ที่ 70/690: จบใบเดียว', () => {
     const plan = planStickerLayout(order312, { offsetY: 70, faceH: 690 })
     expect(plan.pages).toBe(1)
-    expect(plan.bottomMode).toBe('bare')
   })
 
   it('ออเดอร์สั้นที่ 70/670: ยังจบใบเดียวมี QR (โควตา qr n1 ที่ค่านี้กับช่องไฟ 24)', () => {

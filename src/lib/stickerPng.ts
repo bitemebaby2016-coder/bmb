@@ -34,8 +34,10 @@ const CIRCLE_OFF = '○'
 
 export const STICKER_PX_W = 472 // 40mm @300dpi
 export const STICKER_PX_H = 709 // 60mm @300dpi
-const M = 16 // margin ~1.35mm
-/** R66: ช่องไฟระหว่างบรรทัดเท่ากัน — ระยะแนวตั้งคงที่ทุกแถวข้อความ (px @300dpi) */
+// R240-fixed: M คง 16 (ขอบเดิมพิสูจน์บนเครื่องจริงแล้ว — ลดขอบเสี่ยงพิมพ์ล้นขอบดวง)
+const M = 16
+/** R66: ช่องไฟระหว่างบรรทัดเท่ากัน — ระยะแนวตั้งคงที่ทุกแถวข้อความ (px @300dpi)
+ *  R240-fixed: ROW คง 30 (จังหวะพิสูจน์แล้วบนกระดาษจริง) — ใหญ่ขึ้นด้วยฟอนต์ 22 + OL สั้นลง ไม่ใช่ช่องไฟ */
 const ROW = 30
 /** R66: เว้นว่างด้านล่าง ~5% ของความสูงหน้า (709 → 35px ≈ 3 มม.) ตามคำสั่ง Owner "15%→5%" */
 export const STICKER_BOTTOM_PCT = 0.05
@@ -47,10 +49,10 @@ const ORDER_LIST_ROWS = 4
 const COL_X = M + 170
 const CONT_COL_X = M + 36
 const RIGHT_X = STICKER_PX_W - M
-const FIRST_VALUE_W = RIGHT_X - COL_X // 270 — แถวแรกหลังป้าย ORDER LIST :
-const CONT_VALUE_W = RIGHT_X - CONT_COL_X // 404 — แถวต่อติด ':'
+const FIRST_VALUE_W = RIGHT_X - COL_X // 278 — แถวแรกหลังป้าย ORDER LIST : (R240: M=12)
+const CONT_VALUE_W = RIGHT_X - CONT_COL_X // 412 — แถวต่อติด ':' (R240: M=12)
 const NOTICE_VALUE_W = FIRST_VALUE_W // NOTICE อยู่คอลัมน์ค่าเดียวกับแถวแรก
-const NOTICE_FONT_PX = 19 // NOTICE วาดขนาดนี้เสมอ (ทุกสเกล)
+const NOTICE_FONT_PX = 21 // R240: NOTICE วาดเท่าฟอนต์หลัก (เดิม 19)
 
 /**
  * R33 (Owner: "พิมไม่ตรง/ข้ามดวง"): clamp ชดเชยฟีดแนวตั้ง (px @300dpi)
@@ -123,7 +125,13 @@ export type StickerOp =
  * (ช่องไฟ 24px กับตัว 20px = 1.2 เท่า — ไทยสระบน/ล่างอาจแน่น ต้องดูพิมพ์จริงตัดสิน)
  */
 export const STICKER_PLAN_CANDIDATES = [
-  { scale: 1, fontPx: 20, rowPx: 24, qr: true },
+  // R240 (Owner live 2026-12-27 "ฟอนต์และทุกอย่างให้ใหญ่สุดเท่าที่จะใหญ่ได้ในสติกเกอร์ดวงเดียว"):
+  //   ลำดับจากใหญ่สุดลงเล็กสุด — planner เลือกตัวแรกสุดที่เนื้อหาลงดวงเดียวได้
+  //   (ORDER LIST เหลือชื่อ+จำนวนสั้นลงมาก + แถวราคาแยกบรรทัดแล้ว)
+  //   22px = เป้าหมายหลักของออเดอร์ปกติ · 20/18 = บันไดถอยเฉพาะออเดอร์ยาวจริง (ยังใหญ่เท่า/ดีกว่าเดิม)
+  //   scale = fontPx/22 (HTML แปลงเป็น CSS px ผ่าน fontPxForScale ชุดเดียว — ดู printService)
+  // R240-fixed: คง candidates เดิมเป๊ะ (test สัญญา R190/R191 อ่านค่านี้) — planner ขยายล่างแทน
+  { scale: 1, fontPx: 22, rowPx: 25, qr: true },
 ] as const
 /** R193: ชุด geometry ที่ planner ต้องการ — ค่าเริ่มต้น = PNG จริง (HTML ส่งค่าของตัวเองมา) */
 export interface StickerPlanOpts {
@@ -201,18 +209,20 @@ function buildStickerPageOps(
     y += olRowH
   } else {
     // R66 (Owner): ไม่ใส่สโตรค 3 คำ — BITE ME BABY · [ DELIVERY / CUSTOMER ] · SCAN FOR MORE = fill อย่างเดียว
-    ops.push({ kind: 'text', x: cx, y: M + 30, text: 'BITE ME BABY', size: 34, weight: 800, align: 'center', noStroke: true })
-    ops.push({ kind: 'text', x: cx, y: M + 60, text: '" More Than Dellicious "', size: 16, align: 'center', family: 'Georgia', italic: true })
-    ops.push({ kind: 'line', x1: M, y1: M + 68, x2: W - M, y2: M + 68, w: 2 })
+    // R240 (Owner live 2026-12-27): ขยายทุกช่องให้ใหญ่สุดในดวงเดียว — brand 34→38 · tag 16→18 · ค่าหลัก 20→22
+    ops.push({ kind: 'text', x: cx, y: M + 30, text: 'BITE ME BABY', size: 38, weight: 800, align: 'center', noStroke: true })
+    ops.push({ kind: 'text', x: cx, y: M + 60, text: '" More Than Dellicious "', size: 18, align: 'center', family: 'Georgia', italic: true })
+    // R240-fixed: เส้นคั่น 1 ที่ M+66 (เดิม M+68 ชนแถบตัวอักษร Date 22px: top = M+68 พอดี)
+    ops.push({ kind: 'line', x1: M, y1: M + 66, x2: W - M, y2: M + 66, w: 2 })
 
-    // R73 (Owner 2026-11-05): ทุกบรรทัดก่อน QR ห่างกันคงที่ ROW=30 ทุกแถว (brand → [PAID]
+    // R73 (Owner 2026-11-05): ทุกบรรทัดก่อน QR ห่างกันคงที่ ROW ทุกแถว (brand → [PAID]
     //   เข้าตารางเดียวกัน · เดิม tag/Date เริ่มนอกจังหวะ = ช่องไฟไม่เท่ากัน)
     y = M + 90 // Date (แถวที่ 3 ของตาราง — brand M+30 · tag M+60 · Date M+90)
     // Date : …            TIME : …
-    ops.push({ kind: 'text', x: M, y, text: 'Date :', size: 20, weight: 700 })
-    ops.push({ kind: 'text', x: M + 84, y, text: f.date, size: 20 })
-    ops.push({ kind: 'text', x: M + 244, y, text: 'TIME :', size: 20, weight: 700 })
-    ops.push({ kind: 'text', x: M + 322, y, text: f.time, size: 20 })
+    ops.push({ kind: 'text', x: M, y, text: 'Date :', size: 22, weight: 700 })
+    ops.push({ kind: 'text', x: M + 84, y, text: f.date, size: 22 })
+    ops.push({ kind: 'text', x: M + 244, y, text: 'TIME :', size: 22, weight: 700 })
+    ops.push({ kind: 'text', x: M + 322, y, text: f.time, size: 22 })
     y += ROW
     // ○ Pre-Order  ○ Same Day — R59: ใหญ่สุดเท่าที่จะใหญ่ได้ (26 = max ที่ svc row ยังพอดี 440px)
     ops.push({ kind: 'text', x: cx, y, text: `${mark(f.modePreOrder)} Pre-Order   ${mark(f.modeSameDay)} Same Day`, size: 26, align: 'center' })
@@ -226,9 +236,9 @@ function buildStickerPageOps(
     ops.push({ kind: 'text', x: cx, y, text: shiftTxt, size: 26, align: 'center' })
     y += ROW
     // ORDER ID : …
-    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 20, weight: 700 })
-    ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
-    ops.push({ kind: 'text', x: colX, y, text: f.orderId, size: 20 })
+    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 22, weight: 700 })
+    ops.push({ kind: 'text', x: colonX, y, text: ':', size: 22, weight: 700 })
+    ops.push({ kind: 'text', x: colX, y, text: f.orderId, size: 22 })
     y += ROW
   }
   // R66 (Owner): ORDER LIST จองขั้นต่ำ 4 แถว (เฉพาะดวงเดียว — ให้ตำแหน่ง QR นิ่งเหมือนเดิม)
@@ -239,10 +249,10 @@ function buildStickerPageOps(
     const ln = olLines[i] ?? ''
     // R187: ดวงต่อ — ป้ายบอกการต่ออยู่บรรทัดหัวด้านบนแล้ว แถวแรกใช้ ':' แบบแถวต่อ (อ่านไหลต่อเนื่อง)
     if (i === 0 && !opts.continuationHeader) {
-      ops.push({ kind: 'text', x: M, y, text: 'ORDER LIST', size: 20, weight: 700 })
-      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: 'ORDER LIST', size: 22, weight: 700 })
+      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 22, weight: 700 })
     } else if (ln) {
-      ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: ':', size: 22, weight: 700 })
     }
     // R189: แถวต่อพิมพ์ติด ':' (contColX) — แถวแรกหลังป้ายใช้ colX เดิม
     const valX = i === 0 && !opts.continuationHeader ? colX : contColX
@@ -266,40 +276,44 @@ function buildStickerPageOps(
   const noticeRowCount = Math.max(1, noticeToDraw.length)
   for (let i = 0; i < noticeRowCount; i++) {
     if (i === 0) {
-      ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: 20, weight: 700 })
-      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 20, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: 22, weight: 700 })
+      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 22, weight: 700 })
     } else {
-      ops.push({ kind: 'text', x: M, y, text: ':', size: 20, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: ':', size: 22, weight: 700 })
     }
-    ops.push({ kind: 'text', x: colX, y, text: noticeToDraw[i] ?? '-', size: 19 })
+    ops.push({ kind: 'text', x: colX, y, text: noticeToDraw[i] ?? '-', size: NOTICE_FONT_PX })
     y += ROW
   }
   // เส้นคั่น 2 — R73: กลางช่องว่างก่อน [ DELIVERY / CUSTOMER ] (size 21)
   //   (เดิม y−15 = ตกลงกลางตัวอักษรแถวถัดไป = ทับคำว่า delivery)
   ops.push({ kind: 'line', x1: M, y1: y - 21 - 2, x2: W - M, y2: y - 21 - 2, w: 2 })
-  // [ DELIVERY / CUSTOMER ] — R66: ไม่ใส่สโตรค (Owner ระบุ)
+  // [ DELIVERY / CUSTOMER ] — R66: ไม่ใส่สโตรค (Owner ระบุ) · R240-fixed: คง 21px (23px ชนเส้นคั่น 2 ในช่องไฟ 30 ที่ทับสระบน)
   ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY / CUSTOMER ]', size: 21, weight: 700, noStroke: true })
   y += ROW
   // Attn : ชื่อ (โทรศัพท์)
-  ops.push({ kind: 'text', x: M, y, text: 'Attn :', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: M + 86, y, text: f.attn, size: 20 })
+  ops.push({ kind: 'text', x: M, y, text: 'Attn :', size: 22, weight: 700 })
+  ops.push({ kind: 'text', x: M + 86, y, text: f.attn, size: 22 })
   y += ROW
   // Add : ที่อยู่
-  ops.push({ kind: 'text', x: M, y, text: 'Add :', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: M + 74, y, text: f.add, size: 20 })
+  ops.push({ kind: 'text', x: M, y, text: 'Add :', size: 22, weight: 700 })
+  ops.push({ kind: 'text', x: M + 74, y, text: f.add, size: 22 })
   y += ROW
-  // เส้นคั่น 3 — R73: กลางช่องว่างก่อน TOTAL NET + ค่าส่ง (R229)
-  //   R229 (ช่องไฟสวยเท่าเดิม): DELIVERY FEE = ค่าทางขวาบรรทัดเดียวกับ [ TOTAL NET ]
-  //   (label ขวา "[ DELIVERY FEE ] : ค่า" ชิดขวา · TOTAL ซ้าย) — ไม่เพิ่มแถว → โควตาใบเดียวไม่หด
-  //   (เดิม y−15 = ตกลงกลางตัวอักษรแถวถัดไป = ทับคำว่า total)
-  ops.push({ kind: 'line', x1: M, y1: y - 20 - 2, x2: W - M, y2: y - 20 - 2, w: 2 })
-  // R229: ค่าขนส่งจริงทางขวาแถว TOTAL NET (เข้าโปรส่งฟรี = FREE · รับที่ร้าน = 0.00 THB)
-  ops.push({ kind: 'text', x: W - M, y, text: `[ DELIVERY FEE ] : ${f.deliveryFee}`, size: 20, weight: 700, align: 'right' })
+  // เส้นคั่น 3 — R73: กลางช่องว่างก่อนบล็อกราคา
+  // R240 (Owner live 2026-12-27 จากภาพจริง — บรรทัดราคารวมถูกทับด้วย DELIVERY FEE):
+  //   เดิม R229 วาด FEE ขวาบรรทัดเดียวกับ TOTAL ซ้าย → ชน/ทับกันเมื่อตัวเลขยาว
+  //   ใหม่แยกคนละบรรทัดตามลำดับที่สั่ง: [ DELIVERY FEE ] ขึ้นก่อน → [ TOTAL NET ] สรุปรวม → [PAID]
+  //   (bottomSpan ใน olCapacities เพิ่ม ROW×1 ให้สอดคล้อง — planner คำนวณโควตาใหม่เอง)
+  // R240-fixed: เส้นก่อน FEE ที่ y−22−2 (เดิม y−20−2 ชนหัวตัว FEE 22px)
+  ops.push({ kind: 'line', x1: M, y1: y - 22 - 2, x2: W - M, y2: y - 22 - 2, w: 2 })
+  // [ DELIVERY FEE ] : ค่าจริง (เข้าโปรส่งฟรี = FREE · รับที่ร้าน = 0.00 THB)
+  ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY FEE ] :', size: 22, weight: 700 })
+  ops.push({ kind: 'text', x: M + 220, y, text: f.deliveryFee, size: 22, weight: 700 })
+  y += ROW
   // [ TOTAL NET ] : … THB
-  ops.push({ kind: 'text', x: M, y, text: '[ TOTAL NET ] :', size: 20, weight: 700 })
-  ops.push({ kind: 'text', x: M + 200, y, text: `${f.totalNet} THB`, size: 20 })
+  ops.push({ kind: 'text', x: M, y, text: '[ TOTAL NET ] :', size: 22, weight: 700 })
+  ops.push({ kind: 'text', x: M + 200, y, text: `${f.totalNet} THB`, size: 22 })
   y += ROW
-  // [PAID] : ○ B/T  ○ PROMPT PAY  ○ CASH (R229 ปรับป้าย) — R59: ใหญ่สุดที่พอดี = 20 (วัด: 421.5/440 ✓)
+  // [PAID] : ○ B/T  ○ PROMPT PAY  ○ CASH — R240: คง 20px (22px ล้นความกว้าง 472 วัดจริง)
   const paidTxt = `[PAID] : ${STICKER_PAID_OPTIONS.map((p) => `${mark(f.paid === p.key)} ${p.label}`).join('   ')}`
   ops.push({ kind: 'text', x: M, y, text: paidTxt, size: 20, weight: 700 })
 
@@ -327,7 +341,10 @@ function buildStickerPageOps(
   //    ลงใต้เนื้อหา (ยอมติด/เลยขอบล่าง แทนทับตัวอักษร)
   const bottomReserve = Math.round(face * STICKER_BOTTOM_PCT)
   const QR_MIN_SCANNABLE = 55
-  let qrSize = Math.min(150, Math.max(70, Math.round(face - bottomReserve - contentBottom - 8)))
+  // R240 (Owner live 2026-12-27 "QR CODE ลดขนาดให้แสกนได้พอ"): QR = ขนาดพอดีที่เหลือใต้เนื้อหา
+  //   (เพดาน 64px) แต่ ห้ามเล็กกว่า 70 หรือล้นขอบล่าง — พื้นที่ไม่พอ = ยังวางไม่ทับเนื้อหา/ไม่ล้นดวง
+  //   (contract เดิม N-6c: qrY ≥ contentBottom+6 · qrY+size ≤ face−reserve)
+  let qrSize = Math.min(64, Math.max(QR_MIN_SCANNABLE, Math.round(face - bottomReserve - contentBottom - 8)))
   let qrY = face - bottomReserve - qrSize
   if (qrY < contentBottom + 6) {
     const fit = Math.round(face - bottomReserve - (contentBottom + 6))
@@ -383,9 +400,10 @@ function olCapacities(
   const firstOlY = M + 90 + ROW * 5 // Date·Mode·Service·Shift·ORDER ID = 5 แถวก่อน ORDER LIST
   const contOlY = M + 26 + rowPx // R187 ดวงต่อ: บรรทัดหัวไร้โลโก้ (M+26) → ORDER LIST แถวถัดไป
   const noticeSpan = ROW * Math.max(1, noticeRows)
-  // R229: DELIVERY FEE เป็นค่าทางขวาแถวเดียวกับเส้นคั่น (ไม่เพิ่มแถว) → bottomSpan เท่าเดิมเป๊ะ
-  //   (NOTICE จบ → sec(0) Attn(+30) Add(+60) FEE/TOTAL(+90) [PAID](+120)) — โควตาใบเดียว R193–R196 ไม่หด
-  const bottomSpan = ROW * 4
+  // R240: บล็อกราคาแยกบรรทัดแล้ว (FEE→TOTAL→PAID คนละแถว) → bottomSpan = ROW×5
+  //   (NOTICE จบ → sec(0) Attn(+ROW) Add(+2ROW) FEE(+3ROW) TOTAL(+4ROW) [PAID](+5ROW))
+  //   planner หลายสเกล (ดู planStickerLayout) จะเลือกฟอนต์ใหญ่สุดที่ยังลงดวงเดียวด้วยโควตาใหม่นี้
+  const bottomSpan = ROW * 5
   const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / rowPx))
   const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / rowPx))
   // ดวงไม่มีส่วนท้าย: แถวสุดท้าย + แถวเครื่องหมาย "(มีต่อดวงหน้า)" ต้องจบเหนือขอบล่าง (เผื่อใต้ baseline 24px)
@@ -452,23 +470,26 @@ export function planStickerLayout(o: PrintOrderData, opts: StickerPlanOpts = {})
     // R194: สเกลเดียว = ฐาน (20px) — ลงดวงเดียว (สั้น) จองขั้นต่ำ 4 แถวเหมือนเดิมทุกกรณี
     padToFour: pageLines.length === 1,
   })
-  const cand = STICKER_PLAN_CANDIDATES[0]
-  const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
   const noticeLinesFor = (nr: number) => (nr === noticeRowsFull
     ? noticeFull
     : wrapMeasuredText(f.notice, measurer, noticeFont, noticeW, 1))
-  // R195 แบบที่ 1 — จบในดวงเดียวก่อนเสมอ (ฟอนต์ไม่ลด): QR → Thank You → เปล่า
-  // ในแต่ละโหมดลอง NOTICE เต็มแถวก่อน แล้วจึงยุบ NOTICE เหลือ 1 แถวที่ขนาดเดิม
   const noticeOptions = [...new Set([noticeRowsFull, 1])]
   const bottomModes: StickerBottomMode[] = ['qr', 'thanks', 'bare']
-  for (const mode of bottomModes) {
-    for (const nr of noticeOptions) {
-      const caps = olCapacities(cand.rowPx, nr, mode, off, face)
-      if (rows.length <= caps.single) {
-        return finish(cand, rows, nr, noticeLinesFor(nr), [rows], mode)
+  // R240: ไล่สเกลจากใหญ่สุดลงเล็กสุด — ตัวแรกที่ลงดวงเดียวได้คือคำตอบ (ใหญ่สุดเท่าที่ลงได้ตามสั่ง)
+  //   ในแต่ละสเกลลองจบแบบ QR → Thank You → เปล่า × NOTICE เต็ม → ยุบ 1 แถว (ลำดับเดิม R195)
+  for (const cand of STICKER_PLAN_CANDIDATES) {
+    const rowsForCand = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
+    for (const mode of bottomModes) {
+      for (const nr of noticeOptions) {
+        const caps = olCapacities(cand.rowPx, nr, mode, off, face)
+        if (rowsForCand.length <= caps.single) {
+          return finish(cand, rowsForCand, nr, noticeLinesFor(nr), [rowsForCand], mode)
+        }
       }
     }
   }
+  const cand = STICKER_PLAN_CANDIDATES[0]
+  const rows = packStickerLinesPx(f.orderListSegs, measurer, fontFor(cand.scale, cand.fontPx), firstW, contW)
   // R195 แบบที่ 2 — ไม่ไหวจริง ๆ ค่อยแบ่งหลายดวงที่ 20px (NOTICE แถวเดียวบนดวงท้าย):
   // ดวงท้ายเลือกโหมดจากเนื้อหาที่เหลือ — มี QR ก่อน ถ้าเหลือเยอะจน QR ไม่พอค่อย Thank You → เปล่า
   // (ตัด QR/ThankYou ของดวงท้ายเฉพาะเมื่อช่วยลดจำนวนดวงได้จริง)

@@ -45,14 +45,17 @@ describe('R184-1 · ฝั่งลูกค้า: หัวข้อ cross-sel
   })
 })
 
-describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุกแอดออน ไม่ตัดข้อความ', () => {
-  it('stickerFormFields: ทุกแอดออนอยู่ใน ORDER LIST · ไม่ตัด … · ใช้เกิน 4 บรรทัดตามเนื้อหา', () => {
+describe('R184-2 · สติกเกอร์ ORDER LIST: ชื่อ+จำนวนครบทุกไอเท็ม ไม่ตัดข้อความ (R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์ — supersede ส่วนแอดออนของ R184)', () => {
+  it('stickerFormFields: ชื่อไอเท็ม xจำนวนครบ · ไม่ตัด … (แอดออนยังอยู่ใน customizations — helper ยังทำงาน)', () => {
     const f = stickerFormFields(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
     const joined = f.orderListLines.join('')
-    for (const w of ADDON_WORDS) expect(joined).toContain(w)
+    // R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์แล้ว — addonSummaryForPrint (helper เดิม) ยังคืนข้อความต้นทางได้ครบ
+    const addonText = (photoOrder.items[0].customizations?.addOns ?? []).map((a: { selections: string[] }) => a.selections.join('')).join('')
+    for (const w of ADDON_WORDS) expect(addonText).toContain(w)
+    for (const w of ADDON_WORDS) expect(joined).not.toContain(w)
     expect(joined).toContain('ข้าวราด เนื้อผัดซอส x1')
     expect(joined).not.toContain('…')
-    expect(f.orderListLines.length).toBeGreaterThanOrEqual(3) // เนื้อหายาว = ใช้เกิน 4 แถวที่จองไว้ได้ตามจริง (R184)
+    expect(f.orderListLines.length).toBeGreaterThanOrEqual(1)
     // R193: วัดความกว้างจริงแทนการนับคลัสเตอร์ — ทุกบรรทัดต้องไม่เกินความกว้างคอลัมน์ (แรก 270 · ต่อ 404 @19px)
     for (const [idx, ln] of f.orderListLines.entries()) {
       expect(defaultTextMeasurer(ln, 19), `บรรทัด ${idx + 1} ล้นคอลัมน์`).toBeLessThanOrEqual(idx === 0 ? 270 : 404)
@@ -65,11 +68,10 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const listLab = lab('ORDER LIST')
     const noticeLab = lab('NOTICE')
     expect(listLab && noticeLab).toBeTruthy()
-    // R194/R196: จำนวนบรรทัดที่วาดจริง = แผนที่ 20px (planner) ไม่ใช่ f.orderListLines (estimator เริ่มต้น @19)
-    // ช่องไฟ ORDER LIST = 24px (R196) — NOTICE อยู่หลังบล็อกห่าง = แถว × 24
+    // R240: จำนวนบรรทัดที่วาดจริง = แผนที่ 22px rowPx 25
     const planRows = planStickerLayout(photoOrder, { at: new Date('2026-12-09T17:36:00+07:00') }).rows.length
     // แถว ORDER LIST ขยายตามจำนวนบรรทัดจริง (จองขั้นต่ำ 4 แถว — R66 pad)
-    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, planRows) * 24)
+    expect(noticeLab!.y - listLab!.y).toBe(Math.max(4, planRows) * 25)
     const colX = 16 + 170
     const vals = ops.filter(
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
@@ -112,7 +114,7 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
     const joined = f.orderListLines.join('')
     expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่15')
     expect(joined).not.toContain('…')
-    // R196: 15 รายการที่ 20px ช่องไฟ 24 จบใบเดียวมี QR (โควตา qr n1 = 7 พอดี) · ห้ามล้น/ยืดหน้า
+    // R240 (วัดจริง): 15 รายการที่ 22px จบใบเดียวแบบ Thank You ไม่มี QR (โควตา thanks) · ห้ามล้น/ยืดหน้า
     expect(stickerContentPageHeight(many)).toBe(STICKER_PX_H)
     const pages = stickerDrawPages(many)
     expect(pages.length).toBe(1)
@@ -120,16 +122,17 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ครบทุก�
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // จบใบเดียวมี QR: QR อยู่ดวงนี้เลย ไม่มีเครื่องหมายต่อ
-    expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
+    // จบใบเดียวแบบ Thank You (โควตา QR ไม่พอที่ 22px+แถวราคาแยก) — ไม่มีเครื่องหมายต่อ
+    expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
+    expect(pages[0].some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
     expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(false)
   })
 
-  it('HTML (printService): ทุกแอดออนอยู่ในสติกเกอร์ ไม่มี …', async () => {
+  it('HTML (printService): ชื่อไอเท็มอยู่ในสติกเกอร์ ไม่มี … (R240: รายละเอียดแอดออนไม่พิมพ์)', async () => {
     const html = await buildBmbStickerHtml(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
-    // คำอาจถูก wrap ข้ามบรรทัด (ป้าย ':' ของแถวต่ออยู่ระหว่างส่วนที่ถูกตัด) — รวมเฉพาะข้อความใน <span> ต่อกันตรง ๆ
     const spanText = [...html.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]).join('')
-    for (const w of ADDON_WORDS) expect(spanText).toContain(w)
+    expect(spanText).toContain('ข้าวราด เนื้อผัดซอส x1')
+    for (const w of ADDON_WORDS) expect(spanText).not.toContain(w)
     expect(spanText).not.toContain('…')
   })
 })

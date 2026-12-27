@@ -455,8 +455,13 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
   // R151: ORDER LIST = ชื่อ + จำนวน + แอดออน/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
   // R184 (Owner 2026-12-09): ทุกรายการ + ทุกแอดออน ห้ามตัด — เดิมจำกัด 8 รายการแรก + ตัด '…'
   // R186: ตัด emoji ทั้ง segment ก่อน pack (ชื่อเมนูในระบบมี emoji → กล่องดำบนกระดาษ)
+  // R240 (Owner live 2026-12-27 จากภาพจริง): "รายละเอียดของหัวข้อแอดออนหรืออัพเซลไม่ต้องพิมพ์
+  //   ให้พิมพ์แต่ตัวชื่อไอเท็มกับจำนวน" — ORDER LIST เหลือ ชื่อไอเท็ม xจำนวน เท่านั้น (1 ไอเท็ม = 1 segment)
+  //   รายละเอียดแอดออน/อัพเซล/special_request ยังอยู่ครบใน orders/order_items + หน้าศูนย์ออเดอร์
+  //   แค่ "ไม่พิมพ์ลงสติกเกอร์" — พื้นที่คืนให้ฟอนต์ใหญ่สุดในดวงเดียว (ดู stickerPng/stickerPos50x30)
+  //   addonSummaryForPrint คง export ไว้ (compat/เทสต์เดิม) แต่ stickerFormFields ไม่เรียกใช้แล้ว
   const segs = (o.items ?? []).map(
-    (it) => stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`),
+    (it) => stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}`),
   )
   const name = (o.customer_name || '').trim()
   const phone = (o.customer_phone || '').trim()

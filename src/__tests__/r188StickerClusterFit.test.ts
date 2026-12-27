@@ -76,21 +76,22 @@ function valueTexts(page: StickerOp[]): string[] {
 }
 
 describe('R188-1 · วัดความกว้างจริง (เต็มบรรทัดหน้าถึงหลัง)', () => {
-  it('metadata สเกลเดียว (R196): ฟอนต์ 20px เท่า ORDER ID · ช่องไฟ 24 (ฟอนต์ไม่ลด)', () => {
-    expect(STICKER_PLAN_CANDIDATES.map((c) => c.fontPx)).toEqual([20])
-    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([24])
+  it('metadata สเกลเดียว (R240 supersede R196): ฟอนต์ 22px เท่า ORDER ID · ช่องไฟ 25 (ฟอนต์ไม่ลด)', () => {
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.fontPx)).toEqual([22])
+    expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([25])
   })
 
-  it('312: ข้อความครบทุกเมนู/แอดออน ตัดช่องว่างเทียบ (รอยตัดบรรทัดอาจกินช่องว่าง)', () => {
+  it('312: ชื่อทุกเมนูครบ xจำนวน (R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์)', () => {
     const f = stickerFormFields(order312)
     const joined = f.orderListLines.join('').replace(/ /g, '')
     for (const w of [
-      'ข้าวลาบอกไก่+ไข่ต้มx1', 'ไข่ต้มยางมะตูม', 'พริกตำบาหลี',
+      'ข้าวลาบอกไก่+ไข่ต้มx1',
       'อกไก่หั่นเต๋าทอดอินโด', 'ปลานิลนึ่งสมุนไพรผักรวม',
-      'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน', 'ไข่ดองซีอิ๊ว',
+      'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน',
     ]) {
       expect(joined).toContain(w.replace(/ /g, ''))
     }
+    for (const w of ['ไข่ต้มยางมะตูม', 'พริกตำบาหลี', 'ไข่ดองซีอิ๊ว']) expect(joined).not.toContain(w)
     expect(joined).not.toMatch(EMOJI_RE)
   })
 })
@@ -113,9 +114,9 @@ describe('R188-2 · 312 ที่ 20px ช่องไฟ 24 (R196: จบใบ
   })
 })
 
-describe('R188-2b · R194: ยาวเกินใบเดียว → แบ่งดวงที่ 20px · NOTICE ยุบ 1 แถวดวงท้าย', () => {
-  it('metadata สเกลเดียว (R196): 20px · rowPx=24 · มี QR เสมอ', () => {
-    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 24, qr: true }])
+describe('R188-2b · R240: ยาวเกินใบเดียว → แบ่งดวงที่ 22px · NOTICE ยุบ 1 แถวดวงท้าย', () => {
+  it('metadata สเกลเดียว (R240 supersede R196): 22px · rowPx=25 · มี QR เสมอ', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 22, rowPx: 25, qr: true }])
   })
 
   it('ออเดอร์ยาว: แบ่งดวง + NOTICE แสดง 1 แถวบนดวงท้าย (มี …)', () => {

@@ -65,17 +65,16 @@ function olOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
   return page.filter(
     (o): o is Extract<StickerOp, { kind: 'text' }> =>
       // R194: OL = 20px เท่า ORDER ID — กันค่าคอลัมน์เดียวกันของ ORDER ID (เลขออเดอร์) ออกเพื่อไม่ปน
-      o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.size >= 15 && o.size <= 20 && o.text !== 'PO-20261210-312',
+      o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.size >= 15 && o.size <= 22 && o.text !== 'PO-20261210-312',
   )
 }
 
 describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวงเดียว (ยุบ NOTICE ก่อนลดขนาดตัว)', () => {
-  it('312 + NOTICE 2 แถว: 20px จบใบเดียวมี QR + NOTICE ยุบ 1 แถว (R196 ช่องไฟ 24)', () => {
+  it('312 + NOTICE ยาว: 22px จบใบเดียวมี QR + NOTICE 2 แถวเต็ม (R240 วัดจริง — ไม่ต้องยุบ)', () => {
     const pages = stickerDrawPages(order312LongNotice, 0, STICKER_PX_H, new Date('2026-12-10T17:18:00+07:00'))
     expect(pages.length).toBe(1)
     const sizes = new Set(pages.flatMap((p) => olOps(p)).map((o) => o.size))
-    expect(sizes.has(20)).toBe(true)
-    // R196: โควตา QR n1 ที่ช่องไฟ 24 = 7 บรรทัดพอดี 312 → QR อยู่ครบ ไม่ต้องตัด
+    expect(sizes.has(22)).toBe(true)
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     const last = pages[0]
     expect(last.some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(false)
@@ -90,11 +89,11 @@ describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวง�
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
         o.kind === 'text' && o.x === 16 + 170 && o.y >= noticeLab!.y && o.y < secLab!.y,
     )
-    expect(noticeVals.length).toBe(1)
-    expect(noticeVals[0].text).toContain('…')
+    // R240 วัดจริง: 312+NOTICE ยาวลงดวงเดียวที่ NOTICE 2 แถว (OL สั้นลง + ช่องไฟ 25) — ไม่ต้องยุบเหลือ 1 แถว
+    expect(noticeVals.length).toBe(2)
   })
 
-  it('HTML: 312 + NOTICE ยาว → ใบเดียวมี QR (R196 ช่องไฟ 24 โควตา QR พอดี)', async () => {
+  it('HTML: 312 + NOTICE ยาว → ใบเดียวมี QR (R240)', async () => {
     const html = await buildBmbStickerHtml(order312LongNotice, new Date('2026-12-10T17:18:00+07:00'))
     expect((html.match(/class="sheet"/g) || []).length).toBe(1)
     expect(html).toContain('class="qrwrap"')

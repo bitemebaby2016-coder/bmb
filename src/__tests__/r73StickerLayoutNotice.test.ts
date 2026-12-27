@@ -45,15 +45,15 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
         .filter((t) => t.text !== 'SCAN FOR MORE' && t.text !== 'Thank You for love !')
         .map((t) => t.y),
     )].sort((a, b) => a - b)
-    // R74: แถวสถานะรอบ (+1) · R193: ORDER LIST 2 บรรทัดวัดจริง + pad ว่าง 2 · NOTICE fixture = 1 แถว
-    // R196: ช่องไฟในบล็อก ORDER LIST = 24px (แถวอื่นคง 30px) — Δ24 เกิดเฉพาะระหว่างบรรทัด ORDER LIST
-    expect(ys.length).toBe(15) // brand + 14 บรรทัดตารางก่อน QR
+    // R240 (วัดจริง): ORDER LIST 2 บรรทัดที่ 22px + pad ว่าง 2 · NOTICE fixture 2 แถว · แถวราคาแยก +1 (DELIVERY FEE)
+    // ช่องไฟในบล็อก ORDER LIST = 25px (แถวอื่นคง 30px) — Δ25 เกิดเฉพาะระหว่างบรรทัด ORDER LIST
+    expect(ys.length).toBe(17) // brand + 16 บรรทัดตารางก่อน QR (R240: +FEE แยกบรรทัด +NOTICE 2 แถว)
     let padGaps = 0
     let olGaps = 0
     for (let i = 1; i < ys.length; i++) {
       const d = ys[i] - ys[i - 1]
       if (d > 30) padGaps++ // แถวว่าง pad หลัง ORDER LIST (R66 จองขั้นต่ำ 4 แถว) — ห้ามเกิน 1 ช่วง
-      else if (d === 24) olGaps++ // ช่องไฟ ORDER LIST (R196) — ระหว่างบรรทัดรายการเท่านั้น
+      else if (d === 25) olGaps++ // ช่องไฟ ORDER LIST (R240) — ระหว่างบรรทัดรายการเท่านั้น
       else expect(d, `บรรทัดที่ ${i} (${ys[i - 1]} → ${ys[i]})`).toBe(30)
     }
     expect(padGaps).toBe(1)
@@ -76,7 +76,7 @@ describe('R73 ① — 15 บรรทัดก่อน QR ช่องไฟเ
       for (let i = 1; i < ys.length; i++) {
         const d = ys[i] - ys[i - 1]
         if (d > 30) padGaps++ // R193: แถวว่าง pad หลัง ORDER LIST (จังหวะอื่นคง 30 เท่าเดิมทุก offset)
-        else if (d === 24) { /* R196: ช่องไฟ ORDER LIST 24px — คงที่ทุก offset */ }
+        else if (d === 25) { /* R240: ช่องไฟ ORDER LIST 25px — คงที่ทุก offset */ }
         else expect(d, `off=${off}`).toBe(30)
       }
       expect(padGaps, `off=${off}`).toBe(1)
@@ -98,16 +98,16 @@ describe('R73 ② — เส้นคั่น 3 เส้น = กลางช�
     }
   })
 
-  it('ตำแหน่งเส้น = ใต้ descender แถวบนและเหนือหัวแถวถัดไป (rule2 ก่อน DELIVERY 21px · rule3 ก่อน TOTAL 20px)', () => {
+  it('ตำแหน่งเส้น = ใต้ descender แถวบนและเหนือหัวแถวถัดไป (rule2 ก่อน DELIVERY 21px · rule3 ก่อน DELIVERY FEE 22px — R240)', () => {
     const ops = stickerDrawList(order)
     const lines = ops
       .filter((o): o is Extract<StickerOp, { kind: 'line' }> => o.kind === 'line')
       .map((l) => l.y1)
       .sort((a, b) => a - b)
     const lab = (s: string) => textOps(ops).find((t) => t.text === s)!.y
-    // rule2 = DELIVERY.y − 21 − 2 · rule3 = TOTAL.y − 20 − 2
+    // rule2 = DELIVERY.y − 21 − 2 · rule3 = FEE.y − 22 − 2 (R240: FEE ขึ้นก่อน TOTAL)
     expect(lines[1]).toBe(lab('[ DELIVERY / CUSTOMER ]') - 21 - 2)
-    expect(lines[2]).toBe(lab('[ TOTAL NET ] :') - 20 - 2)
+    expect(lines[2]).toBe(lab('[ DELIVERY FEE ] :') - 22 - 2)
   })
 })
 

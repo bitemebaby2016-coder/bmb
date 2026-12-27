@@ -4,6 +4,18 @@
 
 ---
 
+## R240 — 2026-12-27 — สติกเกอร์ฟอนต์ใหญ่สุดในดวงเดียว + ORDER LIST เหลือชื่อ×จำนวน + แถว FEE→TOTAL→PAID แยกบรรทัด + QR เล็กลง
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **367 ไฟล์/4,058 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **CLIENT-ONLY ไม่มี migration** · LIVE_TEST_PENDING (WORK_QUEUE R240)
+- **ตามรายงาน Owner live 27 ธ.ค. (ภาพจริง BMB-20261227-300 — พิมพ์ติดแล้วแต่ตัวเล็ก/แอดออนยาวกินบรรทัด/ราคาทับกัน):** “ขอเพิ่มขนาดฟอนต์และทุกๆอย่างให้ใหญ่สุดเท่าที่จะใหญ่ได้ในสติกเกอร์ดวงเดียว รายละเอียดของหัวข้อแอดออนหรืออัพเซลไม่ต้องพิมพ์ ให้พิมพ์แต่ตัวชื่อไอเท็มกับจำนวน แล้วบรรทัดแสดงราคาทั้งหมดราคารวมทั้งหมดถูกทับไปด้วย Delivery Fee ให้เพิ่มบรรทัด Delivery Fee ขึ้นก่อนและบรรทัด Total net สรุปราคารวมก่อนบรรทัด PAID ….QR CODE ลดขนาดให้แสกนได้พอ”
+- **ต้นเหตุที่พิสูจน์:** ทั้ง 2 เทมเพลต (40×60 PNG/HTML + POS 50×30) วาด `[ TOTAL NET ]` ซ้าย + `[ DELIVERY FEE ]` ชิดขวา**บรรทัดเดียวกัน** (R229) → ตัวเลขยาวชน/ทับกันตามภาพ · ORDER LIST ใส่ `[ชื่อกลุ่ม ตัวเลือก (โน้ต)]` + `special_request` ต่อท้ายชื่อเมนูทุกชิ้น (`stickerFormFields`) กินแถวจน planner ต้องลดตัว/แบ่งดวง · เทมเพลต POS ฟอนต์หลักแค่ 16–17px และ QR กินพื้นที่ใหญ่เกินจำเป็น
+- **แก้ (ต้นทางเดียว `stickerForm.ts` + planner/ตัววาดทั้ง 2 เทมเพลต):** ORDER LIST เหลือ **ชื่อไอเท็ม xจำนวน** เท่านั้น (ตัด addonSummary + โน้ตรายเมนูออกจากสติกเกอร์ — ข้อมูลแอดออนยังอยู่ครบใน order_items/ศูนย์ออเดอร์/คิวครัว และ helper `addonSummaryForPrint` คง export ไว้) · แถวราคาแยกคนละบรรทัดตามลำดับที่สั่ง `[ DELIVERY FEE ]` → `[ TOTAL NET ]` → `[PAID]` (PNG/HTML ทั้ง 2 เทมเพลต + `bottomSpan ROW×5`) · ฟอนต์ขยายทุกช่อง: เทมเพลต 1 หลัก 20→**22px** (rowPx 25, brand 38, NOTICE 21) + HTML body 8.25px, เทมเพลต POS บันได **18px** (ถอย 16 เมื่อยาวจริง, body 18) — planner เลือกใหญ่สุดที่ยังลงดวงเดียว ไม่ลดสเกลกลางทาง · QR ลดเพดาน (เทมเพลต 1 ≤64px / POS ≤62px / HTML 6mm) ยัง ≥55px สแกนได้ + clamp ไม่ทับเนื้อหา/ไม่ล้นดวง (contract N-6c เดิม) · คงขอบ/ช่องไฟ ROW เดิมที่พิสูจน์บนกระดาษจริงแล้ว (ไม่ลดขอบ/ไม่ยืดช่องไฟเสี่ยงล้น)
+- **เทส:** ใหม่ `r240StickerBigSingle` **11 เคส** (ORDER LIST เพียวชื่อ×จำนวน · ลงดวงเดียว 22px/18px มี QR · candidates 22/25 · FEE<TOTAL<PAID คนละแถวทั้ง PNG/HTML/หลังหมุน · QR ≤64/62 และ ≥55 · ไม่มีข้อความล้นขอบ) · อัปเดตสัญญาเดิมที่ถูก supersede: `r151/r184/r186/r187/r188` (คาดแอดออนใน ORDER LIST → ชื่อ×จำนวน), `r189/r190/r191/r193/r35/r73/stickerPng/bmbSticker` (20px/24 → 22px/25, แถวราคาแยก, NOTICE วัดจริง) · targeted ชุดสติกเกอร์ผ่านครบก่อน gates
+- **ไฟล์:** `src/lib/stickerForm.ts` · `src/lib/stickerPng.ts` · `src/lib/stickerPos50x30.ts` · `src/lib/printService.ts` · เทส `r240*` + สัญญาเดิม `r151*`/`r184*`/`r186*`/`r187*`/`r188*`/`r189*`/`r190*`/`r191*`/`r193*`/`r35*`/`r73*`/`bmbSticker*`/`stickerPng*`/`r229*`
+
+---
+
+
 ## R239 — 2026-12-27 — POS แยกหมวดตามหน้าร้าน + แอดออน/อัปเซลซิงก์เว็บ (supersede กติกา R230 "ไม่มี upsell")
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **366 ไฟล์/4,047 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **CLIENT-ONLY ไม่มี migration** · LIVE_TEST_PENDING (WORK_QUEUE R239)

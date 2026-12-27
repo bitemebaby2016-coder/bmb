@@ -25,16 +25,24 @@ export const POS_PX_H = Math.round((POS_STICKER_H_MM * 300) / 25.4) // 354
 /** พื้นที่เนื้อหาแนวตั้งเสมือน (ก่อนหมุน) */
 const VW = POS_PX_H // 354 (30 มม.)
 const VH = POS_PX_W // 591 (50 มม.)
-const M = 12
-const ROW = 24
-const OL_ROW_PX = 20
-const OL_FONT_PX = 17
-const NOTICE_FONT_PX = 16
+const M = 10 // R240: ลดขอบ 12→10 คืนพื้นที่ตัวอักษร (ผืน virtual แคบ 354px)
+const ROW = 26 // R240: 24→26 คู่ฟอนต์หลัก 16→18
+/** R240 (Owner live 2026-12-27): บันไดสเกลจากใหญ่สุดลงเล็กสุด — planner เลือกตัวแรกที่ลงดวงเดียวได้
+ *  (ORDER LIST เหลือชื่อ+จำนวน · แถวราคาแยกบรรทัดแล้ว) 18px = เป้าหมายหลัก · 16 = เดิม (ถอยเมื่อยาวจริง) */
+const POS_PLAN_CANDIDATES = [
+  { fontPx: 18, rowPx: 22, noticeFontPx: 17 },
+  { fontPx: 16, rowPx: 20, noticeFontPx: 16 },
+] as const
+const OL_ROW_PX = POS_PLAN_CANDIDATES[0].rowPx
+const OL_FONT_PX = POS_PLAN_CANDIDATES[0].fontPx
+const NOTICE_FONT_PX = POS_PLAN_CANDIDATES[0].noticeFontPx
 const COL_X = M + 120
 const CONT_X = M + 24
 const FIRST_W = VW - M - COL_X
 const CONT_W = VW - M - CONT_X
 const QR_MIN = 55
+/** R240: QR เพดานเล็กลงเหลือสแกนได้พอ (เดิมสูงสุด 92px) */
+const QR_MAX = 62
 
 const CIRCLE_ON = '●'
 const CIRCLE_OFF = '○'
@@ -58,17 +66,18 @@ export interface PosStickerPlanOpts {
   measurer?: TextMeasurer
 }
 
-function posCapacities(noticeRows: number, bottomMode: 'qr' | 'thanks' | 'bare'): { single: number; first: number; continuation: number; middle: number } {
+function posCapacities(noticeRows: number, bottomMode: 'qr' | 'thanks' | 'bare', rowPx: number = OL_ROW_PX): { single: number; first: number; continuation: number; middle: number } {
   const reserve = Math.round(VH * 0.05)
   const maxPaidY = bottomMode === 'qr' ? VH - reserve - 4 - QR_MIN - 14 : bottomMode === 'thanks' ? VH - 64 : VH - 18
   const firstOlY = M + 84 + ROW * 5
-  const contOlY = M + 24 + OL_ROW_PX
+  const contOlY = M + 24 + rowPx
   const noticeSpan = ROW * Math.max(1, noticeRows)
-  const bottomSpan = ROW * 4
-  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / OL_ROW_PX))
-  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / OL_ROW_PX))
-  const first = Math.max(1, Math.floor((VH - 22 - firstOlY) / OL_ROW_PX))
-  const middle = Math.max(1, Math.floor((VH - 22 - contOlY) / OL_ROW_PX))
+  // R240: บล็อกราคาแยกบรรทัด (FEE→TOTAL→PAID) = ROW×5 แบบเทมเพลต 1
+  const bottomSpan = ROW * 5
+  const single = Math.max(0, Math.floor((maxPaidY - (firstOlY + noticeSpan + bottomSpan)) / rowPx))
+  const continuation = Math.max(0, Math.floor((maxPaidY - (contOlY + noticeSpan + bottomSpan)) / rowPx))
+  const first = Math.max(1, Math.floor((VH - 22 - firstOlY) / rowPx))
+  const middle = Math.max(1, Math.floor((VH - 22 - contOlY) / rowPx))
   return { single, first, continuation, middle }
 }
 
@@ -77,15 +86,22 @@ export function planPosStickerLayout(o: PrintOrderData, opts: PosStickerPlanOpts
   const at = opts.at ?? Date.now()
   const f = stickerFormFields(o, at)
   const measurer = opts.measurer ?? defaultTextMeasurer
-  const rows = packStickerLinesPx(f.orderListSegs, measurer, OL_FONT_PX, FIRST_W, CONT_W)
-  const noticeFull = wrapMeasuredText(f.notice, measurer, NOTICE_FONT_PX, FIRST_W, 2)
-  const notice1 = wrapMeasuredText(f.notice, measurer, NOTICE_FONT_PX, FIRST_W, 1)
-  const optsFor = (nr: number) => (nr >= noticeFull.length ? noticeFull : notice1)
-  const finish = (pageLines: string[][], noticeRows: number, bottomMode: PosStickerPlan['bottomMode']): PosStickerPlan => ({
-    fontPx: OL_FONT_PX,
-    rowPx: OL_ROW_PX,
+  const noticeFor = (cand: (typeof POS_PLAN_CANDIDATES)[number]) => ({
+    full: wrapMeasuredText(f.notice, measurer, cand.noticeFontPx, FIRST_W, 2),
+    one: wrapMeasuredText(f.notice, measurer, cand.noticeFontPx, FIRST_W, 1),
+  })
+  const finishWith = (
+    cand: (typeof POS_PLAN_CANDIDATES)[number],
+    rows: string[],
+    pageLines: string[][],
+    noticeLines: string[],
+    noticeRows: number,
+    bottomMode: PosStickerPlan['bottomMode'],
+  ): PosStickerPlan => ({
+    fontPx: cand.fontPx,
+    rowPx: cand.rowPx,
     rows,
-    noticeLines: optsFor(noticeRows),
+    noticeLines,
     noticeRows,
     pages: pageLines.length,
     pageLines,
@@ -95,14 +111,28 @@ export function planPosStickerLayout(o: PrintOrderData, opts: PosStickerPlanOpts
     padMinRows: pageLines.length === 1,
   })
   const modes: PosStickerPlan['bottomMode'][] = ['qr', 'thanks', 'bare']
-  for (const mode of modes) {
-    for (const nr of [...new Set([noticeFull.length, 1])]) {
-      if (rows.length <= posCapacities(nr, mode).single) return finish([rows], nr, mode)
+  // R240: ไล่บันไดสเกลใหญ่→เล็ก — ตัวแรกที่ลงดวงเดียวได้คือคำตอบ (ใหญ่สุดเท่าที่ลงได้)
+  for (const cand of POS_PLAN_CANDIDATES) {
+    const rowsForCand = packStickerLinesPx(f.orderListSegs, measurer, cand.fontPx, FIRST_W, CONT_W)
+    const nf = noticeFor(cand)
+    const linesFor = (nr: number) => (nr >= nf.full.length ? nf.full : nf.one)
+    for (const mode of modes) {
+      for (const nr of [...new Set([nf.full.length, 1])]) {
+        if (rowsForCand.length <= posCapacities(nr, mode, cand.rowPx).single) {
+          return finishWith(cand, rowsForCand, [rowsForCand], linesFor(nr), nr, mode)
+        }
+      }
     }
   }
-  const capsQr = posCapacities(1, 'qr')
-  const capsThanks = posCapacities(1, 'thanks')
-  const capsBare = posCapacities(1, 'bare')
+  // ไม่ลงดวงเดียวที่สเกลใดเลย = แบ่งดวงที่สเกลใหญ่สุด (18px) ตามระบบเดิม
+  const cand = POS_PLAN_CANDIDATES[0]
+  const rows = packStickerLinesPx(f.orderListSegs, measurer, cand.fontPx, FIRST_W, CONT_W)
+  const nf0 = noticeFor(cand)
+  const finish = (pageLines: string[][], noticeRows: number, bottomMode: PosStickerPlan['bottomMode']): PosStickerPlan =>
+    finishWith(cand, rows, pageLines, noticeRows >= nf0.full.length ? nf0.full : nf0.one, noticeRows, bottomMode)
+  const capsQr = posCapacities(1, 'qr', cand.rowPx)
+  const capsThanks = posCapacities(1, 'thanks', cand.rowPx)
+  const capsBare = posCapacities(1, 'bare', cand.rowPx)
   const pageLines: string[][] = []
   let idx = 0
   let lastMode: PosStickerPlan['bottomMode'] = 'qr'
@@ -134,38 +164,43 @@ function buildPosPageOps(
   f: ReturnType<typeof stickerFormFields>,
   olLines: string[],
   opts: { continuationHeader: boolean; withBottom: boolean; padMinRows: boolean },
-  layout: { noticeLines: string[]; hasQr: boolean; hasThankYou: boolean },
+  layout: { noticeLines: string[]; hasQr: boolean; hasThankYou: boolean; fontPx?: number; rowPx?: number; noticeFontPx?: number },
 ): VOp[] {
   const ops: VOp[] = []
   const cx = VW / 2
   const mark = (on: boolean) => (on ? CIRCLE_ON : CIRCLE_OFF)
   const colonX = COL_X - 8
+  // R240: ฟอนต์/ช่องไฟตามสเกลที่ planner เลือก (18 หลัก · 16 ถอย) — ค่าเริ่มต้น = สเกลหลัก
+  const olFont = layout.fontPx ?? OL_FONT_PX
+  const olRowH = layout.rowPx ?? OL_ROW_PX
+  const noticeFont = layout.noticeFontPx ?? NOTICE_FONT_PX
+  const body = 18 // R240: ค่าหลักทุกช่อง 16→18 (Date/ORDER ID/NOTICE/Attn/Add/ราคา)
   let y: number
   if (opts.continuationHeader) {
     y = M + 20
-    ops.push({ kind: 'text', x: M, y, text: `ORDER LIST ต่อ · ${f.orderId.slice(-3)}`, size: 15, weight: 700 })
-    y += OL_ROW_PX
+    ops.push({ kind: 'text', x: M, y, text: `ORDER LIST ต่อ · ${f.orderId.slice(-3)}`, size: 16, weight: 700 })
+    y += olRowH
   } else {
-    ops.push({ kind: 'text', x: cx, y: M + 22, text: 'BITE ME BABY', size: 26, weight: 800, align: 'center', noStroke: true })
-    ops.push({ kind: 'text', x: cx, y: M + 42, text: '" More Than Dellicious "', size: 12, align: 'center', family: 'Georgia', italic: true })
+    ops.push({ kind: 'text', x: cx, y: M + 22, text: 'BITE ME BABY', size: 29, weight: 800, align: 'center', noStroke: true })
+    ops.push({ kind: 'text', x: cx, y: M + 42, text: '" More Than Dellicious "', size: 13, align: 'center', family: 'Georgia', italic: true })
     ops.push({ kind: 'line', x1: M, y1: M + 48, x2: VW - M, y2: M + 48, w: 2 })
     y = M + 62
-    ops.push({ kind: 'text', x: M, y, text: 'Date :', size: 16, weight: 700 })
-    ops.push({ kind: 'text', x: M + 62, y, text: f.date, size: 16 })
-    ops.push({ kind: 'text', x: M + 178, y, text: 'TIME :', size: 16, weight: 700 })
-    ops.push({ kind: 'text', x: M + 238, y, text: f.time, size: 16 })
+    ops.push({ kind: 'text', x: M, y, text: 'Date :', size: body, weight: 700 })
+    ops.push({ kind: 'text', x: M + 66, y, text: f.date, size: body })
+    ops.push({ kind: 'text', x: M + 186, y, text: 'TIME :', size: body, weight: 700 })
+    ops.push({ kind: 'text', x: M + 250, y, text: f.time, size: body })
     y += ROW
-    ops.push({ kind: 'text', x: cx, y, text: `${mark(f.modePreOrder)} Pre-Order   ${mark(f.modeSameDay)} Same Day`, size: 17, align: 'center' })
+    ops.push({ kind: 'text', x: cx, y, text: `${mark(f.modePreOrder)} Pre-Order   ${mark(f.modeSameDay)} Same Day`, size: 19, align: 'center' })
     y += ROW
     const svcTxt = STICKER_SERVICE_KEYS.map((k) => `${mark(f.service === k)} ${STICKER_SERVICE_LABELS[k]}`).join('   ')
-    ops.push({ kind: 'text', x: cx, y, text: svcTxt, size: 17, align: 'center' })
+    ops.push({ kind: 'text', x: cx, y, text: svcTxt, size: 19, align: 'center' })
     y += ROW
     const shiftTxt = STICKER_SHIFT_KEYS.map((k) => `${mark(f.shift === k)} ${STICKER_SHIFT_LABELS[k]}`).join('   ')
-    ops.push({ kind: 'text', x: cx, y, text: shiftTxt, size: 17, align: 'center' })
+    ops.push({ kind: 'text', x: cx, y, text: shiftTxt, size: 19, align: 'center' })
     y += ROW
-    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: 16, weight: 700 })
-    ops.push({ kind: 'text', x: colonX, y, text: ':', size: 16, weight: 700 })
-    ops.push({ kind: 'text', x: COL_X, y, text: f.orderId, size: 16 })
+    ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: body, weight: 700 })
+    ops.push({ kind: 'text', x: colonX, y, text: ':', size: body, weight: 700 })
+    ops.push({ kind: 'text', x: COL_X, y, text: f.orderId, size: body })
     y += ROW
   }
   const minRows = opts.padMinRows ? 4 : 1
@@ -173,45 +208,48 @@ function buildPosPageOps(
   for (let i = 0; i < olCount; i++) {
     const ln = olLines[i] ?? ''
     if (i === 0 && !opts.continuationHeader) {
-      ops.push({ kind: 'text', x: M, y, text: 'ORDER LIST', size: 16, weight: 700 })
-      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 16, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: 'ORDER LIST', size: body, weight: 700 })
+      ops.push({ kind: 'text', x: colonX, y, text: ':', size: body, weight: 700 })
     } else if (ln) {
-      ops.push({ kind: 'text', x: M, y, text: ':', size: 16, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: ':', size: body, weight: 700 })
     }
     const valX = i === 0 && !opts.continuationHeader ? COL_X : CONT_X
-    if (ln) ops.push({ kind: 'text', x: valX, y, text: ln, size: OL_FONT_PX })
-    y += OL_ROW_PX
+    if (ln) ops.push({ kind: 'text', x: valX, y, text: ln, size: olFont })
+    y += olRowH
   }
   if (!opts.withBottom) {
-    ops.push({ kind: 'text', x: cx, y, text: '(มีต่อดวงหน้า)', size: 14, align: 'center' })
+    ops.push({ kind: 'text', x: cx, y, text: '(มีต่อดวงหน้า)', size: 15, align: 'center' })
     return [{ kind: 'rect', x: 0, y: 0, w: VW, h: VH, fill: '#ffffff' }, ...ops] as VOp[]
   }
   const noticeToDraw = layout.noticeLines
   const noticeRowCount = Math.max(1, noticeToDraw.length)
   for (let i = 0; i < noticeRowCount; i++) {
     if (i === 0) {
-      ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: 16, weight: 700 })
-      ops.push({ kind: 'text', x: colonX, y, text: ':', size: 16, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: 'NOTICE', size: body, weight: 700 })
+      ops.push({ kind: 'text', x: colonX, y, text: ':', size: body, weight: 700 })
     } else {
-      ops.push({ kind: 'text', x: M, y, text: ':', size: 16, weight: 700 })
+      ops.push({ kind: 'text', x: M, y, text: ':', size: body, weight: 700 })
     }
-    ops.push({ kind: 'text', x: COL_X, y, text: noticeToDraw[i] ?? '-', size: NOTICE_FONT_PX })
+    ops.push({ kind: 'text', x: COL_X, y, text: noticeToDraw[i] ?? '-', size: noticeFont })
     y += ROW
   }
   ops.push({ kind: 'line', x1: M, y1: y - 18, x2: VW - M, y2: y - 18, w: 2 })
-  ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY / CUSTOMER ]', size: 16, weight: 700, noStroke: true })
+  ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY / CUSTOMER ]', size: 18, weight: 700, noStroke: true })
   y += ROW
-  ops.push({ kind: 'text', x: M, y, text: 'Attn :', size: 16, weight: 700 })
-  ops.push({ kind: 'text', x: M + 70, y, text: f.attn, size: 16 })
+  ops.push({ kind: 'text', x: M, y, text: 'Attn :', size: body, weight: 700 })
+  ops.push({ kind: 'text', x: M + 70, y, text: f.attn, size: body })
   y += ROW
-  ops.push({ kind: 'text', x: M, y, text: 'Add :', size: 16, weight: 700 })
-  ops.push({ kind: 'text', x: M + 60, y, text: f.add, size: 16 })
+  ops.push({ kind: 'text', x: M, y, text: 'Add :', size: body, weight: 700 })
+  ops.push({ kind: 'text', x: M + 60, y, text: f.add, size: body })
   y += ROW
   ops.push({ kind: 'line', x1: M, y1: y - 18, x2: VW - M, y2: y - 18, w: 2 })
-  // R229: DELIVERY FEE ข้าง TOTAL NET บรรทัดเดียว (ช่องไฟเท่าเทมเพลต 1)
-  ops.push({ kind: 'text', x: M, y, text: '[ TOTAL NET ] :', size: 16, weight: 700 })
-  ops.push({ kind: 'text', x: M + 150, y, text: `${f.totalNet} THB`, size: 16 })
-  ops.push({ kind: 'text', x: VW - M, y, text: `[ DELIVERY FEE ] : ${f.deliveryFee}`, size: 16, weight: 700, align: 'right' })
+  // R240: แยกบรรทัดตามลำดับที่สั่ง — [ DELIVERY FEE ] ขึ้นก่อน → [ TOTAL NET ] → [PAID]
+  //   (เดิม FEE ชิดขวาบรรทัดเดียวกับ TOTAL = ทับ/ชนกันตามภาพจริง)
+  ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY FEE ] :', size: body, weight: 700 })
+  ops.push({ kind: 'text', x: M + 180, y, text: f.deliveryFee, size: body, weight: 700 })
+  y += ROW
+  ops.push({ kind: 'text', x: M, y, text: '[ TOTAL NET ] :', size: body, weight: 700 })
+  ops.push({ kind: 'text', x: M + 150, y, text: `${f.totalNet} THB`, size: body })
   y += ROW
   const paidTxt = `[PAID] : ${STICKER_PAID_OPTIONS.map((p) => `${mark(f.paid === p.key)} ${p.label}`).join('   ')}`
   ops.push({ kind: 'text', x: M, y, text: paidTxt, size: 16, weight: 700 })
@@ -220,7 +258,8 @@ function buildPosPageOps(
     ops.push({ kind: 'text', x: cx, y: contentBottom + 18, text: 'Thank You for love ♥', size: 18, weight: 800, align: 'center', noStroke: true })
   } else if (layout.hasQr) {
     const reserve = Math.round(VH * 0.05)
-    let qrSize = Math.min(92, Math.max(64, Math.round(VH - reserve - contentBottom - 6)))
+    // R240: QR เพดาน 92→62px (สแกนได้พอ) — clamp ให้สอดคล้องกัน (เดิม min 64 > max 62 = ค้าง 64 เสมอ)
+    let qrSize = Math.min(QR_MAX, Math.max(QR_MIN, Math.round(VH - reserve - contentBottom - 6)))
     let qrY = VH - reserve - qrSize
     if (qrY < contentBottom + 4) {
       const fit = Math.round(VH - reserve - (contentBottom + 4))
@@ -285,7 +324,8 @@ export function posStickerVerticalPages(o: PrintOrderData, at: Date | number = D
   return plan.pageLines.map((lines, i) => buildPosPageOps(
     f, lines,
     { continuationHeader: i > 0, withBottom: i === plan.pageLines.length - 1, padMinRows: plan.padMinRows },
-    { noticeLines: plan.noticeLines, hasQr: plan.hasQr, hasThankYou: plan.hasThankYou },
+    // R240: ส่งสเกลที่ planner เลือกให้ตัววาดใช้จริง (เดิมวาดตายตัว 17px ไม่ตรงแผน)
+    { noticeLines: plan.noticeLines, hasQr: plan.hasQr, hasThankYou: plan.hasThankYou, fontPx: plan.fontPx, rowPx: plan.rowPx, noticeFontPx: plan.fontPx === 18 ? 17 : 16 },
   ) as StickerOp[])
 }
 
@@ -457,10 +497,12 @@ export async function buildPosStickerHtml(o: PrintOrderData, at: Date | number =
     const bottom = plan.bottomMode === 'qr'
       ? `<div class="qrwrap">${qrBlock}<div class="qrtext"><div class="scan">SCAN FOR MORE</div><div class="ty">Thank You for love !</div></div></div>`
       : plan.bottomMode === 'thanks' ? `<div class="scan" style="text-align:center">Thank You for love ♥</div>` : ''
+    // R240: แยกแถวราคา — DELIVERY FEE ขึ้นก่อน → TOTAL NET → PAID (เดิมบรรทัดเดียวกันทับกัน)
     return `${head}${ol}${notice}<hr class="rule"><div class="sec">[ DELIVERY / CUSTOMER ]</div>` +
       `<div class="f nat"><b>Attn :</b><span>${esc(f.attn)}</span></div>` +
       `<div class="f nat"><b>Add :</b><span>${esc(f.add)}</span></div><hr class="rule">` +
-      `<div class="f totrow"><b>[ TOTAL NET ] :</b><span>${esc(f.totalNet)} THB</span><span class="fee">[ DELIVERY FEE ] : ${esc(f.deliveryFee)}</span></div>` +
+      `<div class="f totrow"><b>[ DELIVERY FEE ] :</b><span class="fee">${esc(f.deliveryFee)}</span></div>` +
+      `<div class="f totrow"><b>[ TOTAL NET ] :</b><span>${esc(f.totalNet)} THB</span></div>` +
       `<div class="paid">${esc(paidTxt)}</div>${bottom}`
   }
   const sheets = plan.pageLines.map((lines, i) => `<div class="sheet"><div class="box">${pageFor(lines, i)}</div></div>`).join('<div style="page-break-after: always"></div>')
@@ -481,13 +523,13 @@ export async function buildPosStickerHtml(o: PrintOrderData, at: Date | number =
   .f.col.cont b { flex: 0 0 auto; }
   .f > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
   .f.nat b { flex: 0 0 auto; margin-right: 2px; }
-  .f.totrow { justify-content: space-between; }
-  .f.totrow .fee { flex: 0 0 auto; font-weight: 700; }
+  .f.totrow { justify-content: flex-start; }
+  .f.totrow .fee { flex: 0 0 auto; font-weight: 700; margin-left: 6px; }
   .sec { font-size: 6.4px; font-weight: 700; margin: .3px 0; }
   .paid { margin: .3px 0; font-size: 6px; font-weight: 700; white-space: nowrap; }
   .qrwrap { display: flex; gap: 1mm; align-items: center; margin-top: .4px; }
-  .qrwrap img { width: 9mm; height: 9mm; display: block; }
-  .qrwrap .ph { width: 9mm; height: 9mm; border: 1px dashed #000; display: flex; align-items: center; justify-content: center; font-size: 4px; word-break: break-all; }
+  .qrwrap img { width: 6mm; height: 6mm; display: block; }
+  .qrwrap .ph { width: 6mm; height: 6mm; border: 1px dashed #000; display: flex; align-items: center; justify-content: center; font-size: 4px; word-break: break-all; }
   .qrtext { flex: 1; text-align: center; }
   .scan { font-weight: 800; font-size: 6.6px; white-space: nowrap; }
   .ty { font-family: Georgia, serif; font-style: italic; font-size: 5.6px; margin-top: 1px; }

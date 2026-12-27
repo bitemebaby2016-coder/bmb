@@ -107,7 +107,7 @@ describe('R151-3 · ครัวอ่านแอดออนได้จริ
   })
 })
 
-describe('R151-4 · ORDER LIST พิมพ์รายละเอียด add-on/upsell ภายใน 4 บรรทัด', () => {
+describe('R151-4 · ORDER LIST พิมพ์ชื่อ+จำนวนเท่านั้น (R240 supersede — รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์)', () => {
   const base = {
     order_number: 'BMB-1',
     total_amount: 100,
@@ -125,11 +125,13 @@ describe('R151-4 · ORDER LIST พิมพ์รายละเอียด add
     ],
   }
 
-  it('มีเนื้อหา add-on ในบรรทัด ORDER LIST และไม่เกิน 4 บรรทัด', () => {
+  it('R240: เหลือชื่อไอเท็ม xจำนวน (ไม่มีรายละเอียดแอดออน) และไม่เกิน 4 บรรทัด', () => {
     const f = stickerFormFields(base as any, new Date('2026-11-30T01:00:00+07:00'))
     expect(f.orderListLines.length).toBeLessThanOrEqual(4)
-    expect(f.orderListLines.join(' ')).toContain('ชีสเพิ่ม')
-    expect(f.orderListLines.join(' ')).toContain('ไข่ดาว')
+    expect(f.orderListLines.join(' ')).toContain('ข้าวผัด x1')
+    expect(f.orderListLines.join(' ')).toContain('ไข่ดาว x1')
+    // รายละเอียดแอดออนยังอยู่ใน order_items/customizations (kitchenItemLines อ่านได้ — R151-3) แค่ไม่พิมพ์ลงสติกเกอร์
+    expect(f.orderListLines.join(' ')).not.toContain('ชีสเพิ่ม')
   })
 
   it('addonSummaryForPrint คืนข้อความว่างเมื่อไม่มี addOns', () => {

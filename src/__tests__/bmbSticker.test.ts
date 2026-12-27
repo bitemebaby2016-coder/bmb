@@ -80,9 +80,9 @@ describe('สติกเกอร์ BMB 40×60 — แบบฟอร์มต
 
   it('R59+R66: แถว ทานที่ร้าน/ส่งที่บ้าน/รับที่ร้าน = เท่าหัวข้อ Pre-Order/Same Day · ใหญ่สุดตามวัด + [PAID] + ช่องไฟเท่ากัน', async () => {
     const html = await buildBmbStickerHtml(baseOrder)
-    // ทั้งสองแถว = 9px (เท่ากัน · ใหญ่สุดที่พอดี 145px — หลักฐาน e2e/r59_sticker_fit.json: svc@9=142.98 · @10 ล้น)
-    expect(html).toContain('.opts.mode { font-size: 9px; }')
-    expect(html).toContain('.opts.svc { font-size: 9px; }')
+    // R240: ทั้งสองแถว = 9.9px (เท่ากัน · ขยายตามสเกล 22px — เดิม 9px @20px)
+    expect(html).toContain('.opts.mode { font-size: 9.9px; }')
+    expect(html).toContain('.opts.svc { font-size: 9.9px; }')
     // แถว [PAID] = 7px (ใหญ่สุดที่พอดี: @7=140.75 ✓ · @7.8=154.8 ล้น) — วงกลม ○/● ใหญ่ขึ้นตามแถว
     expect(html).toContain('.paid { display: flex; margin: .4px 0; font-size: 7px;')
     // R66: ช่องไฟระหว่างบรรทัดเท่ากัน — margin .4px ทุกแถว (.dtrow/.opts/.f/.sec/.paid)

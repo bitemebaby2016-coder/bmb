@@ -78,31 +78,30 @@ function pageTexts(page: StickerOp[]): string[] {
 }
 
 describe('R189-1 · แถวต่อติด ":" (ใช้ความกว้างเต็มใบ)', () => {
-  it('312: ค่าแถวต่อเริ่ม x=52 (M+36) — แถวแรกยังอยู่หลังป้ายที่ x=186 (R194: ฟอนต์ 20px)', () => {
+  it('312: ค่าแถวต่อเริ่ม x=52 (M+36) — แถวแรกยังอยู่หลังป้ายที่ x=186 (R240: ฟอนต์ 22px)', () => {
     const pages = stickerDrawPages(order312, 0, STICKER_PX_H, new Date('2026-12-10T13:30:00+07:00'))
-    // R195: 312 ที่ 20px = 7 บรรทัด จบใบเดียวแบบตัด QR เหลือ Thank You (ไม่แบ่งดวง ไม่ลดขนาด)
     expect(pages.length).toBe(1)
     const vals = pages[0].filter(
-      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.size === 20,
+      (o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.size === 22,
     )
     const olVals = vals.filter((o) => o.x === 16 + 170 || o.x === 16 + 36)
     expect(olVals.some((o) => o.x === 16 + 36)).toBe(true) // แถวต่อติด ':'
     expect(olVals.some((o) => o.x === 16 + 170)).toBe(true) // แถวแรกหลังป้าย
   })
 
-  it('312: 20px จบใบเดียวมี QR (R196 ช่องไฟ 24 โควตา QR = 7 พอดี)', () => {
+  it('312: 22px จบใบเดียวมี QR (R240: OL สั้นลงเพราะเหลือชื่อ+จำนวน)', () => {
     const pages = stickerDrawPages(order312)
     expect(pages.length).toBe(1)
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     expect(pageTexts(pages[0])).toContain('SCAN FOR MORE')
     expect(pageTexts(pages[0])).not.toContain('Thank You for love ♥')
     const f = stickerFormFields(order312)
-    expect(f.orderListLines.length).toBeLessThanOrEqual(6)
+    expect(f.orderListLines.length).toBeLessThanOrEqual(5)
   })
 })
 
-describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาวมากแบ่งดวงที่ 20px (QR ยังอยู่ทุกออเดอร์)', () => {
-  it('PNG ยาว (25 รายการ): 20px แบ่งดวง · QR ดวงท้าย · ไม่มี Thank You ♥ แบบบีบสุด', () => {
+describe('R189-2 · R240: ไม่ลดขนาด — ยาวมากแบ่งดวงที่ 22px (QR ยังอยู่ทุกออเดอร์)', () => {
+  it('PNG ยาว (25 รายการ): 22px แบ่งดวง · QR ดวงท้าย · ไม่มี Thank You ♥ แบบบีบสุด', () => {
     const pages = stickerDrawPages(squeezeOrder)
     expect(pages.length).toBeGreaterThanOrEqual(2)
     expect(pages[pages.length - 1].some((o) => o.kind === 'qr')).toBe(true)
@@ -115,11 +114,10 @@ describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาว�
           o.kind === 'text' && (o.x === 16 + 170 || o.x === 16 + 36) && o.text !== squeezeOrder.order_number,
       )).map((o) => o.size),
     )
-    expect(olSizes.has(20)).toBe(true)
+    expect(olSizes.has(22)).toBe(true)
   })
 
-  it('HTML ยาว (18 รายการ): ใบเดียว Thank You ไม่มี QR (R196 โควตา thanks พอดี)', async () => {
-    // HTML ฟอนต์ = 7.5px เท่า ORDER ID ของ HTML (สเกลเดียว) — 18 รายการ 9 บรรทัดจบใบเดียว Thank You
+  it('HTML ยาว (18 รายการ): ใบเดียวจบแบบ bare ไม่มี QR/Thank You (R240 วัดจริง)', async () => {
     const htmlSqueeze: PrintOrderData = {
       ...squeezeOrder,
       items: Array.from({ length: 18 }, (_, i) => ({
@@ -132,7 +130,7 @@ describe('R189-2 · R194: ไม่ลดขนาดแล้ว — ยาว�
     const html = await buildBmbStickerHtml(htmlSqueeze, new Date('2026-12-10T13:30:00+07:00'))
     expect((html.match(/class="sheet"/g) || []).length).toBe(1)
     expect(html).toContain('[PAID]')
-    expect(html).toContain('>Thank You for love ♥<')
+    expect(html).not.toContain('>Thank You for love ♥<')
     expect(html).not.toContain('>SCAN FOR MORE<')
     expect(html).not.toContain('class="qrwrap"')
     expect(html).not.toContain('f col squeeze')

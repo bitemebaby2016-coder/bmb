@@ -72,9 +72,10 @@ describe('R187-3 · stream เต็มบรรทัด (เลิกสั้
       expect(w).toBeLessThanOrEqual(i === 0 ? 270 : 404)
     }
     const joined = body.join('')
-    for (const w of ['ข้าวหอมมะลิสุก 150 ml', 'พริกเกลือจันท์', 'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน']) {
-      expect(joined).toContain(w)
-    }
+    // R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์ — เหลือชื่อไอเท็ม xจำนวน (stream ยังเต็มบรรทัดตามแพ็กเก่า)
+    expect(joined).toContain('ข้าวกุ้งกระเทียม x1')
+    expect(joined).toContain('ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน')
+    expect(joined).not.toContain('ข้าวหอมมะลิสุก 150 ml')
     expect(joined).not.toContain('…')
   })
 })
@@ -88,10 +89,10 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
     const joined = valueTexts(pages[0]).join('').replace(/ /g, '')
-    expect(joined).toContain('ข้าวหอมมะลิสุก150ml')
-    // ช่องว่างก่อนวงเล็บอาจถูกข้ามที่รอยตัดบรรทัด (stream) — เช็กสองท่อนแยกกัน
-    expect(joined).toContain('พริกเกลือจันท์')
-    expect(joined).toContain('(ต้นตำรับ)')
+    // R240: ไม่พิมพ์รายละเอียดแอดออนลงสติกเกอร์
+    expect(joined).not.toContain('ข้าวหอมมะลิสุก150ml')
+    expect(joined).not.toContain('พริกเกลือจันท์')
+    expect(joined).toContain('ข้าวกุ้งกระเทียมx1')
     expect(joined).toContain('ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวนx1')
   })
 
@@ -100,8 +101,8 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(pages.length).toBe(1)
   })
 
-  it('metadata สเกลเดียว (R196): 20px rowPx=24 มี QR เสมอ (ไม่ลดขนาด)', () => {
-    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 20, rowPx: 24, qr: true }])
+  it('metadata สเกลเดียว (R240 supersede R196): 22px rowPx=25 มี QR เสมอ (ไม่ลดขนาด)', () => {
+    expect(STICKER_PLAN_CANDIDATES).toEqual([{ scale: 1, fontPx: 22, rowPx: 25, qr: true }])
   })
 })
 
