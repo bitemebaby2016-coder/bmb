@@ -92,21 +92,21 @@ function pageTexts(page: StickerOp[]): string[] {
   return page.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text').map((o) => o.text)
 }
 
-describe('R194-1 · ฟอนต์ล็อก 22px เท่า ORDER ID (R240 supersede R194 — parity stub k=0.46)', () => {
-  it('312: 5 บรรทัด @22px ช่องไฟ 25 → ใบเดียวมี QR (วัดจริง R240)', () => {
+describe('R194-1 · ฟอนต์ล็อก 22px เท่า ORDER ID (R241 supersede R240 — parity stub k=0.46)', () => {
+  it('312: 6 บรรทัด @22px ช่องไฟ 25 → ใบเดียวมี QR (วัดจริง R241)', () => {
     const plan = planStickerLayout(order312, { measurer: stubMeasurer(0.46) })
     expect(plan.fontPx).toBe(22)
-    expect(plan.rows.length).toBe(5)
+    expect(plan.rows.length).toBe(6)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
     expect(plan.hasThankYou).toBe(false)
     expect(plan.bottomMode).toBe('qr')
   })
 
-  it('312 ด้วย default estimator: ผลเดียวกัน (22px · 5 บรรทัด · ใบเดียวมี QR)', () => {
+  it('312 ด้วย default estimator: ผลเดียวกัน (22px · 6 บรรทัด · ใบเดียวมี QR)', () => {
     const plan = planStickerLayout(order312)
     expect(plan.fontPx).toBe(22)
-    expect(plan.rows.length).toBe(5)
+    expect(plan.rows.length).toBe(6)
     expect(plan.pages).toBe(1)
     expect(plan.hasQr).toBe(true)
     expect(plan.hasThankYou).toBe(false)
@@ -149,13 +149,13 @@ describe('R194-2 · ฟอนต์คงที่ตามความกว้
     expect(plan.hasQr).toBe(true)
   })
 
-  it('stub กว้าง (k=0.62): ฟอนต์ยัง 22px จบใบเดียวมี QR (R240 วัดจริง — ไม่ต้องตัด QR)', () => {
+  it('stub กว้าง (k=0.62): ฟอนต์ยัง 22px จบใบเดียวแบบ Thank You ไม่มี QR (R241 วัดจริง)', () => {
     const plan = planStickerLayout(order312, { measurer: stubMeasurer(0.62) })
     expect(plan.fontPx).toBe(22)
     expect(plan.pages).toBe(1)
-    expect(plan.hasQr).toBe(true)
-    expect(plan.hasThankYou).toBe(false)
-    expect(plan.bottomMode).toBe('qr')
+    expect(plan.hasQr).toBe(false)
+    expect(plan.hasThankYou).toBe(true)
+    expect(plan.bottomMode).toBe('thanks')
   })
 
   it('default estimator: ช่องว่างแคบกว่าตัวอักษรไทย · วัดซ้ำได้ค่าเดิม', () => {
@@ -172,11 +172,12 @@ describe('R194-2 · ฟอนต์คงที่ตามความกว้
 })
 
 describe('R194-3 · NOTICE fit-or-shrink ที่ 22px (ยุบแถวเมื่อจำเป็น ไม่ลดตัว)', () => {
-  it('312 + NOTICE ยาว: 22px + NOTICE 2 แถวเต็ม จบใบเดียวมี QR (R240 วัดจริง)', () => {
+  it('312 + NOTICE ยาว: 22px + NOTICE ยุบ 1 แถว จบใบเดียวมี QR (R241 วัดจริง)', () => {
     const plan = planStickerLayout(order312LongNotice, { measurer: stubMeasurer(0.46) })
     expect(plan.fontPx).toBe(22)
-    expect(plan.noticeRows).toBe(2)
-    expect(plan.noticeLines).toHaveLength(2)
+    expect(plan.noticeRows).toBe(1)
+    expect(plan.noticeLines).toHaveLength(1)
+    expect(plan.noticeLines[0]).toContain('…')
     expect(plan.hasQr).toBe(true)
     expect(plan.hasThankYou).toBe(false)
     expect(plan.pages).toBe(1)
@@ -275,10 +276,10 @@ describe('R194-6 · diagnostic', () => {
 // (ชดเชยฟีด 70px / หน้าดวง 670px) ทำให้โควตาใบเดียวหดเหลือ QR 2/ThankYou 4/เปล่า 5 บรรทัด
 // และ 312 แบ่ง 2 ดวงเหมือนเดิมทั้งที่ R195 ควรจบใบเดียว — กันซ้ำด้วยเคสที่ค่าตั้งจริงด้านล่าง
 describe('R196 · ค่าตั้งเครื่องร้านจริง (offset 70 / หน้าดวง 670) — R240: 22px/25 + แถวราคาแยก', () => {
-  it('312 ที่ 70/670: จบใบเดียว (โหมดจบตามโควตาใหม่ — วัดจริง)', () => {
+  it('312 ที่ 70/670: แบ่ง 2 ดวง (OL ยาวขึ้นที่ 22px — R241 วัดจริง)', () => {
     const plan = planStickerLayout(order312, { offsetY: 70, faceH: 670 })
     expect(plan.fontPx).toBe(22)
-    expect(plan.pages).toBe(1)
+    expect(plan.pages).toBe(2)
   })
 
   it('312 ที่ 70/690: จบใบเดียว', () => {

@@ -81,17 +81,17 @@ describe('R188-1 · วัดความกว้างจริง (เต็�
     expect(STICKER_PLAN_CANDIDATES.map((c) => c.rowPx)).toEqual([25])
   })
 
-  it('312: ชื่อทุกเมนูครบ xจำนวน (R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์)', () => {
+  it('312: ชื่อทุกเมนู + รายละเอียดแอดออนครบ (R241: ตัดเฉพาะหัวข้อกลุ่ม)', () => {
     const f = stickerFormFields(order312)
     const joined = f.orderListLines.join('').replace(/ /g, '')
     for (const w of [
-      'ข้าวลาบอกไก่+ไข่ต้มx1',
+      'ข้าวลาบอกไก่+ไข่ต้มx1', 'ไข่ต้มยางมะตูม', 'พริกตำบาหลี',
       'อกไก่หั่นเต๋าทอดอินโด', 'ปลานิลนึ่งสมุนไพรผักรวม',
-      'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน',
+      'ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวน', 'ไข่ดองซีอิ๊ว',
     ]) {
       expect(joined).toContain(w.replace(/ /g, ''))
     }
-    for (const w of ['ไข่ต้มยางมะตูม', 'พริกตำบาหลี', 'ไข่ดองซีอิ๊ว']) expect(joined).not.toContain(w)
+    for (const h of ['Add-On/ท็อปปิ้ง', 'น้ำตาจันทร์/ขนาดทดลอง']) expect(joined).not.toContain(h)
     expect(joined).not.toMatch(EMOJI_RE)
   })
 })

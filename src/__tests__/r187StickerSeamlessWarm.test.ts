@@ -89,9 +89,10 @@ describe('R187-1 · ออเดอร์ 859 ลงดวงเดียวด�
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(true)
     expect(pageTexts(pages[0]).some((t) => t.includes('มีต่อดวงหน้า'))).toBe(false)
     const joined = valueTexts(pages[0]).join('').replace(/ /g, '')
-    // R240: ไม่พิมพ์รายละเอียดแอดออนลงสติกเกอร์
-    expect(joined).not.toContain('ข้าวหอมมะลิสุก150ml')
-    expect(joined).not.toContain('พริกเกลือจันท์')
+    // R241: รายละเอียดแอดออนพิมพ์เหมือนเดิม (ตัดเฉพาะหัวข้อกลุ่ม)
+    expect(joined).toContain('ข้าวหอมมะลิสุก150ml')
+    expect(joined).toContain('พริกเกลือจันท์')
+    expect(joined).not.toContain('Add-On/ท็อปปิ้ง')
     expect(joined).toContain('ข้าวกุ้งกระเทียมx1')
     expect(joined).toContain('ข้าวหมูสามชั้นผัดหม่าล่าสไตล์เสฉวนx1')
   })

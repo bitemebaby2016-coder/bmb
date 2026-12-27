@@ -70,7 +70,7 @@ function olOps(page: StickerOp[]): Extract<StickerOp, { kind: 'text' }>[] {
 }
 
 describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวงเดียว (ยุบ NOTICE ก่อนลดขนาดตัว)', () => {
-  it('312 + NOTICE ยาว: 22px จบใบเดียวมี QR + NOTICE 2 แถวเต็ม (R240 วัดจริง — ไม่ต้องยุบ)', () => {
+  it('312 + NOTICE ยาว: 22px จบใบเดียวมี QR + NOTICE ยุบ 1 แถว (R241 วัดจริง — OL ยาวขึ้น)', () => {
     const pages = stickerDrawPages(order312LongNotice, 0, STICKER_PX_H, new Date('2026-12-10T17:18:00+07:00'))
     expect(pages.length).toBe(1)
     const sizes = new Set(pages.flatMap((p) => olOps(p)).map((o) => o.size))
@@ -89,8 +89,9 @@ describe('R191 — ฟอนต์ใหญ่สุดที่ลงดวง�
       (o): o is Extract<StickerOp, { kind: 'text' }> =>
         o.kind === 'text' && o.x === 16 + 170 && o.y >= noticeLab!.y && o.y < secLab!.y,
     )
-    // R240 วัดจริง: 312+NOTICE ยาวลงดวงเดียวที่ NOTICE 2 แถว (OL สั้นลง + ช่องไฟ 25) — ไม่ต้องยุบเหลือ 1 แถว
-    expect(noticeVals.length).toBe(2)
+    // R241 วัดจริง: OL ยาวขึ้น (รายละเอียดแอดออนกลับมา) → planner ยุบ NOTICE เหลือ 1 แถวแต่ยังจบใบเดียวมี QR
+    expect(noticeVals.length).toBe(1)
+    expect(noticeVals[0].text).toContain('…')
   })
 
   it('HTML: 312 + NOTICE ยาว → ใบเดียวมี QR (R240)', async () => {

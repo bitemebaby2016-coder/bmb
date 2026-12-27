@@ -45,17 +45,15 @@ describe('R184-1 · ฝั่งลูกค้า: หัวข้อ cross-sel
   })
 })
 
-describe('R184-2 · สติกเกอร์ ORDER LIST: ชื่อ+จำนวนครบทุกไอเท็ม ไม่ตัดข้อความ (R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์ — supersede ส่วนแอดออนของ R184)', () => {
-  it('stickerFormFields: ชื่อไอเท็ม xจำนวนครบ · ไม่ตัด … (แอดออนยังอยู่ใน customizations — helper ยังทำงาน)', () => {
+describe('R184-2 · สติกเกอร์ ORDER LIST: รายละเอียดแอดออนครบทุกตัวเลือก ไม่ตัดข้อความ (R241: ตัดเฉพาะหัวข้อกลุ่ม)', () => {
+  it('stickerFormFields: ตัวเลือกแอดออนครบใน ORDER LIST · หัวข้อกลุ่มไม่พิมพ์ · ไม่ตัด …', () => {
     const f = stickerFormFields(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
     const joined = f.orderListLines.join('')
-    // R240: รายละเอียดแอดออนไม่พิมพ์ลงสติกเกอร์แล้ว — addonSummaryForPrint (helper เดิม) ยังคืนข้อความต้นทางได้ครบ
-    const addonText = (photoOrder.items[0].customizations?.addOns ?? []).map((a: { selections: string[] }) => a.selections.join('')).join('')
-    for (const w of ADDON_WORDS) expect(addonText).toContain(w)
-    for (const w of ADDON_WORDS) expect(joined).not.toContain(w)
+    for (const w of ADDON_WORDS) expect(joined).toContain(w)
+    for (const h of ['น้ำจิ้มฟรีในเมนู', 'Add-On / ท็อปปิ้ง', 'น้ำตาจันทร์']) expect(joined).not.toContain(h)
     expect(joined).toContain('ข้าวราด เนื้อผัดซอส x1')
     expect(joined).not.toContain('…')
-    expect(f.orderListLines.length).toBeGreaterThanOrEqual(1)
+    expect(f.orderListLines.length).toBeGreaterThanOrEqual(2)
     // R193: วัดความกว้างจริงแทนการนับคลัสเตอร์ — ทุกบรรทัดต้องไม่เกินความกว้างคอลัมน์ (แรก 270 · ต่อ 404 @19px)
     for (const [idx, ln] of f.orderListLines.entries()) {
       expect(defaultTextMeasurer(ln, 19), `บรรทัด ${idx + 1} ล้นคอลัมน์`).toBeLessThanOrEqual(idx === 0 ? 270 : 404)
@@ -114,7 +112,7 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ชื่อ+จำ�
     const joined = f.orderListLines.join('')
     expect(joined.replace(/ /g, '')).toContain('เมนูทดสอบที่15')
     expect(joined).not.toContain('…')
-    // R240 (วัดจริง): 15 รายการที่ 22px จบใบเดียวแบบ Thank You ไม่มี QR (โควตา thanks) · ห้ามล้น/ยืดหน้า
+    // R241 (วัดจริง): 15 รายการที่ 22px จบใบเดียวแบบ Thank You ไม่มี QR (แถวราคาแยก +bottomSpan) · ห้ามล้น/ยืดหน้า
     expect(stickerContentPageHeight(many)).toBe(STICKER_PX_H)
     const pages = stickerDrawPages(many)
     expect(pages.length).toBe(1)
@@ -122,17 +120,17 @@ describe('R184-2 · สติกเกอร์ ORDER LIST: ชื่อ+จำ�
       const rect = page.find((o): o is Extract<StickerOp, { kind: 'rect' }> => o.kind === 'rect')
       expect(rect?.h).toBe(STICKER_PX_H)
     }
-    // จบใบเดียวแบบ Thank You (โควตา QR ไม่พอที่ 22px+แถวราคาแยก) — ไม่มีเครื่องหมายต่อ
     expect(pages[0].some((o) => o.kind === 'qr')).toBe(false)
     expect(pages[0].some((o) => o.kind === 'text' && o.text === 'Thank You for love ♥')).toBe(true)
     expect(pages[0].some((o) => o.kind === 'text' && o.text.includes('มีต่อดวงหน้า'))).toBe(false)
   })
 
-  it('HTML (printService): ชื่อไอเท็มอยู่ในสติกเกอร์ ไม่มี … (R240: รายละเอียดแอดออนไม่พิมพ์)', async () => {
+  it('HTML (printService): รายละเอียดแอดออนอยู่ในสติกเกอร์ ไม่มี … (R241: ตัดเฉพาะหัวข้อกลุ่ม)', async () => {
     const html = await buildBmbStickerHtml(photoOrder, new Date('2026-12-09T17:36:00+07:00'))
     const spanText = [...html.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1]).join('')
     expect(spanText).toContain('ข้าวราด เนื้อผัดซอส x1')
-    for (const w of ADDON_WORDS) expect(spanText).not.toContain(w)
+    for (const w of ADDON_WORDS) expect(spanText).toContain(w)
+    for (const h of ['น้ำจิ้มฟรีในเมนู', 'Add-On / ท็อปปิ้ง', 'น้ำตาจันทร์']) expect(spanText).not.toContain(h)
     expect(spanText).not.toContain('…')
   })
 })

@@ -1,7 +1,7 @@
 // ============================================
 // Bite Me Baby — R240 tests (Owner live 2026-12-27 จากภาพสติกเกอร์จริง)
-// "ฟอนต์ใหญ่สุดในสติกเกอร์ดวงเดียว · ไม่พิมพ์รายละเอียดแอดออน/อัพเซล
-//  (พิมพ์แต่ชื่อไอเท็ม+จำนวน) · DELIVERY FEE ขึ้นก่อน TOTAL NET ก่อน PAID · QR เล็กสแกนได้พอ"
+// "ฟอนต์ใหญ่สุดในสติกเกอร์ดวงเดียว · DELIVERY FEE ขึ้นก่อน TOTAL NET ก่อน PAID · QR เล็กสแกนได้พอ"
+// R241 แก้ความ: รายละเอียดแอดออน/อัปเซล+โน้ตรายเมนูพิมพ์เหมือนเดิม แต่ตัดเฉพาะชื่อหัวข้อกลุ่มออก
 // ============================================
 import { describe, it, expect } from 'vitest'
 import { stickerFormFields, defaultTextMeasurer } from '@/lib/stickerForm'
@@ -30,14 +30,14 @@ const photoOrder = {
 } as unknown as PrintOrderData
 const AT = new Date('2026-12-27T15:10:00+07:00')
 
-describe('R240 · ORDER LIST เหลือชื่อไอเท็ม + จำนวนเท่านั้น', () => {
-  it('stickerFormFields: ไม่มีรายละเอียดแอดออน/โน้ตรายเมนู/วงเล็บ', () => {
+describe('R240/R241 · ORDER LIST = ชื่อ×จำนวน + รายละเอียดแอดออน (ตัดหัวข้อกลุ่มออก)', () => {
+  it('stickerFormFields: มีตัวเลือกแอดออน+โน้ตรายเมนู แต่ไม่มีชื่อหัวข้อกลุ่ม', () => {
     const joined = stickerFormFields(photoOrder).orderListSegs.join(' ')
     expect(joined).toContain('x1')
-    expect(joined).not.toContain('[ Add-On')
-    expect(joined).not.toContain('ไข่ลวกซีอิ๊ว')
-    expect(joined).not.toContain('เผ็ดน้อยส่งฟรี')
-    expect(joined).not.toContain('(')
+    expect(joined).toContain('ไข่ลวกซีอิ๊ว')
+    expect(joined).toContain('(เผ็ดน้อยส่งฟรี)')
+    expect(joined).not.toContain('Add-On')
+    expect(joined).not.toContain('ท็อปปิ้ง')
   })
   it('เทมเพลต 1: ลงดวงเดียวที่ 22px + มี QR', () => {
     const plan = planStickerLayout(photoOrder, { measurer: defaultTextMeasurer })

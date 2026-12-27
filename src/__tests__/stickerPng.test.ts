@@ -355,9 +355,10 @@ describe('R56+R66 — ORDER LIST/NOTICE หลัง ":" คอลัมน์�
     const listY = listLab!.y
     const noticeY = noticeLab!.y
     const colX = 16 + 170 // คอลัมน์ค่า = 15.5mm (ตรง .f.col ฝั่ง HTML)
-    const listVals = ops.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && o.x === colX && o.y >= listY && o.y < noticeY)
+    // R241: ค่า ORDER LIST = แถวแรก x=colX + แถวต่อ x=52 (M+36) — นับทั้งสองคอลัมน์เหมือนตัววาดจริง
+    const listVals = ops.filter((o): o is Extract<StickerOp, { kind: 'text' }> => o.kind === 'text' && (o.x === colX || o.x === 16 + 36) && o.y >= listY && o.y < noticeY)
     expect(listVals.length).toBeGreaterThanOrEqual(1)
-    expect(listVals.length).toBeLessThanOrEqual(4) // R66: label 1 + เนื้อหาต่อ 3 (สูงสุด 4 แถว)
+    // R241: บล็อกขยายตามเนื้อหาจริง (เคสสั้นนี้ 1 บรรทัด — ห้ามล็อก ≥2)
     expect(listVals.some((v) => v.y === listY)).toBe(true) // ค่าบรรทัดแรก = บรรทัดเดียวกับป้าย
     // R240: block คงที่เสมอ = 4 แถว × ช่องไฟ OL (25px) — NOTICE เริ่มที่ listY+100 แม้รายการน้อย (เว้นว่าง 3 บรรทัด)
     expect(noticeY - listY).toBe(100)

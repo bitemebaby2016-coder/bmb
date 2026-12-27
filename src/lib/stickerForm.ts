@@ -436,11 +436,14 @@ export function addonSummaryForPrint(customizations?: Record<string, any> | null
   for (const a of raw) {
     if (!a || typeof a !== 'object') continue
     const rec = a as Record<string, unknown>
-    const name = String(rec.addonName ?? rec.addonId ?? '').trim()
+    // R241 (Owner 2026-12-27 แก้ความ): "รายละเอียดแอดออน/อัพเซลพิมพ์เหมือนเดิม แต่ไม่ต้องพิมพ์หัวข้อ"
+    // เช่น ตัด "น้ำจิ้มฟรีในเมนู / เลือกได้" และ "น้ำตาจันทร์ / ขนาดทดลอง" ออก เหลือเฉพาะตัวเลือกข้างใน
+    // (น้ำจิ้มแจ่วรมควัน · พริกผัดเสฉวน (หมาล่า)) — ชื่อกลุ่ม (addonName/addonId) ไม่พิมพ์ลงสติกเกอร์เลย
+    // โน้ตต่อกลุ่ม (note) เป็นรายละเอียดของผู้สั่ง → เก็บต่อท้ายตัวเลือกของกลุ่มนั้นในวงเล็บเหมือนเดิม
     const sels = Array.isArray(rec.selections) ? rec.selections.map(String).map((s) => s.trim()).filter(Boolean) : []
     const note = typeof rec.note === 'string' ? rec.note.trim() : ''
-    const seg = [name, sels.join('/'), note ? `(${note})` : ''].filter(Boolean).join(' ')
-    if (seg) parts.push(seg)
+    for (const s of sels) parts.push(s)
+    if (note) parts.push(`(${note})`)
   }
   return parts.length ? ` [${parts.join(' · ')}]` : ''
 }
@@ -455,13 +458,11 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
   // R151: ORDER LIST = ชื่อ + จำนวน + แอดออน/อัพเซล (แอดมินตั้งเองใน products.addons) + special_request
   // R184 (Owner 2026-12-09): ทุกรายการ + ทุกแอดออน ห้ามตัด — เดิมจำกัด 8 รายการแรก + ตัด '…'
   // R186: ตัด emoji ทั้ง segment ก่อน pack (ชื่อเมนูในระบบมี emoji → กล่องดำบนกระดาษ)
-  // R240 (Owner live 2026-12-27 จากภาพจริง): "รายละเอียดของหัวข้อแอดออนหรืออัพเซลไม่ต้องพิมพ์
-  //   ให้พิมพ์แต่ตัวชื่อไอเท็มกับจำนวน" — ORDER LIST เหลือ ชื่อไอเท็ม xจำนวน เท่านั้น (1 ไอเท็ม = 1 segment)
-  //   รายละเอียดแอดออน/อัพเซล/special_request ยังอยู่ครบใน orders/order_items + หน้าศูนย์ออเดอร์
-  //   แค่ "ไม่พิมพ์ลงสติกเกอร์" — พื้นที่คืนให้ฟอนต์ใหญ่สุดในดวงเดียว (ดู stickerPng/stickerPos50x30)
-  //   addonSummaryForPrint คง export ไว้ (compat/เทสต์เดิม) แต่ stickerFormFields ไม่เรียกใช้แล้ว
+  // R241 (Owner 2026-12-27 แก้ความจาก R240): "ให้พิมพ์รายละเอียดแอดออน อัปเซล และโน้ตรายเมนู
+  //   เหมือนเดิม แค่ไม่ต้องพิมพ์หัวข้อ" — ORDER LIST = ชื่อไอเท็ม xจำนวน [ตัวเลือกแอดออน/อัปเซลแบบแบน
+  //   ตัดชื่อกลุ่มออกทั้งหมด] (special_request โน้ตรายเมนู) — หัวข้อกลุ่มยังอยู่ในระบบ/ศูนย์ออเดอร์ครบ
   const segs = (o.items ?? []).map(
-    (it) => stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}`),
+    (it) => stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`),
   )
   const name = (o.customer_name || '').trim()
   const phone = (o.customer_phone || '').trim()
