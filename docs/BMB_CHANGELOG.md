@@ -4,6 +4,18 @@
 
 ---
 
+## R235 — 2026-12-27 — แก้ตัวเลขแจ้งเตือนบนกระดิ่งค้างไม่หาย (กดอ่านแล้วบันทึกไม่ถึงเซิร์ฟเวอร์)
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **361 ไฟล์/3,984 ผ่าน** · tsc EXIT=0 · build EXIT=0) · CLIENT + MIGRATION 265 (**ยังไม่ apply — Owner apply เอง**) · LIVE_TEST_PENDING (WORK_QUEUE R235)
+- **ตามรายงาน Owner (ภาพ /admin/orders 27 ธ.ค. — กระดิ่งมี badge 7 ค้าง ทั้งที่ตัวกรอง "ค้างพิมพ์สติกเกอร์ = 0" และไม่มีงานค้างอะไรในหน้านี้):** “ทำไมแจ้งเตือนมีปัญหาวะ” — ตัวเลข 7 คือจำนวนแถวในตาราง `notifications` ที่ `is_read=false` (คนละระบบกับคิวพิมพ์สติกเกอร์) แต่กดอ่านแล้วมันไม่หาย
+- **ต้นเหตุที่พิสูจน์จากโค้ด+RLS (3 ชั้นซ้อน):** ① ตาราง `notifications` มี RLS แค่อ่านของตัวเอง (`notifications_own_read` — m021) ส่วน UPDATE ผ่านได้เฉพาะ `notifications_admin` ซึ่งผูก `is_admin()` = `admin|owner` เท่านั้น (m146) → ลูกค้า/ไรเดอร์/บทบาทเฉพาะทาง (kitchen/pos/support/…) กดอ่าน = PostgREST กรองเงียบ **0 แถวโดยไม่คืน error** ② client เดิม (`notificationService`) เช็กแค่ `error` จึงตีว่า "สำเร็จ" (false PASS) → badge หายชั่วคราวในเครื่อง แล้วรอบโพลล์ 20 วิ (`NotificationDropdown`) ดึง `is_read=false` จากเซิร์ฟเวอร์กลับมา ตัวเลขเด้งคืน 7 เหมือนเดิมทุกครั้ง ③ แถวเฉพาะเครื่องจาก `triggerEvent`/`addNotification` สร้าง id ขึ้นต้น `notif-` ชนกับแถวจริงจาก trigger m161 และถูกนับปนใน badge เดียวกัน + หน้าแจ้งเตือนกลาง (`/notifications`) กดรายการแล้วเด้งหน้าอย่างเดียว **ไม่เคยบันทึกอ่าน** เลย
+- **แก้ที่ปลายทางเดียว (migration 265):** RPC `mark_notifications_read(p_ids)` — SECURITY DEFINER + `SET search_path` · ไม่ล็อกอิน = `ERR_NOT_AUTHENTICATED` · แก้ได้เฉพาะแถวของตัวเอง (`user_id=uid` หรือ `customer_id` = แถว customers ของ uid) หรือแถวงานภายใน (`customer_id/user_id` เป็น NULL — แถวแจ้งทีมจาก send_order_message) สำหรับทีมงาน 11 บทบาท admin-capable · `is_admin()` (admin\|owner) แก้ได้ทุกแถวตาม policy เดิม · คืน `{ ok, updated }` = จำนวนแถวที่แก้จริง (`GET DIAGNOSTICS ROW_COUNT`) แก้เฉพาะ `is_read=false` (idempotent) · cap ids 200 · REVOKE anon/PUBLIC + GRANT authenticated · ไม่แตะ RLS/policy เดิม ไม่แก้ trigger สร้างแถวใด ๆ
+- **แก้ client ให้เลิกเชื่อ false PASS:** `notificationService` ใช้ RPC 265 ทั้งรายใบและทั้งหมด — สำเร็จต้องมี `updated` เป็นตัวเลขจริง (error/updated หาย = false) · แถวเฉพาะเครื่องแท็กชัด `__local:` (store ติดให้ `triggerEvent`+`addNotification` — แถวจริง `notif-*` จาก m161 ไม่ถูกเหมารวม) เคลียร์ในเครื่องโดยไม่ยิงเซิร์ฟเวอร์ · `markAllAsReadServer` เคลียร์ badge (รวมแถวเฉพาะเครื่อง) เฉพาะเมื่อ RPC สำเร็จจริงเท่านั้น · หน้า `/notifications` บันทึกอ่านจริงผ่าน RPC เดียวกันทั้งกดรายใบและปุ่มใหม่ “อ่านทั้งหมดแล้ว ✓” (`notif-center-mark-all`) พร้อมซิงก์ badge กระดิ่งผ่าน store
+- **เทส:** ใหม่ `r235NotificationMarkRead.test.ts` **19 เคส** (service ผ่าน RPC/เช็ก updated/แถว __local ไม่ยิงเซิร์ฟเวอร์ · migration 265 สิทธิ์ 3 ชั้น+updated จริง+cap+GRANT · store แยกแถวเครื่อง/badge · หน้าแจ้งเตือนกลางบันทึกจริง) · อัปเดตสัญญาเดิม `notificationReconciliation` (mock คืน `{ok,updated}` ตามสัญญา R235 — ไม่ลดความเข้ม) — targeted รอบแรกผ่าน 3 ไฟล์/48 เคส
+- **ไฟล์:** `supabase/migrations/265_notification_mark_read_r235.sql` · `src/lib/notificationService.ts` · `src/store/notificationStore.ts` · `src/pages/NotificationCenterPage.tsx` · เทส `r235*` + `notificationReconciliation`
+
+---
+
 ## R234 — 2026-12-26 — POS พิมพ์ล่วงหน้านอกเวลา (PRE_ORDER) + เลือกเทมเพลตหลังซิงก์เครื่องพิมพ์แบบค้างค่า
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็มเทียบ production (lint EXIT=0 · vitest เต็ม **360 ไฟล์/3,965 ผ่าน** · tsc EXIT=0 · build EXIT=0) · CLIENT-ONLY ไม่มี migration ใหม่ · LIVE_TEST_PENDING (WORK_QUEUE R234)

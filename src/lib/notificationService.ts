@@ -68,20 +68,40 @@ export async function getMyNotifications(): Promise<NotificationRow[]> {
 }
 
 /**
- * Mark one own notification as read — server-authoritative persistence
- * (RLS own update via customers.user_id; local store is a cache only).
+ * แถวที่ไม่มีอยู่ในเซิร์ฟเวอร์เลย (สร้างในเครื่องนี้เท่านั้น — triggerEvent/addNotification
+ * ใน ปัจจุบัน id ขึ้นต้น `notif-` ซึ่งชนกับแถวจริงจาก m161 ได้) จึงต้องมีเครื่องหมายชัด:
+ * store ติด `__local: true` ให้แถวเหล่านี้ ดังนั้น service จึงตัดสิน "local-only" จาก
+ * เครื่องหมายนี้ ไม่ใช่ prefix ของ id (แถวจริง notif-* จากเซิร์ฟเวอร์ต้องบันทึกผ่าน RPC)
  */
-export async function markNotificationRead(id: string): Promise<boolean> {
-  const { error } = await supabase.from('notifications').update({ is_read: true }).eq('id', id)
-  return !error
+export function isLocalOnlyNotificationId(id: string): boolean {
+  return id.startsWith('__local:')
 }
 
 /**
- * Mark ALL own unread notifications as read — server-authoritative batch
- * (RLS scopes the update to own rows; the local store cache follows only
- * when this returns true).
+ * Mark one own notification as read — server-authoritative persistence ผ่าน RPC
+ * `mark_notifications_read` (migration 265): RLS เดิมบน notifications มีแค่ SELECT
+ * ของตัวเอง → UPDATE ตรง ๆ โดนกรองเงียบ 0 แถวโดยไม่ error (ตัวเลขเด้งกลับทุกโพลล์).
+ * RPC คืนจำนวนแถวที่แก้จริง — จริงต้อง > 0 เสมอสำหรับแถวที่มีอยู่และอยู่ในสิทธิ์
+ * (แถวที่อ่านแล้วก่อนหน้า = 0 ก็ถือว่า "อ่านแล้ว" จริงแล้ว คืน true ได้).
+ * แถวเฉพาะเครื่องไม่มีในเซิร์ฟเวอร์: คืน false ให้ store เคลียร์เฉพาะในเครื่องเอง.
  */
-export async function markAllNotificationsRead(): Promise<boolean> {
-  const { error } = await supabase.from('notifications').update({ is_read: true }).eq('is_read', false)
-  return !error
+export async function markNotificationRead(id: string): Promise<boolean> {
+  if (isLocalOnlyNotificationId(id)) return false
+  const { data, error } = await supabase.rpc('mark_notifications_read', { p_ids: [id] })
+  if (error) return false
+  const updated = (data as unknown as { updated?: number } | null)?.updated
+  return typeof updated === 'number' && updated >= 0
+}
+
+/**
+ * Mark ALL own unread notifications as read — server-authoritative batch ผ่าน RPC
+ * เดียวกัน (p_ids ว่าง = ทุกแถวที่อยู่ในสิทธิ์ของผู้เรียก).
+ * คืนผล `{ ok, updated }` — store ต้องเคลียร์ badge เฉพาะเมื่อ ok จริงเท่านั้น
+ * (false PASS แบบเดิม = เช็กแค่ error บน UPDATE ที่โดน RLS กรองเงียบ 0 แถว).
+ */
+export async function markAllNotificationsRead(): Promise<{ ok: boolean; updated: number }> {
+  const { data, error } = await supabase.rpc('mark_notifications_read', { p_ids: null })
+  if (error) return { ok: false, updated: 0 }
+  const updated = (data as unknown as { updated?: number } | null)?.updated
+  return typeof updated === 'number' ? { ok: true, updated } : { ok: false, updated: 0 }
 }

@@ -152,8 +152,11 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       return { notifications: merged, unreadCount: unread }
     })
   },
-  /** Persist "read" server-side first; local cache follows the server result. */
+  /** Persist "read" server-side first; local cache follows the server result.
+   *  R235: แถวเฉพาะเครื่อง (`__local:`) ไม่มีในเซิร์ฟเวอร์ — เคลียร์ในเครื่องตรง ๆ
+   *  ส่วนแถวจริงต้องสำเร็จผ่าน RPC (migration 265) เท่านั้นจึงเคลียร์ badge. */
   markServerAsRead: async (id) => {
+    if (id.startsWith('__local:')) { get().markAsRead(id); return }
     const { markNotificationRead } = await import('@/lib/notificationService')
     const ok = await markNotificationRead(id)
     if (ok) get().markAsRead(id)
@@ -162,7 +165,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     const now = new Date().toISOString()
     const newNotification: Notification = {
       ...notification,
-      id: `notif-${Date.now()}`,
+      // R235: แถวเฉพาะเครื่องต้องแยกชัดจากแถวเซิร์ฟเวอร์ (แถวจริงจาก m161 ก็ขึ้นต้น notif-)
+      id: `__local:notif-${Date.now()}`,
       created_at: now,
       is_read: false,
       user_id: '',
@@ -189,16 +193,18 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }))
   },
   /**
-   * Persist "read" for ALL own unread rows server-side first (RLS own rows);
-   * the local badge follows ONLY the server result — a failed write must not
-   * fake a cleared badge (defect on order 841: markAllAsRead never reached
-   * the server, so the red badge returned after every reload).
+   * Persist "read" for ALL own unread rows server-side first via RPC
+   * `mark_notifications_read` (migration 265 — เดิม UPDATE ตรง ๆ โดน RLS กรองเงียบ
+   * 0 แถวโดยไม่ error = false PASS ตัวเลขเด้งกลับทุกโพลล์); the local badge follows
+   * ONLY the server result — a failed write must not fake a cleared badge.
+   * R235: แถวเฉพาะเครื่อง (`__local:`) ไม่มีในเซิร์ฟเวอร์ — เคลียร์ในเครื่องร่วมด้วย
+   * เมื่อ RPC สำเร็จ (badge ต้องจบที่ 0 ในครั้งเดียว ไม่ค้างแถวเครื่อง).
    */
   markAllAsReadServer: async () => {
     const { markAllNotificationsRead } = await import('@/lib/notificationService')
-    const ok = await markAllNotificationsRead()
-    if (ok) get().markAllAsRead()
-    return ok
+    const res = await markAllNotificationsRead()
+    if (res.ok) get().markAllAsRead()
+    return res.ok
   },
   removeNotification: (id) => {
     set((state) => ({
@@ -212,7 +218,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     if (!template) return
     const now = new Date().toISOString()
     const notification: Notification = {
-      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      // R235: แถวเฉพาะเครื่องต้องแยกชัดจากแถวเซิร์ฟเวอร์ (แถวจริงจาก m161 ก็ขึ้นต้น notif-)
+      id: `__local:notif-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       user_id: eventData.userId || '',
       title: template.title,
       body: template.bodyFn(eventData),

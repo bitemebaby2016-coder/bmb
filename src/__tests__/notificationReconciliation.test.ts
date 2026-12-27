@@ -15,7 +15,8 @@ import dropdownSrc from '@/components/notification/NotificationDropdown.tsx?raw'
 
 vi.mock('@/lib/notificationService', () => ({
   markNotificationRead: vi.fn(async () => true),
-  markAllNotificationsRead: vi.fn(async () => true),
+  // R235: สัญญาใหม่คืน { ok, updated } (migration 265) — เดิม boolean จาก UPDATE ตรง ๆ
+  markAllNotificationsRead: vi.fn(async () => ({ ok: true, updated: 1 })),
 }))
 
 function row(id: string, over: Partial<NotificationRow> = {}): NotificationRow {
@@ -33,7 +34,7 @@ function row(id: string, over: Partial<NotificationRow> = {}): NotificationRow {
 
 beforeEach(() => {
   useNotificationStore.setState({ notifications: [], unreadCount: 0 })
-  vi.mocked(markAllNotificationsRead).mockReset().mockResolvedValue(true)
+  vi.mocked(markAllNotificationsRead).mockReset().mockResolvedValue({ ok: true, updated: 1 })
 })
 
 describe('hydrateServerNotifications — server-canonical merge (841)', () => {
@@ -123,7 +124,7 @@ describe('markAllAsReadServer — server-authoritative badge', () => {
   })
 
   it('a FAILED server write must NOT clear the badge (no fake PASS)', async () => {
-    vi.mocked(markAllNotificationsRead).mockResolvedValue(false)
+    vi.mocked(markAllNotificationsRead).mockResolvedValue({ ok: false, updated: 0 })
     useNotificationStore.getState().hydrateServerNotifications([row('evt-y')])
     expect(useNotificationStore.getState().unreadCount).toBe(1)
 

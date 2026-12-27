@@ -10,12 +10,15 @@ import { useAuthStore } from '@/store/authStore'
 import { resolveNotificationRoute } from '@/lib/notificationLinks'
 import {
   getMyNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
   setNotificationPref,
   NOTIFICATION_CHANNELS,
   DEFAULT_CHANNEL_STATE,
   type NotificationRow,
   type NotificationChannel,
 } from '@/lib/notificationService'
+import { useNotificationStore } from '@/store/notificationStore'
 import {
   enablePush,
   disablePush,
@@ -171,6 +174,32 @@ export function NotificationCenterPage() {
     if (next) setPrefs((prev) => ({ ...prev, ...next }))
   }
 
+  // R235: กดอ่านจากหน้านี้ต้องบันทึก "อ่านแล้ว" ลงเซิร์ฟเวอร์จริง (เดิมกดแล้วเด้งหน้า
+  // อย่างเดียว ไม่บันทึก → กลับมาหน้านี้/กระดิ่งยังเห็น unread เดิม) ผ่าน RPC เดียวกับ
+  // กระดิ่ง (migration 265) แล้วซิงก์ badge ในเครื่องด้วย
+  async function handleReadOne(n: NotificationRow) {
+    const target = resolveNotificationRoute(
+      { notification_type: n.notification_type, title: n.title, message: n.message },
+      role,
+    )
+    if (!n.is_read) {
+      const ok = await markNotificationRead(n.id)
+      if (ok) {
+        setRows((prev) => prev.map((r) => (r.id === n.id ? { ...r, is_read: true } : r)))
+        useNotificationStore.getState().markAsRead(n.id)
+      }
+    }
+    if (target) navigate(target)
+  }
+
+  // R235: ปุ่มอ่านทั้งหมดในหน้านี้ — เคลียร์ทั้งรายการหน้านี้และ badge กระดิ่งพร้อมกัน
+  async function handleMarkAllRead() {
+    const res = await markAllNotificationsRead()
+    if (!res.ok) return
+    setRows((prev) => prev.map((r) => ({ ...r, is_read: true })))
+    useNotificationStore.getState().markAllAsRead()
+  }
+
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
       <h1 className="text-2xl font-bold text-brand-accent">🔔 Notification Center</h1>
@@ -244,6 +273,16 @@ export function NotificationCenterPage() {
       </section>
 
       {loading && <p className="text-sm text-slate-400">กำลังโหลด…</p>}
+      {rows.some((r) => !r.is_read) && (
+        <button
+          type="button"
+          onClick={() => void handleMarkAllRead()}
+          data-testid="notif-center-mark-all"
+          className="text-sm text-brand-primary hover:underline px-1 py-1"
+        >
+          อ่านทั้งหมดแล้ว ✓
+        </button>
+      )}
       {!loading && loadError && (
         <LoadErrorBanner message={loadError} onRetry={() => setReloadKey((n) => n + 1)} testId="notif-load-error" />
       )}
@@ -260,13 +299,7 @@ export function NotificationCenterPage() {
                   {/* R11: กดอ่าน = เด้งไปหน้าทำงานที่เกี่ยวข้องอัตโนมัติ (เช่นเดียวกับกระดิ่ง) */}
                   <button
                     type="button"
-                    onClick={() => {
-                      const target = resolveNotificationRoute(
-                        { notification_type: n.notification_type, title: n.title, message: n.message },
-                        role,
-                      )
-                      if (target) navigate(target)
-                    }}
+                    onClick={() => void handleReadOne(n)}
                     className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
                     data-testid="notif-center-item"
                   >
