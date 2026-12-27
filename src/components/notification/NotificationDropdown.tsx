@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useNotificationStore } from '@/store/notificationStore'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/authStore'
@@ -125,6 +126,9 @@ export function NotificationDropdown() {
       {/* Bell Button */}
       <button
         onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-label="การแจ้งเตือน"
+        data-testid="notif-bell"
         className="relative w-11 h-11 rounded-full bg-brand-bg hover:bg-brand-warm transition-colors flex items-center justify-center"
       >
         <span className="text-xl">🔔</span>
@@ -135,14 +139,20 @@ export function NotificationDropdown() {
         )}
       </button>
 
-      {/* Dropdown */}
-      {open && (
+      {/* Dropdown — R237: portal ไป document.body ทุกขนาดจอ
+          เดิมแผงอยู่ใต้ wrapper `sticky + overflow-hidden` ของ Layout:
+          ≥sm เป็น absolute -> โดน clip เหนือ header ทุกธีม · มือถือธีมเข้ม
+          fixed ก็หนีไม่ได้เพราะ .glass-surface มี transform/backdrop-filter
+          (ancestor เป็น containing block) -> กดแล้วแผงไม่ขึ้นบนจอเลย */}
+      {open && createPortal(
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          {/* UXSWEEP P1-3: เดิม absolute right-0 w-80 ยึดกับปุ่มกระดิ่งซึ่งอยู่ห่างขอบขวาจอ ~130px
-              บนมือถือ 360px แผงจึงล้นซ้ายจอและถูก body overflow-x:clip ตัดทิ้ง → จอแคบใช้ fixed
-              เต็มความกว้างจอลบขอบ 12px ใต้ header เสมอ, จอ ≥sm กลับเป็น dropdown ชิดขวาเดิม */}
-          <div className="fixed inset-x-3 top-[4.25rem] max-h-[70dvh] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-80 sm:max-h-96 overflow-y-auto bg-brand-surface rounded-xl shadow-2xl border border-brand-border z-50">
+          <div className="fixed inset-0 z-[96]" onClick={() => setOpen(false)} data-testid="notif-panel-backdrop" />
+          {/* UXSWEEP P1-3 + R237: จอแคบ fixed เต็มความกว้างลบขอบ 12px ใต้ header ส่วน
+              จอ ≥sm ยึดขวาจอ (portal อยู่ body แล้ว ไม่มี ancestor ให้ absolute ชิดปุ่มอีก) */}
+          <div
+            data-testid="notif-panel"
+            className="fixed inset-x-3 top-[4.25rem] max-h-[70dvh] sm:inset-x-auto sm:right-3 sm:top-[4.25rem] sm:w-80 sm:max-h-96 overflow-y-auto bg-brand-surface rounded-xl shadow-2xl border border-brand-border z-[97]"
+          >
             {/* Header */}
             <div className="sticky top-0 bg-brand-surface border-b border-brand-border p-4 flex items-center justify-between gap-2 rounded-t-xl">
               <h3 className="font-bold text-brand-accent">การแจ้งเตือน ({visibleUnreadCount} อันอ่าน)</h3>
@@ -211,7 +221,8 @@ export function NotificationDropdown() {
               ดูการแจ้งเตือนทั้งหมด →
             </Link>
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   )

@@ -85,10 +85,14 @@ describe('R234 · POS พิมพ์ล่วงหน้านอกเวล�
   })
 
   it('ขายล่วงหน้าส่ง PRE_ORDER + scheduled_date ของรอบ และใช้ effectiveRoundId', () => {
-    expect(adminPosSrc).toContain("order_mode: (isPreOrderSale ? 'PRE_ORDER' : 'SAME_DAY')")
+    // R237 supersedes: โหมดไม่ได้ตัดสินจากติ๊กพิมพ์ล่วงหน้าอีกต่อไป — resolver
+    // อัตโนมัติ (posOrderMode) เป็นคนคิดจากตะกร้า · ติ๊กเป็นแค่ preferredRound
+    // (Owner decision #2) · สัญญาเดิมของเทสต์นี้ถูกแทนที่โดย r237PosAutoMode
+    expect(adminPosSrc).toContain('resolvePosCartModeWithPreference')
+    expect(adminPosSrc).toContain("order_mode: modeNow.mode as 'PRE_ORDER' | 'SAME_DAY'")
     expect(adminPosSrc).toContain('scheduled_date: effScheduledDate')
     expect(adminPosSrc).toContain('delivery_round_id: effectiveRoundId')
-    expect(adminPosSrc).toContain('const isPreOrderSale = isAdvance && !!effScheduledDate')
+    expect(adminPosSrc).toContain("const isPreOrderSale = modeNow.mode === 'PRE_ORDER'")
   })
 
   it('ล่วงหน้าไม่บังคับเปิดกะและไม่ปิดขายเงินสดที่ POS (ขายวันนี้เดิมไม่เปลี่ยน)', () => {

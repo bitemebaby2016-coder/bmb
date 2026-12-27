@@ -72,8 +72,22 @@ import { lookupDeliveryPlacesByPhone, recordDeliveryPlace, type DeliveryPlaceRow
 import type { Product, ProductAddon } from '@/types'
 import { addonOptionPrice, addonSelectionsPrice, addOnSummaryText } from '@/lib/addonDisplay'
 import { effectiveAddonPrice } from '@/lib/addonMarginGuard'
+// R237: POS คิดโหมดขายอัตโนมัติจากตะกร้า (Owner live-test 2026-12-27) — mirror
+// engine จริง (142 เมนูปฏิทิน · 143/145 คัทออฟพรีออเดอร์ · 148 เซมเดย์ไม่มีคัทออฟ
+// · 141 สินค้าทั่วไปขี่รอบพรีออเดอร์ได้) ใน src/lib/posOrderMode.ts
+import { resolvePosCartModeWithPreference, type PosModeResolution, type PosRoundLike } from '@/lib/posOrderMode'
+import { bangkokTodayISO } from '@/lib/productSchedule'
+import type { MenuScheduleRow } from '@/lib/bmbMenuSchedule'
 
-interface PosProduct { id: string; name: string; price: number; is_available?: boolean; addons?: ProductAddon[] }
+interface PosProduct {
+  id: string; name: string; price: number; is_available?: boolean; addons?: ProductAddon[]
+  // R237: ฟิลด์โหมด canonical (migration 023) — โหลดมาด้วย select('*') เดิม
+  // อยู่แล้ว แต่เดิม type ทิ้งไป ทำให้ POS คิดโหมดจากตะกร้าไม่ได้เลย
+  available_same_day?: boolean | null
+  available_preorder?: boolean | null
+  is_preorder?: boolean | null
+  archived?: boolean | null
+}
 /** บรรทัดขาย 1 บรรทัด = เมนูเดียว + แอดออนที่เลือก (POS สั่งแอดออนแยกแถวได้ — ชื่อเดียวกันราคาปกติซ้ำได้) */
 interface PosLine {
   product: PosProduct
@@ -86,7 +100,15 @@ interface PosLine {
   note?: string
 }
 interface PosAddonDraft { product: PosProduct; quantity: number; selected: Record<string, string[]>; notes: Record<string, string>; notice: string }
-interface PosRound { id: string; display_name: string; round_key?: string; cutoff_time: string; delivery_start: string; delivery_end: string }
+interface PosRound {
+  id: string; display_name: string; round_key?: string; cutoff_time: string; delivery_start: string; delivery_end: string
+  // R237: ฟิลด์สำหรับตัดสินโหมดอัตโนมัติ (วันของรอบ + คัทออฟพรีออเดอร์ 145 + ความจุ)
+  scheduled_date?: string
+  pre_order_cutoff?: string | null
+  max_capacity?: number | string | null
+  current_count?: number | string | null
+  status?: string
+}
 
 function money(n: number): string {
   return '฿' + Number(n ?? 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -116,6 +138,9 @@ export function AdminPos() {
   // (Master ปิดร้านยังบล็อกทุกอย่างเหมือนเดิม — ดู handleSubmit)
   const [futureRounds, setFutureRounds] = useState<PosRound[]>([])
   const [futureRoundId, setFutureRoundId] = useState('')
+  // R237: แถวเมนูปฏิทิน published (โหมดพรีออเดอร์ต้องมี >=1 ของวันนั้น — gate 142)
+  // โหลดครั้งเดียวตอนเปิดหน้า ปฏิทินเปลี่ยนระหว่างวัน = รีเฟรชหน้า (เหมือนเว็บ)
+  const [scheduleRows, setScheduleRows] = useState<MenuScheduleRow[]>([])
   // R234: เปิดโหมด "พิมพ์ล่วงหน้า" เอง (default ปิด = ขายวันนี้เดิมเป๊ะทุกอย่าง)
   // เปิดเมื่อนอกเวลา หรือเมื่อผู้ขายติ๊กเองเพื่อพิมพ์สติกเกอร์ล่วงหน้าให้ลูกค้า
   const [advancePrint, setAdvancePrint] = useState(false)
@@ -262,7 +287,7 @@ export function AdminPos() {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
       const { data } = await supabase
         .from('delivery_rounds')
-        .select('id, display_name, round_key, cutoff_time, delivery_start, delivery_end')
+        .select('id, display_name, round_key, cutoff_time, delivery_start, delivery_end, scheduled_date, pre_order_cutoff, max_capacity, current_count, status')
         .eq('scheduled_date', today)
         .eq('status', 'active')
         .order('delivery_start')
@@ -279,7 +304,7 @@ export function AdminPos() {
         const horizonIso = horizon.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
         const { data } = await supabase
           .from('delivery_rounds')
-          .select('id, display_name, round_key, cutoff_time, delivery_start, delivery_end, scheduled_date')
+          .select('id, display_name, round_key, cutoff_time, delivery_start, delivery_end, scheduled_date, pre_order_cutoff, max_capacity, current_count, status')
           .eq('status', 'active')
           .gte('scheduled_date', today)
           .lte('scheduled_date', horizonIso)
@@ -295,6 +320,26 @@ export function AdminPos() {
         const pick = rows.find((r) => r.scheduled_date === tomorrowIso) ?? rows.find((r) => r.scheduled_date && r.scheduled_date > today) ?? rows[0]
         if (pick) setFutureRoundId(pick.id)
       } catch { /* โหลดรอบล่วงหน้าไม่ได้ = กล่องล่วงหน้าไม่ขึ้น (ขายวันนี้เดิมไม่กระทบ) */ }
+    })()
+    // R237: ปฏิทินเมนู published 85 วันข้างหน้า (หน้าต่างเซิร์ฟเวอร์ preorder_max_days
+    // default 40 — เผื่อค่าตั้งร้านใหญ่กว่า) — ใช้ตัดสินโหมดอัตโนมัติ + ขี่ร่วมรอบ
+    void (async () => {
+      try {
+        const today = bangkokTodayISO()
+        const horizonDate = new Date(`${today}T00:00:00+07:00`)
+        horizonDate.setDate(horizonDate.getDate() + 85)
+        const horizonIso = horizonDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
+        const { data, error } = await supabase
+          .from('menu_schedule')
+          .select('id, scheduled_date, product_id, delivery_round_key, is_published, note')
+          .eq('is_published', true)
+          .gte('scheduled_date', today)
+          .lte('scheduled_date', horizonIso)
+          .order('scheduled_date', { ascending: true })
+          .limit(500)
+        if (!error) setScheduleRows((data ?? []) as MenuScheduleRow[])
+        else console.warn('[POS] โหลดปฏิทินเมนูไม่สำเร็จ — โหมดพรีออเดอร์จะบอกเหตุชัดแทนการส่งเดา:', error.message)
+      } catch { /* โหลดไม่ได้ = resolver บล็อกพรีพร้อมเหตุ (ไม่เดา) */ }
     })()
   }, [refresh])
 
@@ -329,6 +374,32 @@ export function AdminPos() {
     : false
   const masterClosed = shopCfg?.masterOpen === false
   const closeLabel = hours ? `${hours.open}–${hours.close}` : ''
+
+  // R237: โหมดขายคิดอัตโนมัติจากตะกร้า (Owner live-test) — คำนวณสดทุกครั้งที่
+  // ตะกร้า/รอบ/ปฏิทินเปลี่ยน ใช้ทั้งป้ายหน้าจอและ handleSubmit (แหล่งตัดสินเดียว)
+  // cutoff_hours = order_policy.cutoff_hours ผ่าน platformConfig.delivery (canonical)
+  const cutoffHours = usePlatformConfigStore((s) => s.config.delivery.cutoffHours)
+  const allRounds = useMemo(
+    () => [...rounds, ...futureRounds].filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i) as PosRoundLike[],
+    [rounds, futureRounds],
+  )
+  const cartMode: PosModeResolution = useMemo(() => resolvePosCartModeWithPreference({
+    items: lines.map((l) => ({
+      product_id: l.product.id,
+      name: l.product.name,
+      is_available: l.product.is_available !== false && l.product.archived !== true,
+      available_same_day: l.product.available_same_day,
+      available_preorder: l.product.available_preorder,
+      is_preorder: l.product.is_preorder,
+    })),
+    scheduleRows,
+    rounds: allRounds,
+    cutoffHours,
+    preferredRound: (advancePrint || pastHours)
+      ? (allRounds.find((r) => r.id === futureRoundId) ?? null)
+      : null,
+    nowUtcMs: nowMs,
+  }), [lines, scheduleRows, allRounds, cutoffHours, advancePrint, pastHours, futureRoundId, nowMs])
 
   function openProduct(p: PosProduct) {
     // R230: เมนูมีแอดออนเปิดขาย → เปิดกล่องเลือกแอดออนเฉพาะเมนูนี้ก่อน (ไม่มี upsell/แนะนำ)
@@ -432,13 +503,34 @@ export function AdminPos() {
 
   async function handleSubmit() {
     if (lines.length === 0) { showToast('ยังไม่มีสินค้าในรายการ', 'error'); return }
-    // R234: โหมดล่วงหน้าใช้ futureRoundId + PRE_ORDER (พิมพ์สติกเกอร์ล่วงหน้าให้นอกเวลาได้)
+    // R237: โหมด+รอบตัดสินอัตโนมัติจากตะกร้า (Owner live-test) — R234 คงเป็นแค่
+    // เจตนา "พิมพ์ล่วงหน้า" (preferredRound ใน cartMode) ไม่บังคับโหมดอีกต่อไป
+    // ตะกร้าขายไม่ได้ตามกติกาเซิร์ฟเวอร์ = บอกเหตุผลไทยชัด ห้ามส่งไปตายที่ RPC
+    const modeNow = resolvePosCartModeWithPreference({
+      items: lines.map((l) => ({
+        product_id: l.product.id,
+        name: l.product.name,
+        is_available: l.product.is_available !== false && l.product.archived !== true,
+        available_same_day: l.product.available_same_day,
+        available_preorder: l.product.available_preorder,
+        is_preorder: l.product.is_preorder,
+      })),
+      scheduleRows,
+      rounds: allRounds,
+      cutoffHours,
+      preferredRound: (advancePrint || pastHours)
+        ? (allRounds.find((r) => r.id === futureRoundId) ?? null)
+        : null,
+      nowUtcMs: Date.now(),
+    })
+    if (!modeNow.ok || !modeNow.roundId || !modeNow.mode) {
+      showToast(modeNow.message, 'error')
+      return
+    }
     const isAdvance = advancePrint || pastHours
-    const effectiveRoundId = isAdvance ? (futureRoundId || roundId) : roundId
-    const effRound = [...rounds, ...futureRounds].find((r) => r.id === effectiveRoundId)
-    const effScheduledDate = (effRound as (PosRound & { scheduled_date?: string }) | undefined)?.scheduled_date
-    const isPreOrderSale = isAdvance && !!effScheduledDate && effScheduledDate > new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' })
-    if (!effectiveRoundId) { showToast(isAdvance ? 'ไม่มีรอบล่วงหน้าที่เปิดอยู่ — เปิดรอบพรุ่งนี้ที่หน้า “รอบจัดส่ง” ก่อน' : 'กรุณาเลือกรอบ/ช่วงเวลารับ', 'error'); return }
+    const effectiveRoundId = modeNow.roundId
+    const effScheduledDate: string | undefined = modeNow.scheduledDate ?? undefined
+    const isPreOrderSale = modeNow.mode === 'PRE_ORDER'
     if (!customerName.trim()) { showToast('กรุณากรอกชื่อลูกค้า', 'error'); return }
     // R229: ต้องเปิดกะเฉพาะขายเก็บเงินสดทันที — ส่งบ้านแบบ COD ปลายทาง (D3) ไม่ต้องเปิดกะก่อน
     // R234: ล่วงหน้า+เงินสดหน้าเคาน์เตอร์ = ยังไม่เก็บเงินตอนนี้ (พิมพ์ล่วงหน้า) → ไม่บังคับเปิดกะ
@@ -499,9 +591,8 @@ export function AdminPos() {
       customer_phone: customerPhone.trim(),
       payment_method: paymentMethod,
       special_instructions: [serviceNote, notes.trim()].filter(Boolean).join(' · ') || undefined,
-      // R234: โหมดล่วงหน้า (รอบวันอื่น) = PRE_ORDER + scheduled_date ของรอบนั้น
-      // (server ตรวจ cutoff/รอบวันเองเหมือนเว็บ — นอกเวลาตามนาฬิกาขายวันนี้ไม่ได้แต่จองล่วงหน้าได้)
-      order_mode: (isPreOrderSale ? 'PRE_ORDER' : 'SAME_DAY') as 'PRE_ORDER' | 'SAME_DAY',
+      // R237: โหมดจาก resolver อัตโนมัติ + วันที่ผูกของรอบนั้น (server ตรวจซ้ำเสมอ)
+      order_mode: modeNow.mode as 'PRE_ORDER' | 'SAME_DAY',
       ...(isPreOrderSale && effScheduledDate ? { scheduled_date: effScheduledDate } : {}),
       ...(isTakeaway ? {
         // R236 ทาง A: ส่ง effectiveHomeAddress (พิมพ์เองหรือ fallback ชื่อ+เบอร์เมื่อเว้นว่าง)
@@ -1034,8 +1125,20 @@ export function AdminPos() {
               <option value="credit_card">บัตรเครดิต</option>
             </select>
             <input className="input" placeholder="หมายเหตุ" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeTier === 'pickup_only') || masterClosed || ((advancePrint || pastHours) && !(futureRoundId || roundId))} onClick={() => void handleSubmit()} data-testid="pos-submit">
-              {busy ? '⏳ กำลังส่ง...' : (advancePrint || pastHours)
+            {/* R237: โหมดที่ระบบคิดให้จากตะกร้า — เห็นชัดก่อนกดขาย · ขายไม่ได้ = เหตุผลไทยตรงนี้เลย */}
+            {lines.length > 0 && (
+              <div
+                data-testid="pos-cart-mode"
+                data-mode={cartMode.ok ? cartMode.mode : 'blocked'}
+                className={`text-xs rounded-lg border px-3 py-2 ${cartMode.ok ? 'border-brand-border text-brand-muted' : 'border-brand-danger text-brand-danger'}`}
+              >
+                {cartMode.ok
+                  ? `🧭 โหมดอัตโนมัติ: ${cartMode.message}`
+                  : `⛔ ขายรายการนี้ไม่ได้ตอนนี้ — ${cartMode.message}`}
+              </div>
+            )}
+            <button className="btn btn-primary w-full" disabled={busy || enabledTypes.length === 0 || (isTakeaway && homeTier === 'pickup_only') || masterClosed || (lines.length > 0 && !cartMode.ok)} onClick={() => void handleSubmit()} data-testid="pos-submit">
+              {busy ? '⏳ กำลังส่ง...' : (advancePrint || pastHours) && cartMode.mode === 'PRE_ORDER'
                 ? `🖨️ พิมพ์ล่วงหน้า (${POS_SERVICE_META[serviceType].label})`
                 : isTakeaway ? `✅ ขาย (ส่งที่บ้าน${homeFee != null ? ` — รวม ${money(grandTotal)}` : ''})` : `✅ ขาย (${POS_SERVICE_META[serviceType].label})`}
             </button>
