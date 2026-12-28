@@ -23,7 +23,15 @@ function placeLabel(row: DeliveryPlaceRow): string {
   const t = (row.address_text ?? '').trim()
   if (t) return t.length > 48 ? t.slice(0, 48) + '…' : t
   if (row.latitude != null && row.longitude != null) return `${Number(row.latitude).toFixed(4)}, ${Number(row.longitude).toFixed(4)}`
+  // R245: แถว "รอพิกัด" (บันทึกตั้งแต่สร้างออเดอร์) — โชว์ชื่อลูกค้าที่จำไว้ก่อนป้ายกลาง
+  const n = (row.customer_name ?? '').trim()
+  if (n) return n
   return 'ที่จำไว้ (ไม่มีพิกัด)'
+}
+
+/** R245: แถวยังไม่มีพิกัด = "รอพิกัดไรเดอร์" (สร้างตั้งแต่สร้างออเดอร์ · ไรเดอร์ปัก POD แล้วประกอบอัตโนมัติ) */
+export function isPendingPlaceRow(row: { latitude: number | null | undefined; longitude: number | null | undefined }): boolean {
+  return row.latitude == null || row.longitude == null
 }
 
 export function sourceBadge(source: string): string {
@@ -44,7 +52,7 @@ export function toSavedPlaceOptions(rows: DeliveryPlaceRow[]): SavedPlaceOption[
     latitude: r.latitude != null ? Number(r.latitude) : null,
     longitude: r.longitude != null ? Number(r.longitude) : null,
     source: r.source,
-    badge: sourceBadge(r.source),
+    badge: isPendingPlaceRow(r) ? `${sourceBadge(r.source)} · รอพิกัดไรเดอร์` : sourceBadge(r.source),
     lastSeenAt: r.last_seen_at ?? null,
   }))
 }

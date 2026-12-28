@@ -25,10 +25,10 @@ describe('R243 · ดรอปดาวน์ที่จำ (POD ขึ้น�
     expect(sourceBadge('rider_pod')).toContain('ไรเดอร์')
     expect(sourceBadge('pos_home')).toBe('จาก POS')
   })
-  it('ไม่มีที่อยู่ข้อความ = ป้ายพิกัด · ไม่มีพิกัด = ป้ายกลาง (ไม่แต่งที่อยู่)', () => {
+  it('ไม่มีที่อยู่ข้อความ = ป้ายพิกัด · ไม่มีพิกัด = ชื่อลูกค้า/ป้ายกลาง (ไม่แต่งที่อยู่)', () => {
     const a = toSavedPlaceOptions([row({ address_text: null })])[0]
     expect(a.label).toContain('12.6000')
-    const b = toSavedPlaceOptions([row({ address_text: '  ', latitude: null, longitude: null })])[0]
+    const b = toSavedPlaceOptions([row({ address_text: '  ', latitude: null, longitude: null, customer_name: null })])[0]
     expect(b.label).toContain('ที่จำไว้')
     expect(b.latitude).toBeNull()
   })
