@@ -25,13 +25,16 @@ export const POS_PX_H = Math.round((POS_STICKER_H_MM * 300) / 25.4) // 354
 /** พื้นที่เนื้อหาแนวตั้งเสมือน (ก่อนหมุน) */
 const VW = POS_PX_H // 354 (30 มม.)
 const VH = POS_PX_W // 591 (50 มม.)
-const M = 10 // R240: ลดขอบ 12→10 คืนพื้นที่ตัวอักษร (ผืน virtual แคบ 354px)
-const ROW = 26 // R240: 24→26 คู่ฟอนต์หลัก 16→18
+const M = 8 // R242: ขอบ 8px ทุกด้าน — พิมพ์ทั้งดวงห้ามตกขอบ
+const ROW = 28 // R242: ช่องไฟระหว่างบรรทัด 26→28 อ่านออกง่ายขึ้น (วรรณยุกต์ไม่ชนแถวข้าง)
 /** R240 (Owner live 2026-12-27): บันไดสเกลจากใหญ่สุดลงเล็กสุด — planner เลือกตัวแรกที่ลงดวงเดียวได้
  *  (ORDER LIST เหลือชื่อ+จำนวน · แถวราคาแยกบรรทัดแล้ว) 18px = เป้าหมายหลัก · 16 = เดิม (ถอยเมื่อยาวจริง) */
+// R242: บันไดสเกล — เพิ่มชั้นกลาง 17px (เดิมกระโดด 18→16) + rowPx โปร่งขึ้นทุกชั้นเพื่ออ่านออก
+// planner เลือกตัวแรกที่ลงดวงเดียวได้ (QR ย่อเหลือขั้นต่ำสแกนได้เมื่อที่เหลือน้อย — ดู buildPosPageOps)
 const POS_PLAN_CANDIDATES = [
-  { fontPx: 18, rowPx: 22, noticeFontPx: 17 },
-  { fontPx: 16, rowPx: 20, noticeFontPx: 16 },
+  { fontPx: 18, rowPx: 24, noticeFontPx: 17 },
+  { fontPx: 17, rowPx: 23, noticeFontPx: 16 },
+  { fontPx: 16, rowPx: 21, noticeFontPx: 15 },
 ] as const
 const OL_ROW_PX = POS_PLAN_CANDIDATES[0].rowPx
 const OL_FONT_PX = POS_PLAN_CANDIDATES[0].fontPx
@@ -41,8 +44,18 @@ const CONT_X = M + 24
 const FIRST_W = VW - M - COL_X
 const CONT_W = VW - M - CONT_X
 const QR_MIN = 55
-/** R240: QR เพดานเล็กลงเหลือสแกนได้พอ (เดิมสูงสุด 92px) */
-const QR_MAX = 62
+/** R242 (Owner 2026-12-28): QR ใหญ่สุดเท่าที่ลงดวงได้ (เพดาน 92px) — planner จองขั้นต่ำสแกนได้ 55px ตัววาดขยายตามพื้นที่เหลือจริง */
+const QR_MAX = 92
+
+/** R242: กันตกขอบ — ฟอนต์ช่องค่าอิสระ ย่อเฉพาะช่องที่ยาวจริงให้พอดีคอลัมน์ ไม่ตัดตัวอักษร (ต่ำสุด 9px) */
+function fitFontPx(text: string, basePx: number, maxWidthPx: number, measurer: TextMeasurer): number {
+  const t = String(text ?? '')
+  const maxW = Math.max(1, maxWidthPx)
+  const w = measurer(t, basePx)
+  if (!Number.isFinite(w) || w <= maxW) return basePx
+  // R242 fix: ย่อพอดีคอลัมน์เสมอ — ไม่มีขั้นต่ำ 9px (ข้อความยาวมากที่ 9px ยังกว้างเกินผืน = ตกขอบตามภาพจริง)
+  return Math.max(1, Math.floor(basePx * (maxW / w)))
+}
 
 const CIRCLE_ON = '●'
 const CIRCLE_OFF = '○'
@@ -164,7 +177,7 @@ function buildPosPageOps(
   f: ReturnType<typeof stickerFormFields>,
   olLines: string[],
   opts: { continuationHeader: boolean; withBottom: boolean; padMinRows: boolean },
-  layout: { noticeLines: string[]; hasQr: boolean; hasThankYou: boolean; fontPx?: number; rowPx?: number; noticeFontPx?: number },
+  layout: { noticeLines: string[]; hasQr: boolean; hasThankYou: boolean; fontPx?: number; rowPx?: number; noticeFontPx?: number; measurer?: TextMeasurer },
 ): VOp[] {
   const ops: VOp[] = []
   const cx = VW / 2
@@ -175,6 +188,7 @@ function buildPosPageOps(
   const olRowH = layout.rowPx ?? OL_ROW_PX
   const noticeFont = layout.noticeFontPx ?? NOTICE_FONT_PX
   const body = 18 // R240: ค่าหลักทุกช่อง 16→18 (Date/ORDER ID/NOTICE/Attn/Add/ราคา)
+  const measure = layout.measurer ?? defaultTextMeasurer // R242: วัดจริงชุดเดียวกับ planner
   let y: number
   if (opts.continuationHeader) {
     y = M + 20
@@ -200,7 +214,7 @@ function buildPosPageOps(
     y += ROW
     ops.push({ kind: 'text', x: M, y, text: 'ORDER ID', size: body, weight: 700 })
     ops.push({ kind: 'text', x: colonX, y, text: ':', size: body, weight: 700 })
-    ops.push({ kind: 'text', x: COL_X, y, text: f.orderId, size: body })
+    ops.push({ kind: 'text', x: COL_X, y, text: f.orderId, size: fitFontPx(f.orderId, body, VW - M - COL_X, measure) }) // R242 กันตกขอบ
     y += ROW
   }
   const minRows = opts.padMinRows ? 4 : 1
@@ -230,32 +244,32 @@ function buildPosPageOps(
     } else {
       ops.push({ kind: 'text', x: M, y, text: ':', size: body, weight: 700 })
     }
-    ops.push({ kind: 'text', x: COL_X, y, text: noticeToDraw[i] ?? '-', size: noticeFont })
+    ops.push({ kind: 'text', x: COL_X, y, text: noticeToDraw[i] ?? '-', size: fitFontPx(noticeToDraw[i] ?? '-', noticeFont, VW - M - COL_X, measure) }) // R242 กันตกขอบ
     y += ROW
   }
   ops.push({ kind: 'line', x1: M, y1: y - 18, x2: VW - M, y2: y - 18, w: 2 })
   ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY / CUSTOMER ]', size: 18, weight: 700, noStroke: true })
   y += ROW
   ops.push({ kind: 'text', x: M, y, text: 'Attn :', size: body, weight: 700 })
-  ops.push({ kind: 'text', x: M + 70, y, text: f.attn, size: body })
+  ops.push({ kind: 'text', x: M + 70, y, text: f.attn, size: fitFontPx(f.attn, body, VW - M - (M + 70), measure) }) // R242 กันตกขอบ
   y += ROW
   ops.push({ kind: 'text', x: M, y, text: 'Add :', size: body, weight: 700 })
-  ops.push({ kind: 'text', x: M + 60, y, text: f.add, size: body })
+  ops.push({ kind: 'text', x: M + 60, y, text: f.add, size: fitFontPx(f.add, body, VW - M - (M + 60), measure) }) // R242 กันตกขอบ
   y += ROW
   ops.push({ kind: 'line', x1: M, y1: y - 18, x2: VW - M, y2: y - 18, w: 2 })
   // R240: แยกบรรทัดตามลำดับที่สั่ง — [ DELIVERY FEE ] ขึ้นก่อน → [ TOTAL NET ] → [PAID]
   //   (เดิม FEE ชิดขวาบรรทัดเดียวกับ TOTAL = ทับ/ชนกันตามภาพจริง)
   ops.push({ kind: 'text', x: M, y, text: '[ DELIVERY FEE ] :', size: body, weight: 700 })
-  ops.push({ kind: 'text', x: M + 180, y, text: f.deliveryFee, size: body, weight: 700 })
+  ops.push({ kind: 'text', x: M + 180, y, text: f.deliveryFee, size: fitFontPx(f.deliveryFee, body, VW - M - (M + 180), measure), weight: 700 }) // R242 กันตกขอบ
   y += ROW
   ops.push({ kind: 'text', x: M, y, text: '[ TOTAL NET ] :', size: body, weight: 700 })
-  ops.push({ kind: 'text', x: M + 150, y, text: `${f.totalNet} THB`, size: body })
+  ops.push({ kind: 'text', x: M + 150, y, text: `${f.totalNet} THB`, size: fitFontPx(`${f.totalNet} THB`, body, VW - M - (M + 150), measure) }) // R242 กันตกขอบ
   y += ROW
   const paidTxt = `[PAID] : ${STICKER_PAID_OPTIONS.map((p) => `${mark(f.paid === p.key)} ${p.label}`).join('   ')}`
-  ops.push({ kind: 'text', x: M, y, text: paidTxt, size: 16, weight: 700 })
+  ops.push({ kind: 'text', x: M, y, text: paidTxt, size: fitFontPx(paidTxt, 16, VW - 2 * M, measure), weight: 700 }) // R242 กันตกขอบ
   const contentBottom = y + 14
   if (!layout.hasQr && layout.hasThankYou) {
-    ops.push({ kind: 'text', x: cx, y: contentBottom + 18, text: 'Thank You for love ♥', size: 18, weight: 800, align: 'center', noStroke: true })
+    ops.push({ kind: 'text', x: cx, y: contentBottom + 24, text: 'Thank You for love ♥', size: fitFontPx('Thank You for love ♥', 21, VW - 2 * M, measure), weight: 800, align: 'center', noStroke: true }) // R242: ขอบคุณใหญ่สุดที่ลงได้ + กึ่งกลาง
   } else if (layout.hasQr) {
     const reserve = Math.round(VH * 0.05)
     // R240: QR เพดาน 92→62px (สแกนได้พอ) — clamp ให้สอดคล้องกัน (เดิม min 64 > max 62 = ค้าง 64 เสมอ)
@@ -269,11 +283,12 @@ function buildPosPageOps(
         qrSize = room >= QR_MIN ? room : QR_MIN
       }
     }
-    ops.push({ kind: 'qr', x: M, y: qrY, size: qrSize })
-    const tx = M + qrSize + 10
-    const mid = tx + (VW - tx - M) / 2
-    ops.push({ kind: 'text', x: mid, y: qrY + Math.round(qrSize * 0.42), text: 'SCAN FOR MORE', size: 17, weight: 800, align: 'center', noStroke: true })
-    ops.push({ kind: 'text', x: mid, y: qrY + Math.round(qrSize * 0.8), text: 'Thank You for love !', size: 14, align: 'center', family: 'Georgia', italic: true })
+    // R242 (Owner): QR + ข้อความขอบคุณใหญ่สุดเท่าที่ลงได้ และอยู่กึ่งกลางของบรรทัด/พื้นที่ของมัน
+    // (เดิม QR ชิดซ้าย M + ข้อความเอียงขวาไม่สมดุล) — QR กึ่งกลางแนวนอนผืน, ข้อความกึ่งกลางใต้ QR เป็นกลุ่มเดียว
+    const qrX = Math.round((VW - qrSize) / 2)
+    ops.push({ kind: 'qr', x: qrX, y: qrY, size: qrSize })
+    ops.push({ kind: 'text', x: cx, y: qrY + Math.round(qrSize * 0.42), text: 'SCAN FOR MORE', size: fitFontPx('SCAN FOR MORE', 19, VW - 2 * M, measure), weight: 800, align: 'center', noStroke: true })
+    ops.push({ kind: 'text', x: cx, y: qrY + Math.round(qrSize * 0.8), text: 'Thank You for love !', size: fitFontPx('Thank You for love !', 16, VW - 2 * M, measure), align: 'center', family: 'Georgia', italic: true })
   }
   return [{ kind: 'rect', x: 0, y: 0, w: VW, h: VH, fill: '#ffffff' }, ...ops] as VOp[]
 }
@@ -325,7 +340,7 @@ export function posStickerVerticalPages(o: PrintOrderData, at: Date | number = D
     f, lines,
     { continuationHeader: i > 0, withBottom: i === plan.pageLines.length - 1, padMinRows: plan.padMinRows },
     // R240: ส่งสเกลที่ planner เลือกให้ตัววาดใช้จริง (เดิมวาดตายตัว 17px ไม่ตรงแผน)
-    { noticeLines: plan.noticeLines, hasQr: plan.hasQr, hasThankYou: plan.hasThankYou, fontPx: plan.fontPx, rowPx: plan.rowPx, noticeFontPx: plan.fontPx === 18 ? 17 : 16 },
+    { noticeLines: plan.noticeLines, hasQr: plan.hasQr, hasThankYou: plan.hasThankYou, fontPx: plan.fontPx, rowPx: plan.rowPx, noticeFontPx: plan.fontPx === 18 ? 17 : plan.fontPx === 17 ? 16 : 15, measurer: m }, // R242: measurer ชุดเดียวกับ planner
   ) as StickerOp[])
 }
 
@@ -528,8 +543,9 @@ export async function buildPosStickerHtml(o: PrintOrderData, at: Date | number =
   .sec { font-size: 6.4px; font-weight: 700; margin: .3px 0; }
   .paid { margin: .3px 0; font-size: 6px; font-weight: 700; white-space: nowrap; }
   .qrwrap { display: flex; gap: 1mm; align-items: center; margin-top: .4px; }
-  .qrwrap img { width: 6mm; height: 6mm; display: block; }
-  .qrwrap .ph { width: 6mm; height: 6mm; border: 1px dashed #000; display: flex; align-items: center; justify-content: center; font-size: 4px; word-break: break-all; }
+  .qrwrap { justify-content: center; } /* R242: กลุ่ม QR+ข้อความกึ่งกลาง */
+  .qrwrap img { width: 9mm; height: 9mm; display: block; }
+  .qrwrap .ph { width: 9mm; height: 9mm; border: 1px dashed #000; display: flex; align-items: center; justify-content: center; font-size: 4px; word-break: break-all; }
   .qrtext { flex: 1; text-align: center; }
   .scan { font-weight: 800; font-size: 6.6px; white-space: nowrap; }
   .ty { font-family: Georgia, serif; font-style: italic; font-size: 5.6px; margin-top: 1px; }

@@ -24,6 +24,10 @@ import { createPaymentIntent, getPaymentIntents } from '@/lib/paymentGateway'
 import { isOmiseConfigured } from '@/lib/omise'
 import { writeAuditLog } from '@/lib/auditLog'
 import { useLocationStore, isTrustedSource, deliveryPointStatus } from '@/store/locationStore'
+// R243: ผูกหนังสือเบอร์ (262) — ดึงที่จำด้วยเบอร์/ชื่อเป็นหลัก + บันทึกทุกออเดอร์ส่งบ้าน (รวม POD เป็นหลัก via trigger)
+import { lookupDeliveryPlacesByPhone, recordDeliveryPlace, type DeliveryPlaceRow } from '@/lib/deliveryPlaceBook'
+import { SavedPlacesDropdown, toSavedPlaceOptions, type SavedPlaceOption } from '@/components/delivery/SavedPlacesDropdown'
+import { loadSavedPlaces } from '@/store/locationBook'
 // P2 (Owner OD-2 option A) — Guest Checkout: ยืนยันเบอร์ด้วย OTP แล้วออก session
 import { sendGuestCheckoutOtp, createGuestCheckoutSession, describeGuestOtpError } from '@/lib/guestCheckout'
 import { resolveAddOnLines, addOnLineTotalFor } from '@/lib/addonDisplay'
@@ -268,6 +272,9 @@ export function CheckoutPage() {
     if (deliveryTier !== 'external') setExternalDeliveryAck(false)
   }, [deliveryTier])
   const [locating, setLocating] = useState(false)
+  // R243: ที่จำไว้หลายที่ใต้เบอร์เดียว (POD ขึ้นก่อน) — ดึงด้วยเบอร์บัญชี (customer.phone) เป็นหลัก ชื่อเป็นสำรอง
+  const [savedPlaceRows, setSavedPlaceRows] = useState<DeliveryPlaceRow[]>([])
+  const [savedPlacePick, setSavedPlacePick] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
   const [daySchedule, setDaySchedule] = useState<MenuScheduleRow[]>([]) // CAT-02: published schedule mirror for the selected date
 
@@ -477,6 +484,36 @@ export function CheckoutPage() {
     })()
   }, [])
 
+  // R243: เปิดหน้า Checkout (ส่งบ้าน) = ดึงที่จำด้วยเบอร์บัญชีมาเติมอัตโนมัติ + ให้เลือกผ่านดรอปดาวน์
+  // เบอร์ว่าง/หนังสือยังไม่ apply/RLS ไม่เห็น = [] เงียบ ๆ ไม่บล็อกการสั่ง (พิกัดในเครื่องจาก locationStore ยังใช้ distance/fee ตามเดิม)
+  useEffect(() => {
+    const phone = customer?.phone ?? ''
+    if (!phone || fulfillment !== 'delivery') return
+    let alive = true
+    void lookupDeliveryPlacesByPhone(phone).then((rows) => {
+      if (!alive) return
+      setSavedPlaceRows(rows)
+      const latest = rows[0]
+      if (latest && latest.latitude != null && latest.longitude != null) {
+        setDeliveryAddress((a) => {
+          const hasCurrent = a.latitude != null && a.longitude != null
+          if (hasCurrent) return a // ไม่ทับพิกัดที่ลูกค้ายืนยัน/ปักเองในรอบนี้
+          return { ...a, latitude: Number(latest.latitude), longitude: Number(latest.longitude), detail: a.detail.trim() ? a.detail : (latest.address_text ?? a.detail), source: 'saved', provenance: 'manual', confirmed: false }
+        })
+        setSavedPlacePick(`srv:${latest.id}`)
+      }
+    })
+    return () => { alive = false }
+  }, [customer?.phone, fulfillment])
+
+  function handleSelectSavedPlace(opt: SavedPlaceOption) {
+    setSavedPlacePick(opt.id)
+    if (opt.latitude != null && opt.longitude != null) {
+      setDeliveryAddress((a) => ({ ...a, latitude: opt.latitude, longitude: opt.longitude, detail: opt.addressText || opt.label || a.detail, source: 'saved', provenance: 'manual', confirmed: false }))
+    } else if (opt.addressText) {
+      setDeliveryAddress((a) => ({ ...a, detail: opt.addressText }))
+    }
+  }
   // CR-2 P0: TRUSTED GPS ONLY — no IP-geo, no kitchen fallback, honest toast.
   async function handleUseGps() {
     setLocating(true)
@@ -895,6 +932,19 @@ export function CheckoutPage() {
       return
     }
     submitKeysRef.current.release(submitFp) // created/replayed — payload settled
+    // R243: บันทึกที่ลงหนังสือเบอร์ทุกออเดอร์ส่งบ้าน (เบอร์/ชื่อเป็นหลัก · best-effort ไม่บล็อกชำระเงิน)
+    // พิกัด POD จากไรเดอร์จะขึ้นเป็นหลักในการดึงครั้งหน้าโดย trigger 262 ฝั่งเซิร์ฟเวอร์ (2B)
+    if (fulfillment === 'delivery' && customer?.phone) {
+      void recordDeliveryPlace({
+        phone: customer.phone,
+        customerName: customer.name ?? null,
+        addressText: deliveryAddress.detail.trim() || null,
+        latitude: deliveryAddress.latitude,
+        longitude: deliveryAddress.longitude,
+        source: 'customer_checkout',
+        orderNumber: order.order_number,
+      })
+    }
     // R10: แนบรูปที่อยู่เข้าออเดอร์ (best-effort — ห้ามบล็อกการสั่งซื้อ)
     if (addressPhoto) void attachAddressPhoto(order.order_number, addressPhoto.path)
 
@@ -1406,6 +1456,13 @@ export function CheckoutPage() {
       {/* Delivery Address */}
       <div className="card mb-6">
         <h3 className="font-bold text-brand-accent mb-4">📍 ที่อยู่จัดส่ง</h3>
+        <SavedPlacesDropdown
+          options={toSavedPlaceOptions(savedPlaceRows)}
+          value={savedPlacePick}
+          onSelect={handleSelectSavedPlace}
+          testId="checkout-saved-places"
+          labelTestId="checkout-saved-places-label"
+        />
         <input
           type="text"
           data-testid="checkout-address"

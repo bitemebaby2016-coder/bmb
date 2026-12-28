@@ -426,13 +426,24 @@ export function collectOrderNotices(o: PrintOrderData): string {
  * R151: สรุปแอดออน/ตัวเลือกที่เลือกในแต่ละรายการ (จาก snapshot order_items.customizations.addOns)
  * อยู่ในรูป `[ชื่อกลุ่ม ตัวเลือก/ตัวเลือก (โน้ต)]` — R184: ข้อความยาวถูก wrap ต่อเนื่องโดย
  * (packStickerLines) ไม่ตัดทิ้ง · ไม่มี addOns = '' (ไม่กระทบบรรทัดเดิม)
+ * R242 (Owner 2026-12-28): นับจำนวนซ้ำ + โน้ตเฉพาะตอนพิมพ์ —
+ *  - ตัวเลือกเดียวกันซ้ำ (รวม selection ที่แยกต่อกลุ่ม/อัปเซล) → แสดงครั้งเดียวต่อท้ายด้วย `xN` เฉพาะเมื่อ N>1 (1A)
+ *  - อนาคต: ถ้า snapshot มี quantity ต่อตัวเลือก/กลุ่ม (number > 0) → ใช้เป็นน้ำหนักนับแทนจำนวนครั้งใน selections
+ *  - โน้ตต่อกลุ่ม (note) พิมพ์เฉพาะตอนพิมพ์ เทียบตัวอักษรตรง ๆ (case-sensitive) ตัดช่องว่างหัวท้ายแล้ว
+ *    ว่างหลังตัด = ไม่พิมพ์อะไรเลย (ห้ามพิมพ์ `()` ว่าง)
  */
 export function addonSummaryForPrint(customizations?: Record<string, any> | null): string {
   const raw = customizations && typeof customizations === 'object'
     ? (customizations as Record<string, unknown>).addOns
     : null
   if (!Array.isArray(raw) || raw.length === 0) return ''
-  const parts: string[] = []
+  const counts = new Map<string, number>()
+  const order: string[] = []
+  const bump = (key: string, by = 1) => {
+    const n = by > 0 ? by : 1
+    if (!counts.has(key)) order.push(key)
+    counts.set(key, (counts.get(key) ?? 0) + n)
+  }
   for (const a of raw) {
     if (!a || typeof a !== 'object') continue
     const rec = a as Record<string, unknown>
@@ -442,9 +453,31 @@ export function addonSummaryForPrint(customizations?: Record<string, any> | null
     // โน้ตต่อกลุ่ม (note) เป็นรายละเอียดของผู้สั่ง → เก็บต่อท้ายตัวเลือกของกลุ่มนั้นในวงเล็บเหมือนเดิม
     const sels = Array.isArray(rec.selections) ? rec.selections.map(String).map((s) => s.trim()).filter(Boolean) : []
     const note = typeof rec.note === 'string' ? rec.note.trim() : ''
-    for (const s of sels) parts.push(s)
-    if (note) parts.push(`(${note})`)
+    // R242: น้ำหนักต่อตัวเลือก — ปัจจุบันไม่มี quantity ใน snapshot (บังคับ 1 ต่อการเลือก)
+    // อนาคตถ้ามี rec.quantity หรือ rec.selectionQuantities เป็น number > 0 ให้ใช้เป็นตัวคูณ (ห้ามแยกเส้นทาง)
+    const groupQtyRaw = Number((rec as { quantity?: unknown }).quantity)
+    const groupQty = Number.isFinite(groupQtyRaw) && groupQtyRaw > 0 ? groupQtyRaw : 0
+    const selQtyMap = (rec as { selectionQuantities?: unknown }).selectionQuantities
+    // R242 fix: ถ้า snapshot อนาคตระบุน้ำหนักชัดเจน (selectionQuantities/quantity) ให้ใช้ค่านั้น "แทน"
+    // จำนวนครั้งใน selections ของกลุ่มนั้น (กันคูณซ้ำ 2×3=6) — ปัจจุบันไม่มีฟิลด์นี้ = นับจำนวนครั้งตามจริง (บังคับ 1)
+    const hasSelQty = selQtyMap && typeof selQtyMap === 'object' && !Array.isArray(selQtyMap)
+    if (groupQty > 0) {
+      const seenG = new Set<string>()
+      for (const s of sels) { if (seenG.has(s)) continue; seenG.add(s); bump(s, groupQty) }
+    } else if (hasSelQty) {
+      const seenS = new Set<string>()
+      for (const s of sels) {
+        if (seenS.has(s)) continue; seenS.add(s)
+        const v = Number((selQtyMap as Record<string, unknown>)[s])
+        bump(s, Number.isFinite(v) && v > 0 ? v : 1)
+      }
+    } else {
+      for (const s of sels) bump(s, 1)
+    }
+    // R242: โน้ตเฉพาะตอนพิมพ์ — trim แล้วว่าง = ข้ามเลย (ไม่ bump `( )`/`()` ว่างให้เกะกะใบ)
+    if (note) bump(`(${note})`, 1)
   }
+  const parts = order.map((k) => (counts.get(k) ?? 1) > 1 ? `${k} x${counts.get(k)}` : k)
   return parts.length ? ` [${parts.join(' · ')}]` : ''
 }
 
@@ -461,8 +494,12 @@ export function stickerFormFields(o: PrintOrderData, at: Date | number = Date.no
   // R241 (Owner 2026-12-27 แก้ความจาก R240): "ให้พิมพ์รายละเอียดแอดออน อัปเซล และโน้ตรายเมนู
   //   เหมือนเดิม แค่ไม่ต้องพิมพ์หัวข้อ" — ORDER LIST = ชื่อไอเท็ม xจำนวน [ตัวเลือกแอดออน/อัปเซลแบบแบน
   //   ตัดชื่อกลุ่มออกทั้งหมด] (special_request โน้ตรายเมนู) — หัวข้อกลุ่มยังอยู่ในระบบ/ศูนย์ออเดอร์ครบ
+  // R242: special_request ที่ตัดช่องว่างแล้วว่าง = ไม่พิมพ์วงเล็บว่าง (เดิมพิมพ์ " ()")
   const segs = (o.items ?? []).map(
-    (it) => stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${it.special_request ? ' (' + it.special_request + ')' : ''}`),
+    (it) => {
+      const req = typeof it.special_request === 'string' ? it.special_request.trim() : ''
+      return stripEmojiForPrint(`${it.product_name} x${Number(it.quantity)}${addonSummaryForPrint(it.customizations)}${req ? ' (' + req + ')' : ''}`)
+    },
   )
   const name = (o.customer_name || '').trim()
   const phone = (o.customer_phone || '').trim()

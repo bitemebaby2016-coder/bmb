@@ -161,6 +161,8 @@ export function freeShippingTiersOf(d: DeliveryCheckData) {
 export interface DeliveryCheckDataExtra {
   /** อายุของพิกัดที่ใช้ (จากข้อความพินก่อนหน้า) — null/ไม่ส่ง = พิกัดจากข้อความปัจจุบัน/ชื่อสถานที่ */
   pointAgeMs?: number | null
+  /** R244: พินเก่าในเธรด (ไม่ใช่พิกัดสดของรอบนี้) — true = ห้ามตอบระยะ/ค่าส่งเป็นปัจจุบัน ให้ชวนเช็คระยะใหม่แทน */
+  pointIsStaleThreadPin?: boolean | null
 }
 
 /** pure — บล็อก DATA สำหรับยัดเข้า context AI (Messenger worker) — โทน/กติกาเดียวกับ
@@ -169,16 +171,22 @@ export interface DeliveryCheckDataExtra {
 export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckDataExtra): string[] {
   const lines: string[] = []
   lines.push('--- DELIVERY CHECK (DATA — ตอบค่าส่ง/ระยะจากบล็อกนี้เท่านั้น ห้ามเดา ห้ามบอกว่าต้องถามทีมงานก่อน) ---')
-  if (d.point) {
+  // R244 (Owner 2026-12-28): พินเก่าในเธรด ≠ พิกัดปัจจุบัน — ห้ามยัดระยะ/ค่าส่งของพินเก่าให้ LLM พูดเป็นปัจจุบัน (เคส 1.9 กม. ค้าง)
+  const stalePoint = d.pointIsStaleThreadPin === true ? d.point : null
+  const isStaleThreadPin = stalePoint != null
+  if (stalePoint) {
+    lines.push(`พิกัดเดิมในแชทนี้ (พินที่ลูกค้าส่งไว้ก่อนหน้า — ไม่ใช่พิกัดปัจจุบัน): ${stalePoint.formattedAddress}`)
+    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ เป็นปัจจุบันจากพิกัดเดิมนี้เด็ดขาด (ลูกค้าอาจย้ายที่แล้ว) · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์เช็กระยะท้ายข้อความ หรือพิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
+  } else if (d.point) {
     if (d.placeText) lines.push(`สถานที่ที่ลูกค้าพิมพ์: "${d.placeText}" → พิกัดจากระบบแผนที่: ${d.point.formattedAddress}`)
     else lines.push(`พิกัดลูกค้า: ${d.point.formattedAddress}`)
   } else {
     lines.push('ยังแปลงชื่อสถานที่เป็นพิกัดไม่ได้ (ลูกค้ายังไม่ได้พิมพ์ชื่อสถานที่หรือระบบหาไม่เจอ)')
   }
-  if (d.distanceKm !== null) lines.push(`ระยะทางจากร้าน (โดยประมาณ): ${d.distanceKm.toFixed(1)} กม.`)
-  if (d.deliveryFee !== null) {
+  if (!isStaleThreadPin && d.distanceKm !== null) lines.push(`ระยะทางจากร้าน (โดยประมาณ): ${d.distanceKm.toFixed(1)} กม.`)
+  if (!isStaleThreadPin && d.deliveryFee !== null) {
     lines.push(`ค่าจัดส่งตามโซนที่แอดมินตั้ง (server คำนวณ — ค่าเดียวกับตอนสั่งจริง): ${d.deliveryFee}฿`)
-  } else {
+  } else if (!isStaleThreadPin) {
     lines.push(
       d.feeSource === 'outside'
         ? 'ค่าจัดส่ง: พิกัดนี้อยู่นอกพื้นที่บริการจัดส่งของร้าน (หรือยังไม่มีโซนครอบคลุม) — บอกลูกค้าตามจริง + แนะนำรับที่ร้าน/ติดต่อร้าน ห้ามเดาค่าส่ง'
@@ -203,7 +211,7 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckData
     lines.push(`หมายเหตุอายุพิกัด: พิกัดนี้มาจากพินที่ลูกค้าส่งไว้เมื่อ ${mins} นาทีที่แล้ว (ไม่ใช่พิกัดปัจจุบัน) — ถ้าลูกค้าย้ายที่แล้ว ให้ใช้ลิงก์เช็กระยะท้ายข้อความส่งพิกัดใหม่ อย่ายืนยันเลขนี้ว่าเป็นปัจจุบัน`)
   }
   if (!d.point) {
-    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้าเด็ดขาด (ไม่มีพิกัดสดในรอบนี้) · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์เช็กระยะ/พิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
+    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้าเด็ดขาด (ไม่มีพิกัดสดในรอบนี้) — ห้ามพูดเลขเก่า 1.9 กม. หรือเลขใด ๆ จากบทสนทนาก่อนหน้า · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์เช็กระยะ/พิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
   }
   lines.push(
     'กติกาการตอบ: ยืนยันสิทธิ์/ค่าส่งให้ลูกค้าได้ทันทีจากบล็อกนี้ (ไม่ต้องรอทีมงาน) · ชวนสั่งต่อผ่านลิงก์ท้ายข้อความที่ระบบแนบให้เสมอ · ห้ามเขียนลิงก์เอง',

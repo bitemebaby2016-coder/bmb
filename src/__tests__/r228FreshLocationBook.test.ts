@@ -64,7 +64,10 @@ describe('R228 web', () => {
     expect(ttbSrc).toContain('rememberPlace(useLocationStore.getState().location)')
     expect(checkPageSrc).toContain('rememberPlace(useLocationStore.getState().location)')
     expect(ttbSrc).toContain('ttb-saved-places')
-    expect(ttbSrc).toContain('removeSavedPlace(p.id)')
+    // R243 supersedes: ตัววนใน dropdown เปลี่ยนชื่อเป็น pl (เดิม p) — ลบรายจุดยังอยู่ครบ
+    expect(ttbSrc).toContain('removeSavedPlace(pl.id)')
+    expect(ttbSrc).toContain('data-testid="ttb-saved-places"')
+    expect(ttbSrc).toContain('SavedPlacesDropdown')
   })
   it('capturedAt persist + QUOTE อยู่หน้าสุด', () => {
     expect(locStoreSrc).toContain('CAPTURED_AT_KEY')

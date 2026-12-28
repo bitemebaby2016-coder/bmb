@@ -115,11 +115,11 @@ describe('R240 · QR เล็กสแกนได้พอ + ไม่มี�
     expect(qrs[0].size).toBeLessThanOrEqual(64)
     expect(qrs[0].size).toBeGreaterThanOrEqual(55)
   })
-  it('เทมเพลต 2: QR ≤ 62px', () => {
+  it('เทมเพลต 2: QR ≤ 92px (R242 supersedes R240 — ใหญ่สุดเท่าที่ลงดวงได้)', () => {
     const pages = posStickerDrawPages(photoOrder, AT)
     const qrs = pages[0].filter((o) => o.kind === 'qr') as Array<{ size: number }>
     expect(qrs.length).toBeGreaterThan(0)
-    expect(qrs[0].size).toBeLessThanOrEqual(62)
+    expect(qrs[0].size).toBeLessThanOrEqual(92) // R242: เพดาน 92 (เดิม R240 ≤62) — planner จองขั้นต่ำสแกนได้ไว้เสมอ
   })
   it('เทมเพลต 1: ทุกข้อความอยู่ในผืน 472px', () => {
     const pages = stickerDrawPages(photoOrder, 0, STICKER_PX_H, AT)

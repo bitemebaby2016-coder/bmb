@@ -96,7 +96,10 @@ describe('R229-C · POS ส่งที่บ้านผูกศูนย์�
     expect(adminPosSrc).toContain('classifyDeliveryTier(homeDistanceKm')
     expect(adminPosSrc).toContain('data-testid="pos-home-delivery"')
     expect(adminPosSrc).toContain('data-testid="pos-home-fee-row"')
-    expect(adminPosSrc).toContain('data-testid="pos-saved-places"')
+    // R243 supersedes: testid ย้ายไปคอมโพเนนต์กลาง SavedPlacesDropdown (POS ส่ง testId=pos-saved-places เข้าไป)
+    expect(adminPosSrc).toContain('testId="pos-saved-places"')
+    expect(adminPosSrc).toContain('SavedPlacesDropdown')
+    expect(adminPosSrc).toContain('toSavedPlaceOptions(savedPlaces)')
   })
   it('D3(ก): ส่งบ้าน+เงินสด = COD ปลายทาง — ไม่ posCloseoutOrder ที่ POS (R234: ล่วงหน้าก็ไม่ปิดขายเหมือนกัน)', () => {
     expect(adminPosSrc).toContain("paymentMethod === 'cash_on_delivery' && !isTakeaway && !isPreOrderSale")

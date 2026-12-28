@@ -67,6 +67,7 @@ import { isCodEnabled } from '@/lib/codToggle'
 // R229: ส่งที่บ้านผูกศูนย์ขนส่ง — ไทร์/ระยะจาก deliveryTiers · ค่าส่งจาก server (fetchServerDeliveryFee)
 // หนังสือที่จำด้วยเบอร์ (migration 262: customer_delivery_places) — degrade สวยถ้ายังไม่ apply
 import { DeliveryMapPicker } from '@/components/delivery/DeliveryMapPicker'
+import { SavedPlacesDropdown, toSavedPlaceOptions } from '@/components/delivery/SavedPlacesDropdown' // R243
 import { fetchServerDeliveryFee } from '@/lib/deliveryFeeApi'
 import { classifyDeliveryTier, deliveryMethodForTier } from '@/lib/deliveryTiers'
 import { haversineDistanceKm } from '@/lib/deliveryRouter'
@@ -200,6 +201,7 @@ export function AdminPos() {
   // server บันทึกจริงผ่าน set_pos_agreed_delivery_fee (264) หลังออเดอร์ยืนยันแล้ว
   const [agreedFeeText, setAgreedFeeText] = useState('')
   const [savedPlaces, setSavedPlaces] = useState<DeliveryPlaceRow[]>([])
+  const [savedPlacePick, setSavedPlacePick] = useState('') // R243: ดรอปดาวน์ที่จำ (POD ขึ้นก่อน) — ค่าที่เลือกจากดรอปดาวน์
   const [busy, setBusy] = useState(false)
   // R230: กล่องเลือกแอดออนของเมนูที่จิ้ม (เฉพาะเมนูที่มีแอดออนเปิดขาย) · R239: รวมแถบอัปเซลชุดเดียวกับเว็บในกล่องเดียวกัน
   const [addonDraft, setAddonDraft] = useState<PosAddonDraft | null>(null)
@@ -867,7 +869,7 @@ export function AdminPos() {
       })
     }
     setLines([]); setCustomerName(''); setCustomerPhone(''); setNotes(''); setSeat('')
-    setHomeAddress(''); setHomeLat(null); setHomeLng(null); setSavedPlaces([]); setAgreedFeeText('')
+    setHomeAddress(''); setHomeLat(null); setHomeLng(null); setSavedPlaces([]); setSavedPlacePick(''); setAgreedFeeText('') // R243: ล้างดรอปดาวน์ที่จำหลังขาย
     await refresh()
     setBusy(false)
   }
@@ -1175,23 +1177,18 @@ export function AdminPos() {
             {isTakeaway && (
               <div className="space-y-2 rounded-lg border border-brand-border p-2" data-testid="pos-home-delivery">
                 <p className="text-sm font-bold">🛵 ส่งที่บ้าน — ผูกศูนย์ขนส่ง</p>
-                {savedPlaces.length > 0 && (
-                  <div className="flex flex-wrap gap-1" data-testid="pos-saved-places">
-                    {savedPlaces.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className="btn btn-outline btn-sm"
-                        onClick={() => {
-                          setHomeAddress(p.address_text ?? '')
-                          if (p.latitude != null && p.longitude != null) { setHomeLat(p.latitude); setHomeLng(p.longitude) }
-                        }}
-                      >
-                        📍 {(p.address_text ?? 'ที่จำไว้').slice(0, 28)}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {/* R243 (Owner 2026-12-28): ที่จำไว้เป็นดรอปดาวน์ (หลายที่ใต้เบอร์เดียว) — พิกัด POD จากไรเดอร์ขึ้นเป็นหลักก่อน (2B) */}
+                <SavedPlacesDropdown
+                  options={toSavedPlaceOptions(savedPlaces)}
+                  value={savedPlacePick}
+                  testId="pos-saved-places"
+                  labelTestId="pos-saved-places-label"
+                  onSelect={(opt) => {
+                    setSavedPlacePick(opt.id)
+                    setHomeAddress(opt.addressText || opt.label || '')
+                    if (opt.latitude != null && opt.longitude != null) { setHomeLat(opt.latitude); setHomeLng(opt.longitude) }
+                  }}
+                />
                 <input className="input" placeholder="ที่อยู่สำหรับจัดส่ง (ไม่บังคับที่ POS — ปักพิกัดหรือพิมพ์เท่าที่รู้)" value={homeAddress} onChange={(e) => setHomeAddress(e.target.value)} data-testid="pos-home-address" />
                 <DeliveryMapPicker
                   latitude={homeLat}

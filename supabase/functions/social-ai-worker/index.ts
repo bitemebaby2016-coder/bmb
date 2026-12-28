@@ -670,20 +670,23 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
     let placeQuery: string | null = mapPoint ? null : (extractPlaceQuery(userMsg) || null)
     if (!point && placeQuery) point = await geocodePlaceTh(placeQuery)
     // ต่อเนื่องข้ามข้อความ: พินมักถูกส่ง "แยกข้อความ" ก่อนหน้าคำถาม — ยังไม่มีพิกัด = ย้อนดูแชทล่าสุด
+    // R244 (Owner 2026-12-28): พินเก่าในเธรดเป็นเพียง "พิกัดเดิม" ห้ามใช้เป็นพิกัดปัจจุบันสำหรับตอบระยะ/ค่าส่ง
+    // (เคสสด: ลูกค้าย้ายที่แล้วแต่บอทพูดเลขเก่า 1.9 กม.) — เก็บไว้เฉพาะป้ายกำกับเก่า + บอกอายุใน DATA
     let threadPinAgeMs: number | null = null
+    let staleThreadPin: GeocodePoint | null = null
     if (!point) {
       const found = await findRecentThreadMapPoint(ev)
       if (found) {
-        point = found.point
+        staleThreadPin = found.point
         threadPinAgeMs = found.ageMs
         placeQuery = null // พิกัดมาจากพินเก่า — ห้ามผูกกับชื่อสถานที่ในข้อความปัจจุบัน
       }
     }
 
-    // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา)
+    // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา) — R244: เฉพาะพิกัดสดเท่านั้น
     let fee: number | null = null
     let feeMsg: string | null = null
-    if (point) {
+    if (point) { // R244: point ที่นี่มีเฉพาะพิกัดสด (ข้อความปัจจุบัน/geocode) — พินเก่าอยู่ใน staleThreadPin ไม่เข้าเงื่อนไขนี้
       const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee', {
         p_dropoff_latitude: point.latitude,
         p_dropoff_longitude: point.longitude,
@@ -731,12 +734,14 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
 
     const lines = buildDeliveryCheckLines({
       placeText: placeQuery || null,
-      point,
+      // R244: ไม่มีพิกัดสดแต่มีพินเก่า → ส่งพินเก่าเป็น point พร้อมธง stale (บล็อก DATA จะห้ามพูดเลขเก่า)
+      point: point ?? staleThreadPin,
       distanceKm,
       deliveryFee: fee,
       feeSource: fee !== null ? 'server' : feeStateFromError(feeMsg),
       freeShipping,
       pointAgeMs: threadPinAgeMs,
+      pointIsStaleThreadPin: !point && staleThreadPin != null,
     })
 
     // ลิงก์เช็กระยะ — แนบเฉพาะแชทส่วนตัว (message) · token = migration 245 opaque (F-B3)

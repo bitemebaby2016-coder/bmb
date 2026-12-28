@@ -40,6 +40,9 @@ import { buildSocialHandoffContext, readSocialHandoffTimeline } from '@/lib/soci
 import { useLocationStore, isTrustedSource } from '@/store/locationStore'
 // R228 (ขั้น 1-2, Owner 2026-12-25): พิกัดสดทุกครั้ง + จำหลายที่เลือกใช้ได้ + ตอบระยะจากโค้ด
 import { rememberPlace, loadSavedPlaces, removeSavedPlace, type SavedPlace } from '@/store/locationBook'
+// R243: ดรอปดาวน์ที่จำรวมหนังสือเบอร์ (POD ขึ้นก่อน) — เบอร์จากบัญชีผู้ใช้ (customer.phone) เป็นหลัก
+import { lookupDeliveryPlacesByPhone, type DeliveryPlaceRow } from '@/lib/deliveryPlaceBook'
+import { SavedPlacesDropdown, toSavedPlaceOptions, type SavedPlaceOption } from '@/components/delivery/SavedPlacesDropdown'
 import { answerDeliveryForPoint } from '@/lib/locationQuote'
 import { geocodeAddress } from '@/lib/googleMaps'
 import { extractPlaceQuery, extractMapUrls, parseMapCoordsFromUrl, parseBareCoordsFromText } from '../../../supabase/functions/_shared/geocodePlace.ts'
@@ -187,6 +190,9 @@ export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landing
   const [favoriteCats, setFavoriteCats] = useState<string[]>([])
   // R228: รายการที่จำ (หลายที่ในเครื่องเดียวกัน) — เลือกใช้ครั้งต่อไปได้ ไม่ลบจุดอื่น
   const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>(() => loadSavedPlaces())
+  // R243: แถวหนังสือเบอร์ (262) ของเบอร์บัญชี — รวมกับที่จำในเครื่องในดรอปดาวน์เดียว (POD เป็นหลัก)
+  const [bookPlaces, setBookPlaces] = useState<DeliveryPlaceRow[]>([])
+  const [savedPick, setSavedPick] = useState('')
   const [quickOpen, setQuickOpen] = useState(false)
   const micSupported = isSpeechRecognitionSupported()
   const ttsSupported = isSpeechSynthesisSupported()
@@ -848,6 +854,35 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     pushAssistant(text)
   }
 
+  // R243: โหลดที่จำด้วยเบอร์บัญชี (หนังสือเบอร์) มารวมในดรอปดาวน์ — POD ขึ้นก่อนโดยลำดับ query (ล่าสุดก่อน)
+  // guest/ไม่มีเบอร์/หนังสือยังไม่ใช้ = [] เงียบ ๆ (ที่จำในเครื่องยังใช้ต่อได้ตามเดิม)
+  useEffect(() => {
+    const phone = customer?.phone ?? ''
+    if (!phone) { setBookPlaces([]); return }
+    let alive = true
+    void lookupDeliveryPlacesByPhone(phone).then((rows) => { if (alive) setBookPlaces(rows) })
+    return () => { alive = false }
+  }, [customer?.phone])
+
+  function savedPlaceOptionsR243(): SavedPlaceOption[] {
+    const serverOpts = toSavedPlaceOptions(bookPlaces)
+    const deviceOpts: SavedPlaceOption[] = savedPlaces.map((pl) => ({
+      id: `dev:${pl.id}`, label: pl.addressDetail || `${pl.latitude.toFixed(4)}, ${pl.longitude.toFixed(4)}`, addressText: pl.addressDetail || '', latitude: pl.latitude, longitude: pl.longitude, source: 'device', badge: 'ในเครื่องนี้',
+    }))
+    return [...serverOpts, ...deviceOpts]
+  }
+
+  function handleSelectSavedPlaceR243(opt: SavedPlaceOption) {
+    setSavedPick(opt.id)
+    if (opt.latitude != null && opt.longitude != null) {
+      const src = opt.source === 'device' ? ('manual' as const) : ('manual' as const)
+      useLocationStore.getState().setLocation({ latitude: opt.latitude, longitude: opt.longitude, addressDetail: opt.addressText || opt.label, source: src })
+      rememberPlace(useLocationStore.getState().location)
+      setSavedPlaces(loadSavedPlaces())
+      pushAssistant(`📍 ใช้ที่จำไว้: ${opt.addressText || opt.label} ครับ`)
+      void answerFreshPoint(opt.latitude, opt.longitude, opt.addressText || opt.label)
+    }
+  }
   function handleShareGps(): void {
     if (!('geolocation' in navigator)) {
       pushAssistant('เบราว์เซอร์นี้ขอตำแหน่งไม่ได้ครับ — พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตให้ผมเช็คให้ก็ได้นะครับ')
@@ -1513,38 +1548,27 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
         ))}
       </div>
 
-      {/* R228: ที่จำไว้หลายที่ (เครื่องเดียวกัน) — แตะเพื่อใช้จุดนั้นทันที ไม่ลบจุดอื่น */}
-      {savedPlaces.length > 0 && (
-        <div className="flex gap-2 px-4 pb-2 overflow-x-auto no-scrollbar shrink-0" data-testid="ttb-saved-places">
-          <span className="text-xs self-center shrink-0 opacity-70">ที่จำไว้:</span>
-          {savedPlaces.map((p) => (
-            <span key={p.id} className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                data-testid={`ttb-saved-place-${p.id}`}
-                className="ttb-chip shrink-0"
-                onClick={() => {
-                  useLocationStore.getState().setLocation({ latitude: p.latitude, longitude: p.longitude, addressDetail: p.addressDetail, source: p.source })
-                  pushAssistant(`📍 ใช้ที่จำไว้: ${p.addressDetail || `${p.latitude.toFixed(4)}, ${p.longitude.toFixed(4)}`} ครับ`)
-                  void answerFreshPoint(p.latitude, p.longitude, p.addressDetail)
-                }}
-              >
-                📍 {p.addressDetail ? p.addressDetail.slice(0, 28) : `${p.latitude.toFixed(3)},${p.longitude.toFixed(3)}`}
-              </button>
-              <button
-                type="button"
-                aria-label="ลบที่จำนี้"
-                data-testid={`ttb-saved-place-del-${p.id}`}
-                className="shrink-0 opacity-60 hover:opacity-100 px-1"
-                onClick={() => setSavedPlaces(removeSavedPlace(p.id))}
-              >
-                ✕
-              </button>
-            </span>
-          ))}
+      {/* R243: ที่จำไว้เป็นดรอปดาวน์รวมหนังสือเบอร์ (POD ขึ้นก่อน) + ที่จำในเครื่อง — หลายที่ใต้เบอร์เดียว */}
+      {(bookPlaces.length > 0 || savedPlaces.length > 0) && (
+        <div className="px-4 pb-2 shrink-0" data-testid="ttb-saved-places">
+          <SavedPlacesDropdown
+            options={savedPlaceOptionsR243()}
+            value={savedPick}
+            onSelect={handleSelectSavedPlaceR243}
+            testId="ttb-saved-places-select"
+          />
+          {savedPlaces.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1">
+              {savedPlaces.map((pl) => (
+                <span key={pl.id} className="flex items-center gap-1 text-xs shrink-0">
+                  <span className="opacity-80">{pl.addressDetail ? pl.addressDetail.slice(0, 28) : `${pl.latitude.toFixed(3)},${pl.longitude.toFixed(3)}`}</span>
+                  <button type="button" aria-label="ลบที่จำนี้" data-testid={`ttb-saved-place-del-${pl.id}`} className="shrink-0 opacity-60 hover:opacity-100 px-1" onClick={() => setSavedPlaces(removeSavedPlace(pl.id))}>✕</button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
-
       {/* Input + voice — R149: unified bar (ไมค์ + input + ส่ง อยู่ชุดเดียว ไม่ต้องสลับโหมด) */}
       <div className="border-t border-brand-border bg-white shrink-0">
         <div className="flex items-center gap-2 px-4 py-3">
