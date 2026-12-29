@@ -2,12 +2,13 @@
 // Bite Me Baby — R61 contract tests (Owner 2026-11-03)
 // ① §T-1 ซ่อมแล้ว: Layout ถอด ?cart= ด้วย decodeCartParam (ไม่ใช่ readCartParam)
 // ② สลับโมเดล: qwen-image-2.1-pro ใช้ก่อน seedream (คุม "ลำดับ" ใน default string)
-// ③ /admin/promotions: ภาพ+มาสคอต — จากเครื่อง / จากคลังภาพ AI (basket) / มาตรฐาน + พรีวิวประกอบ
+// ③ ภาพ+มาสคอตของแบนเนอร์โปร — จากเครื่อง / จากคลังภาพ AI (basket) / มาตรฐาน + พรีวิวประกอบ
+//    R247: หน้า AdminPromotions (ไม่มี route) ถูกลบ → สัญญานี้อยู่ที่ PromotionsTab (แหล่งจริงที่ใช้งาน)
 // ============================================
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import promoSrc from '../pages/admin/AdminPromotions.tsx?raw'
+import promoSrc from '../components/admin/PromotionsTab.tsx?raw'
 import promoApiSrc from '../lib/bmbAdminApi_promotions.ts?raw'
 import fladSrc from '../components/home/FloatingAdBanners.tsx?raw'
 import homeSrc from '../pages/HomePage.tsx?raw'
@@ -18,10 +19,14 @@ import cssSrc from '../index.css?raw'
 
 const mig = fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/230_promo_banner_mascot.sql'), 'utf8')
 
-describe('R61 · /admin/promotions — ภาพ+มาสคอต แนบเอง/ประกอบเอง', () => {
+describe('R61/R247 · แบนเนอร์โปร — ภาพ+มาสคอต แนบเอง/ประกอบเอง (ที่ PromotionsTab)', () => {
   it(' PromotionRow + migration มี banner_mascot (คอลัมน์เดียวที่ต้องมีบน production)', () => {
     expect(promoApiSrc).toContain('banner_mascot?: string | null')
     expect(mig).toContain('ADD COLUMN IF NOT EXISTS banner_mascot TEXT')
+  })
+
+  it('R247: หน้า AdminPromotions (ไม่มี route) ถูกลบจริง — เหลือแหล่งเดียว', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../pages/admin/AdminPromotions.tsx'))).toBe(false)
   })
 
   it('ฟอร์ม = 3 แหล่ง (เครื่อง · คลังภาพ AI · มาตรฐาน 4 ท่า) + ปุ่มครบ', () => {

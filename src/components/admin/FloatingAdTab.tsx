@@ -1,6 +1,7 @@
 // ============================================
 // Bite Me Baby — Floating Ad Tab (แท็บจัดการโฆษณาลอย)
-// แยกจาก ContentTab: ตั้งค่าภาพรวม + จัดการการ์ดต่อรายการ + Preview
+// แท็บเฉพาะใน /admin/marketing: ตั้งค่าภาพรวม + จัดการการ์ดต่อรายการ + Preview
+// (canonical = floating_ad_config.items — ภาพที่จะเพิ่มจากการ์ดมาจากคลังภาพ AI/โปร/โพสต์/เมนู)
 // ============================================
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'

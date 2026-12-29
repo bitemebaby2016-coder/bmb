@@ -1,6 +1,7 @@
 // ============================================
-// Bite Me Baby — Promotions Tab (Promotion CRUD only)
-// Image upload/browse/album moved to ContentTab (สร้างเนื้อหา)
+// Bite Me Baby — Promotions Tab (Promotion CRUD + แบนเนอร์/มาสคอต)
+// R246: ContentTab ถูกยุบ · R247: ย้ายตัวเลือก "ภาพแบนเนอร์/มาสคอต" (เครื่อง/คลังภาพ AI/มาสคอตมาตรฐาน 4 ท่า + พรีวิวประกอบ)
+//   จากหน้า AdminPromotions ที่ไม่มี route เข้ามาที่นี่ (แหล่งเดียวของงานโปรโมชั่น)
 // ============================================
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,6 +11,9 @@ import { submitContentForApproval, listContentApprovals } from '@/lib/contentApp
 import { validatePromotionForm, bangkokDateKey } from '@/lib/promotionClient'
 import { derivePromoDisplayStatus, PROMO_GROUP_LABELS, type PromoDisplayStatus } from '@/lib/promoStatus'
 import { getProducts } from '@/lib/bmbAdminApi_products'
+import { uploadMediaAsset, listAiAlbumFiles, type AiAlbumFile } from '@/lib/bmbAdminApi_media'
+import { MASCOT_POSES } from '@/components/home/FloatingAdBanners'
+import { getOverrideUrl, loadMascotOverrides } from '@/lib/mascotService'
 
 const EMPTY_FORM = {
   name: '',
@@ -53,10 +57,17 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
   const [editing, setEditing] = useState<PromotionRow | null>(null)
   const [form, setForm] = useState({ ...EMPTY_FORM })
   const formRef = useRef<HTMLDivElement>(null)
+  // R247: แนบภาพ/มาสคอต (เครื่อง / คลังภาพ AI / มาสคอตมาตรฐาน) — ย้ายมาจาก AdminPromotions (ไม่มี route)
+  const [uploading, setUploading] = useState(false)
+  const [albumPanel, setAlbumPanel] = useState<null | 'image' | 'mascot'>(null)
+  const [album, setAlbum] = useState<AiAlbumFile[] | null>(null)
+  const [mascotUploading, setMascotUploading] = useState(false)
 
   useEffect(() => {
     void (async () => setProducts(await getProducts()))()
     void reloadApprovals()
+    // มาสคอตมาตรฐาน (โฟลเดอร์ override) ต้องโหลดก่อน getOverrideUrl ถึงจะมี URL
+    void loadMascotOverrides()
   }, [])
 
   async function reloadApprovals() {
@@ -175,6 +186,59 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
     void reloadApprovals()
   }
 
+  // ---- R247 (ย้ายมาจาก AdminPromotions): แนบภาพ/มาสคอต จากเครื่อง หรือจากคลังภาพ AI + ประกอบเอง ----
+  async function handleUploadBanner(file: File) {
+    setUploading(true)
+    try {
+      const asset = await uploadMediaAsset(file, 'image', form.name || 'banner')
+      if (asset?.url) {
+        setForm((f) => ({ ...f, banner_image: asset.url }))
+        showToast('อัปโหลดรูปสำเร็จ — รูปจะใช้เป็นแบนเนอร์ตามที่ตั้งค่าไว้', 'success')
+      } else {
+        showToast('อัปโหลดรูปไม่สำเร็จ — ลองอีกครั้ง หรือวางลิงก์รูปในช่องด้านบนแทน', 'error')
+      }
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  /** เปิด/ปิดคลังภาพ — target = จะเอาไปเป็น "รูปแบนเนอร์" หรือ "มาสคอต" */
+  async function handleBrowseAlbum(target: 'image' | 'mascot') {
+    if (albumPanel === target) { setAlbumPanel(null); return }
+    if (!album) {
+      const files = await listAiAlbumFiles()
+      setAlbum(files)
+      if (files.length === 0) showToast('ยังไม่มีภาพในคลังภาพ AI — เจนภาพที่แท็บ 🎨 สร้างภาพ ก่อน หรืออัปโหลดจากเครื่อง', 'warning')
+    }
+    setAlbumPanel(target)
+    requestAnimationFrame(() => document.getElementById('promo-album-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+  }
+
+  function pickFromAlbum(url: string) {
+    if (albumPanel === 'mascot') {
+      setForm((f) => ({ ...f, banner_mascot: url }))
+      showToast('ตั้งมาสคอตจากคลังภาพแล้ว — ดูตัวอย่างประกอบด้านล่าง', 'success')
+    } else {
+      setForm((f) => ({ ...f, banner_image: url }))
+      showToast('ใช้ภาพจากคลังภาพเป็นรูปแบนเนอร์แล้ว', 'success')
+    }
+  }
+
+  async function handleUploadMascot(file: File) {
+    setMascotUploading(true)
+    try {
+      const asset = await uploadMediaAsset(file, 'mascot', form.name || 'mascot')
+      if (asset?.url) {
+        setForm((f) => ({ ...f, banner_mascot: asset.url }))
+        showToast('อัปโหลดมาสคอตสำเร็จ — ดูตัวอย่างประกอบด้านล่าง', 'success')
+      } else {
+        showToast('อัปโหลดมาสคอตไม่สำเร็จ — ลองใหม่ หรือเลือกจากคลังภาพได้', 'error')
+      }
+    } finally {
+      setMascotUploading(false)
+    }
+  }
+
   async function handleToggle(promo: PromotionRow) {
     // R205: เปิดใช้โปรนอกช่วงเวลาที่กำหนด (หมดอายุ/ยังไม่เริ่ม) ต้องเตือนก่อน — เดิมเปิดได้เงียบ ๆ
     if (!promo.is_active) {
@@ -215,7 +279,7 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
 
       <div className="mb-4">
         <button onClick={openCreate} className="btn btn-primary">+ สร้างโปรโมชั่นใหม่</button>
-        <p className="text-xs text-brand-muted mt-1">💡 รูปภาพ/มาสคอตจัดการที่แท็บ "📝 สร้างเนื้อหา" ได้</p>
+        <p className="text-xs text-brand-muted mt-1">💡 แนบรูปแบนเนอร์/มาสคอตได้ในฟอร์มด้านล่าง (จากเครื่อง · จากคลังภาพ AI · มาสคอตมาตรฐาน 4 ท่า · พรีวิวประกอบ)</p>
       </div>
 
       {showAddForm && (
@@ -309,7 +373,7 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
                 </div>
               </div>
             )}
-            {/* R202 (Owner): เดิมช่องนี้ readOnly — วางลิงก์/พิมพ์ URL รูปแบนเนอร์ไม่ได้เลย ปลดล็อกให้วางลิงก์เองได้ตรงนี้ (ช่องเดียวกันใน ContentTab แก้ไขได้อยู่แล้ว) */}
+            {/* R202 (Owner): เดิมช่องนี้ readOnly — ปลดล็อกให้วางลิงก์รูปเองได้ (R247: ตัวเลือกไฟล์/คลังภาพ/มาสคอตอยู่ในแผงด้านล่าง) */}
             <input
               className="input"
               placeholder="ลิงก์รูปแบนเนอร์ (วาง URL รูปที่นี่ได้เลย)"
@@ -317,12 +381,125 @@ export function PromotionsTab({ promotions, setPromotions, embedded = false }: P
               onChange={(e) => setForm({ ...form, banner_image: e.target.value })}
               data-testid="promo-banner-image-url"
             />
-            <p className="text-xs text-brand-muted col-span-2">🖼 วางลิงก์รูปแบนเนอร์ในช่องด้านบนได้เลย (เห็นตัวอย่างด้านล่างเมื่อมีลิงก์) หรือจัดการรูป/มาสคอตที่แท็บ <b>📝 สร้างเนื้อหา</b> (อัปโหลด/เลือกจากคลังภาพ AI/ตั้งเป็น Floating Ad)</p>
+            <p className="text-xs text-brand-muted col-span-2">🖼 วางลิงก์รูปแบนเนอร์ในช่องด้านบน หรือแนบจากเครื่อง/เลือกจากคลังภาพ AI ด้านล่าง (เห็นตัวอย่างเมื่อมีรูป)</p>
             {form.banner_image && (
               <div className="col-span-2" data-testid="promo-banner-preview">
                 <img src={form.banner_image} alt="ตัวอย่างรูปแบนเนอร์" className="w-full h-32 object-cover rounded-xl border border-brand-border" />
               </div>
             )}
+
+            {/* R61/R247: แนบรูป/มาสคอต = จากเครื่อง | จากคลังภาพ AI | มาสคอตมาตรฐาน + พรีวิวประกอบ (ย้ายมาจาก AdminPromotions) */}
+            <div className="col-span-2 rounded-xl border border-brand-border p-3 space-y-3" data-testid="promo-attach-panel">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-brand-muted">🖼 ภาพแบนเนอร์:</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="input w-56"
+                  aria-label="เลือกรูปแบนเนอร์จากเครื่อง"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void handleUploadBanner(f)
+                    e.target.value = ''
+                  }}
+                />
+                {uploading && <span className="text-sm text-brand-muted">กำลังอัปโหลดรูป…</span>}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void handleBrowseAlbum('image')}
+                  data-testid="promo-banner-album"
+                >
+                  📁 เลือกจากคลังภาพ AI
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-brand-muted">🎭 มาสคอต:</span>
+                {MASCOT_POSES.map((pose, i) => {
+                  const src = getOverrideUrl(pose)
+                  return src ? (
+                    <button
+                      key={pose}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, banner_mascot: src }))}
+                      data-testid={`promo-mascot-std-${i}`}
+                      className={`rounded-lg border p-0.5 ${form.banner_mascot === src ? 'border-brand-primary ring-2 ring-brand-primary/60' : 'border-brand-border'}`}
+                      title={`มาสคอตท่า ${pose}`}
+                    >
+                      <img src={src} alt="" className="h-10 w-10 object-contain" />
+                    </button>
+                  ) : null
+                })}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="input w-56"
+                  aria-label="อัปโหลดมาสคอตจากเครื่อง"
+                  data-testid="promo-mascot-file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void handleUploadMascot(f)
+                    e.target.value = ''
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void handleBrowseAlbum('mascot')}
+                  data-testid="promo-mascot-album"
+                >
+                  📁 จากคลังภาพ AI
+                </button>
+                {form.banner_mascot && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setForm((f) => ({ ...f, banner_mascot: '' }))}
+                    data-testid="promo-mascot-clear"
+                  >
+                    ✕ ไม่ใช้มาสคอต
+                  </button>
+                )}
+                {mascotUploading && <span className="text-sm text-brand-muted">กำลังอัปโหลดมาสคอต…</span>}
+              </div>
+
+              {/* คลังภาพ AI — กดเลือกแล้วใส่ตามปุ่มที่เปิด (ภาพแบนเนอร์ หรือ มาสคอต) */}
+              {albumPanel && (
+                <div className="rounded-lg border border-brand-border p-2" id="promo-album-panel" data-testid="promo-album-panel">
+                  <p className="text-xs text-brand-muted mb-2">
+                    คลังภาพ AI (bmb-images/ai-generated) — กดเลือกเพื่อใช้เป็น <b>{albumPanel === 'mascot' ? 'มาสคอต' : 'รูปแบนเนอร์'}</b>
+                  </p>
+                  {album && album.length > 0 ? (
+                    <div className="grid grid-cols-4 gap-2 max-h-56 overflow-y-auto">
+                      {album.map((a, i) => (
+                        <button
+                          key={a.path}
+                          type="button"
+                          onClick={() => pickFromAlbum(a.url)}
+                          data-testid={`promo-album-pick-${i}`}
+                          className="rounded border border-brand-border p-1 hover:border-brand-primary"
+                          title={a.name}
+                        >
+                          <img src={a.url} alt={a.name} className="h-16 w-full rounded object-cover" loading="lazy" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-brand-muted">{album && album.length === 0 ? 'ยังไม่มีภาพในคลัง — เจนภาพที่แท็บ 🎨 สร้างภาพ แล้วกลับมาเลือกใหม่' : 'กำลังโหลดคลังภาพ…'}</p>
+                  )}
+                </div>
+              )}
+
+              {/* ตัวอย่างประกอบ = ใช้คลาสชุดเดียวกับการ์ดหน้าแรก (เห็นตรงกันเป๊ะ) */}
+              <div data-testid="promo-compose-preview">
+                <p className="text-xs text-brand-muted mb-1">ตัวอย่างประกอบ (แบบเดียวกับหน้าแรก):</p>
+                <div className="flad-media">
+                  {form.banner_image && <img src={form.banner_image} alt="ตัวอย่างรูปแบนเนอร์" />}
+                  {form.banner_mascot && <img src={form.banner_mascot} alt="" className="flad-mascot-composed flad-mascot-pos-0" />}
+                </div>
+              </div>
+            </div>
           </div>
           <div className="flex gap-3 mt-4">
             <button onClick={handleSave} className="btn btn-success">💾 บันทึก</button>

@@ -1,6 +1,7 @@
 // ============================================
 // Bite Me Baby — Banners Tab (Promotion banner list only)
-// Floating Ad moved to ContentTab, Approval queue moved to ApprovalHistoryTab
+// Floating Ad = แท็บ 🪧 โฆษณาลอย (AdminMarketing) · Approval queue = ApprovalHistoryTab
+// (R246: ContentTab ถูกยุบ — ตัวเลือกภาพ/มาสคอตอยู่ใน PromotionsTab แล้ว)
 // UXSWEEP P0-2 (2026-12-15): ป้ายสถานะเดิมโชว์ "🛡️ รอตรวจเนื้อหา" ทุกโปรแบนเนอร์ตลอดกาล
 //   โดยไม่ดูอนุมัติจริง — บั๊กคลาสเดียวกับที่ R205 แก้ใน PromotionsTab แต่ BannersTab
 //   เป็น component แยกจึงหลุดมา · แก้ให้ derive จาก promoStatus ตัวเดียวกัน (โหลด

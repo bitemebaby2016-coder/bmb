@@ -198,13 +198,17 @@ export function AdminMarketing() {
     )
     setAiPostBusy(true)
     try {
-      const r = await generateMarketingPostText({ images, subject, note, menuContext })
+      // R247: ส่งราคาจริงจากแคตตาล็อกให้ guard R32 — AI แต่งราคาที่ไม่มีจริง = ไม่ใช้ผล (fail-closed)
+      const realPrices = catalog.map((p) => Number(p.price)).filter((n) => Number.isFinite(n))
+      const r = await generateMarketingPostText({ images, subject, note, menuContext, realPrices })
       if (r.ok) {
         if (r.title) setTitle(r.title)
         if (r.body) setBodyText(r.body)
         const tagNote = r.tags && r.tags.length > 0 ? ` · แฮชแท็ก ${r.tags.length} ตัว` : ''
         showToast(`เอไอเจนข้อความโพสต์แล้ว${tagNote} — แก้ต่อได้ก่อนกด "สร้างโพสต์"`, 'success')
         flashTo('mk-studio-merged')
+      } else if (r.reason === 'price_mismatch') {
+        showToast('เอไอเจนข้อความไม่สำเร็จ — ข้อความที่ได้มีราคาไม่ตรงกับเมนูจริงในระบบ (ไม่นำมาใช้) ลองใหม่ หรือพิมพ์เองได้', 'error')
       } else {
         showToast('เอไอเจนข้อความไม่สำเร็จ — ลองใหม่ หรือพิมพ์เองได้ (ค่าเดิมยังอยู่ครบ)', 'error')
       }

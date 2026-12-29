@@ -3,7 +3,7 @@
 // ============================================
 // อ่าน "รูปที่แนบ/เลือก + ชื่อเมนู + รายละเอียด + ข้อมูลเมนูในระบบ" แล้วเจน
 // หัวข้อ + เนื้อหาโพสต์ขาย + CTA + แฮชแท็ก มาเติมในฟอร์ม (แก้ต่อได้) ก่อนกด "สร้างโพสต์" เดิม
-// ใช้ร่วมกันทั้ง /admin/marketing (AdminMarketing) และ /admin/marketing-promotions (ContentTab)
+// ใช้ร่วมกันทั้ง /admin/marketing (AdminMarketing) · R246: ContentTab ถูกยุบ · R247: เพิ่ม guard ราคาจริง `pricesAreReal`
 //
 // - ไฟล์นี้คือแหล่งเดียวของตรรกะเจนข้อความ (shared) — ทั้งสองหน้าเรียก `generateMarketingPostText`
 // - ภาพ: เลือกรูปแรก (ถ้ามี /ai-generated/ ให้รูปนั้นก่อน) → ดึงเป็น base64 (บีดถ้าใหญ่)
@@ -135,12 +135,31 @@ export function parsePostDraftContent(content: string): { title: string; body: s
   return { title, body, tags }
 }
 
+/** R32/R247 (Owner): แคปชันที่ AI ขัดให้ ห้ามมี "ราคา" ที่ไม่มีในสินค้าจริง — ถ้ามี = ไม่ใช้ผลจาก AI
+ *  (pure — test ได้ · จับทั้ง ฿79 / ฿ 79 / 79 บาท ที่ AI อาจแต่งขึ้น)
+ *  R247: ย้ายมาจาก AdminAiStudio (หน้ารุ่นก่อนที่ไม่มี route) เข้ามาที่เส้นทางเจนข้อความจริง */
+export function pricesAreReal(polished: string, realPrices: Set<number>): boolean {
+  // ไม่มีราคาจริงอ้างอิง = ห้ามมีราคาใด ๆ ใน polished (กัน AI แต่งลอย)
+  if (realPrices.size === 0) return !/฿\s?\d+|\d+\s*บาท/.test(polished)
+  const baht = polished.match(/฿\s?(\d+)/g) || []
+  for (const m of baht) {
+    if (!realPrices.has(Number(m.replace(/[^\d]/g, '')))) return false
+  }
+  const bare = polished.match(/(\d+)\s*บาท/g) || []
+  for (const m of bare) {
+    if (!realPrices.has(Number(m.replace(/[^\d]/g, '')))) return false
+  }
+  return true
+}
+
 export interface GenerateMarketingPostTextOptions {
   images: string[]
   subject: string
   note: string
   /** menuContext จาก buildMenuContextFromCatalog (grounding ราคา/สต็อก) */
   menuContext?: string
+  /** R247: ราคาจริงจากแคตตาล็อก (ส่งเข้ามา = บังคับ guard R32 กับข้อความที่ AI คืน) */
+  realPrices?: number[]
 }
 
 /**
@@ -177,5 +196,13 @@ export async function generateMarketingPostText(opts: GenerateMarketingPostTextO
 
   const parsed = parsePostDraftContent(extractContent(data))
   if (!parsed) return { ok: false, reason: 'parse_failed' }
+
+  // R32/R247: guard ราคาจริง — ข้อความที่ AI คืนต้องไม่มีราคาที่ไม่อยู่ในแคตตาล็อก (fail-closed)
+  if (opts.realPrices) {
+    const realSet = new Set(opts.realPrices.map((n) => Number(n)).filter((n) => Number.isFinite(n)))
+    if (!pricesAreReal(`${parsed.title}\n${parsed.body}`, realSet)) {
+      return { ok: false, reason: 'price_mismatch' }
+    }
+  }
   return { ok: true, title: parsed.title, body: parsed.body, tags: parsed.tags }
 }

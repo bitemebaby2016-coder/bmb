@@ -4,7 +4,8 @@
 import { describe, it, expect } from 'vitest'
 import { stickerRollForOrder } from '@/lib/stickerQueue'
 import { DEFAULT_PRINTER_SETTINGS, type PrintOrderData } from '@/lib/printService'
-import { pricesAreReal } from '@/pages/admin/AdminAiStudio'
+// R247: หน้า AdminAiStudio (ไม่มี route) ถูกลบ → guard ราคาจริงย้ายเข้าเส้นทางเจนข้อความที่ใช้งานจริง
+import { pricesAreReal } from '@/lib/marketingPostText'
 
 const order: PrintOrderData = {
   order_number: 'BMB-R31-001',
@@ -90,9 +91,9 @@ describe('R31/R32 — wiring (source contracts)', () => {
     expect(src).toContain('renderStickerPng(sampleSticker(), off, faceH)')
     expect(DEFAULT_PRINTER_SETTINGS.stickerFaceHPx).toBe(709)
   })
-  it('AdminMarketing: picker เมนูทั้งหมด + error detail image-gen · AdminAiStudio guard ถูกเรียก', async () => {
+  it('AdminMarketing: picker เมนูทั้งหมด + error detail image-gen · R32 guard ราคาจริงอยู่บนเส้นทางเจนข้อความจริง (R247)', async () => {
     const mk = (await import('@/pages/admin/AdminMarketing?raw')).default as string
-    const ai = (await import('@/pages/admin/AdminAiStudio?raw')).default as string
+    const postText = (await import('@/lib/marketingPostText?raw')).default as string
     const imgGen = (await import('../../supabase/functions/image-gen/index?raw')).default as string
     expect(mk).toContain('mk-product-picker')
     // R79: picker อ่าน products ผ่าน getProducts() (canonical TEN-06 — ตารางเดิม ผ่าน lib เดียวกับหน้าร้าน)
@@ -101,8 +102,12 @@ describe('R31/R32 — wiring (source contracts)', () => {
     // R182: error-detail parsing (context?: Response) ย้ายไป unified service เดียว
     const unified = (await import('@/lib/unifiedImageGeneration?raw')).default as string
     expect(unified).toContain('context?: Response')
-    expect(ai).toContain('pricesAreReal(polished, realPrices)')
-    expect(ai).toContain('.eq(\'is_available\', true)')
+    // R247: guard R32 ราคาจริง — บังคับในเส้นทางเจนข้อความ (เดิมอยู่ใน AdminAiStudio ที่ไม่มี route)
+    expect(postText).toContain('pricesAreReal(')
+    expect(postText).toContain("reason: 'price_mismatch'")
+    expect(mk).toContain('realPrices')
+    // grounding: สถานะขายได้/หมดต้องมาจากข้อมูลจริง (ไม่ให้ AI แต่ง)
+    expect(postText).toContain('is_available === false')
     expect(imgGen).toContain('IMAGE_MODEL_CANDIDATES')
     expect(imgGen).toContain('for (const model of IMAGE_MODEL_CANDIDATES)')
   })
