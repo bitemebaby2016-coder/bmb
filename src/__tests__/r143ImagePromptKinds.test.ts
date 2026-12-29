@@ -9,7 +9,6 @@ import { describe, it, expect } from 'vitest'
 import { buildStudioPayload } from '@/lib/aiImageStudio'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 
@@ -65,9 +64,8 @@ describe('R143 · reference_mode + package แทน container', () => {
 })
 
 describe('R143 · UI ส่ง reference_mode + โชว์พรอมป์ที่ส่งไป', () => {
-  it('R200: ImageStudioPanel มีตัวเลือก refmode + prompt details + confirm (ทั้ง 2 หน้าใช้ panel เดียวกัน)', () => {
+  it('R200/R246: ImageStudioPanel มีตัวเลือก refmode + prompt details + confirm (แหล่งเดียวที่ /admin/marketing)', () => {
     expect(marketingSrc).toContain('<ImageStudioPanel')
-    expect(contentTabSrc).toContain('<ImageStudioPanel')
     expect(panelSrc).toContain('mk-studio-refmode')
     expect(panelSrc).toContain('mk-studio-refmode-input')
     expect(panelSrc).toContain('mk-prompt-preview-details')

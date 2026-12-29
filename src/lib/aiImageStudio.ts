@@ -10,11 +10,11 @@
 import { supabase } from '@/lib/supabase'
 import { getOverrideUrl } from '@/lib/mascotService'
 
-/** หมวดภาพที่ AI Studio เจนได้ (4 หมวด — menu ผูกกับ Floating Ad, studio ไม่ผูก) */
-export type GenKind = 'menu' | 'promo' | 'festival' | 'studio'
+/** หมวดภาพที่ AI Studio เจนได้ (R246: 5 หมวด — เพิ่ม web = ภาพสำหรับเว็บ/โฆษณาลอย แยกโฟลเดอร์ของตัวเอง) */
+export type GenKind = 'menu' | 'promo' | 'festival' | 'studio' | 'web'
 
-export const KIND_PRESETS_KEYS: readonly GenKind[] = ['menu', 'promo', 'festival', 'studio']
-export const AI_ALBUM_KINDS: readonly GenKind[] = ['menu', 'promo', 'festival', 'studio']
+export const KIND_PRESETS_KEYS: readonly GenKind[] = ['menu', 'promo', 'festival', 'studio', 'web']
+export const AI_ALBUM_KINDS: readonly GenKind[] = ['menu', 'promo', 'festival', 'studio', 'web']
 
 /** ขนาด/คุณภาพภาพที่เจน (IMG-1: สูงสุด 1024×1024 · webp ≤300KB) */
 export const GEN_MAX_SIDE = 1024

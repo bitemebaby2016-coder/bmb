@@ -5,6 +5,7 @@
 // ============================================
 
 import { supabase } from './supabase'
+import { listAiAlbumPage } from './aiAlbum'
 
 export interface MediaAssetRow {
   id: string
@@ -338,38 +339,14 @@ export interface AiAlbumFile {
 }
 
 /**
- * รายการภาพที่เจน (bmb-images/ai-generated/<menu|promo|festival> + ไฟล์เดิมชั้นรูต)
+ * รายการภาพที่เจน (bmb-images/ai-generated/<menu|studio|promo|festival|web> + ไฟล์เดิมชั้นรูต)
  * เรียงใหม่ก่อน · ไม่รวม _disabled — หน้าเพิ่มเมนูใช้เปิดบราวซ์ให้เลือก (ชี้ URL ตรง storage)
+ * R246: ตัวโหลดจริงอยู่ที่ '@/lib/aiAlbum' ที่เดียว (เดิมมี 4 สำเนาในโปรเจกต์) — ที่นี่เป็นทางเข้าเดิม
+ * เพื่อไม่ให้ผู้เรียกเดิมพัง (AdminProducts/FloatingAdTab/PromotionsPage)
  */
 export async function listAiAlbumFiles(): Promise<AiAlbumFile[]> {
-  try {
-    const s = supabase.storage.from(MEDIA_BUCKET)
-    const out: AiAlbumFile[] = []
-    for (const kind of ['menu', 'studio', 'promo', 'festival']) {
-      const { data, error } = await s.list(`ai-generated/${kind}`, {
-        limit: 60,
-        sortBy: { column: 'created_at', order: 'desc' },
-      })
-      if (error || !data) continue
-      for (const f of data) {
-        if (!f.name || f.name.startsWith('.')) continue
-        const p = `ai-generated/${kind}/${f.name}`
-        out.push({ name: f.name, path: p, url: s.getPublicUrl(p).data.publicUrl })
-      }
-    }
-    const { data: root } = await s.list('ai-generated', {
-      limit: 60,
-      sortBy: { column: 'created_at', order: 'desc' },
-    })
-    for (const f of root || []) {
-      if (!f.name || f.name.startsWith('.') || f.id == null) continue // id=null = โฟลเดอร์
-      const p = `ai-generated/${f.name}`
-      out.push({ name: f.name, path: p, url: s.getPublicUrl(p).data.publicUrl })
-    }
-    return out
-  } catch {
-    return [] // list ไม่ได้ = โชว์ "ยังไม่มีรูป" (ไม่เดา ไม่ fallback รูปอื่น)
-  }
+  const { items } = await listAiAlbumPage({ limit: 240, includeDisabled: false })
+  return items.map((a) => ({ name: a.name, url: a.url, path: a.path }))
 }
 
 // ============================================

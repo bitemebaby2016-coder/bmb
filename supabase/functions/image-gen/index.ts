@@ -142,11 +142,20 @@ function festivalPrompt(c: PromptCtx): string {
   return `ภาพบรรยากาศเทศกาล "${c.subject}" โทนอบอุ่น สนุก ฉลอง สำหรับโปรโมทร้าน Bite Me Baby — องค์ประกอบเทศกาลชัดเจน${c.note ? ` · ข้อความโปรโมต/ตัวอักษรบนภาพต้องตรงกับรายละเอียดนี้เป๊ะ: ${c.note}` : ' · ถ้ามีข้อความบนภาพ ให้เขียนตรงกับหัวข้อที่ให้มา'}${c.note ? ' · ถ้ามีภาพอ้างอิงแนบ ให้จัดวางเป็นองค์ประกอบร่วม' : ''}`
 }
 
+/** R246: web — ภาพสำหรับเว็บ/การ์ดโฆษณาลอย (แยกโฟลเดอร์ ai-generated/web/ ไม่ปน promo · ไม่บังคับส่วนลด) */
+function webPrompt(c: PromptCtx): string {
+  const ing = c.ingredients.length || c.appearance
+    ? ` · วัตถุดิบจากรูปต้นแบบ: ${c.ingredients.join(', ') || '-'}${c.appearance ? ` · ลักษณะ: ${c.appearance}` : ''}`
+    : ''
+  return `ภาพโฆษณาบนเว็บ "${c.subject}" สำหรับร้าน Bite Me Baby — องค์ประกอบชัดเจน อ่านง่าย เหมาะเป็นการ์ดโฆษณาลอย/แบนเนอร์บนหน้าเว็บ${c.note ? ` · ใช้รายละเอียดนี้เป็นข้อมูลหลัก: ${c.note}` : ''}${ing} · ถ้ามีภาพอ้างอิงแนบ ให้ใช้เป็นองค์ประกอบของภาพตามบัญชีเมนูที่อนุญาต`
+}
+
 const KIND_PRESETS: Record<string, (c: PromptCtx) => string> = {
   menu: menuPrompt,
   promo: promoPrompt,
   festival: festivalPrompt,
   studio: studioPrompt,
+  web: webPrompt,
 }
 
 // E6: 3 แนวจากโจทย์เดียวกัน

@@ -30,7 +30,7 @@ describe('R59 ① — หน้าเพิ่ม/แก้เมนู: เล�
     expect(adminSrc).toContain('aiPanelRef.current?.scrollIntoView')
   })
 
-  it('media lib: downscaleImageFile (EXIF ถูก + jpeg q0.82 + maxSide 1024 + gif/decode ไม่แตะ) + listAiAlbumFiles (3 หมวด + รูต · ไม่เอา _disabled)', () => {
+  it('media lib: downscaleImageFile (EXIF ถูก + jpeg q0.82 + maxSide 1024 + gif/decode ไม่แตะ) + listAiAlbumFiles (R246: ตัวจริงอยู่ aiAlbum · 5 หมวด + รูต · ไม่เอา _disabled)', () => {
     expect(mediaSrc).toContain("createImageBitmap(file, { imageOrientation: 'from-image' })")
     expect(mediaSrc).toContain('canvas.toBlob((b) => resolve(b), \'image/jpeg\', quality)')
     expect(mediaSrc).toContain('export const PRODUCT_IMAGE_MAX_SIDE = 1024')
@@ -39,10 +39,15 @@ describe('R59 ① — หน้าเพิ่ม/แก้เมนู: เล�
     // คืนไฟล์เดิมเมื่อเล็กรอบแล้ว (ไม่ย่อฟรี) — decode ไม่ได้/ctx ไม่พร้อม = zero-fake คืนเดิม
     expect(mediaSrc).toContain('if (longest <= maxSide && file.size <= PRODUCT_IMAGE_ALREADY_OK_BYTES) return file')
     expect(mediaSrc).toContain('if (!bmp) return file')
-    // คลัง: ai-generated/{menu,studio,promo,festival} + ไฟล์รูต (id=null = โฟลเดอร์ → ข้าม)
-    expect(mediaSrc).toContain("for (const kind of ['menu', 'studio', 'promo', 'festival'])")
-    expect(mediaSrc).toContain('ai-generated/${kind}')
-    expect(mediaSrc).toContain('f.id == null')
+    // R246: ตัวโหลดคลังจริงย้ายไป '@/lib/aiAlbum' (แหล่งเดียว) — ที่นี่ต้อง delegate เท่านั้น
+    // (เดิมมี 4 สำเนาในโปรเจกต์: panel/ContentTab/FloatingAdTab/AdminProducts)
+    const albumSrc = read('src/lib/aiAlbum.ts')
+    expect(mediaSrc).toContain('listAiAlbumPage(')
     expect(mediaSrc).not.toContain('ai-generated/_disabled')
+    // คลัง: ai-generated/<AI_ALBUM_KINDS> (menu/studio/promo/festival/web) + ไฟล์รูต (id=null = โฟลเดอร์ → ข้าม)
+    expect(albumSrc).toContain('for (const kind of AI_ALBUM_KINDS)')
+    expect(albumSrc).toContain('ai-generated/${kind}')
+    expect(albumSrc).toContain('f.id == null')
+    expect(albumSrc).toContain('includeDisabled')
   })
 })

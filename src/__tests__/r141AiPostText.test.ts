@@ -17,7 +17,6 @@ import {
 } from '@/lib/marketingPostText'
 import proxySrc from '../../supabase/functions/ai-proxy/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 import postFormSrc from '../components/admin/PostForm.tsx?raw'
 import helperSrc from '@/lib/marketingPostText.ts?raw'
 
@@ -133,12 +132,10 @@ describe('R141 — UI: ปุ่ม AI เจนข้อความโพส�
     expect(postFormSrc).toContain('aiBusy')
   })
 
-  it('AdminMarketing (inline PostForm) + ContentTab มีปุ่ม + handleAiPostText', () => {
-    for (const src of [marketingSrc, contentTabSrc]) {
-      expect(src).toContain('mk-ai-post-text')
-      expect(src).toContain('handleAiPostText')
-      expect(src).toContain('generateMarketingPostText')
-      expect(src).toContain('buildMenuContextFromCatalog')
-    }
+  it('R246: AdminMarketing (PostForm ตัวเดียวของระบบ) มีปุ่ม + handleAiPostText — ContentTab ถูกยุบ', () => {
+    expect(marketingSrc).toContain('mk-ai-post-text')
+    expect(marketingSrc).toContain('handleAiPostText')
+    expect(marketingSrc).toContain('generateMarketingPostText')
+    expect(marketingSrc).toContain('buildMenuContextFromCatalog')
   })
 })

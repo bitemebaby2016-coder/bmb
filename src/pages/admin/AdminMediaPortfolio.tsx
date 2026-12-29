@@ -22,6 +22,9 @@ import { uploadMediaAsset as uploadMediaAssetFn, validateImageFile } from '@/lib
 import { LoadErrorBanner } from '@/components/ui/LoadErrorBanner'
 import type { AdminPortfolioItem, Product } from '@/types'
 import { AdminAssetAudit } from '@/pages/admin/AdminAssetAudit'
+// R246: แผงแท็ก AI ของสื่อ (MediaAiMetadataPanel) เดิมอยู่ในหน้า AdminMedia ที่ไม่มี route →
+// ย้ายมาเป็นแท็บในหน้าคลังรูปภาพจริง (เมนูเข้าถึงได้)
+import { MediaAiMetadataPanel } from '@/components/admin/MediaAiMetadataPanel'
 
 const KIND_LABEL: Record<string, string> = {
   image: 'รูปภาพ',
@@ -33,12 +36,14 @@ const KIND_LABEL: Record<string, string> = {
   portfolio: 'ผลงาน',
 }
 
-type Tab = 'library' | 'portfolio' | 'theater' | 'audit' | 'registry'
+type Tab = 'library' | 'portfolio' | 'theater' | 'audit' | 'registry' | 'aimeta'
 
 export function AdminMediaPortfolio() {
-  const [tab, setTab] = useState<Tab>(() =>
-    new URLSearchParams(window.location.search).get('tab') === 'audit' ? 'audit' : 'library',
-  )
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    const valid: Tab[] = ['library', 'portfolio', 'theater', 'audit', 'registry', 'aimeta']
+    return valid.includes(t as Tab) ? (t as Tab) : 'library'
+  })
   const [assets, setAssets] = useState<MediaAssetRow[]>([])
   const [registry, setRegistry] = useState<RegistryAssetRow[]>([])
   const [portfolioItems, setPortfolioItems] = useState<AdminPortfolioItem[]>([])
@@ -203,6 +208,7 @@ export function AdminMediaPortfolio() {
           ['theater', '🎭 Theater Carousel'],
           ['audit', '🔍 ตรวจรูปสินค้า'],
           ['registry', '🗂 Asset Registry'],
+          ['aimeta', '🤖 แท็ก AI ของสื่อ'],
         ] as const).map(([k, label]) => (
           <button
             key={k}
@@ -365,6 +371,8 @@ export function AdminMediaPortfolio() {
       )}
 
       {tab === 'audit' && <AdminAssetAudit />}
+
+      {tab === 'aimeta' && <MediaAiMetadataPanel />}
 
       {tab === 'registry' && (
         <div className="card p-4">

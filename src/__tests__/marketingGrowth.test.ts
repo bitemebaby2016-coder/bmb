@@ -8,6 +8,8 @@ import ads from '../../supabase/functions/meta-ads-worker/index.ts?raw'
 import config from '../../supabase/config.toml?raw'
 import admin from '../pages/admin/AdminMarketing.tsx?raw'
 import panel from '../components/admin/MarketingGrowthPanel.tsx?raw'
+// R246: วิดีโอ (WP4) แยกเป็นแท็บของตัวเอง — panel ที่ถือ testid wp4-* คือ VideoStudioPanel
+import videoPanel from '../components/admin/VideoStudioPanel.tsx?raw'
 
 describe('marketing growth pure helpers', () => {
   it('parses UTM and builds CAPI endpoint', () => {
@@ -93,13 +95,17 @@ describe('marketing growth source contracts', () => {
     expect(admin).toContain('MarketingGrowthPanel')
   })
 
-  it('WP4 panel exposes menu refs, upload, brand text, mode and preview', () => {
-    expect(panel).toContain('data-testid="wp4-video-section"')
-    expect(panel).toContain('data-testid="wp4-menus"')
-    expect(panel).toContain('data-testid="wp4-video-upload"')
-    expect(panel).toContain('data-testid="wp4-brand"')
-    expect(panel).toContain('data-testid="wp4-mode"')
-    expect(panel).toContain('data-testid="wp4-overlay-preview"')
+  it('WP4 panel exposes menu refs, upload, brand text, mode and preview (R246: อยู่ที่ VideoStudioPanel)', () => {
+    expect(videoPanel).toContain('data-testid="wp4-video-section"')
+    expect(videoPanel).toContain('data-testid="wp4-menus"')
+    expect(videoPanel).toContain('data-testid="wp4-video-upload"')
+    expect(videoPanel).toContain('data-testid="wp4-brand"')
+    expect(videoPanel).toContain('data-testid="wp4-mode"')
+    expect(videoPanel).toContain('data-testid="wp4-overlay-preview"')
+    // R246: วิดีโอไม่อยู่ปนในแผงวัดผลอีก (ต้องไม่ย้อนกลับ)
+    expect(panel).not.toContain('data-testid="wp4-video-section"')
+    expect(admin).toContain("id: 'video'")
+    expect(admin).toContain('VideoStudioPanel')
     // WP3 / WP5 sections preserved
     expect(panel).toContain('WP3 — UTM / Pixel / CAPI / Analytics')
     expect(panel).toContain('WP5 — Meta Ads / Budget governance')

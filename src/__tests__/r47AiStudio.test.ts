@@ -12,6 +12,8 @@ import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 import studioSrc from '../lib/aiImageStudio.ts?raw'
+// R246: คีย์ประเภทภาพ (food_photo:photo / :cutout) ย้ายไป registry เดียว
+import typesSrc from '../lib/marketingCreativeTypes.ts?raw'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 
 describe('R47 — ยกเลิกกฎห้ามเจนภาพอาหาร + ข้อความโปรโมตตรงเนื้อหาโพสต์', () => {
@@ -20,8 +22,10 @@ describe('R47 — ยกเลิกกฎห้ามเจนภาพอา�
     // R200: UI เลือกประเภทเป็นการ์ดขั้น ① ใน ImageStudioPanel (แทน select เดิม)
     // testid การ์ดมาจาก template `mk-purpose-${key}` — ตรวจ template + คีย์การ์ดอาหารทั้งสองโหมด
     expect(panelSrc).toContain("data-testid={`mk-purpose-${c.key.replace(':', '-')}`}")
-    expect(panelSrc).toContain("'food_photo:photo'")
-    expect(panelSrc).toContain("'food_photo:cutout'")
+    // R246: คีย์การ์ดอาหาร 2 โหมดอยู่ใน registry เดียว (panel อ่านจาก MARKETING_IMAGE_TYPES)
+    expect(typesSrc).toContain("key: 'food_photo:photo'")
+    expect(typesSrc).toContain("key: 'food_photo:cutout'")
+    expect(panelSrc).toContain('const PURPOSE_CARDS = MARKETING_IMAGE_TYPES')
     expect(panelSrc).toContain('data-testid="mk-step-1-purpose"')
     expect(panelSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
     // R226: panel ใช้บัญชีเมนูประกอบ (เดิม "เป็นเมนูต้นแบบ")

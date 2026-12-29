@@ -9,7 +9,6 @@ import { describe, it, expect } from 'vitest'
 import { buildStudioPayload, applyBrandWatermark, STUDIO_PAD_SIZE, ALPHA_WEBP_QUALITY } from '@/lib/aiImageStudio'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
 
@@ -124,9 +123,8 @@ describe('IMG — EF image-gen system rules + BEN2 + ห้ามร้านข
 })
 
 describe('IMG — UI กล่องพรอมป์เสริมเฉพาะ studio + สถานะ', () => {
-  it('R200: ImageStudioPanel มีกล่อง studio-only + ใช้ unified service (ทั้ง 2 หน้า render panel ตัวเดียวกัน)', () => {
+  it('R200/R246: ImageStudioPanel มีกล่อง studio-only + ใช้ unified service (แหล่งเดียวที่ /admin/marketing)', () => {
     expect(marketingSrc).toContain('<ImageStudioPanel')
-    expect(contentTabSrc).toContain('<ImageStudioPanel')
     expect(panelSrc).toContain('mk-studio-extra-prompt')
     expect(panelSrc).toContain("effectiveKind === 'studio'")
     expect(panelSrc).toContain('invokeImageGeneration')

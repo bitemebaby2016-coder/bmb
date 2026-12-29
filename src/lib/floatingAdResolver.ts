@@ -94,13 +94,15 @@ export function clampMascotSizePct(value: unknown): number | null {
 }
 
 /** R215 (Owner: กดลิงก์จากโฟลตติ้งภาพเจนต้องเห็นตามที่แสดง + ครบทุกใบ): pure — กรองภาพเจน
- *  หมวดที่การ์ดลอยลิงก์เข้าหน้าโปรโมชั่น (promo/festival + ไฟล์ชั้นรูต) — ไม่รวมเมนู/สตูดิโอ
- *  (อยู่ /menu) และไม่รวม _disabled · คงลำดับใหม่→เก่าของคลัง */
+ *  หมวดที่การ์ดลอยลิงก์เข้าหน้าโปรโมชั่น (promo/festival/web + ไฟล์ชั้นรูต) — ไม่รวมเมนู/สตูดิโอ
+ *  (อยู่ /menu) และไม่รวม _disabled · คงลำดับใหม่→เก่าของคลัง
+ *  R246: เพิ่ม web (ภาพสำหรับเว็บ/การ์ดโฆษณาลอย) — ลิงก์ปลายทางของการ์ดคือ /promotions ต้องเห็นภาพนั้นจริง */
 export function promoAiBannerFiles<T extends { path?: string }>(files: T[] | null | undefined): T[] {
   return (files || []).filter((f) => {
     const p = String(f?.path || '')
     if (!p || p.includes('_disabled')) return false
     if (p.startsWith('ai-generated/promo/') || p.startsWith('ai-generated/festival/')) return true
+    if (p.startsWith('ai-generated/web/')) return true
     return /^ai-generated\/[^/]+\.(png|jpe?g|webp|avif|gif)$/i.test(p)
   })
 }

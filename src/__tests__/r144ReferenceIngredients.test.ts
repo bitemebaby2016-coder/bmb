@@ -14,7 +14,6 @@ import { parseIngredientsContent } from '@/lib/imageIngredients'
 import proxySrc from '../../supabase/functions/ai-proxy/index.ts?raw'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 
 describe('R144 — aiPolicy: image_ingredients task', () => {
@@ -66,9 +65,8 @@ describe('R144 — image-gen: รับ ingredients/appearance เข้า prom
 })
 
 describe('R144 — UI: ปุ่มสกัด + ช่องแก้ไข (R200: ใน ImageStudioPanel ตัวเดียว)', () => {
-  it('ImageStudioPanel มี mk-ref-ingredients + ใช้ useReferenceIngredients (R145) · ทั้ง 2 หน้า render panel', () => {
+  it('ImageStudioPanel มี mk-ref-ingredients + ใช้ useReferenceIngredients (R145) · R246 แหล่งเดียวที่ /admin/marketing', () => {
     expect(marketingSrc).toContain('<ImageStudioPanel')
-    expect(contentTabSrc).toContain('<ImageStudioPanel')
     // R145: ผ่าน shared hook (ไม่เรียก extractReferenceIngredients โดยตรง)
     expect(panelSrc).toContain('useReferenceIngredients')
     expect(panelSrc).toContain('shouldAutoExtract')

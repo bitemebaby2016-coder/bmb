@@ -30,6 +30,8 @@ import {
 } from '@/lib/aiImageStudio'
 import { extractReferenceIngredients, shouldAutoExtract } from '@/lib/imageIngredients'
 import { urlToBase64 } from '@/lib/marketingPostText'
+// R246: guard ของ "ประเภท" มาจาก registry เดียว (ไม่ผูกกับ kind/โฟลเดอร์อีก)
+import { requiresPromoDetailFor } from '@/lib/marketingCreativeTypes'
 
 // ============================================
 // Creative Purposes (R184: 01+02 ยุบเป็น food_photo)
@@ -53,7 +55,9 @@ export const PURPOSE_TO_KIND: Record<CreativePurpose, GenKind> = {
   food_marketing_creative: 'studio',
   promotion_campaign: 'promo',
   festival_event: 'festival',
-  web_floating_creative: 'promo',
+  // R246: ภาพเว็บ/โฆษณาลอยมีโฟลเดอร์ของตัวเอง (ai-generated/web/) — ไม่ปนกับ promo
+  // และไม่ถูก promo guard ดักอีก (guard ผูกกับ purpose ไม่ใช่ kind)
+  web_floating_creative: 'web',
 }
 
 export function resolveKind(purpose: CreativePurpose, foodMode?: FoodMode): GenKind {
@@ -600,7 +604,8 @@ export async function invokeImageGeneration(request: GenerationRequest): Promise
   const style = request.style || 'realistic'
   const count = request.generateCount || 1
   // §4.1/03 + R146: โปรโมชั่นต้องมีรายละเอียดที่ผู้ใช้กรอก — ห้าม AI เรียกส่วนลด/เงื่อนไขเอง (fail-closed)
-  if (kind === 'promo' && !hasPromoDetail(request)) {
+  // R246: ผูกกับ "ประเภท" (promotion_campaign) ไม่ใช่ kind — ภาพเว็บ/โฆษณาลอย (kind web) ไม่ต้องมีส่วนลด
+  if (requiresPromoDetailFor(request.purpose) && !hasPromoDetail(request)) {
     return { ok: false, error: 'ERR_PROMO_DISCOUNT_REQUIRED' }
   }
 

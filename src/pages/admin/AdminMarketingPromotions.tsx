@@ -2,6 +2,7 @@
 // Bite Me Baby — Admin Marketing & Promotions (Merged)
 // ============================================
 import { useCallback, useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getPromotionsAdmin, upsertPromotion, deletePromotion, togglePromotion, attachPromotionScope, type PromotionRow } from '@/lib/bmbAdminApi_promotions'
@@ -13,13 +14,14 @@ import { PlannerTab } from '@/components/admin/PlannerTab'
 import { SocialTab } from '@/components/admin/SocialTab'
 import { SettingsTab } from '@/components/admin/SettingsTab'
 import { ApprovalHistoryTab } from '@/components/admin/ApprovalHistoryTab'
-import { ContentTab } from '@/components/admin/ContentTab'
 
-type Tab = 'overview' | 'promotions' | 'planner' | 'social' | 'settings' | 'approvals' | 'content'
+// R246 (Owner 1A): "สร้างเนื้อหา/เจนภาพ/วิดีโอ" มีศูนย์เดียวที่ /admin/marketing
+// — แท็บ 📝 สร้างเนื้อหาเดิมซ้ำกับหน้านั้นทั้งฟอร์มโพสต์/คิวอนุมัติ/ตั้งเวลา จึงถูกยุบออก
+// ลิงก์/bookmark เดิม ?tab=content → เด้งไปแท็บ 🎨 สร้างภาพ ของศูนย์กลาง
+type Tab = 'overview' | 'promotions' | 'planner' | 'social' | 'settings' | 'approvals'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📈 ภาพรวม' },
-  { id: 'content', label: '📝 สร้างเนื้อหา' },
   { id: 'promotions', label: '🎁 โปรโมชั่น/ส่วนลด' },
   { id: 'planner', label: '🗓️ Planner' },
   { id: 'social', label: '📱 โซเชียล/ตารางโพสต์' },
@@ -27,11 +29,15 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'settings', label: '⚙️ กติกา/ตั้งค่า' },
 ]
 
+const CONTENT_CENTER_LINK = '/admin/marketing?tab=marketing_promotion&inner=image'
+
 export function AdminMarketingPromotions() {
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
     return TABS.some((x) => x.id === t) ? (t as Tab) : 'overview'
   })
+  // bookmarked ?tab=content (แท็บที่ยุบแล้ว) → ไปศูนย์สร้างเนื้อหา/ภาพ/วิดีโอจริง
+  const wantsLegacyContent = new URLSearchParams(window.location.search).get('tab') === 'content'
   const [promotions, setPromotions] = useState<PromotionRow[]>([])
   const [posts, setPosts] = useState<MarketingPostRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -66,6 +72,9 @@ export function AdminMarketingPromotions() {
       }, 200)
     }
   }, [searchParams])
+
+  // ?tab=content เดิม (แท็บยุบแล้ว) → ศูนย์กลาง
+  if (wantsLegacyContent) return <Navigate to={CONTENT_CENTER_LINK} replace />
 
   if (loading) return <p className="text-brand-muted text-sm p-4">กำลังโหลดข้อมูลจริง…</p>
 
@@ -113,8 +122,6 @@ export function AdminMarketingPromotions() {
       {tab === 'settings' && <SettingsTab />}
 
       {tab === 'approvals' && <ApprovalHistoryTab load={load} />}
-
-      {tab === 'content' && <ContentTab load={load} />}
     </div>
   )
 }

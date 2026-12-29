@@ -324,8 +324,13 @@ export function VideoTemplatePanel() {
       <section className="card p-4" data-testid="wp4-template-section">
         <h2 className="text-lg font-bold text-brand-accent mb-2">🎞️ WP4 — เทมเพลตวิดีโอ (Storyboard + ffmpeg)</h2>
         <div className="mb-3 text-xs bg-base-200 rounded p-2 leading-relaxed" data-testid="wp4-mode-banner">
-          <div className="font-semibold text-brand-fg">🆓 โหมดนี้ = ไม่เสียเงิน (compose)</div>
-          <div className="text-brand-muted">ใช้ ffmpeg ประกอบวิดีโอจากเทมเพลต + ภาพเมนูของคุณเอง ไม่พึ่ง OpenRouter — ส่วน "สร้างวิดีโอ" แบบ seedance ด้านบน (ตาราง Prompt/Model) = เสียเงิน</div>
+          <div className="font-semibold text-brand-fg">🆓 โหมดนี้ = ไม่เสียเงิน (ประกอบจากเทมเพลต)</div>
+          <div className="text-brand-muted">ใช้ ffmpeg ประกอบวิดีโอจากเทมเพลต + ภาพเมนูของคุณเอง ไม่พึ่งโมเดลวิดีโอ — ต้องมี worker (ffmpeg host) ทำงานบนเครื่องที่รัน <code>scripts/worker-bridge.mjs</code></div>
+          {!bridgeOnline && (
+            <div className="mt-2 rounded border border-error/50 bg-error/10 p-2 text-error" data-testid="wp4-worker-offline-warn">
+              ⚠️ ยังไม่ได้เชื่อม worker บนเครื่องนี้ — งาน compose จะค้าง pending จนกว่าจะเปิด bridge/worker · ถ้าไม่มีเครื่อง ffmpeg ให้ใช้โหมด “วิดีโอจากโมเดล” แทน
+            </div>
+          )}
         </div>
 
         {/* Create template */}
@@ -614,7 +619,12 @@ export function VideoTemplatePanel() {
                 {warnings.length > 0
                   ? <div className="text-warning">ช่องภาพที่ยังไม่มีภาพ: ฉาก {warnings.map((w) => w + 1).join(', ')} — จะโชว์ placeholder</div>
                   : <div>พรีวิว 9:16 ฝั่ง client (ร่างกายจริง เรนเดอร์ด้วย ffmpeg บนโฮสต์)</div>}
-                <button type="button" className={`btn btn-sm mt-2 ${busy ? 'btn-warning' : 'btn-primary'}`} disabled={busy} onClick={() => void handleSubmitCompose()} data-testid="wp4-compose-submit">{busy ? 'กำลังติดคิว…' : 'ติดคิว compose'}</button>
+                <button type="button" className={`btn btn-sm mt-2 ${busy ? 'btn-warning' : 'btn-primary'}`} disabled={busy || !bridgeOnline || !workerRunning} onClick={() => void handleSubmitCompose()} data-testid="wp4-compose-submit">{busy ? 'กำลังติดคิว…' : (!bridgeOnline ? 'ปิดไว้ — worker ไม่พร้อม' : (!workerRunning ? 'ปิดไว้ — เปิด worker ก่อน' : 'ติดคิว compose'))}</button>
+                {(!bridgeOnline || !workerRunning) && (
+                  <div className="text-[11px] text-brand-muted mt-1" data-testid="wp4-compose-blocked-hint">
+                    ต้องเปิด worker (ffmpeg host) ที่ส่วน ⚙️ Worker ด้านล่างก่อน จึงจะติดคิว compose ได้ — กันงานค้าง pending
+                  </div>
+                )}
               </div>
             </div>
           </>
@@ -623,10 +633,10 @@ export function VideoTemplatePanel() {
 
       {/* Jobs status */}
       <section className="card p-4" data-testid="wp4-jobs-section">
-        <h2 className="text-lg font-bold text-brand-accent mb-2">📋 สถานะงาน compose (3 รายการล่าสุด)</h2>
+        <h2 className="text-lg font-bold text-brand-accent mb-2">📋 สถานะงาน compose (10 รายการล่าสุด)</h2>
         <div className="overflow-x-auto">
           <table className="table table-sm"><thead><tr><th>Job</th><th>Template</th><th>สถานะ</th><th>Output</th></tr></thead><tbody>
-            {jobs.slice(0, 3).map((j) => (
+            {jobs.slice(0, 10).map((j) => (
               <tr key={j.id}>
                 <td className="max-w-xs truncate">{j.id}</td>
                 <td className="max-w-xs truncate">{j.template_id}</td>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import migration247 from '../../supabase/migrations/247_marketing_foundation.sql?raw'
 import migration248 from '../../supabase/migrations/248_media_ai_metadata.sql?raw'
 import adminMarketing from '../pages/admin/AdminMarketing.tsx?raw'
-import adminMedia from '../pages/admin/AdminMedia.tsx?raw'
+import adminMedia from '../pages/admin/AdminMediaPortfolio.tsx?raw'
 import foundationPanel from '../components/admin/MarketingFoundationPanel.tsx?raw'
 import mediaPanel from '../components/admin/MediaAiMetadataPanel.tsx?raw'
 
@@ -31,7 +31,7 @@ describe('AI Marketing Manager WP1 foundation', () => {
     expect(adminMarketing).toContain("tab === 'approval_schedule'")
   })
 
-  it('AdminMedia reuses existing library and adds AI metadata panel', () => {
+  it('R246: คลังรูปจริง (AdminMediaPortfolio) ใช้ library เดิม + มีแท็บ AI metadata (ย้ายจากหน้า AdminMedia ที่ไม่มี route)', () => {
     expect(adminMedia).toContain('MediaAiMetadataPanel')
     expect(adminMedia).toContain('listMediaAssets')
     expect(adminMedia).toContain('uploadMediaAsset')

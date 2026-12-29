@@ -6,37 +6,42 @@
 //   ④ ฉาก/สัดส่วน/ข้อความ/ลายน้ำ · ⑤ พรีวิวพรอมป์ (ล็อกให้ตรวจ) + ปุ่มเจน
 // engine ไม่เปลี่ยน: invokeImageGeneration/generatePromptPreview ใต้ unifiedImageGeneration เท่านั้น
 // ============================================
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { supabase } from '@/lib/supabase'
 import { showToast } from '@/components/ui/ToastContainer'
 import { flashTo } from '@/lib/uiFlash'
 import { compressToWebLimits, POST_IMAGE_MAX_SIDE, POST_IMAGE_MAX_BYTES } from '@/lib/bmbAdminApi_media'
-import { setBusinessSetting } from '@/lib/bmbAdminApi_settings'
+import { getFloatingAdConfig, setFloatingAdConfig } from '@/lib/bmbAdminApi_settings'
 import { shouldAutoExtract } from '@/lib/imageIngredients'
 import { useReferenceIngredients } from '@/hooks/useReferenceIngredients'
-import { WM_MASCOTS, WM_MASCOT_SIZES, AI_ALBUM_KINDS, type GenQa, type WatermarkMascotSize } from '@/lib/aiImageStudio'
+import { WM_MASCOTS, WM_MASCOT_SIZES, type GenQa, type WatermarkMascotSize } from '@/lib/aiImageStudio'
 import {
   invokeImageGeneration,
   generatePromptPreview,
-  resolveKind,
   hasPromoDetail,
   ASPECT_SIZE_PX,
-  PURPOSE_DEFAULT_ASPECT,
-  PURPOSE_DESCRIPTIONS,
   type GenerationRequest,
-  type CreativePurpose,
   type PromptComponents,
   type AspectRatio,
   type WatermarkPosition,
-  type FoodMode,
 } from '@/lib/unifiedImageGeneration'
+// R246: ประเภทภาพ + คลังภาพ มาจากแหล่งเดียว (registry / aiAlbum) — ไม่มีสำเนาในไฟล์นี้
+import {
+  MARKETING_IMAGE_TYPES,
+  marketingTypeByKey,
+  parseStoredMarketingType,
+  MARKETING_TYPE_STORAGE_KEY,
+  LEGACY_GEN_PURPOSE_STORAGE_KEY,
+  type MarketingImageTypeKey,
+} from '@/lib/marketingCreativeTypes'
+import { AI_ALBUM_TABS, filterAiAlbumByTab, type AiAlbumItem, type AiAlbumTab } from '@/lib/aiAlbum'
+import { useAiAlbum } from '@/hooks/useAiAlbum'
 import { buildHeadingGroups } from '@/lib/catalogStructure'
-import type { Product, ProductCategory } from '@/types'
+import type { FloatingAdConfig, Product, ProductCategory } from '@/types'
 
 /** ชุดภาพโพสต์สูงสุด (เดิม AdminMarketing MAX_POST_IMAGES — ย้ายมาแหล่งเดียวที่ panel นี้) */
 export const MAX_POST_IMAGES = 5
 
-type AiAlbumItem = { name: string; url: string; path: string; kind: string; disabled: boolean; created_at?: string | null }
 type GenStatus = { phase: 'idle' | 'running' | 'ok' | 'fail'; step?: string; detail?: string; url?: string; model?: string; qa?: GenQa; bgRemoved?: boolean; fallback?: string; prompt?: string; promptComponents?: PromptComponents; referenceIgnored?: boolean; attempts?: string[]; refPrepared?: string[] }
 
 export interface ImageStudioPanelProps {
@@ -66,13 +71,7 @@ export interface ImageStudioPanelProps {
   onGoFloatingAd?: () => void
 }
 
-const PURPOSE_CARDS: Array<{ key: string; label: string; desc: string }> = [
-  { key: 'food_photo:photo', label: '🍽️ ภาพอาหาร/เมนู — ภาพถ่าย', desc: 'สแควร์ 1:1 (1024×1024) สำหรับแคตตาล็อก/Facebook · ได้ภาพ+ลายน้ำ' },
-  { key: 'food_photo:cutout', label: '✂️ ภาพอาหาร/เมนู — สตูดิโอตัดพื้นหลัง', desc: '1024×1024 พื้นโปร่งใส — ระบบลบพื้นหลัง+จัดกรอบให้ (ไดคัท)' },
-  { key: 'promotion_campaign', label: '🎁 ภาพโปรโมชั่น/แคมเปญ', desc: '4:5 (1024×1280) เหมาะ Facebook feed · ต้องกรอกเงื่อนไข/โค้ดโปรจริง' },
-  { key: 'festival_event', label: '🎪 ภาพเทศกาล/กิจกรรม', desc: '4:5 (1024×1280) เหมาะ Facebook feed' },
-  { key: 'web_floating_creative', label: '🌐 ภาพสำหรับเว็บ/โฆษณาลอย', desc: '4:5 (1024×1280) เป็นไฟล์ตั้งต้น — เปิดใช้จริงที่ Floating Ad อีกขั้น' },
-]
+const PURPOSE_CARDS = MARKETING_IMAGE_TYPES
 
 function isGenImage(u: string) { return u.includes('/ai-generated/') }
 
@@ -86,20 +85,21 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   const [genSize, setGenSize] = useState('')
   // R143: บทบาทรูปต้นแบบ (auto = ingredients เมื่อมี package, มิฉะนั้น style)
   const [genRefMode, setGenRefMode] = useState<'auto' | 'ingredients' | 'style'>('auto')
-  // Creative Purpose (R184: ยุบภาพอาหารเป็น purpose เดียว + โหมดพื้นหลัง, จำข้ามหน้า/ข้ามรอบโหลด)
-  const [genPurpose, setGenPurpose] = useState<CreativePurpose>(() => {
+  // R246: ประเภทภาพ = คีย์เดียวจาก registry (เก็บ purpose+foodMode รวมกัน → F5 ไม่กลับเป็นประเภทอื่น)
+  const [genTypeKey, setGenTypeKey] = useState<MarketingImageTypeKey>(() => {
     try {
-      const saved = localStorage.getItem('bmb:gen-purpose') as CreativePurpose | null
-      const valid: CreativePurpose[] = ['food_photo', 'promotion_campaign', 'festival_event', 'web_floating_creative', 'menu_product_studio', 'food_marketing_creative']
-      return saved && valid.includes(saved) ? saved : 'promotion_campaign'
+      return parseStoredMarketingType(
+        localStorage.getItem(MARKETING_TYPE_STORAGE_KEY),
+        localStorage.getItem(LEGACY_GEN_PURPOSE_STORAGE_KEY),
+      )
     } catch { return 'promotion_campaign' }
   })
-  function changeGenPurpose(v: CreativePurpose, mode?: FoodMode) {
-    setGenPurpose(v)
-    if (mode) setFoodMode(mode)
-    try { localStorage.setItem('bmb:gen-purpose', v) } catch { /* quota */ }
+  const genType = marketingTypeByKey(genTypeKey)
+  const genPurpose = genType.purpose
+  function selectGenType(key: MarketingImageTypeKey) {
+    setGenTypeKey(key)
+    try { localStorage.setItem(MARKETING_TYPE_STORAGE_KEY, key) } catch { /* quota */ }
   }
-  const [foodMode, setFoodMode] = useState<FoodMode>('photo')
   const [genAspect, setGenAspect] = useState<AspectRatio | 'auto'>('auto')
   const [sceneBackground, setSceneBackground] = useState('auto')
   const [cameraAngle, setCameraAngle] = useState('auto')
@@ -110,10 +110,14 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   const [wmPosition, setWmPosition] = useState<WatermarkPosition>('bottom-right')
   const [promptEditorOpen, setPromptEditorOpen] = useState(false)
   const [promptDraft, setPromptDraft] = useState('')
-  const [catalogRefUrl, setCatalogRefUrl] = useState('')
   const [catalogDesc, setCatalogDesc] = useState('')
   // R226: บัญชีเมนูประกอบที่จิ้มในขั้น ② (id + ชื่อ + url) — สูงสุด 5 รายการ · ว่าง = ใช้แคตตาล็อกสดทั้งหมด
   const [pickedRefs, setPickedRefs] = useState<Array<{ id: string; name: string; url: string }>>([])
+  // R246: ไฟล์ที่แอดมินอัปโหลดเอง = ต้นแบบที่ "เลือกเอง" (แยกจากชุดภาพโพสต์)
+  const [fileRefs, setFileRefs] = useState<Array<{ name: string; url: string }>>([])
+  // R246: ใช้ภาพใน "ชุดภาพโพสต์" เป็นต้นแบบหรือไม่ — ค่าเริ่มต้น = ไม่ใช้
+  // (เดิมส่งภาพทั้งชุดรวมภาพเจนเก่าที่มีลายน้ำเป็นต้นแบบอัตโนมัติ → ภาพออกเพี้ยน/ไม่ตรงเมนู)
+  const [usePostImagesAsRef, setUsePostImagesAsRef] = useState(false)
   const [promoCTA, setPromoCTA] = useState('')
   const [promoHeadline, setPromoHeadline] = useState('')
   const [promoCondition, setPromoCondition] = useState('')
@@ -134,12 +138,18 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   // R79: แท็บหัวข้อที่เปิดอยู่ใน picker เมนูต้นแบบ (id หมวด — '' = หัวข้อแรก)
   const [pickerTab, setPickerTab] = useState<string>('')
 
-  const effectiveKind = resolveKind(genPurpose, foodMode)
-  const refImageUrl = images.length > 0 ? images[images.length - 1] : undefined
+  const effectiveKind = genType.kind
+  // R246: ต้นแบบที่ใช้เจน = "ที่แอดมินเลือกเอง" เท่านั้น (เมนูที่จิ้มในขั้น ② / ไฟล์ที่อัปโหลดเอง /
+  // หรือติ๊กยอมใช้ภาพในชุดภาพโพสต์) — ไม่ดึงภาพเจนเก่าในชุดภาพมาเป็นต้นแบบอัตโนมัติอีก
+  const primaryRefUrl = pickedRefs.length > 0
+    ? pickedRefs[pickedRefs.length - 1].url
+    : fileRefs.length > 0
+      ? fileRefs[fileRefs.length - 1].url
+      : (usePostImagesAsRef && images.length > 0 ? images[images.length - 1] : undefined)
   const refIng = useReferenceIngredients({
-    imageUrl: refImageUrl,
+    imageUrl: primaryRefUrl,
     menuName: genSubject.trim() || titleFallback.trim() || 'เมนูแนะนำ',
-    enabled: shouldAutoExtract(effectiveKind, genRefMode, refImageUrl),
+    enabled: shouldAutoExtract(effectiveKind, genRefMode, primaryRefUrl),
   })
   const [wmMascot, setWmMascot] = useState<string>(() => {
     try { return localStorage.getItem('bmb:wm-mascot') || 'auto' } catch { return 'auto' }
@@ -162,83 +172,39 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     showToast('จำขนาดมาสคอตลายน้ำไว้ใช้กับทุกรูปที่เจนจากนี้แล้ว', 'success')
   }
 
-  // ==== อัลบั้มภาพ AI (แยกหมวด ai-generated/<kind>/ + ปิดใช้งาน = _disabled/) ====
-  const [aiAlbum, setAiAlbum] = useState<AiAlbumItem[]>([])
-  const [aiAlbumTab, setAiAlbumTab] = useState<'all' | 'menu' | 'studio' | 'promo' | 'festival' | 'disabled' | 'legacy'>('all')
-  const [albumLoading, setAlbumLoading] = useState(false)
-      const loadAiAlbum = useCallback(async () => {
-    setAlbumLoading(true)
-    try {
-      const s = supabase.storage.from('bmb-images')
-      const out: AiAlbumItem[] = []
-      for (const kind of AI_ALBUM_KINDS) {
-        for (const [dir, disabled] of [
-          [`ai-generated/${kind}`, false],
-          [`ai-generated/_disabled/${kind}`, true],
-        ] as Array<[string, boolean]>) {
-          const { data, error } = await s.list(dir, { limit: 60, sortBy: { column: 'created_at', order: 'desc' } })
-          if (error || !data) continue
-          for (const f of data) {
-            if (!f.name || f.name.startsWith('.')) continue
-            // R202: เก็บ created_at จากรายการเพื่อใช้เรียงลำดับข้ามประเภท
-            const item: AiAlbumItem = {
-              name: f.name,
-              path: `${dir}/${f.name}`,
-              kind,
-              disabled,
-              url: s.getPublicUrl(`${dir}/${f.name}`).data.publicUrl,
-              created_at: f.created_at,
-            }
-            out.push(item)
-          }
-        }
-      }
-      // R202: เรียงภาพทั้งหมดตามวันที่เจนล่าสุด (รวมทุก kind)
-      out.sort((a, b) => {
-        const aDate = new Date(a.created_at ?? 0).getTime()
-        const bDate = new Date(b.created_at ?? 0).getTime()
-        return bDate - aDate
-      })
-      const { data: root } = await s.list('ai-generated', { limit: 60, sortBy: { column: 'created_at', order: 'desc' } })
-      for (const f of root || []) {
-        if (!f.name || f.name.startsWith('.') || f.id == null) continue
-        const p = `ai-generated/${f.name}`
-        out.push({ name: f.name, path: p, kind: 'legacy', disabled: false, url: s.getPublicUrl(p).data.publicUrl, created_at: f.created_at })
-      }
-      // รี-sort ทั้งชุดหลังจากเพิ่มรูปlegacy เข้าไป
-      out.sort((a, b) => {
-        const aDate = new Date(a.created_at ?? 0).getTime()
-        const bDate = new Date(b.created_at ?? 0).getTime()
-        return bDate - aDate
-      })
-      setAiAlbum(out)
-    } catch { /* เงียบ — list ไม่ได้ = โชว์ข้อความว่ายังไม่มีภาพ */ }
-    finally { setAlbumLoading(false) }
-  }, [])
-  useEffect(() => { void loadAiAlbum() }, [loadAiAlbum])
-  const visibleAiAlbum = aiAlbum.filter((a) => (aiAlbumTab === 'all' ? !a.disabled : aiAlbumTab === 'disabled' ? a.disabled : aiAlbumTab === 'legacy' ? a.kind === 'legacy' : a.kind === aiAlbumTab))
+  // ==== อัลบั้มภาพ AI — R246 ใช้ hook กลาง (แหล่งเดียวของคลังภาพ + โหลดเพิ่มได้) ====
+  const album = useAiAlbum()
+  const aiAlbum = album.items
+  const albumLoading = album.loading
+  const loadAiAlbum = album.reload
+  const [aiAlbumTab, setAiAlbumTab] = useState<AiAlbumTab>('all')
+  const visibleAiAlbum = filterAiAlbumByTab(aiAlbum, aiAlbumTab)
 
-  // ภาพโฆษณาลอยจากอัลบั้ม (legacy key floating_ad_image — canonical จริงคือ FloatingAdTab config.items)
-  const [floatingAdImage, setFloatingAdImage] = useState('')
+  // R246 (Owner สั่ง "ซ่อม"): ปุ่มโฆษณาลอยต้องเขียนลง canonical = floating_ad_config.items
+  // (เดิมเขียนคีย์ legacy ที่หน้าร้านไม่อ่าน = ปุ่มหลอก)
+  const [floatingConfig, setFloatingConfig] = useState<FloatingAdConfig | null>(null)
   useEffect(() => {
     void (async () => {
-      try {
-        const { data } = await supabase.from('business_settings').select('value').eq('key', 'floating_ad_image').maybeSingle()
-        const v = (data as { value?: unknown } | null)?.value
-        if (typeof v === 'string') setFloatingAdImage(v)
-      } catch { /* เงียบ — ยังไม่ได้ตั้งค่า */ }
+      try { setFloatingConfig(await getFloatingAdConfig()) } catch { /* ยังไม่ได้ตั้งค่า */ }
     })()
   }, [])
-  async function toggleFloatingAd(url: string) {
+  const isFloatingCard = (item: AiAlbumItem) =>
+    !!floatingConfig?.items?.some((it) => it.type === 'ai' && String(it.id) === item.path)
+  async function toggleFloatingAd(item: AiAlbumItem) {
     try {
-      const next = floatingAdImage === url ? '' : url
-      const ok = await setBusinessSetting('floating_ad_image', next)
+      const base = floatingConfig ?? (await getFloatingAdConfig())
+      const items = base.items ?? []
+      const exists = items.some((it) => it.type === 'ai' && String(it.id) === item.path)
+      const next: FloatingAdConfig = exists
+        ? { ...base, items: items.filter((it) => !(it.type === 'ai' && String(it.id) === item.path)) }
+        : { ...base, items: [...items, { id: item.path, type: 'ai', enabled: true, order: items.length }] }
+      const ok = await setFloatingAdConfig(next)
       if (!ok) throw new Error('save failed')
-      setFloatingAdImage(next)
+      setFloatingConfig(next)
       showToast(
-        next
-          ? 'ตั้งภาพนี้เป็นโฆษณาลอย (Floating Ad) แล้ว — จะโชว์พร้อมน้อง Bite ประกอบบนรูปที่หน้าแรก'
-          : 'เลิกใช้ภาพนี้เป็นโฆษณาลอยแล้ว (กลับเป็นมาสคอตตามเดิม)',
+        exists
+          ? 'นำภาพนี้ออกจากการ์ดโฆษณาลอยแล้ว (ยังอยู่ในอัลบั้ม)'
+          : 'เพิ่มเป็นการ์ดโฆษณาลอยแล้ว — จัดลำดับ/หัวข้อ/มาสคอตต่อได้ที่แท็บ 🪧 โฆษณาลอย',
         'success',
       )
       flashTo('mk-ai-album')
@@ -291,10 +257,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
         const url = data?.publicUrl
         if (!url) throw new Error('no public url')
         addImages([url])
+        // R246: ไฟล์ที่อัปโหลดเอง = ต้นแบบที่ "เลือกเอง" (ไม่ต้องพึ่งชุดภาพโพสต์)
+        setFileRefs((prev) => [...prev.filter((r) => r.url !== url), { name: file.name || 'ไฟล์ต้นแบบ', url }].slice(-MAX_POST_IMAGES))
         uploaded++
       }
       if (uploaded > 0) {
-        showToast(`อัปโหลด ${uploaded} ไฟล์ + ย่ออัตโนมัติ (ยาวสุด ${POST_IMAGE_MAX_SIDE}px / ≤${POST_IMAGE_MAX_BYTES / 1024}KB) เข้าชุดภาพของโพสต์แล้ว`, 'success')
+        showToast(`อัปโหลด ${uploaded} ไฟล์ + ย่ออัตโนมัติ (ยาวสุด ${POST_IMAGE_MAX_SIDE}px / ≤${POST_IMAGE_MAX_BYTES / 1024}KB) เข้าชุดภาพของโพสต์ + เป็นต้นแบบแล้ว`, 'success')
         flashTo('mk-images-strip')
       }
     } catch (err) {
@@ -313,13 +281,18 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   function buildGenRequest(): GenerationRequest {
     return {
       purpose: genPurpose,
-      foodMode,
+      foodMode: genType.foodMode,
       subject: genSubject.trim() || titleFallback.trim(),
       customNote: genNote.trim(),
       customExtra: genExtra.trim(),
-      referenceImageUrl: catalogRefUrl || (images.length > 0 ? images[images.length - 1] : undefined),
-      // R226: รูปประกอบทุกใบที่จิ้ม (≤5) — studio/menu ใช้ใบหลักตามเดิมใน prompt ฝั่งอาหาร
-      referenceImageUrls: pickedRefs.length > 0 ? pickedRefs.map((r) => r.url) : (images.length > 0 ? images : undefined),
+      // R246: ต้นแบบ = ที่แอดมินเลือกเองเท่านั้น (ไม่ดึงภาพเจนเก่าในชุดภาพมาเป็นต้นแบบอัตโนมัติ)
+      referenceImageUrl: primaryRefUrl,
+      // R226: รูปประกอบทุกใบที่จิ้ม (≤5) · R246: + ไฟล์ที่อัปโหลดเอง / ชุดภาพเมื่อติ๊กยอมใช้
+      referenceImageUrls: pickedRefs.length > 0
+        ? pickedRefs.map((r) => r.url)
+        : (fileRefs.length > 0
+          ? fileRefs.map((r) => r.url)
+          : (usePostImagesAsRef && images.length > 0 ? images : undefined)),
       allowedMenuNames: allowedMenuNamesNow(),
       referenceMode: genRefMode,
       packageName: genPackage.trim() || undefined,
@@ -359,14 +332,15 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     const subject = genSubject.trim() || titleFallback.trim()
     if (!subject) { showToast('ใส่โจทย์/หัวข้อ (ช่องภาพ หรือหัวข้อโพสต์) ก่อนสร้างภาพ', 'error'); return }
 
-    const reference = images.length > 0 ? images[images.length - 1] : undefined
-    if ((effectiveKind === 'menu' || effectiveKind === 'studio') && !reference && !catalogRefUrl) {
-      showToast('ยังไม่มีรูปเมนูตัวอย่างในชุดภาพ — เลือกเมนูต้นแบบในขั้น ② หรือเลือกไฟล์จากเครื่อง (ไม่แนบก็เจนจากโจทย์ข้อความได้)', 'info')
+    const reference = primaryRefUrl
+    if ((effectiveKind === 'menu' || effectiveKind === 'studio') && !reference) {
+      showToast('ยังไม่ได้เลือกต้นแบบ — เลือกเมนูในขั้น ② หรืออัปโหลดไฟล์ต้นแบบ (ไม่แนบก็เจนจากโจทย์ข้อความได้)', 'info')
     }
 
     const request: GenerationRequest = { ...buildGenRequest(), customPrompt: promptEditorOpen && promptDraft.trim() ? promptDraft : undefined }
     // guard โปร (service ตรวจซ้ำอีกชั้น): ห้าม AI แต่งเงื่อนไข/ส่วนลดเอง — บอกชัดก่อนยิงโมเดล
-    if (effectiveKind === 'promo' && !hasPromoDetail(request)) {
+    // R246: ผูกกับ "ประเภท" (registry) ไม่ใช่ kind — ภาพเว็บ/โฆษณาลอยไม่โดนดัก
+    if (genType.requiresPromoDetail && !hasPromoDetail(request)) {
       showToast('โปรโมชั่น: กรอกเงื่อนไขโปรโมชั่น โค้ด หรือรายละเอียดส่วนลดในขั้น ③ ก่อน เพื่อไม่ให้ AI แต่งเงื่อนไขเอง', 'warning')
       return
     }
@@ -443,7 +417,8 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     setImages((prev) => prev.filter((x) => x !== url))
     // R226: ลบรูป = ถอดออกจากบัญชีเมนูประกอบด้วย (กันบัญชีค้าง)
     setPickedRefs((prev) => prev.filter((r) => r.url !== url))
-    if (catalogRefUrl === url) setCatalogRefUrl('')
+    // R246: ไฟล์ต้นแบบที่อัปโหลดเองก็ต้องหลุดออกจากรายการต้นแบบด้วย
+    setFileRefs((prev) => prev.filter((r) => r.url !== url))
     if (catalog.some((p) => p.image_url === url)) {
       showToast('เอาออกจากชุดภาพแล้ว (รูปเมนูจะยังคงอยู่ในฐานข้อมูล — ไม่ลบไฟล์ต้นทาง)', 'info')
       return
@@ -506,7 +481,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     if (already) {
       setPickedRefs((prev) => prev.filter((r) => r.id !== p.id))
       setImages((prev) => prev.filter((u) => u !== p.image_url))
-      if (catalogRefUrl === p.image_url) setCatalogRefUrl('')
+      setFileRefs((prev) => prev.filter((r) => r.url !== p.image_url))
       showToast(`เอา "${p.name}" ออกจากบัญชีเมนูประกอบแล้ว`, 'info')
       return
     }
@@ -516,20 +491,21 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     }
     addImages([p.image_url])
     setPickedRefs((prev) => [...prev, { id: p.id, name: p.name, url: p.image_url as string }])
-    setCatalogRefUrl(p.image_url)
     setGenSubject(p.name)
     setCatalogDesc(p.description || '')
     showToast(`เพิ่ม "${p.name}" ในบัญชีเมนูประกอบ (${pickedRefs.length + 1}/${MAX_POST_IMAGES})`, 'success')
     flashTo('mk-images-strip')
   }
 
-  const autoAspect = PURPOSE_DEFAULT_ASPECT[genPurpose] ?? '1:1'
+  const autoAspect = genType.aspect
   const placementHelp: Record<string, string> = {
-    home_banner: 'ภาพที่โผล่หน้าแรกคือการ์ดโฆษณาลอย — เปิดใช้จริงที่แท็บรายงาน&ตั้งค่า > โฆษณาลอย (Floating Ad) ช่องนี้แค่บอก AI ให้จัดภาพ',
-    floating_ad: 'เปิดใช้จริงที่แท็บรายงาน&ตั้งค่า > โฆษณาลอย (Floating Ad) หรือกด "📌 ตั้งเป็นโฆษณาลอย" ที่อัลบั้มด้านล่าง — ช่องนี้แค่บอก AI ให้จัดภาพ',
+    home_banner: 'ภาพที่โผล่หน้าแรกคือการ์ดโฆษณาลอย — เปิดใช้จริงที่แท็บ 🪧 โฆษณาลอย ช่องนี้แค่บอก AI ให้จัดภาพ',
+    floating_ad: 'เปิดใช้จริงที่แท็บ 🪧 โฆษณาลอย หรือกด "📌 เพิ่มเป็นการ์ดโฆษณาลอย" ที่อัลบั้มด้านล่าง — ช่องนี้แค่บอก AI ให้จัดภาพ',
     popup: 'ป๊อปอัปโปรจริงตั้งที่หน้าโปรโมชั่น (ติ๊ก "แสดงเป็นแบนเนอร์/ป๊อปอัป") — ช่องนี้แค่บอก AI ให้จัดภาพ',
     menu_banner: 'เว็บยังไม่มีตำแหน่งแบนเนอร์เมนูแยก — ข้อความนี้ใช้บอก AI ให้จัดภาพเท่านั้น',
   }
+  // R246: เตือนเมื่อบัญชีเมนู "ทั้งแคตตาล็อก" ยาวเกินที่ EF รับ (60 ชื่อแรก) — แนะนำให้จิ้มเมนู ≤5
+  const allowedNamesCount = allowedMenuNamesNow().length
 
   return (
     <div data-testid="mk-image-studio-panel">
@@ -541,12 +517,8 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
         <h3 className="font-semibold text-brand-accent mb-2 text-sm">① ประเภทภาพ — จะสร้างอะไร?</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" role="radiogroup" aria-label="ประเภทภาพ">
           {PURPOSE_CARDS.map((c) => {
-            const active =
-              (c.key === 'food_photo:photo' && ((genPurpose === 'food_photo' && foodMode === 'photo') || genPurpose === 'menu_product_studio')) ||
-              (c.key === 'food_photo:cutout' && ((genPurpose === 'food_photo' && foodMode === 'cutout') || genPurpose === 'food_marketing_creative')) ||
-              (c.key === 'promotion_campaign' && genPurpose === 'promotion_campaign') ||
-              (c.key === 'festival_event' && genPurpose === 'festival_event') ||
-              (c.key === 'web_floating_creative' && genPurpose === 'web_floating_creative')
+            // R246: เทียบด้วยคีย์ประเภทที่เลือก (purpose+foodMode รวมกัน) — ไม่มีทางเลือกค้าง/types ไม่ตรง
+            const active = c.key === genTypeKey
             return (
               <button
                 key={c.key}
@@ -554,11 +526,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
                 role="radio"
                 aria-checked={active}
                 data-testid={`mk-purpose-${c.key.replace(':', '-')}`}
-                onClick={() => {
-                  if (c.key === 'food_photo:photo') changeGenPurpose('food_photo', 'photo')
-                  else if (c.key === 'food_photo:cutout') changeGenPurpose('food_photo', 'cutout')
-                  else changeGenPurpose(c.key as CreativePurpose)
-                }}
+                onClick={() => selectGenType(c.key)}
                 className={`text-left rounded-xl border p-3 text-sm ${active ? 'border-brand-primary bg-brand-primary/10 font-semibold' : 'border-brand-border hover:border-brand-primary'}`}
               >
                 <span className="block">{c.label}</span>
@@ -567,12 +535,12 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             )
           })}
         </div>
-        <p className="text-xs text-brand-muted mt-1">{PURPOSE_DESCRIPTIONS[genPurpose]}</p>
+        <p className="text-xs text-brand-muted mt-1" data-testid="mk-type-next-step">ปลายทางของภาพประเภทนี้: {genType.nextStep}</p>
         <div className="mt-2 rounded-xl border border-dashed border-brand-border p-3 text-sm flex flex-wrap items-center gap-2" data-testid="mk-go-video">
-          <span>🎬 <b>ต้องการวิดีโอแนวตั้ง 9:16 แทน?</b> <span className="text-brand-muted">วิดีโอใช้เครื่องมือคนละชุด (ประกอบจากเทมเพลต/โมเดลวิดีโอ) — ไปสร้างที่ panel วิดีโอเดิม</span></span>
+          <span>🎬 <b>ต้องการวิดีโอแนวตั้ง 9:16 แทน?</b> <span className="text-brand-muted">วิดีโอมีแท็บของตัวเอง (โมเดลวิดีโอ / ประกอบจากเทมเพลต) — ไปสร้างที่แท็บ “🎬 วิดีโอ”</span></span>
           {props.onGoVideo
             ? <button type="button" className="btn btn-outline btn-sm" onClick={props.onGoVideo} data-testid="mk-go-video-btn">ไปสร้างวิดีโอ →</button>
-            : <span className="text-xs text-brand-muted">ไปที่ การตลาดและโปรโมชั่น (/admin/marketing) แท็บ “🚀 โต &amp; วัดผล”</span>}
+            : <span className="text-xs text-brand-muted">ไปที่ การตลาดและโปรโมชั่น (/admin/marketing) แท็บ “🎬 วิดีโอ”</span>}
         </div>
       </section>
 
@@ -642,7 +610,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
         </div>
         {images.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3" data-testid="mk-images-strip">
-            <p className="w-full text-xs text-brand-muted font-medium">ชุดภาพปัจจุบัน {images.length}/{MAX_POST_IMAGES} รูป (รูปสุดท้าย = ต้นแบบของการเจนครั้งถัดไป)</p>
+            <p className="w-full text-xs text-brand-muted font-medium">ชุดภาพปัจจุบัน {images.length}/{MAX_POST_IMAGES} รูป (ชุดนี้ใช้กับโพสต์ · ต้นแบบการเจนเลือกเองด้านบน)</p>
             {images.map((u, i) => (
               <span key={u} className="relative inline-block">
                 <img src={u} alt="ภาพในชุด" className="w-24 h-24 object-cover rounded-lg border border-brand-border" />
@@ -661,9 +629,37 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             )}
           </div>
         )}
+        {/* R246: ต้นแบบที่ใช้เจนจริง = ที่แอดมินเลือกเอง (ไม่ดึงภาพเจนเก่าในชุดภาพอัตโนมัติ) */}
+        <div className="mt-3 rounded-xl border border-brand-border p-3 text-xs" data-testid="mk-gen-refs-summary">
+          <p className="font-medium text-brand-fg">
+            ต้นแบบที่จะใช้เจนครั้งนี้:{' '}
+            {pickedRefs.length > 0
+              ? `เมนูที่จิ้ม ${pickedRefs.length} รายการ (${pickedRefs.map((r) => r.name).join(', ')})`
+              : fileRefs.length > 0
+                ? `ไฟล์ที่อัปโหลดเอง ${fileRefs.length} ไฟล์`
+                : usePostImagesAsRef && images.length > 0
+                  ? `ภาพในชุดภาพ ${images.length} รูป (ติ๊กยอมใช้แล้ว)`
+                  : 'ไม่มี — เจนจากข้อความตามโจทย์ในขั้น ③'}
+          </p>
+          <label className="mt-2 flex items-start gap-1 text-brand-muted" data-testid="mk-use-post-images-wrap">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={usePostImagesAsRef}
+              onChange={(e) => setUsePostImagesAsRef(e.target.checked)}
+              data-testid="mk-use-post-images-ref"
+            />
+            <span>ใช้ภาพในชุดภาพเป็นต้นแบบประกอบด้วย (ค่าเริ่มต้น: ไม่ใช้ — กันภาพเจนเก่าที่มีลายน้ำถูกใช้เป็นต้นแบบจนภาพเพี้ยน)</span>
+          </label>
+          {allowedNamesCount > 60 && (
+            <p className="mt-2 text-amber-600" data-testid="mk-menu-account-cap-warn">
+              ⚠️ บัญชีเมนูตอนนี้ยาว {allowedNamesCount} รายการ แต่ระบบส่งให้โมเดลได้ 60 ชื่อแรก — แนะนำจิ้มเมนูที่จะใช้จริง (≤{MAX_POST_IMAGES}) เพื่อคุมภาพให้ตรง
+            </p>
+          )}
+        </div>
         {(effectiveKind === 'studio' || effectiveKind === 'menu') && (
           <label className="text-sm block mt-3" data-testid="mk-studio-refmode">
-            บทบาทรูปต้นแบบ (รูปสุดท้ายในชุด หรือเมนูที่เพิ่งเลือกในขั้น ②)
+            บทบาทรูปต้นแบบ (ต้นแบบที่เลือกเองด้านบน)
             <select className="input w-full mt-1" value={genRefMode} onChange={(e) => setGenRefMode(e.target.value as typeof genRefMode)} data-testid="mk-studio-refmode-input">
               <option value="auto">อัตโนมัติ (มีแพกเกจในขั้น ③ = ใช้วัตถุดิบจากรูปต้นแบบ · ไม่มี = สไตล์/มุมกล้อง)</option>
               <option value="ingredients">ใช้วัตถุดิบจากรูปต้นแบบ (คงวัตถุดิบ เปลี่ยนแพกเกจ)</option>
@@ -999,15 +995,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
       <div className="mt-3" data-testid="mk-ai-album">
         <p className="text-xs font-semibold text-brand-accent mb-1">🗂️ อัลบั้มภาพที่ AI สร้าง (<code>bmb-images/ai-generated/&lt;หมวด&gt;/</code>) — เลือกหมวด แล้วกดปุ่มบนรูปได้เอง</p>
         <div className="flex flex-wrap gap-1 mb-2" data-testid="mk-ai-album-tabs">
-          {([
-            ['all', '🟢 ใช้งานได้'],
-            ['menu', '🍽️ เมนู'],
-            ['studio', '🍳 สตูดิโอ'],
-            ['promo', '📣 โปรโมต'],
-            ['festival', '🎉 เทศกาล'],
-            ['disabled', '⚪ ปิดใช้งาน'],
-            ['legacy', '📁 รุ่นก่อน'],
-          ] as Array<['all' | 'menu' | 'studio' | 'promo' | 'festival' | 'disabled' | 'legacy', string]>).map(([k, label]) => (
+          {AI_ALBUM_TABS.map(({ key: k, label }) => (
             <button
               key={k}
               type="button"
@@ -1079,18 +1067,31 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
                       title="ลบรูปนี้ออกจากอัลบั้ม (ลบไฟล์จริง)"
                     >ลบ</button>
                   </div>
-                  {(a.kind === 'promo' || a.kind === 'festival') && !a.disabled && (
+                  {(a.kind === 'promo' || a.kind === 'festival' || a.kind === 'web') && !a.disabled && (
                     <button
                       type="button"
-                      className={`w-full text-[9px] py-1 ${floatingAdImage === a.url ? 'bg-purple-600 text-white' : 'bg-purple-100 text-purple-700'}`}
-                      onClick={() => void toggleFloatingAd(a.url)}
+                      className={`w-full text-[9px] py-1 ${isFloatingCard(a) ? 'bg-purple-600 text-white' : 'bg-purple-100 text-purple-700'}`}
+                      onClick={() => void toggleFloatingAd(a)}
                       data-testid={`mk-ai-floatad-${a.name}`}
-                      title="ใช้รูปนี้เป็นโฆษณาลอย (แทนมาสคอต) — กดอีกครั้งเพื่อเลิกใช้"
-                    >{floatingAdImage === a.url ? '✓ เป็นโฆษณาลอย' : '📌 ตั้งเป็นโฆษณาลอย'}</button>
+                      title="เพิ่ม/นำออกจากการ์ดโฆษณาลอยจริง (floating_ad_config.items) — จัดลำดับต่อที่แท็บ 🪧 โฆษณาลอย"
+                    >{isFloatingCard(a) ? '✓ อยู่บนการ์ดโฆษณาลอย' : '📌 เพิ่มเป็นการ์ดโฆษณาลอย'}</button>
                   )}
                 </div>
               )
             })}
+          </div>
+        )}
+        {album.hasMore && (
+          <div className="mt-2">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={album.loadingMore}
+              onClick={() => void album.loadMore()}
+              data-testid="mk-ai-album-more"
+            >
+              {album.loadingMore ? '⏳ กำลังโหลด…' : '⬇️ โหลดภาพเพิ่ม'}
+            </button>
           </div>
         )}
       </div>

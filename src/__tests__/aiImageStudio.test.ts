@@ -9,9 +9,10 @@ import {
 } from '@/lib/aiImageStudio'
 
 describe('aiImageStudio — ค่าคงที่/หมวด', () => {
-  it('มี 4 หมวด (menu/promo/festival/studio) และขนาด 1024/300KB', () => {
-    expect([...KIND_PRESETS_KEYS]).toEqual(['menu', 'promo', 'festival', 'studio'])
+  it('มี 5 หมวด (menu/promo/festival/studio + web ตั้งแต่ R246) และขนาด 1024/300KB', () => {
+    expect([...KIND_PRESETS_KEYS]).toEqual(['menu', 'promo', 'festival', 'studio', 'web'])
     expect([...AI_ALBUM_KINDS]).toContain('studio')
+    expect([...AI_ALBUM_KINDS]).toContain('web')
     expect(GEN_MAX_SIDE).toBe(1024)
     expect(GEN_MAX_BYTES).toBe(300 * 1024)
   })

@@ -4,18 +4,23 @@
 //   ใหม่: คอมโพเน็นต์เดียว ImageStudioPanel — engine/payload ไม่เปลี่ยน (unifiedImageGeneration เดิม)
 // ============================================
 import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 
 const count = (src: string, needle: string) => src.split(needle).length - 1
 
-describe('R200 — ImageStudioPanel เป็นแหล่ง UI เจนภาพเดียวทั้ง 2 หน้า', () => {
-  it('ทั้ง AdminMarketing และ ContentTab render <ImageStudioPanel (ไม่มีฟอร์มเจนภาพซ้ำในหน้าแล้ว)', () => {
+// R246 (Owner 1A): ศูนย์สร้างเนื้อหา/ภาพ/วิดีโอเหลือที่ /admin/marketing ที่เดียว —
+// ContentTab (สำเนาที่ 2) ถูกยุบออกแล้ว เทสนี้จึงยืนยัน "มีแหล่งเดียว" แทนการยืนยันว่ามี 2 หน้า
+const contentTabPath = path.resolve(__dirname, '../components/admin/ContentTab.tsx')
+const contentTabExists = fs.existsSync(contentTabPath)
+
+describe('R200/R246 — ImageStudioPanel เป็นแหล่ง UI เจนภาพเดียวของระบบ', () => {
+  it('AdminMarketing render <ImageStudioPanel และไม่มีสำเนาที่ 2 (ContentTab ถูกลบ)', () => {
     expect(marketingSrc).toContain('<ImageStudioPanel')
-    expect(contentTabSrc).toContain('<ImageStudioPanel')
+    expect(contentTabExists).toBe(false)
     expect(marketingSrc).not.toContain('data-testid="mk-generate-image"')
-    expect(contentTabSrc).not.toContain('data-testid="mk-generate-image"')
     expect(panelSrc).toContain('data-testid="mk-generate-image"')
   })
 
@@ -23,7 +28,6 @@ describe('R200 — ImageStudioPanel เป็นแหล่ง UI เจนภ�
     expect(count(panelSrc, 'data-testid="mk-studio-extra-prompt"')).toBe(1)
     expect(count(panelSrc, 'data-testid="mk-studio-extra-input"')).toBe(1)
     expect(marketingSrc).not.toContain('mk-studio-extra-prompt')
-    expect(contentTabSrc).not.toContain('mk-studio-extra-prompt')
   })
 
   it('(ข) ลำดับขั้น ①→⑤ ใน DOM: ประเภท → ต้นแบบ → รายละเอียด → ฉาก/ขนาด → พรอมป์', () => {
@@ -44,7 +48,7 @@ describe('R200 — ImageStudioPanel เป็นแหล่ง UI เจนภ�
   it('(ค) "ตำแหน่งวาง" บอกชัดว่าเป็นแค่คำบอก AI + ที่เปิดใช้จริง (Floating Ad / ป๊อปอัปโปร) และมีปุ่มลัด', () => {
     expect(panelSrc).toContain('จะใช้ภาพนี้ที่ไหน (บอก AI ให้จัดภาพ — ยังไม่เปิดใช้ตำแหน่งนี้)')
     expect(panelSrc).toContain('data-testid="mk-floating-placement-help"')
-    expect(panelSrc).toContain('เปิดใช้จริงที่แท็บรายงาน&ตั้งค่า > โฆษณาลอย (Floating Ad)')
+    expect(panelSrc).toContain('เปิดใช้จริงที่แท็บ 🪧 โฆษณาลอย')
     expect(panelSrc).toContain('data-testid="mk-go-floating-ad"')
     // menu_banner: บอกตรง ๆ ว่าเว็บยังไม่มีตำแหน่งนี้แยก
     expect(panelSrc).toContain('เว็บยังไม่มีตำแหน่งแบนเนอร์เมนูแยก')
@@ -59,11 +63,11 @@ describe('R200 — ImageStudioPanel เป็นแหล่ง UI เจนภ�
     expect(panelSrc).toContain("ASPECT_SIZE_PX['9:16']")
   })
 
-  it('วิดีโอไม่รวมในฟอร์มภาพ แต่ขั้น ① มีการ์ดทางลัดไป panel วิดีโอเดิม (ทั้ง 2 หน้า)', () => {
+  it('วิดีโอไม่รวมในฟอร์มภาพ แต่ขั้น ① มีการ์ดทางลัดไปแท็บ 🎬 วิดีโอ (R246)', () => {
     expect(panelSrc).toContain('data-testid="mk-go-video"')
     expect(marketingSrc).toContain('onGoVideo=')
-    expect(contentTabSrc).toContain('onGoVideo=')
-    expect(contentTabSrc).toContain('inner=measurement')
+    // R246: ทางลัดชี้แท็บวิดีโอของตัวเอง (เดิมชี้ inner=measurement ที่ปนกับ UTM/Pixel)
+    expect(marketingSrc).toContain("setTab('video')")
   })
 
   it('กันลบไฟล์ต้นทางแคตตาล็อก: ลบรูปออกจากชุดต้องเช็ก catalog ก่อนลบไฟล์จริง (พฤติกรรมปลอดภัยจาก ContentTab เดิม)', () => {
@@ -71,10 +75,10 @@ describe('R200 — ImageStudioPanel เป็นแหล่ง UI เจนภ�
     expect(panelSrc).toContain('รูปเมนูจะยังคงอยู่ในฐานข้อมูล — ไม่ลบไฟล์ต้นทาง')
   })
 
-  it('โหมดเลือกภาพจากอัลบั้มต่างกันตามหน้าเดิม: AdminMarketing=toggle (ค่าเริ่มต้น) · ContentTab=replace + เตือน gen-only', () => {
+  it('R246: เหลือหน้าเดียวที่ใช้ panel — AdminMarketing=toggle (ค่าเริ่มต้น) ไม่มีใครส่ง replace อีก', () => {
     expect(panelSrc).toContain("albumPickMode ?? 'toggle'")
-    expect(contentTabSrc).toContain('albumPickMode="replace"')
-    expect(contentTabSrc).toContain('showGenOnlyWarning')
     expect(marketingSrc).not.toContain('albumPickMode="replace"')
+    expect(marketingSrc).not.toContain('showGenOnlyWarning')
+    expect(contentTabExists).toBe(false)
   })
 })

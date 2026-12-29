@@ -9,7 +9,6 @@ import { describe, it, expect } from 'vitest'
 import { shouldAutoExtract } from '@/lib/imageIngredients'
 import hookSrc from '@/hooks/useReferenceIngredients.ts?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 
 describe('R145 — shouldAutoExtract (pure)', () => {
@@ -51,17 +50,16 @@ describe('R145 — shared hook useReferenceIngredients', () => {
 })
 
 describe('R145 — UI source-contract (ลดความซ้ำซ้อน)', () => {
-  it('R200: ImageStudioPanel (แหล่งเดียวของทั้ง 2 หน้า) ใช้ useReferenceIngredients + shouldAutoExtract', () => {
+  it('R200/R246: ImageStudioPanel (แหล่งเดียวของระบบ) ใช้ useReferenceIngredients + shouldAutoExtract', () => {
     expect(marketingSrc).toContain('<ImageStudioPanel')
-    expect(contentTabSrc).toContain('<ImageStudioPanel')
     expect(panelSrc).toContain('useReferenceIngredients')
     expect(panelSrc).toContain('shouldAutoExtract')
     expect(panelSrc).toContain('refIng.reextract()')
     expect(panelSrc).toContain('mk-ref-ingredients-status')
   })
 
-  it('ไม่มี state/ฟังก์ชันซ้ำเดิม (handleExtractIngredients / ingIngredients) — ใน panel และหน้าทั้งสอง', () => {
-    for (const src of [panelSrc, marketingSrc, contentTabSrc]) {
+  it('ไม่มี state/ฟังก์ชันซ้ำเดิม (handleExtractIngredients / ingIngredients) — ใน panel และหน้า', () => {
+    for (const src of [panelSrc, marketingSrc]) {
       expect(src).not.toContain('handleExtractIngredients')
       expect(src).not.toContain('ingIngredients')
       expect(src).not.toContain('ingAppearance')

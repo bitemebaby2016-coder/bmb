@@ -6,9 +6,10 @@
 //   สวิตช์แยกแหล่งถูกตั้งได้แต่ตัวตัดสินหน้าร้านไม่อ่าน
 // ============================================
 import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import floatingSrc from '../components/admin/FloatingAdTab.tsx?raw'
-import contentTabSrc from '../components/admin/ContentTab.tsx?raw'
 
 describe('R205 เฟส F — ที่อยู่หมวด Floating', () => {
   it('/admin/marketing มีแท็บ 🪧 โฆษณาลอย แยกเฉพาะ และ FloatingAdTab อยู่ใต้แท็บนี้แท็บเดียว', () => {
@@ -19,9 +20,10 @@ describe('R205 เฟส F — ที่อยู่หมวด Floating', () =
     expect(marketingSrc).not.toContain("{tab === 'report_settings' && (\n        <FloatingAdTab load={load} />")
   })
 
-  it('ทางลัดทุกจุดชี้เข้าหมวดใหม่: ปุ่มในหน้าสร้างภาพ (ทั้งสองหน้า)', () => {
+  it('ทางลัดทุกจุดชี้เข้าหมวดใหม่: ปุ่มในหน้าสร้างภาพ (R246: เหลือหน้าเดียว — ContentTab ถูกยุบ)', () => {
     expect(marketingSrc).toContain("onGoFloatingAd={() => setTab('floating_ad')}")
-    expect(contentTabSrc).toContain("onGoFloatingAd={() => navigate('/admin/marketing?tab=floating_ad')}")
+    // R246: ไม่มีสำเนาที่ 2 ของหน้าสร้างภาพอีก (ContentTab ถูกลบ)
+    expect(fs.existsSync(path.resolve(__dirname, '../components/admin/ContentTab.tsx'))).toBe(false)
   })
 })
 

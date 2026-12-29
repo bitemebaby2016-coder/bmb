@@ -12,6 +12,8 @@ import footerSrc from '../components/layout/Footer.tsx?raw'
 import marketingSrc from '../pages/admin/AdminMarketing.tsx?raw'
 import panelSrc from '../components/admin/ImageStudioPanel.tsx?raw'
 import unifiedSrc from '../lib/unifiedImageGeneration.ts?raw'
+// R246: คีย์ประเภทภาพ (food_photo:photo/cutout) อยู่ใน registry เดียว
+import typesSrc from '../lib/marketingCreativeTypes.ts?raw'
 import imageGenSrc from '../../supabase/functions/image-gen/index.ts?raw'
 import socialSrc from '../lib/socialLinks.ts?raw'
 import homePopularSrc from '../lib/homePopular.ts?raw'
@@ -102,8 +104,9 @@ describe('R34 → R47 — รูปเมนูใช้ภาพจริงเ
     expect(marketingSrc).toContain('getProducts()')
     // R78: จิ้มเมนู = append รูปจริงเข้าชุดภาพโพสต์ (สูงสุด 5 รูป — ไม่ทับชุดเดิม)
     expect(marketingSrc).toContain('addImages([p.image_url])')
-    // R47 + R182 + R200: เมนู/อาหารยังเจนได้ — เป็น creative purpose (การ์ดขั้น ① ใน ImageStudioPanel)
-    expect(panelSrc).toContain("'food_photo:photo'")
+    // R47 + R182 + R200 + R246: เมนู/อาหารยังเจนได้ — ประเภทภาพมาจาก registry เดียว
+    expect(typesSrc).toContain("key: 'food_photo:photo'")
+    expect(panelSrc).toContain('const PURPOSE_CARDS = MARKETING_IMAGE_TYPES')
     expect(unifiedSrc).toContain("menu_product_studio: 'menu'")
     expect(panelSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")
     expect(panelSrc).not.toContain('สร้างภาพ AI เฉพาะป้ายโปรโมต/เทศกาลเท่านั้น')

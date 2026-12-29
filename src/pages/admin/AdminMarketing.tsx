@@ -26,11 +26,12 @@ import { getPromotionsAdmin, attachPromotionScope, type PromotionRow } from '@/l
 import { ImageStudioPanel, MAX_POST_IMAGES } from '@/components/admin/ImageStudioPanel'
 import { MarketingFoundationPanel } from '@/components/admin/MarketingFoundationPanel'
 import { MarketingGrowthPanel } from '@/components/admin/MarketingGrowthPanel'
+import { VideoStudioPanel } from '@/components/admin/VideoStudioPanel'
 import { getProducts, getCategories } from '@/lib/bmbAdminApi_products'
 import { generateMarketingPostText, buildMenuContextFromCatalog } from '@/lib/marketingPostText'
 import type { Product, ProductCategory } from '@/types'
 
-type Tab = 'overview' | 'marketing_promotion' | 'approval_schedule' | 'floating_ad' | 'report_settings'
+type Tab = 'overview' | 'marketing_promotion' | 'video' | 'approval_schedule' | 'floating_ad' | 'report_settings'
 type MarketingInnerTab = 'sellers' | 'catalog' | 'pillars' | 'measurement' | 'image'
 const MARKETING_INNER_TABS: Array<{ id: MarketingInnerTab; label: string }> = [
   { id: 'sellers', label: '🏆 สินค้าขายดี' },
@@ -42,6 +43,8 @@ const MARKETING_INNER_TABS: Array<{ id: MarketingInnerTab; label: string }> = [
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'overview', label: '📊 ภาพรวม' },
   { id: 'marketing_promotion', label: '📣 การตลาด & โปรโมชั่น' },
+  // R246 (Owner 1A/ทาง 1): วิดีโอมีแท็บของตัวเอง — แยกจาก "โต & วัดผล" (UTM/Pixel/Meta Ads)
+  { id: 'video', label: '🎬 วิดีโอ' },
   { id: 'approval_schedule', label: '☑️ อนุมัติ & ตั้งเวลา' },
   // R205 เฟส F: Floating ย้ายจากท้ายแท็บรายงาน&ตั้งค่า มาเป็นหมวดเฉพาะของตัวเอง (Owner อนุมัติ)
   { id: 'floating_ad', label: '🪧 โฆษณาลอย' },
@@ -461,6 +464,8 @@ export function AdminMarketing() {
 
       {tab === 'marketing_promotion' && innerTab === 'measurement' && <MarketingGrowthPanel />}
 
+      {tab === 'video' && <VideoStudioPanel />}
+
       {tab === 'marketing_promotion' && innerTab === 'sellers' && (
         <div className="space-y-3">
           <div className="card">
@@ -512,10 +517,12 @@ export function AdminMarketing() {
                         // รูปเมนูจริง = ต้นแบบไดคัทสำหรับเจนภาพเมนู/โปรโมต + แนบเข้าชุดภาพโพสต์ (เพิ่มเข้าไป ไม่ทับ)
                         if (p.image_url) {
                           addImages([p.image_url])
-                          showToast('แนบรูปเมนูจริงเป็นต้นแบบ + เพิ่มเข้าชุดภาพโพสต์แล้ว', 'success')
+                          showToast('แนบรูปเมนูจริงเข้าชุดภาพโพสต์แล้ว — เขียนโพสต์/เจนภาพต่อที่แท็บ 🎨 สร้างภาพ', 'success')
                         }
                         setTab('marketing_promotion')
-                        setInnerTab('catalog')
+                        // R246: ฟอร์มโพสต์มีที่เดียวคือแท็บ 🎨 สร้างภาพ (เดิมมี PostForm ซ้ำ 2 แท็บ)
+                        setInnerTab('image')
+                        flashTo('mk-studio-merged')
                       }}
                     >
                       {preorder ? '⏳ ' : '⚡ '}{p.name}{p.price != null ? ` ฿${Number(p.price).toFixed(0)}` : ''} <span className="text-brand-muted">{preorder ? '(พรีออเดอร์)' : '(เซมเดย์)'}</span>
@@ -525,7 +532,7 @@ export function AdminMarketing() {
               </div>
             )}
           </div>
-          <PostForm title={title} setTitle={setTitle} bodyText={bodyText} setBodyText={setBodyText} contentType={contentType} setContentType={setContentType} images={images} setImages={setImages} saving={saving} onAiGenerate={() => void handleAiPostText()} aiBusy={aiPostBusy} onSubmit={() => void handleCreatePost()} />
+          <p className="text-xs text-brand-muted" data-testid="mk-catalog-next-hint">จิ้มเมนูด้านบน = เติมหัวข้อ/เนื้อหา + รูปเข้าชุดภาพ แล้วพาไปแท็บ <b>🎨 สร้างภาพ</b> ที่มีฟอร์มโพสต์ตัวเดียวของระบบ</p>
         </div>
       )}
 
@@ -538,7 +545,7 @@ export function AdminMarketing() {
             genExtra={genExtra} setGenExtra={setGenExtra}
             titleFallback={title}
             catalog={catalog} menuCategories={menuCategories}
-            onGoVideo={() => { setInnerTab('measurement'); flashTo('mk-marketing-inner-tabs') }}
+            onGoVideo={() => { setTab('video'); flashTo('mk-marketing-inner-tabs') }}
             onGoFloatingAd={() => setTab('floating_ad')}
           />
           {/* R47 (Owner: "สองเซคชั่นของหน้าเอไอสตูดิโอ ยุบรวมกัน") — PostForm อยู่ในการ์ดเดียวกับเครื่องมือภาพ
