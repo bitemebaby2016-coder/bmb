@@ -30,6 +30,7 @@ import {
   SYSTEM_STUDIO_GEOMETRY_RULE,
   SYSTEM_FOOD_PHOTO_RULE,
   SYSTEM_MARKETING_TEXT_RULE,
+  SYSTEM_MARKETING_POSTER_RULE,
   SYSTEM_FOOD_SINGLE_STYLE,
   type GenerationRequest,
 } from '@/lib/unifiedImageGeneration'
@@ -58,12 +59,15 @@ describe('R249 — EF ใช้กฎของ kind เสมอ (ไม่ผ�
     expect(efSrc).not.toContain('const systemRules = customPrompt')
     expect(efSrc).toContain('${STUDIO_SYSTEM_RULES} · ${singleProductRule} · ${MENU_LOCK_RULE}')
     expect(efSrc).toContain('${LOGO_RULE} · ${FOOD_PHOTO_RULE} · ${MENU_LOCK_RULE}')
-    expect(efSrc).toContain('${LOGO_RULE} · ${MENU_LOCK_RULE} · ${MARKETING_TEXT_RULE}')
+    // R250: งานการตลาด = LOGO · POSTER · TEXT (+ MENU_LOCK เฉพาะเมื่อมีบัญชี — ตรวจละเอียดใน r250PerTypeInputContract)
+    expect(efSrc).toContain('${LOGO_RULE} · ${MARKETING_POSTER_RULE} · ${MARKETING_TEXT_RULE}')
     expect(systemRulesForKind('studio', 'style')).toBe(
       `${SYSTEM_STUDIO_GEOMETRY_RULE} · ${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_SINGLE_STYLE} · ${SYSTEM_MENU_LOCK_RULE}`,
     )
     expect(systemRulesForKind('menu')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_PHOTO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`)
-    expect(systemRulesForKind('promo')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE} · ${SYSTEM_MARKETING_TEXT_RULE}`)
+    // R250 (supersede เดิม "LOGO · MENU_LOCK · TEXT"): งานการตลาดได้กฎโปสเตอร์ + MENU_LOCK เฉพาะเมื่อมีบัญชี
+    expect(systemRulesForKind('promo')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MARKETING_POSTER_RULE} · ${SYSTEM_MARKETING_TEXT_RULE}`)
+    expect(systemRulesForKind('promo', undefined, true)).toContain(SYSTEM_MENU_LOCK_RULE)
     expect(systemRulesForKind('festival')).toContain(SYSTEM_MARKETING_TEXT_RULE)
     expect(systemRulesForKind('web')).toContain(SYSTEM_MARKETING_TEXT_RULE)
     // กฎ Geometry Lock ของ R130/R143 กลับมาถึงโมเดลจริง
@@ -108,7 +112,7 @@ describe('R249 — พรอมป์: บล็อกคำสั่งตา�
     const noteLine = p.split('\n').find((l) => l.startsWith('รายละเอียดเพิ่มเติม: ')) || ''
     expect(noteLine.length).toBeLessThanOrEqual(MAIN_COMMAND_MAX_CHARS)
     expect(noteLine.endsWith('…')).toBe(true)
-    expect(p).toContain('ป้ายโปรโมชั่น "โปรส่งฟรี"')
+    expect(p).toContain('โปสเตอร์โฆษณาโปรโมชั่น "โปรส่งฟรี"')
     expect(p).not.toContain('ก'.repeat(2000))
     // รายละเอียดเมนู (ข้อมูลเสริม) ถูกตัดก่อนเมื่อพรอมป์จะเกินงบรวม
     const withDesc = assembleUserPrompt(req({ menuDescription: 'ข'.repeat(USER_PROMPT_MAX_CHARS) }))

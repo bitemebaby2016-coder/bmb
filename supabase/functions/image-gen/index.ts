@@ -207,6 +207,10 @@ const FOOD_PHOTO_RULE =
 // R249: กฎข้อความบนภาพของงานการตลาด — mirror client SYSTEM_MARKETING_TEXT_RULE ทุกตัวอักษร
 const MARKETING_TEXT_RULE =
   'ข้อความ/ตัวเลข/เงื่อนไข/โค้ดบนภาพต้องเขียนตรงตามที่ระบุในคำสั่งเท่านั้น ห้ามแต่งราคา ส่วนลด เงื่อนไข หรือวันที่ขึ้นเอง และห้ามเพิ่มข้อความอื่นนอกเหนือจากที่ระบุ'
+// R250 (Owner live 2026-12-31 — "เจนโปรออกมาเป็นเมนู"): กฎ "นี่คือโปสเตอร์" ของงานการตลาด —
+// mirror client SYSTEM_MARKETING_POSTER_RULE ทุกตัวอักษร (เดิมไม่มีกฎนี้ + MENU_LOCK ติดตลอดจนโมเดลวาดอาหารจานเดียว)
+const MARKETING_POSTER_RULE =
+  'งานนี้คือโปสเตอร์/แบนเนอร์การตลาด — ต้องมีพื้นที่กราฟิก/ป้ายข้อความที่อ่านชัด จัดองค์ประกอบแบบโฆษณา ไม่ใช่ภาพอาหารจานเดียว · ถ้ามีรูปเมนูแนบ ให้เมนูจากรูปเป็นภาพเด่นของป้าย'
 
 // IMG: ลบพื้นหลัง (Segmentation) ผ่านบริการภายนอก BEN2 (primary) — ถ้าไม่พร้อม/พัง = fallback ให้แอดมินตัดเอง
 // TODO(owner): ตั้ง secret `BEN2_ENDPOINT` (+ `BEN2_API_KEY` ถ้าต้องใช้ auth) — ถ้าไม่ตั้ง = ข้ามขั้นตอนนี้ (แอดมินตัดเอง)
@@ -381,11 +385,13 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   // R249 (Owner 2026-12-31 — "ภาพไม่ตรงคำสั่ง/รายละเอียด"): กฎของ kind ต้องใช้ "เสมอ"
   // เดิม systemRules ผูกกับ custom_prompt → client ส่ง custom_prompt ทุกครั้ง จึงข้าม STUDIO_SYSTEM_RULES
   // (Geometry Lock/พื้นขาว/45°/100mm) และกฎข้อความการตลาดไปทั้งหมด = กฎที่ออกแบบไว้ไม่เคยถึงโมเดล
+  // R250: งานการตลาด = LOGO · POSTER · TEXT (+ MENU_LOCK เฉพาะเมื่อมีบัญชีเมนู/รูปแนบ — mirror client
+  // systemRulesForKind(kind, refMode, hasMenuAccount) ทุกตัวอักษร; เดิม MENU_LOCK ติดตลอด = กฎลอย + วาดอาหารเปล่า)
   const systemRules = isStudio
     ? `${STUDIO_SYSTEM_RULES} · ${singleProductRule} · ${MENU_LOCK_RULE}`
     : isFood
       ? `${LOGO_RULE} · ${FOOD_PHOTO_RULE} · ${MENU_LOCK_RULE}`
-      : `${LOGO_RULE} · ${MENU_LOCK_RULE} · ${MARKETING_TEXT_RULE}`
+      : `${LOGO_RULE} · ${MARKETING_POSTER_RULE} · ${MARKETING_TEXT_RULE}${allowedMenuNames.length ? ' · ' + MENU_LOCK_RULE : ''}`
   // R249: ต่อข้อมูลอาหารที่ระบบจับคู่ให้ (autoBits) เข้าพรอมป์จริงทุกเส้น + เพดาน 8000 ตัดที่ขอบบรรทัด
   const autoLine = autoBits.length ? ` · ข้อมูลอาหารจากระบบ (ใช้เป็นแนวทาง): ${autoBits.join(' · ')}` : ''
   const basePrompt = customPrompt

@@ -4,6 +4,20 @@
 
 ---
 
+## R250 — 2026-12-31 — สัญญาอินพุตต่อประเภทการเจนภาพ: กฎโปสเตอร์ของงานการตลาด + รูปเมนูจริง (PNG) ใช้ถูกบทบาท (ต้นแบบ/ภาพประกอบป้าย) + เลิก MENU_LOCK ลอย
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็ม (lint EXIT=0 · vitest เต็ม **376 ไฟล์/4,141 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` DEPLOYED = v42 ACTIVE (2026-12-31 15:40:50 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v41)** · **GitHub Actions CI + Contract Tests = success ที่ commit `<sha>`** · LIVE_TEST_PENDING (WORK_QUEUE R250)
+- **Owner live 2026-12-31 20:25 (ทดสอบ R249 ต่อ):** "เจนโปรเสือกออกมาเป็นเมนูเหี้ยอะไรเนี่ย ตรวจสอบพร้อมและชุดข้อมูลที่ป้อนตามแต่ละประเภท … ต้องแยกตามประเภทที่จะเจนว่าจะใช้รูปเมนูเป็นต้นแบบ หรือเป็นภาพประกอบโปร หรือเอาอะไรประกอบอะไรสำหรับเจนอะไร" → วิเคราะห์ 7 ต้นเหตุจากโค้ด → เสนอแผน 3 เฟส → Owner อนุมัติทั้งหมด
+- **ต้นเหตุที่พิสูจน์จากโค้ด (live fail R249):** (A1) `pickMenuAsReference` พ่นชื่อเมนูทับโจทย์หลักทุกประเภท (ImageStudioPanel:524) (A2) `menuName` รับข้อความอิสระ → ส่งเป็น "ชื่อเมนู" ทั้ง payload/พรีวิว ③ (A3) สไตล์ default 'realistic' ทุกประเภท → พรอมป์งานโปรมี "สไตล์: ภาพถ่ายสมจริง" สวนป้าย (A4) MENU_LOCK_RULE ติด system rules งานการตลาดตลอด = กฎบัญชีเมนูลอย + ดันโมเดลไปวาดอาหาร (A5) โจทย์หลักฝั่งการตลาดอ่อน (ไม่บอกว่าคือโปสเตอร์) (A6) ขั้น ② ไม่แยกบทบาทรูปเมนูตามประเภท (A7) URL ปลายทางหลุดเข้าพรอมป์
+- **แก้ (client):** `SYSTEM_MARKETING_POSTER_RULE` ใหม่ (งานการตลาด = โปสเตอร์/แบนเนอร์ มีพื้นที่กราฟิก/ป้ายข้อความ ไม่ใช่ภาพอาหารจานเดียว · รูปเมนูแนบ = ภาพเด่นของป้าย) · `systemRulesForKind(kind, refMode, hasMenuAccount)` งานการตลาด = LOGO·POSTER·TEXT (+MENU_LOCK เฉพาะเมื่อมีบัญชีเมนู/รูปแนบ) · `subjectLine` ต่อแคมเปญ: โปร = "โปสเตอร์โฆษณาโปรโมชั่น" · เทศกาล = "ป้ายเทศกาล/กิจกรรม" · เว็บ = "การ์ดโฆษณาบนเว็บ" · `PURPOSE_DEFAULT_STYLE` + `resolveStyle()`: งานการตลาด = poster (งานอาหาร = realistic) + panel sync สไตล์ตามประเภท · `menuName` = ชื่อเมนูจริงเท่านั้น (`genType.kind ? … : undefined`) · จิ้มเมนูเติมโจทย์หลักเฉพาะงานอาหาร · ขั้น ② หัวข้อ/คำอธิบายแยกบทบาทรูปต่อประเภท · ถอด "ลิงก์ปลายทาง" ออกจากพรอมป์ (คงใช้จริงตอนกด "ใช้")
+- **แก้ (EF `supabase/functions/image-gen`):** `MARKETING_POSTER_RULE` (mirror ทุกตัวอักษร) · system rules งานการตลาด = `${LOGO_RULE} · ${MARKETING_POSTER_RULE} · ${MARKETING_TEXT_RULE}` + MENU_LOCK เฉพาะเมื่อ `allowed_menu_names` ไม่ว่าง (EF คำนวณเองจาก payload เดิม ไม่เพิ่ม field)
+- **เทส:** ใหม่ `r250PerTypeInputContract` **8 เคส** (mirror กฎโปสเตอร์ EF · systemRules งานการตลาด มี/ไม่มีบัญชี · พรีวิวส่งสถานะบัญชีตรงกัน · subjectLine ต่อแคมเปญ · default style ต่อประเภท + เลือกเองชนะ · ถอด URL · menuName เฉพาะงานอาหาร · จิ้มเมนูไม่แตะโจทย์หลัก · หัวข้อขั้น ② ต่อประเภท) · **supersede ตั้งใจ:** `r249` (กฎการตลาด + subjectLine) · `r182` (กฎการตลาด + festival + hasMenuAccount) · `r226` (MENU_LOCK ตอนมีบัญชี) · `r44` (หัวข้อ picker ต่อประเภท)
+- **ไฟล์:** `src/lib/unifiedImageGeneration.ts` · `src/components/admin/ImageStudioPanel.tsx` · `supabase/functions/image-gen/index.ts` · เทส `r250*` (ใหม่) + `r249*`/`r182*`/`r226*`/`r44*`
+- **deploy จริง (2026-12-31):** `supabase functions deploy image-gen --project-ref ivkdfognyiwjcmrhcnwz` → exit=0 · `functions list` = **image-gen | ACTIVE | VERSION 42 | 2026-12-31 15:40:50 UTC** (ก่อนหน้า v41) — หลักฐาน `dpl_r250.log` / `fnlist_r250.log`
+- **NEXT:** Owner LIVE_TEST บนไลฟ์ตาม WORK_QUEUE R250 (6 ขั้น)
+
+---
+
 ## R249 — 2026-12-31 — เจนภาพไม่ตรงคำสั่ง/รายละเอียด: ยุบประเภทภาพ 5 → 3 (marketing มี 3 แคมเปญ) + พรอมป์เป็นบล็อกตามความสำคัญ + EF ใช้กฎของ kind เสมอ + เลิกส่งบัญชีเมนูทั้งร้าน
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็ม (lint EXIT=0 · vitest เต็ม **375 ไฟล์/4,130 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` DEPLOYED = v41 ACTIVE (2026-12-31 12:52:15 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v40)** · **GitHub Actions CI + Contract Tests = success ที่ commit `dd6bfdb4`** · LIVE_TEST_PENDING (WORK_QUEUE R249)

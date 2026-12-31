@@ -93,6 +93,24 @@ export const PURPOSE_DEFAULT_ASPECT: Record<CreativePurpose, AspectRatio> = {
   web_floating_creative: '4:5',
 }
 
+/**
+ * R250: สไตล์เริ่มต้นต่อประเภท — งานการตลาด (promo/festival/web) = โปสเตอร์กราฟิก
+ * เดิม default 'realistic' ทุกประเภท → พรอมป์งานโปรมีบรรทัด "สไตล์: ภาพถ่ายสมจริง" สวนทางกับป้ายโฆษณา
+ * (แอดมินเลือกเองได้เสมอ — ค่านี้ใช้เมื่อไม่เลือก)
+ */
+export const PURPOSE_DEFAULT_STYLE: Record<CreativePurpose, 'realistic' | 'illustration' | 'poster'> = {
+  food_photo: 'realistic',
+  menu_product_studio: 'realistic',
+  food_marketing_creative: 'realistic',
+  promotion_campaign: 'poster',
+  festival_event: 'poster',
+  web_floating_creative: 'poster',
+}
+
+export function resolveStyle(request: GenerationRequest): 'realistic' | 'illustration' | 'poster' {
+  return request.style || PURPOSE_DEFAULT_STYLE[request.purpose] || 'realistic'
+}
+
 export const ASPECT_SIZE_PX: Record<AspectRatio, string> = {
   '1:1': '1024x1024',
   '4:5': '1024x1280',
@@ -128,15 +146,25 @@ export const SYSTEM_FOOD_PHOTO_RULE =
 /** R249: กฎข้อความบนภาพของงานการตลาด — mirror EF MARKETING_TEXT_RULE ทุกตัวอักษร (กัน AI แต่งส่วนลดเอง) */
 export const SYSTEM_MARKETING_TEXT_RULE =
   'ข้อความ/ตัวเลข/เงื่อนไข/โค้ดบนภาพต้องเขียนตรงตามที่ระบุในคำสั่งเท่านั้น ห้ามแต่งราคา ส่วนลด เงื่อนไข หรือวันที่ขึ้นเอง และห้ามเพิ่มข้อความอื่นนอกเหนือจากที่ระบุ'
+/**
+ * R250 (Owner live 2026-12-31 — "เจนโปรออกมาเป็นเมนู"): งานการตลาดต้องมีกฎ "นี่คือโปสเตอร์"
+ * เดิม system rules งานการตลาด = LOGO + MENU_LOCK + MARKETING_TEXT — MENU_LOCK (กฎบัญชีเมนูอาหาร)
+ * ดันโมเดลไปฝั่งวาดอาหารจานเดียว และไม่มีกฎบอกว่าต้องเป็นป้าย/มีพื้นที่ข้อความ → ภาพโปรออกมาเป็นภาพเมนูเปล่า
+ * (mirror EF MARKETING_POSTER_RULE ทุกตัวอักษร)
+ */
+export const SYSTEM_MARKETING_POSTER_RULE =
+  'งานนี้คือโปสเตอร์/แบนเนอร์การตลาด — ต้องมีพื้นที่กราฟิก/ป้ายข้อความที่อ่านชัด จัดองค์ประกอบแบบโฆษณา ไม่ใช่ภาพอาหารจานเดียว · ถ้ามีรูปเมนูแนบ ให้เมนูจากรูปเป็นภาพเด่นของป้าย'
 
-export function systemRulesForKind(kind: GenKind, effectiveRefMode?: ReferenceMode): string {
+export function systemRulesForKind(kind: GenKind, effectiveRefMode?: ReferenceMode, hasMenuAccount?: boolean): string {
   if (kind === 'studio') {
     const single = effectiveRefMode === 'ingredients' ? SYSTEM_FOOD_SINGLE_INGREDIENTS : SYSTEM_FOOD_SINGLE_STYLE
     // R249: ลำดับเดียวกับ EF — Geometry Lock · LOGO · single · MENU_LOCK (พรีวิว = ของจริง)
     return `${SYSTEM_STUDIO_GEOMETRY_RULE} · ${SYSTEM_LOGO_RULE} · ${single} · ${SYSTEM_MENU_LOCK_RULE}`
   }
   if (kind === 'menu') return `${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_PHOTO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`
-  return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE} · ${SYSTEM_MARKETING_TEXT_RULE}`
+  // R250: งานการตลาด = LOGO · POSTER · TEXT — MENU_LOCK ต่อท้ายเฉพาะเมื่อแอดมินระบุบัญชีเมนู/แนบรูป
+  // (เดิม MENU_LOCK ติดตลอด ทั้งที่ไม่มีบัญชี = กฎลอย + ดันโมเดลไปวาดอาหาร)
+  return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MARKETING_POSTER_RULE} · ${SYSTEM_MARKETING_TEXT_RULE}${hasMenuAccount ? ` · ${SYSTEM_MENU_LOCK_RULE}` : ''}`
 }
 
 // ============================================
@@ -308,9 +336,11 @@ export function allowedMenuLine(req: GenerationRequest, kind: GenKind): string {
 
 function subjectLine(req: GenerationRequest, kind: GenKind): string {
   const subject = req.menuName || req.subject
-  if (kind === 'promo') return `ป้ายโปรโมชั่น "${subject}" สำหรับร้าน Bite Me Baby`
-  if (kind === 'festival') return `ภาพเทศกาล "${subject}" สำหรับร้าน Bite Me Baby`
-  if (req.purpose === 'web_floating_creative') return `ภาพโฆษณาบนเว็บ "${subject}" สำหรับร้าน Bite Me Baby`
+  // R250: งานการตลาดต้องบอกโมเดลชัดว่านี่คือ "โปสเตอร์/ป้าย" ไม่ใช่ภาพอาหาร
+  // (เดิม "ภาพโฆษณาบนเว็บ \"X\" สำหรับร้าน" อ่อนเกิน → โมเดลวาดภาพอาหารจานเดียวไม่มีข้อความ)
+  if (kind === 'promo') return `โปสเตอร์โฆษณาโปรโมชั่น "${subject}" สำหรับร้าน Bite Me Baby`
+  if (kind === 'festival') return `ป้ายเทศกาล/กิจกรรม "${subject}" สำหรับร้าน Bite Me Baby`
+  if (req.purpose === 'web_floating_creative') return `การ์ดโฆษณาบนเว็บ "${subject}" สำหรับร้าน Bite Me Baby`
   return `ภาพอาหาร "${subject}" สำหรับร้าน Bite Me Baby`
 }
 
@@ -401,7 +431,7 @@ export function assembleUserPrompt(request: GenerationRequest): string {
     const parts: string[] = []
     if (request.floatingPlacement && PLACEMENT_LABELS[request.floatingPlacement]) parts.push(`ตำแหน่งสื่อ: ${PLACEMENT_LABELS[request.floatingPlacement]}`)
     if (request.floatingCTA?.trim()) parts.push(`ข้อความปุ่ม CTA: "${request.floatingCTA.trim()}"`)
-    if (request.floatingDestUrl?.trim()) parts.push(`ลิงก์ปลายทาง: ${request.floatingDestUrl.trim()}`)
+    // R250: URL ปลายทางไม่ใช่ข้อมูลภาพ — ถอดออกจากพรอมป์ (คงใช้จริงตอนกด "ใช้" ฝั่งโฆษณาลอย)
     if (parts.length) typeLines.push(parts.join(' · '))
   }
   if (kind === 'studio' || kind === 'menu') {
@@ -457,7 +487,7 @@ export function assembleUserPrompt(request: GenerationRequest): string {
   // โหมดตัดพื้นหลัง (studio) = พื้นขาวโดยนิยามของโหมด (pipeline ลบพื้นหลังอยู่แล้ว)
   if (kind === 'studio' && !sceneParts.length) sceneParts.push('พื้นหลังขาวล้วน #FFFFFF')
   if (sceneParts.length) sceneLines.push(sceneParts.join(' · '))
-  sceneLines.push(`สไตล์: ${STYLE_LABELS[request.style || 'realistic'] || STYLE_LABELS.realistic}`)
+  sceneLines.push(`สไตล์: ${STYLE_LABELS[resolveStyle(request)] || STYLE_LABELS.realistic}`)
   lines.push(PROMPT_BLOCK.scene, ...sceneLines)
 
   // ⑥ ข้อห้าม/เอาต์พุต
@@ -504,7 +534,8 @@ export function assemblePrompt(request: GenerationRequest): PromptComponents {
     systemRules: systemRulesForKind(kind, (() => {
       const raw = request.referenceMode || 'auto'
       return raw === 'auto' ? (request.packageName ? 'ingredients' : 'style') : raw
-    })()),
+    })(), // R250: สถานะ "มีบัญชีเมนู" ต้องตรงกับ EF (EF คำนวณจาก allowed_menu_names/รูปแนบ)
+    !!(request.allowedMenuNames?.some((n) => (n || '').trim()) || allReferenceUrls(request).length)),
     coreRules:
       'Bite Me Baby · โลโก้จริงประกบโดยระบบ (ห้าม AI วาดโลโก้เอง) · ห้ามแต่งราคา/ส่วนลด/เงื่อนไข/เมนูที่ไม่มีจริง · ' +
       'ข้อมูลอาหารต้องตรงข้อมูลจริง/รูปอ้างอิง',
@@ -652,7 +683,8 @@ const IMAGE_GEN_FUNCTION = 'image-gen'
 export async function invokeImageGeneration(request: GenerationRequest): Promise<GenerationResult> {
   const kind = resolveKind(request.purpose, request.foodMode)
   const aspect = resolveAspect(request)
-  const style = request.style || 'realistic'
+  // R250: สไตล์ default ต่อประเภท (การตลาด = poster) — ไม่ใช่ 'realistic' ตายตัว
+  const style = resolveStyle(request)
   const count = request.generateCount || 1
   // §4.1/03 + R146: โปรโมชั่นต้องมีรายละเอียดที่ผู้ใช้กรอก — ห้าม AI เรียกส่วนลด/เงื่อนไขเอง (fail-closed)
   // R246: ผูกกับ "ประเภท" (promotion_campaign) ไม่ใช่ kind — ภาพเว็บ/โฆษณาลอย (kind web) ไม่ต้องมีส่วนลด

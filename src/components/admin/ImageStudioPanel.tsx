@@ -166,6 +166,11 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
 
   // R249: kind (โฟลเดอร์/เอนจินหลังเจน) มาจาก (ประเภท + แคมเปญ) ไม่ใช่จาก type เดี่ยว
   const effectiveKind = target.kind
+  // R250: สไตล์เริ่มต้นต่อประเภท — งานการตลาด = โปสเตอร์กราฟิก · งานอาหาร = ภาพถ่ายสมจริง
+  // (เดิม default 'realistic' ทุกประเภท → พรอมป์งานโปรมี "สไตล์: ภาพถ่ายสมจริง" สวนทางกับป้ายโฆษณา)
+  useEffect(() => {
+    setGenStyle(target.isMarketing ? 'poster' : 'realistic')
+  }, [target.isMarketing])
   // R246: ต้นแบบที่ใช้เจน = "ที่แอดมินเลือกเอง" เท่านั้น (เมนูที่จิ้มในขั้น ② / ไฟล์ที่อัปโหลดเอง /
   // หรือติ๊กยอมใช้ภาพในชุดภาพโพสต์) — ไม่ดึงภาพเจนเก่าในชุดภาพมาเป็นต้นแบบอัตโนมัติอีก
   const primaryRefUrl = pickedRefs.length > 0
@@ -333,7 +338,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
       wmMascotSize,
       ingredients: refIng.ingredients.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12),
       appearance: refIng.appearance.trim(),
-      menuName: genSubject.trim() || titleFallback.trim(),
+      // R250: menuName = ชื่อเมนูจริงเท่านั้น (งานอาหาร) — งานการตลาดไม่ส่ง
+      // (เดิมส่งข้อความอิสระเป็น "ชื่อเมนู" → EF ตีความหัวข้อโปรเป็นชื่ออาหาร และพรีวิว "เมนู: <ข้อความ>" หลอกตา)
+      menuName: genType.kind ? (genSubject.trim() || titleFallback.trim()) : undefined,
       aspect: genAspect,
       sceneBackground,
       cameraAngle,
@@ -521,7 +528,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     }
     addImages([p.image_url])
     setPickedRefs((prev) => [...prev, { id: p.id, name: p.name, url: p.image_url as string }])
-    setGenSubject(p.name)
+    // R250: งานอาหาร (menu/studio) = ชื่อเมนูคือโจทย์หลัก → เติมชื่อเมนูให้
+    // งานการตลาด = รูปเมนูเป็น "ภาพประกอบป้าย" ห้ามแตะโจทย์หลักที่แอดมินกรอกไว้ (เดิมพ่นชื่อเมนูทับหัวข้อโปร)
+    if (genType.kind) setGenSubject(p.name)
     setCatalogDesc(p.description || '')
     showToast(`เพิ่ม "${p.name}" ในบัญชีเมนูประกอบ (${pickedRefs.length + 1}/${MAX_POST_IMAGES})`, 'success')
     flashTo('mk-images-strip')
@@ -598,11 +607,25 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
 
       {/* ===== ขั้น ② ต้นแบบ ===== */}
       <section data-testid="mk-step-2-reference" className="mb-4">
-        <h3 className="font-semibold text-brand-accent mb-2 text-sm">② ต้นแบบ — ใช้รูปอะไรเป็นตัวอย่าง? (ถ้ามี)</h3>
+        {/* R250: บทบาทของ "รูปเมนูจริง (PNG)" ต่างกันตามประเภท — งานอาหาร = ต้นแบบตัวเมนู · งานการตลาด = ภาพประกอบของป้าย */}
+        <h3 className="font-semibold text-brand-accent mb-2 text-sm">
+          {target.expectsMenuReference
+            ? '② ต้นแบบ — ใช้รูปเมนูจริง (PNG) จากเว็บเป็นตัวอย่าง (แนะนำ)'
+            : '② ภาพประกอบ — เลือกเมนูจริงที่จะโชว์บนป้าย (ถ้ามี)'}
+        </h3>
         {headingGroups.length > 0 ? (
           <div className="rounded-xl border border-brand-border p-3" data-testid="mk-studio-menu-picker">
-            <p className="text-sm font-medium mb-1">🍽️ เลือกเมนูประกอบจากเมนูทั้งหมด (สูงสุด {MAX_POST_IMAGES} รายการ)</p>
-            <p className="text-xs text-brand-muted mb-2">แตะเมนู = เพิ่มรูปนี้เข้า<b>บัญชีเมนูประกอบ</b>ของภาพที่จะเจน (แตะซ้ำ = เอาออก) · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีนี้ · <b>ไม่จิ้มเลย = ไม่ระบุบัญชี</b> (ระบบไม่ใส่รายชื่อเมนูทั้งร้านลงพรอมป์ — ใช้เฉพาะเมนูที่ระบุ/ในรูปต้นแบบ) · 🚫 = เมนูยังไม่มีรูป · ✓ = อยู่ในบัญชีแล้ว (เลือก {pickedRefs.length}/{MAX_POST_IMAGES})</p>
+            <p className="text-sm font-medium mb-1">
+              {target.expectsMenuReference
+                ? `🍽️ เลือกเมนูต้นแบบจากเมนูทั้งหมด (สูงสุด ${MAX_POST_IMAGES} รายการ)`
+                : `🖼️ เลือกเมนูที่จะโชว์บนป้าย (สูงสุด ${MAX_POST_IMAGES} รายการ)`}
+            </p>
+            <p className="text-xs text-brand-muted mb-2">
+              {target.expectsMenuReference
+                ? 'แตะเมนู = เพิ่มรูปนี้เข้าบัญชีต้นแบบของภาพที่จะเจน (แตะซ้ำ = เอาออก) · รูปเมนูจริงจากเว็บเป็นต้นแบบให้โมเดลวาดตาม · '
+                : 'แตะเมนู = เพิ่มรูปเมนูจริงเป็นภาพประกอบบนป้าย (แตะซ้ำ = เอาออก) · โมเดลจะวาดเมนูตามรูปจริงวางบนป้าย · '}
+              ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีนี้ · <b>ไม่จิ้มเลย = ไม่ระบุบัญชี</b> (ระบบไม่ใส่รายชื่อเมนูทั้งร้านลงพรอมป์ — ใช้เฉพาะเมนูที่ระบุ/ในรูปต้นแบบ) · 🚫 = เมนูยังไม่มีรูป · ✓ = อยู่ในบัญชีแล้ว (เลือก {pickedRefs.length}/{MAX_POST_IMAGES})
+            </p>
             <p className="text-xs text-brand-muted mb-2" data-testid="mk-picked-refs-summary">
               บัญชีปัจจุบัน: {pickedRefs.length > 0 ? pickedRefs.map((r) => r.name).join(', ') : 'ยังไม่จิ้ม — ไม่ระบุบัญชีเมนู (ใช้เฉพาะเมนูที่ระบุ/ในรูปต้นแบบ)'}
             </p>
