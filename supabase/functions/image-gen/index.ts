@@ -64,6 +64,21 @@ async function convertRefToJpegWhite(bytes: Uint8Array, mime: string): Promise<{
   }
 }
 
+// R248 (Owner live 2026-12-31 — "❌ สร้างไม่สำเร็จ: ERR_UNCAUGHT Maximum call stack size exceeded"):
+//   เดิม R227 เข้ารหัสรูปอ้างอิงด้วยการ spread ไบต์ทั้งหมดของไฟล์เข้า String.fromCharCode เป็น argument
+//   (V8 รับได้ ~125k ตัว · 150k = โยน) → รูปอ้างอิงจริง 200KB–1.2MB (REF_MAX_BYTES) เกินลิมิตสแตก =
+//   RangeError "Maximum call stack size exceeded" แล้วหลุดไป outer catch = ERR_UNCAUGHT ทั้งที่ยังไม่เรียก
+//   โมเดลสักตัว (attempts ว่าง · แอดมินไม่เห็นเหตุจริง) · กระทบทุกครั้งที่แนบ/จิ้มรูป
+//   → แบ่งก้อน 0x8000 แพตเทิร์นเดียวกับ src/lib/marketingPostText.ts (ไม่ spread ทั้งไฟล์อีก)
+function bytesToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + CHUNK)))
+  }
+  return btoa(bin)
+}
+
 function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
@@ -356,7 +371,7 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   const attempts: string[] = []
   // R226: หลายรูปก่อน (with-refs) → รูปเดียวเดิม (with-ref) → text-only · used_reference นับทั้งสองแบบแรก
   // R227: โหลด+แปลงรูปอ้างอิงก่อนวนโมเดล (PNG โปร่งใส -> JPEG พื้นขาว ย่อ <=1024) — ใช้ทั้ง edit/chat path
-  const refPrepared: Array<{ url: string; bytes: Uint8Array; mime: string; note: string }> = []
+  const refPrepared: Array<{ url: string; bytes: Uint8Array; mime: string; note: string; dataUrl: string }> = []
   for (const u of refUrls.slice(0, 5)) {
     try {
       const fr = await fetch(u)
@@ -364,10 +379,12 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
       const raw = new Uint8Array(await fr.arrayBuffer())
       const mime0 = fr.headers.get('content-type') || (u.includes('.png') || u.includes('.PNG') ? 'image/png' : u.includes('.webp') ? 'image/webp' : 'image/jpeg')
       const conv = await convertRefToJpegWhite(raw, mime0)
-      refPrepared.push({ url: u, bytes: conv.bytes, mime: conv.mime, note: conv.note })
+      // R248: เข้ารหัส base64 ในวง try ต่อใบ — รูปใบที่เข้ารหัสไม่ได้ (ใหญ่/พัง) ถูกข้ามไป
+      // ไม่ลากทั้ง request ไปตก outer catch = ERR_UNCAUGHT (รูปใบอื่นยังใช้ต่อได้)
+      refPrepared.push({ url: u, bytes: conv.bytes, mime: conv.mime, note: conv.note, dataUrl: `data:${conv.mime};base64,${bytesToBase64(conv.bytes)}` })
     } catch { /* รูปใบนี้พัง = ข้ามใบนี้ (ใบอื่นยังใช้ต่อได้) */ }
   }
-  const refDataUrls = refPrepared.map((r) => `data:${r.mime};base64,${btoa(String.fromCharCode(...r.bytes))}`)
+  const refDataUrls = refPrepared.map((r) => r.dataUrl)
   const passes: Array<'with-refs' | 'with-ref' | 'text-only'> = refPrepared.length > 1
     ? ['with-refs', 'with-ref', 'text-only']
     : refPrepared.length === 1 ? ['with-ref', 'text-only'] : ['text-only']

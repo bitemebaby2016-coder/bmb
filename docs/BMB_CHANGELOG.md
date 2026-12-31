@@ -4,6 +4,21 @@
 
 ---
 
+## R248 — 2026-12-31 — เจนภาพแนบรูปแล้วขึ้น "ERR_UNCAUGHT Maximum call stack size exceeded": base64 รูปอ้างอิงแบ่งก้อน (แก้บั๊กที่ค้างจาก R227)
+
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็ม (lint EXIT=0 · vitest เต็ม **374 ไฟล์/4,120 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` DEPLOYED = v40 ACTIVE (2026-12-31 10:39:42 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v39)** · LIVE_TEST_PENDING (WORK_QUEUE R248)
+- **Owner live 2026-12-31:** "❌ สร้างไม่สำเร็จ: ERR_UNCAUGHT Maximum call stack size exceeded" + "นี่อะไรของ Rไหน อ่าน ai entry point แล้ววิเคราะห์"
+- **วิเคราะห์งานนี้ (อ่าน AI_ENTRYPOINT → ยึด Source of Truth = โค้ดก่อนเอกสาร):** ข้อความ 2 ก้อนคือ `error` + `detail` ที่ client ต่อกันเอง (`src/lib/unifiedImageGeneration.ts` — `` `${b?.error ?? ''} ${b?.detail ?? ''}`.trim() ``) · `ERR_UNCAUGHT` = รหัสของ wrap ชั้นนอกสุดของ EF (R40 · catch สุดท้ายของ `image-gen`) ⇒ **EF crash เองแล้วตอบ 500** ไม่ใช่ error ฝั่งหน้าเว็บ
+- **ต้นเหตุ (บรรทัดเดียว · โค้ดที่ R227 เพิ่มเข้ามา):** `refDataUrls = refPrepared.map((r) => \`data:${r.mime};base64,${btoa(String.fromCharCode(...r.bytes))}\`)` — spread ทุกไบต์ของรูปอ้างอิงเป็น argument ของ `String.fromCharCode` · วัดจริงในรันไทม์นี้: 125,000 ไบต์ = ผ่าน · **150,000 ไบต์ = โยน `Maximum call stack size exceeded`** · รูปอ้างอิงจริงของร้าน 200KB–1.2MB (`REF_MAX_BYTES`) ⇒ เกินลิมิตเกือบทุกใบ
+- **ทำไมกลายเป็น ERR_UNCAUGHT และไม่เห็น attempts:** บรรทัดนั้นอยู่นอก `try` ภายใน (try ของลูปโมเดลเริ่มทีหลัง) → หลุดไป outer catch = `ERR_UNCAUGHT` **ก่อนเรียกโมเดลตัวแรก** (attempts ว่าง) · ไม่แนบ/ไม่จิ้มรูป (`refPrepared` ว่าง) = ไม่เข้าเส้นนี้ = ไม่พัง (ตรงกับอาการจริง)
+- **แก้:** เพิ่ม `bytesToBase64(bytes)` = แบ่งก้อน `0x8000` + `String.fromCharCode.apply` (แพตเทิร์นเดียวกับ `src/lib/marketingPostText.ts`) · เข้ารหัส base64 **ในวง try ต่อรูป** (รูปใบที่พัง/ใหญ่ผิดปกติถูกข้าม ไม่ลากทั้ง request ไป ERR_UNCAUGHT) · `refDataUrls = refPrepared.map((r) => r.dataUrl)` — ไม่แตะพาธ edit/chat/โมเดล/prompt/URL อื่น
+- **เทส:** ใหม่ `src/__tests__/r248RefBase64Chunk.test.ts` **4 เคส** (helper แบ่งก้อน + ห้าม spread ทั้งไฟล์กลับมา · รัน helper จริงบน 300,000 ไบต์: ยืนยันว่าโค้ดเดิมโยน RangeError แต่ตัวใหม่คืน base64 ถูกต้องข้ามเส้นแบ่งก้อน · เข้ารหัสใน try ต่อใบ · สัญญา R227/R40 ไม่เสีย: `input_references`/chat path/`ERR_UNCAUGHT`/การต่อ `error + detail` ฝั่ง client) — ไม่มีเทสเดิมต้องแก้ (ไม่มีตัวใดล็อกสมการ spread เดิม)
+- **ไฟล์:** `supabase/functions/image-gen/index.ts` · `src/__tests__/r248RefBase64Chunk.test.ts` (ใหม่)
+- **deploy จริง (Owner 2026-12-31 "ดีพอย ef ให้ด้วย"):** `supabase functions deploy image-gen --project-ref ivkdfognyiwjcmrhcnwz` → exit=0 · `Uploading asset (image-gen): supabase/functions/image-gen/index.ts` · `Deployed Functions on project ivkdfognyiwjcmrhcnwz: image-gen` → ตรวจ `functions list` = **image-gen | ACTIVE | VERSION 40 | 2026-12-31 10:39:42 UTC** (ก่อนหน้า v39) — หลักฐาน: `dpl_r248.log` / `fnlist_r248.log`
+- **NEXT:** Owner LIVE_TEST บนไลฟ์ตาม WORK_QUEUE R248 (hard-refresh → แนบ PNG โปร่งใสขนาดจริงแล้วเจน ต้องไม่ขึ้น ERR_UNCAUGHT Maximum call stack size exceeded อีก)
+
+---
+
 ## R247 — 2026-12-29 — เก็บกวาดหน้าตาย 2 หน้า (AdminPromotions / AdminAiStudio): ย้ายความสามารถเข้าเส้นทางจริงก่อนลบ + บังคับ guard ราคาจริง R32 บนเส้นเจนข้อความโพสต์
 
 - **สถานะ:** CODE_CLOSED · GATES PASS เต็ม (lint EXIT=0 · vitest เต็ม **373 ไฟล์/4,116 ผ่าน** · tsc EXIT=0 · build EXIT=0) · CLIENT-ONLY (ไม่มี migration/EF) · LIVE_TEST_PENDING (WORK_QUEUE R247)
