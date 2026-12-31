@@ -22,9 +22,9 @@ describe('R47 — ยกเลิกกฎห้ามเจนภาพอา�
     // R200: UI เลือกประเภทเป็นการ์ดขั้น ① ใน ImageStudioPanel (แทน select เดิม)
     // testid การ์ดมาจาก template `mk-purpose-${key}` — ตรวจ template + คีย์การ์ดอาหารทั้งสองโหมด
     expect(panelSrc).toContain("data-testid={`mk-purpose-${c.key.replace(':', '-')}`}")
-    // R246: คีย์การ์ดอาหาร 2 โหมดอยู่ใน registry เดียว (panel อ่านจาก MARKETING_IMAGE_TYPES)
-    expect(typesSrc).toContain("key: 'food_photo:photo'")
-    expect(typesSrc).toContain("key: 'food_photo:cutout'")
+    // R246/R249: คีย์การ์ดอาหาร 2 โหมดอยู่ใน registry เดียว (panel อ่านจาก MARKETING_IMAGE_TYPES)
+    expect(typesSrc).toContain("key: 'food_photo'")
+    expect(typesSrc).toContain("key: 'food_cutout'")
     expect(panelSrc).toContain('const PURPOSE_CARDS = MARKETING_IMAGE_TYPES')
     expect(panelSrc).toContain('data-testid="mk-step-1-purpose"')
     expect(panelSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")

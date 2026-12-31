@@ -79,6 +79,14 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin)
 }
 
+// R249: ตัดพรอมป์ที่ "ขอบบรรทัด" — เดิม slice(0, 4000) ตัดท้ายคำสั่งของแอดมินทิ้งเงียบ ๆ
+function capPrompt(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const nl = cut.lastIndexOf('\n')
+  return nl > max * 0.6 ? cut.slice(0, nl) : cut
+}
+
 function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
@@ -189,10 +197,16 @@ const MENU_LOCK_RULE =
   'อาหารในภาพต้องมาจากบัญชีเมนูที่ระบุในคำสั่งเท่านั้น (only dishes from the allowed menu list specified in the prompt, no invented food) — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่นที่อยู่นอกบัญชี/พร็อพอาหารที่ไม่เกี่ยวข้อง · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีที่ระบุเท่านั้น'
 
 // IMG: กฎเหล็กเฉพาะภาพเมนูอาหาร (Studio/Menu) — Geometry Lock / Zero Hallucination / พื้นขาว / สแตนด์ 45°
-const STUDIO_SYSTEM_RULES =
-  'กฎเหล็ก (Geometry Lock / Zero Hallucination): ล็อกมุมกล้องและสัดส่วนตามภาพต้นฉบับ ห้ามเพิ่มสินค้า/พร็อพที่ไม่มีในต้นฉบับ · ' +
-  'พื้นหลังสีขาวล้วน #FFFFFF · แสงสตูดิโอ 45 องศา · 100mm macro look, tack-sharp focus · ห้ามมีพร็อพส่วนเกิน · ' +
-  LOGO_RULE
+// R249: แยก Geometry Lock เป็นค่าของตัวเอง (mirror client SYSTEM_STUDIO_GEOMETRY_RULE) เพื่อ compose
+// system rules ได้ลำดับเดียวกับฝั่ง client (พรีวิว = ของจริง) — ข้อความไม่เปลี่ยนจากเดิม
+const STUDIO_GEOMETRY_RULE = 'กฎเหล็ก (Geometry Lock / Zero Hallucination): ล็อกมุมกล้องและสัดส่วนตามภาพต้นฉบับ ห้ามเพิ่มสินค้า/พร็อพที่ไม่มีในต้นฉบับ · พื้นหลังสีขาวล้วน #FFFFFF · แสงสตูดิโอ 45 องศา · 100mm macro look, tack-sharp focus · ห้ามมีพร็อพส่วนเกิน'
+const STUDIO_SYSTEM_RULES = STUDIO_GEOMETRY_RULE + ' · ' + LOGO_RULE
+// R249: กฎภาพอาหาร/เมนู (kind menu) — mirror client SYSTEM_FOOD_PHOTO_RULE ทุกตัวอักษร
+const FOOD_PHOTO_RULE =
+  'ภาพอาหารสมจริงสำหรับเมนูร้าน: จัดจานสวย มุมกล้อง 45 องศา แสงนุ่ม รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง เต็มกรอบ ไม่เว้นขอบเยอะ'
+// R249: กฎข้อความบนภาพของงานการตลาด — mirror client SYSTEM_MARKETING_TEXT_RULE ทุกตัวอักษร
+const MARKETING_TEXT_RULE =
+  'ข้อความ/ตัวเลข/เงื่อนไข/โค้ดบนภาพต้องเขียนตรงตามที่ระบุในคำสั่งเท่านั้น ห้ามแต่งราคา ส่วนลด เงื่อนไข หรือวันที่ขึ้นเอง และห้ามเพิ่มข้อความอื่นนอกเหนือจากที่ระบุ'
 
 // IMG: ลบพื้นหลัง (Segmentation) ผ่านบริการภายนอก BEN2 (primary) — ถ้าไม่พร้อม/พัง = fallback ให้แอดมินตัดเอง
 // TODO(owner): ตั้ง secret `BEN2_ENDPOINT` (+ `BEN2_API_KEY` ถ้าต้องใช้ auth) — ถ้าไม่ตั้ง = ข้ามขั้นตอนนี้ (แอดมินตัดเอง)
@@ -321,6 +335,20 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
     if (size) payloadBits.push(`ขนาดที่บรรจุ: ${size}`)
     if (textures.length) payloadBits.push(`เท็กซ์เจอร์: ${textures.join(', ')}`)
   }
+  // R249 (Owner 2026-12-31): ข้อมูลอาหารที่ client ไม่ได้ส่งมาในพรอมป์ แต่ระบบจับคู่ให้
+  // (หมวดอาหาร/ภาชนะมาตรฐาน/เท็กซ์เจอร์ จาก buildStudioPayload) → ต่อท้ายพรอมป์จริงทุกเส้น
+  // เดิมข้อมูลชุดนี้อยู่ใน ctx ที่ถูกใช้เฉพาะ KIND_PRESETS = ไม่เคยถึงโมเดลเมื่อ client ส่ง custom_prompt
+  const autoBits: string[] = []
+  if (isFood) {
+    const autoCategory = String(body.category || '').trim()
+    const autoContainer = String(body.container_type || '').trim()
+    const autoTextures = Array.isArray(body.texture_keywords)
+      ? body.texture_keywords.filter((t): t is string => typeof t === 'string' && t.trim().length > 0).slice(0, 6)
+      : []
+    if (autoCategory) autoBits.push(`หมวดอาหาร: ${autoCategory}`)
+    if (autoContainer && !(isStudio && packageName)) autoBits.push(`ภาชนะมาตรฐาน: ${autoContainer}`)
+    if (autoTextures.length) autoBits.push(`เท็กซ์เจอร์: ${autoTextures.join(', ')}`)
+  }
   const enrichedNote = [String(body.note || ''), payloadBits.join(' · ')].filter(Boolean).join(' · ')
   const ctx: PromptCtx = {
     subject: menuName,
@@ -350,11 +378,20 @@ if (req.method === 'OPTIONS') return new Response('ok', { status: 200, headers: 
   const allowedLineEf = (!isStudio && allowedMenuNames.length)
     ? ` · บัญชีเมนูที่อนุญาตให้ปรากฏในภาพ (เลือกจากเมนูจริงของร้านเท่านั้น): ${allowedMenuNames.join(', ')} — ภาพประกอบหลายเมนูได้เฉพาะจากบัญชีนี้ ห้ามแต่งเมนู/จานอื่นที่ไม่อยู่ในบัญชี`
     : ''
-  const userPrompt = customPrompt ? customPrompt.slice(0, 4000) : KIND_PRESETS[kind](ctx) + allowedLineEf + ' — ' + STYLE_MODIFIERS[style]
-  // R225: กฎล็อกเมนูใช้ทุก kind (เดิม promo/festival ได้แค่ LOGO_RULE → โมเดลแต่งอาหารอื่นเพิ่ม)
-  const systemRules = customPrompt
-    ? LOGO_RULE + (isStudio ? singleProductRule : ` · ${MENU_LOCK_RULE}`)
-    : (isFood ? STUDIO_SYSTEM_RULES + singleProductRule + ` · ${MENU_LOCK_RULE}` : `${LOGO_RULE} · ${MENU_LOCK_RULE}`)
+  // R249 (Owner 2026-12-31 — "ภาพไม่ตรงคำสั่ง/รายละเอียด"): กฎของ kind ต้องใช้ "เสมอ"
+  // เดิม systemRules ผูกกับ custom_prompt → client ส่ง custom_prompt ทุกครั้ง จึงข้าม STUDIO_SYSTEM_RULES
+  // (Geometry Lock/พื้นขาว/45°/100mm) และกฎข้อความการตลาดไปทั้งหมด = กฎที่ออกแบบไว้ไม่เคยถึงโมเดล
+  const systemRules = isStudio
+    ? `${STUDIO_SYSTEM_RULES} · ${singleProductRule} · ${MENU_LOCK_RULE}`
+    : isFood
+      ? `${LOGO_RULE} · ${FOOD_PHOTO_RULE} · ${MENU_LOCK_RULE}`
+      : `${LOGO_RULE} · ${MENU_LOCK_RULE} · ${MARKETING_TEXT_RULE}`
+  // R249: ต่อข้อมูลอาหารที่ระบบจับคู่ให้ (autoBits) เข้าพรอมป์จริงทุกเส้น + เพดาน 8000 ตัดที่ขอบบรรทัด
+  const autoLine = autoBits.length ? ` · ข้อมูลอาหารจากระบบ (ใช้เป็นแนวทาง): ${autoBits.join(' · ')}` : ''
+  const basePrompt = customPrompt
+    ? capPrompt(customPrompt, 8000)
+    : KIND_PRESETS[kind](ctx) + allowedLineEf + ' — ' + STYLE_MODIFIERS[style]
+  const userPrompt = basePrompt + autoLine
   // R184: สัดส่วนภาพจาก client (fallback เดิม 1024x1024 เมื่อ provider ไม่รับ)
   const ASPECT_SIZES: Record<string, string> = { '1:1': '1024x1024', '4:5': '1024x1280', '4:3': '1344x1024', '9:16': '768x1344' }
   const reqSize = ASPECT_SIZES[String(body.aspect || '').trim()] || '1024x1024'

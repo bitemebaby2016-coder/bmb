@@ -28,11 +28,16 @@ import {
 // R246: ประเภทภาพ + คลังภาพ มาจากแหล่งเดียว (registry / aiAlbum) — ไม่มีสำเนาในไฟล์นี้
 import {
   MARKETING_IMAGE_TYPES,
+  CAMPAIGN_KINDS,
   marketingTypeByKey,
   parseStoredMarketingType,
+  parseStoredCampaignKind,
+  resolveMarketingTarget,
   MARKETING_TYPE_STORAGE_KEY,
+  CAMPAIGN_KIND_STORAGE_KEY,
   LEGACY_GEN_PURPOSE_STORAGE_KEY,
   type MarketingImageTypeKey,
+  type CampaignKind,
 } from '@/lib/marketingCreativeTypes'
 import { AI_ALBUM_TABS, filterAiAlbumByTab, type AiAlbumItem, type AiAlbumTab } from '@/lib/aiAlbum'
 import { useAiAlbum } from '@/hooks/useAiAlbum'
@@ -72,6 +77,9 @@ export interface ImageStudioPanelProps {
 }
 
 const PURPOSE_CARDS = MARKETING_IMAGE_TYPES
+/** R249: ค่าเริ่มต้น "ห้ามมีในภาพ" — ภาพอาหารห้ามคน/ตัวละคร · งานการตลาดต้องมีข้อความ (ไม่สั่งกลบข้อความ) */
+const FOOD_AVOID_DEFAULT = 'คน, ตัวละคร, มาสคอต, ข้อความอื่นที่ไม่ได้ระบุ'
+const MARKETING_AVOID_DEFAULT = ''
 
 function isGenImage(u: string) { return u.includes('/ai-generated/') }
 
@@ -92,26 +100,44 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
         localStorage.getItem(MARKETING_TYPE_STORAGE_KEY),
         localStorage.getItem(LEGACY_GEN_PURPOSE_STORAGE_KEY),
       )
-    } catch { return 'promotion_campaign' }
+    } catch { return 'marketing' }
   })
   const genType = marketingTypeByKey(genTypeKey)
-  const genPurpose = genType.purpose
+  // R249: ลักษณะแคมเปญ (ใช้เฉพาะประเภท marketing) — โฟลเดอร์/ฟิลด์/guard/ปลายทาง อ่านจาก registry
+  const [campaignKey, setCampaignKey] = useState<CampaignKind>(() => {
+    try {
+      return parseStoredCampaignKind(
+        localStorage.getItem(CAMPAIGN_KIND_STORAGE_KEY),
+        localStorage.getItem(MARKETING_TYPE_STORAGE_KEY),
+        localStorage.getItem(LEGACY_GEN_PURPOSE_STORAGE_KEY),
+      )
+    } catch { return 'promotion' }
+  })
+  // R249: เป้าหมายจริงของภาพนี้ = (ประเภท + แคมเปญ) — ที่เดียว ไม่คำนวณซ้ำ
+  const target = resolveMarketingTarget(genTypeKey, campaignKey)
+  const genPurpose = target.purpose
   function selectGenType(key: MarketingImageTypeKey) {
     setGenTypeKey(key)
+    // R249: ค่าเริ่มต้น "ห้ามมีในภาพ" ต่างกันตามประเภท — งานการตลาดต้องมีข้อความบนภาพ
+    setAvoidText(key === 'marketing' ? MARKETING_AVOID_DEFAULT : FOOD_AVOID_DEFAULT)
     try { localStorage.setItem(MARKETING_TYPE_STORAGE_KEY, key) } catch { /* quota */ }
+  }
+  function selectCampaign(key: CampaignKind) {
+    setCampaignKey(key)
+    try { localStorage.setItem(CAMPAIGN_KIND_STORAGE_KEY, key) } catch { /* quota */ }
   }
   const [genAspect, setGenAspect] = useState<AspectRatio | 'auto'>('auto')
   const [sceneBackground, setSceneBackground] = useState('auto')
   const [cameraAngle, setCameraAngle] = useState('auto')
   const [lightingSel, setLightingSel] = useState('auto')
-  const [avoidText, setAvoidText] = useState('คน, ตัวละคร, มาสคอต, ข้อความอื่นที่ไม่ได้ระบุ')
+  const [avoidText, setAvoidText] = useState(() => (genTypeKey === 'marketing' ? MARKETING_AVOID_DEFAULT : FOOD_AVOID_DEFAULT))
   const [textOnImage, setTextOnImage] = useState('')
   const [overlayText, setOverlayText] = useState(false)
   const [wmPosition, setWmPosition] = useState<WatermarkPosition>('bottom-right')
   const [promptEditorOpen, setPromptEditorOpen] = useState(false)
   const [promptDraft, setPromptDraft] = useState('')
   const [catalogDesc, setCatalogDesc] = useState('')
-  // R226: บัญชีเมนูประกอบที่จิ้มในขั้น ② (id + ชื่อ + url) — สูงสุด 5 รายการ · ว่าง = ใช้แคตตาล็อกสดทั้งหมด
+  // R226/R249: บัญชีเมนูประกอบที่จิ้มในขั้น ② (id + ชื่อ + url) — สูงสุด 5 รายการ · ว่าง = ไม่ระบุบัญชี
   const [pickedRefs, setPickedRefs] = useState<Array<{ id: string; name: string; url: string }>>([])
   // R246: ไฟล์ที่แอดมินอัปโหลดเอง = ต้นแบบที่ "เลือกเอง" (แยกจากชุดภาพโพสต์)
   const [fileRefs, setFileRefs] = useState<Array<{ name: string; url: string }>>([])
@@ -138,7 +164,8 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
   // R79: แท็บหัวข้อที่เปิดอยู่ใน picker เมนูต้นแบบ (id หมวด — '' = หัวข้อแรก)
   const [pickerTab, setPickerTab] = useState<string>('')
 
-  const effectiveKind = genType.kind
+  // R249: kind (โฟลเดอร์/เอนจินหลังเจน) มาจาก (ประเภท + แคมเปญ) ไม่ใช่จาก type เดี่ยว
+  const effectiveKind = target.kind
   // R246: ต้นแบบที่ใช้เจน = "ที่แอดมินเลือกเอง" เท่านั้น (เมนูที่จิ้มในขั้น ② / ไฟล์ที่อัปโหลดเอง /
   // หรือติ๊กยอมใช้ภาพในชุดภาพโพสต์) — ไม่ดึงภาพเจนเก่าในชุดภาพมาเป็นต้นแบบอัตโนมัติอีก
   const primaryRefUrl = pickedRefs.length > 0
@@ -272,10 +299,13 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     }
   }
 
-  /** R226: บัญชีเมนูที่อนุญาต — จิ้มแล้วใช้ชุดที่จิ้ม (≤5) / ไม่จิ้มเลยใช้ชื่อเมนูจริงจากแคตตาล็อกปัจจุบันทั้งหมด */
+  /**
+   * R249: บัญชีเมนูที่อนุญาต = **เฉพาะเมนูที่จิ้มในขั้น ② (≤5)**
+   * เดิม (R226) ไม่จิ้ม = ส่งชื่อเมนูทั้งแคตตาล็อก (ถึง 60 ชื่อ) เข้าพรอมป์ → โมเดลเลือกเมนูมั่ว
+   * ไม่ตรงคำสั่ง · ตอนนี้ไม่จิ้ม = ไม่ระบุบัญชี (ใช้กฎ "เฉพาะเมนูที่ระบุ/ในรูปต้นแบบ")
+   */
   function allowedMenuNamesNow(): string[] {
-    if (pickedRefs.length > 0) return pickedRefs.map((r) => r.name)
-    return [...new Set(catalog.map((p) => (p.name || '').trim()).filter(Boolean))]
+    return pickedRefs.map((r) => r.name)
   }
 
   function buildGenRequest(): GenerationRequest {
@@ -340,7 +370,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     const request: GenerationRequest = { ...buildGenRequest(), customPrompt: promptEditorOpen && promptDraft.trim() ? promptDraft : undefined }
     // guard โปร (service ตรวจซ้ำอีกชั้น): ห้าม AI แต่งเงื่อนไข/ส่วนลดเอง — บอกชัดก่อนยิงโมเดล
     // R246: ผูกกับ "ประเภท" (registry) ไม่ใช่ kind — ภาพเว็บ/โฆษณาลอยไม่โดนดัก
-    if (genType.requiresPromoDetail && !hasPromoDetail(request)) {
+    if (target.requiresPromoDetail && !hasPromoDetail(request)) {
       showToast('โปรโมชั่น: กรอกเงื่อนไขโปรโมชั่น โค้ด หรือรายละเอียดส่วนลดในขั้น ③ ก่อน เพื่อไม่ให้ AI แต่งเงื่อนไขเอง', 'warning')
       return
     }
@@ -497,16 +527,13 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
     flashTo('mk-images-strip')
   }
 
-  const autoAspect = genType.aspect
+  const autoAspect = target.aspect
   const placementHelp: Record<string, string> = {
     home_banner: 'ภาพที่โผล่หน้าแรกคือการ์ดโฆษณาลอย — เปิดใช้จริงที่แท็บ 🪧 โฆษณาลอย ช่องนี้แค่บอก AI ให้จัดภาพ',
     floating_ad: 'เปิดใช้จริงที่แท็บ 🪧 โฆษณาลอย หรือกด "📌 เพิ่มเป็นการ์ดโฆษณาลอย" ที่อัลบั้มด้านล่าง — ช่องนี้แค่บอก AI ให้จัดภาพ',
     popup: 'ป๊อปอัปโปรจริงตั้งที่หน้าโปรโมชั่น (ติ๊ก "แสดงเป็นแบนเนอร์/ป๊อปอัป") — ช่องนี้แค่บอก AI ให้จัดภาพ',
     menu_banner: 'เว็บยังไม่มีตำแหน่งแบนเนอร์เมนูแยก — ข้อความนี้ใช้บอก AI ให้จัดภาพเท่านั้น',
   }
-  // R246: เตือนเมื่อบัญชีเมนู "ทั้งแคตตาล็อก" ยาวเกินที่ EF รับ (60 ชื่อแรก) — แนะนำให้จิ้มเมนู ≤5
-  const allowedNamesCount = allowedMenuNamesNow().length
-
   return (
     <div data-testid="mk-image-studio-panel">
       <h2 className="font-bold text-brand-accent mb-1">🎨 สร้างภาพ</h2>
@@ -535,7 +562,32 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             )
           })}
         </div>
-        <p className="text-xs text-brand-muted mt-1" data-testid="mk-type-next-step">ปลายทางของภาพประเภทนี้: {genType.nextStep}</p>
+        {/* R249: ลักษณะแคมเปญ — เฉพาะประเภท "ภาพสื่อสารการตลาด" (คุมโฟลเดอร์/ฟิลด์/ปลายทาง) */}
+        {target.isMarketing && (
+          <div className="mt-2 rounded-xl border border-brand-border p-3" data-testid="mk-campaign-select">
+            <p className="text-sm font-medium mb-1">ลักษณะแคมเปญ — ภาพนี้ใช้ทำอะไร?</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="ลักษณะแคมเปญ">
+              {CAMPAIGN_KINDS.map((c) => {
+                const active = c.key === campaignKey
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`mk-campaign-${c.key}`}
+                    onClick={() => selectCampaign(c.key)}
+                    className={`text-left rounded-xl border p-2 text-sm ${active ? 'border-brand-primary bg-brand-primary/10 font-semibold' : 'border-brand-border hover:border-brand-primary'}`}
+                  >
+                    <span className="block">{c.label}</span>
+                    <span className="block text-xs text-brand-muted mt-1 font-normal">{c.desc}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+        <p className="text-xs text-brand-muted mt-1" data-testid="mk-type-next-step">ปลายทางของภาพประเภทนี้: {target.nextStep}</p>
         <div className="mt-2 rounded-xl border border-dashed border-brand-border p-3 text-sm flex flex-wrap items-center gap-2" data-testid="mk-go-video">
           <span>🎬 <b>ต้องการวิดีโอแนวตั้ง 9:16 แทน?</b> <span className="text-brand-muted">วิดีโอมีแท็บของตัวเอง (โมเดลวิดีโอ / ประกอบจากเทมเพลต) — ไปสร้างที่แท็บ “🎬 วิดีโอ”</span></span>
           {props.onGoVideo
@@ -550,9 +602,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
         {headingGroups.length > 0 ? (
           <div className="rounded-xl border border-brand-border p-3" data-testid="mk-studio-menu-picker">
             <p className="text-sm font-medium mb-1">🍽️ เลือกเมนูประกอบจากเมนูทั้งหมด (สูงสุด {MAX_POST_IMAGES} รายการ)</p>
-            <p className="text-xs text-brand-muted mb-2">แตะเมนู = เพิ่มรูปนี้เข้า<b>บัญชีเมนูประกอบ</b>ของภาพที่จะเจน (แตะซ้ำ = เอาออก) · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีนี้ · <b>ไม่จิ้มเลย = ใช้เมนูจริงในเว็บปัจจุบันทั้งหมดเป็นบัญชี</b> · 🚫 = เมนูยังไม่มีรูป · ✓ = อยู่ในบัญชีแล้ว (เลือก {pickedRefs.length}/{MAX_POST_IMAGES})</p>
+            <p className="text-xs text-brand-muted mb-2">แตะเมนู = เพิ่มรูปนี้เข้า<b>บัญชีเมนูประกอบ</b>ของภาพที่จะเจน (แตะซ้ำ = เอาออก) · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีนี้ · <b>ไม่จิ้มเลย = ไม่ระบุบัญชี</b> (ระบบไม่ใส่รายชื่อเมนูทั้งร้านลงพรอมป์ — ใช้เฉพาะเมนูที่ระบุ/ในรูปต้นแบบ) · 🚫 = เมนูยังไม่มีรูป · ✓ = อยู่ในบัญชีแล้ว (เลือก {pickedRefs.length}/{MAX_POST_IMAGES})</p>
             <p className="text-xs text-brand-muted mb-2" data-testid="mk-picked-refs-summary">
-              บัญชีปัจจุบัน: {pickedRefs.length > 0 ? pickedRefs.map((r) => r.name).join(', ') : `ยังไม่จิ้ม — ใช้แคตตาล็อกสด ${catalog.length} รายการทั้งหมด`}
+              บัญชีปัจจุบัน: {pickedRefs.length > 0 ? pickedRefs.map((r) => r.name).join(', ') : 'ยังไม่จิ้ม — ไม่ระบุบัญชีเมนู (ใช้เฉพาะเมนูที่ระบุ/ในรูปต้นแบบ)'}
             </p>
             <div className="flex flex-wrap gap-1 mb-2" data-testid="mk-studio-menu-tabs">
               {headingGroups.map((g) => (
@@ -651,9 +703,9 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             />
             <span>ใช้ภาพในชุดภาพเป็นต้นแบบประกอบด้วย (ค่าเริ่มต้น: ไม่ใช้ — กันภาพเจนเก่าที่มีลายน้ำถูกใช้เป็นต้นแบบจนภาพเพี้ยน)</span>
           </label>
-          {allowedNamesCount > 60 && (
-            <p className="mt-2 text-amber-600" data-testid="mk-menu-account-cap-warn">
-              ⚠️ บัญชีเมนูตอนนี้ยาว {allowedNamesCount} รายการ แต่ระบบส่งให้โมเดลได้ 60 ชื่อแรก — แนะนำจิ้มเมนูที่จะใช้จริง (≤{MAX_POST_IMAGES}) เพื่อคุมภาพให้ตรง
+          {pickedRefs.length === 0 && (
+            <p className="mt-2 text-brand-muted" data-testid="mk-menu-account-empty-hint">
+              💡 ยังไม่ได้จิ้มเมนู — ระบบจะ<b>ไม่</b>ใส่รายชื่อเมนูทั้งร้านลงพรอมป์ (กันโมเดลเลือกเมนูมั่วจนภาพไม่ตรงคำสั่ง) · จิ้มเมนูที่จะให้ปรากฏในภาพได้สูงสุด {MAX_POST_IMAGES} รายการ
             </p>
           )}
         </div>
@@ -711,7 +763,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             <span className="block text-xs text-brand-muted mt-1">พื้นหลังของภาพต้นแบบจะถูกตัดออกเป็นโปร่งใสให้ (โหมดนี้ไม่ได้ล็อกมุมกล้อง) · ระบบจับคู่หมวดอาหาร/ภาชนะมาตรฐาน/texture จากชื่อเมนูให้อัตโนมัติ — ดูข้อความจริงในพรีวิวพรอมป์ขั้น ⑤</span>
           </label>
         )}
-        {genPurpose === 'promotion_campaign' && (
+        {target.isMarketing && campaignKey === 'promotion' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" data-testid="mk-promo-fields">
             <label className="text-sm block">
               หัวข้อโปรโมชั่นบนภาพ
@@ -739,7 +791,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             </label>
           </div>
         )}
-        {genPurpose === 'festival_event' && (
+        {target.isMarketing && campaignKey === 'festival' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" data-testid="mk-festival-fields">
             <label className="text-sm block">
               ชื่อเทศกาล/กิจกรรม
@@ -755,7 +807,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             </label>
           </div>
         )}
-        {genPurpose === 'web_floating_creative' && (
+        {target.isMarketing && campaignKey === 'web' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" data-testid="mk-floating-fields">
             <label className="text-sm block">
               จะใช้ภาพนี้ที่ไหน (บอก AI ให้จัดภาพ — ยังไม่เปิดใช้ตำแหน่งนี้)
@@ -874,7 +926,7 @@ export function ImageStudioPanel(props: ImageStudioPanelProps) {
             <input className="input w-full mt-1" value={avoidText} onChange={(e) => setAvoidText(e.target.value)} placeholder="เว้นว่าง = ไม่สั่ง" data-testid="mk-avoid-text" />
           </label>
         </div>
-        {(genPurpose === 'promotion_campaign' || genPurpose === 'festival_event' || genPurpose === 'web_floating_creative') && (
+        {target.isMarketing && (
           <div className="mt-3 space-y-2" data-testid="mk-text-fields">
             <label className="text-sm block">ข้อความบนภาพที่ต้องเป๊ะ (ถ้าไม่ใช้ overlay)
               <input className="input w-full mt-1" value={textOnImage} onChange={(e) => setTextOnImage(e.target.value)} placeholder="เช่น ส่งฟรี! สั่งครบ 199.-" data-testid="mk-text-on-image" />

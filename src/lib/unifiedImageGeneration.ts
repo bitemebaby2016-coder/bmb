@@ -120,13 +120,23 @@ export const SYSTEM_FOOD_SINGLE_INGREDIENTS =
 export const SYSTEM_MENU_LOCK_RULE =
   'อาหารในภาพต้องมาจากบัญชีเมนูที่ระบุในคำสั่งเท่านั้น (only dishes from the allowed menu list specified in the prompt, no invented food) — ห้ามเพิ่ม/แต่งจานหรืออาหารอื่นที่อยู่นอกบัญชี/พร็อพอาหารที่ไม่เกี่ยวข้อง · ภาพประกอบหลายเมนูได้เฉพาะเมนูในบัญชีที่ระบุเท่านั้น'
 
+/** R249: กฎ Geometry Lock (mirror EF STUDIO_SYSTEM_RULES ทุกตัวอักษร) — ต้องอยู่ใน "ของจริง" ไม่ใช่แค่ในพรีวิว */
+export const SYSTEM_STUDIO_GEOMETRY_RULE = 'กฎเหล็ก (Geometry Lock / Zero Hallucination): ล็อกมุมกล้องและสัดส่วนตามภาพต้นฉบับ ห้ามเพิ่มสินค้า/พร็อพที่ไม่มีในต้นฉบับ · พื้นหลังสีขาวล้วน #FFFFFF · แสงสตูดิโอ 45 องศา · 100mm macro look, tack-sharp focus · ห้ามมีพร็อพส่วนเกิน'
+/** R249: กฎภาพอาหาร/เมนู (kind menu) — mirror EF FOOD_PHOTO_RULE ทุกตัวอักษร */
+export const SYSTEM_FOOD_PHOTO_RULE =
+  'ภาพอาหารสมจริงสำหรับเมนูร้าน: จัดจานสวย มุมกล้อง 45 องศา แสงนุ่ม รายละเอียดอาหารคมชัด ไม่บิดงอ ไม่เบี้ยว สัดส่วนจานสมจริง เต็มกรอบ ไม่เว้นขอบเยอะ'
+/** R249: กฎข้อความบนภาพของงานการตลาด — mirror EF MARKETING_TEXT_RULE ทุกตัวอักษร (กัน AI แต่งส่วนลดเอง) */
+export const SYSTEM_MARKETING_TEXT_RULE =
+  'ข้อความ/ตัวเลข/เงื่อนไข/โค้ดบนภาพต้องเขียนตรงตามที่ระบุในคำสั่งเท่านั้น ห้ามแต่งราคา ส่วนลด เงื่อนไข หรือวันที่ขึ้นเอง และห้ามเพิ่มข้อความอื่นนอกเหนือจากที่ระบุ'
+
 export function systemRulesForKind(kind: GenKind, effectiveRefMode?: ReferenceMode): string {
   if (kind === 'studio') {
     const single = effectiveRefMode === 'ingredients' ? SYSTEM_FOOD_SINGLE_INGREDIENTS : SYSTEM_FOOD_SINGLE_STYLE
-    return `${SYSTEM_LOGO_RULE} · ${single}`
+    // R249: ลำดับเดียวกับ EF — Geometry Lock · LOGO · single · MENU_LOCK (พรีวิว = ของจริง)
+    return `${SYSTEM_STUDIO_GEOMETRY_RULE} · ${SYSTEM_LOGO_RULE} · ${single} · ${SYSTEM_MENU_LOCK_RULE}`
   }
-  if (kind === 'menu') return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`
-  return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`
+  if (kind === 'menu') return `${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_PHOTO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`
+  return `${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE} · ${SYSTEM_MARKETING_TEXT_RULE}`
 }
 
 // ============================================
@@ -286,7 +296,8 @@ export function allReferenceUrls(req: GenerationRequest): string[] {
  */
 export function allowedMenuLine(req: GenerationRequest, kind: GenKind): string {
   if (kind === 'studio' || kind === 'menu') return ''
-  const names = [...new Set((req.allowedMenuNames ?? []).map((n) => (n || '').trim()).filter(Boolean))]
+  // R249: รับเฉพาะชื่อที่ "แอดมินจิ้ม" (≤5) — กันรายชื่อเมนูทั้งร้านไหลเข้าพรอมป์ (โมเดลเลือกมั่ว)
+  const names = [...new Set((req.allowedMenuNames ?? []).map((n) => (n || '').trim()).filter(Boolean))].slice(0, 12)
   if (!names.length) {
     return allReferenceUrls(req).length
       ? 'อาหารในภาพใช้เฉพาะเมนูจากรูปประกอบที่แนบเท่านั้น ห้ามแต่งจาน/อาหารอื่นนอกเหนือจากรูปที่แนบ'
@@ -303,24 +314,136 @@ function subjectLine(req: GenerationRequest, kind: GenKind): string {
   return `ภาพอาหาร "${subject}" สำหรับร้าน Bite Me Baby`
 }
 
+// ============================================
+// R249: บล็อกคำสั่งในพรอมป์ + งบความยาว (กันคำสั่งสำคัญหลุดท้ายพรอมป์)
+// ============================================
+
+/** หัวข้อบล็อก — บอกโมเดลว่าอะไรสำคัญที่สุด (คำสั่งแอดมินมาก่อน) */
+export const PROMPT_BLOCK = {
+  main: '【คำสั่งหลัก — ต้องทำตามเป๊ะ】',
+  text: '【ข้อความบนภาพ】',
+  type: '【ประเภทงาน/เงื่อนไข】',
+  ref: '【ต้นแบบ/วัตถุดิบ】',
+  scene: '【ฉาก/สไตล์】',
+  rule: '【ข้อห้าม/เอาต์พุต】',
+} as const
+
+/** งบความยาว "คำสั่งหลัก" (หัวข้อ + รายละเอียดที่แอดมินพิมพ์) — เกิน = ตัดท้ายพร้อมย่อ */
+export const MAIN_COMMAND_MAX_CHARS = 1500
+/** งบรวมของ user prompt (EF รับได้ 8000 — client คุมก่อนเพื่อไม่ให้ท้ายพรอมป์หลุด) */
+export const USER_PROMPT_MAX_CHARS = 6000
+
+/** ตัดเฉพาะ "ท้าย" ของคำสั่งหลัก (ไม่ตัดหัวข้อ) — คงหัวข้อ + รายละเอียดเท่าที่พอดี */
+function capMainCommand(lines: string[]): string[] {
+  if (lines.join('\n').length <= MAIN_COMMAND_MAX_CHARS) return lines
+  const out = [...lines]
+  while (out.length > 1 && out.join('\n').length > MAIN_COMMAND_MAX_CHARS) out.pop()
+  const head = out.join('\n')
+  const dropped = lines[out.length]
+  const room = MAIN_COMMAND_MAX_CHARS - head.length - 2
+  if (dropped && room > 20) out.push(`${dropped.slice(0, room)}…`)
+  return out
+}
+
+/** คุมความยาวรวม — เป้าแรกตัด "รายละเอียดเมนู" (ข้อมูลเสริม) ก่อน แล้วจึงตัดที่ขอบบรรทัด */
+function finalizeUserPrompt(lines: string[]): string {
+  const text = lines.join('\n')
+  if (text.length <= USER_PROMPT_MAX_CHARS) return text
+  const withoutDesc = lines.filter((l) => !l.startsWith('รายละเอียดเมนู:'))
+  const shorter = withoutDesc.join('\n')
+  if (shorter.length <= USER_PROMPT_MAX_CHARS) return shorter
+  const cut = shorter.slice(0, USER_PROMPT_MAX_CHARS)
+  const nl = cut.lastIndexOf('\n')
+  return nl > USER_PROMPT_MAX_CHARS * 0.6 ? cut.slice(0, nl) : cut
+}
+
 /**
  * ประกอบ user prompt แบบสั้น — แต่ละส่วนมีค่าเท่านั้นที่ถูกใส่
  * (Owner: ไม่กรอก = ไม่สร้างส่วนนั้น)
  */
 export function assembleUserPrompt(request: GenerationRequest): string {
   const kind = resolveKind(request.purpose, request.foodMode)
-  const lines: string[] = [subjectLine(request, kind)]
 
-  // R187: ธีมแบรนด์เป็นค่าเริ่มต้นเมื่อผู้ใช้ไม่เลือกพื้นหลังเอง (เลือกฉากเอง = ชนะ)
-  if (kind !== 'studio' && (!request.sceneBackground || request.sceneBackground === 'auto')) {
-    lines.push('ธีมแบรนด์: ร้านอาหารไทย จันทบุรี โทนส้มอุ่น (#FF5E1E)')
+  // ===== R249: จัดบล็อกตามลำดับความสำคัญ — คำสั่งของแอดมินต้องมาก่อนเสมอ =====
+  // (ต้นเหตุ "ภาพไม่ตรงคำสั่ง" เดิม: ทุกบรรทัดน้ำหนักเท่ากัน + รายชื่อเมนูทั้งร้านแซมกลางพรอมป์)
+  const mainLines: string[] = [subjectLine(request, kind)]
+  if (request.customNote?.trim()) mainLines.push(`รายละเอียดเพิ่มเติม: ${request.customNote.trim()}`)
+  if (request.customExtra?.trim() && request.customExtra.trim() !== request.customNote?.trim()) {
+    mainLines.push(`รายละเอียดภาพ: ${request.customExtra.trim()}`)
+  }
+  const lines: string[] = [PROMPT_BLOCK.main, ...capMainCommand(mainLines)]
+
+  // ② ข้อความบนภาพ (ความสำคัญรองจากหัวข้อ — ต้องเป๊ะ)
+  if (request.overlayText) {
+    lines.push(PROMPT_BLOCK.text, 'ห้ามมีข้อความหรือตัวอักษรใด ๆ ในภาพ (ระบบจะประกบข้อความให้ภายหลัง)')
+  } else if (request.textOnImage?.trim()) {
+    lines.push(PROMPT_BLOCK.text, `ข้อความบนภาพต้องเขียนตามนี้เป๊ะ: "${request.textOnImage.trim()}"`)
   }
 
-  // R226: บัญชีเมนูที่อนุญาต (จิ้ม ≤5 หรือแคตตาล็อกสด) — ภาพประกอบหลายเมนูได้เฉพาะในบัญชี
-  const allowedLine = allowedMenuLine(request, kind)
-  if (allowedLine) lines.push(allowedLine)
+  // ③ รายละเอียดเฉพาะประเภท/แคมเปญ (ใส่เฉพาะที่กรอก)
+  const typeLines: string[] = []
+  if (request.purpose === 'promotion_campaign') {
+    if (request.promoHeadline?.trim()) typeLines.push(`ข้อความหัวข้อหลักบนภาพ: "${request.promoHeadline.trim()}"`)
+    if (request.promoCondition?.trim()) typeLines.push(`เงื่อนไขโปรโมชั่น: ${request.promoCondition.trim()}`)
+    if (request.promoCode?.trim()) typeLines.push(`โค้ดโปรโมชั่น: ${request.promoCode.trim()}`)
+    if (request.promoCTA?.trim()) typeLines.push(`ข้อความปุ่ม CTA: "${request.promoCTA.trim()}"`)
+    const period = formatThaiPeriod(request.promoStartDate, request.promoEndDate)
+    if (period) typeLines.push(`ระยะเวลาโปรโมชั่น: ${period}`)
+  }
+  if (request.purpose === 'festival_event') {
+    const parts: string[] = []
+    if (request.festivalName?.trim()) parts.push(`เทศกาล: ${request.festivalName.trim()}`)
+    if (request.festivalDate?.trim()) parts.push(`วันที่: ${request.festivalDate.trim()}`)
+    if (request.festivalTheme?.trim()) parts.push(`ธีม: ${request.festivalTheme.trim()}`)
+    if (parts.length) typeLines.push(parts.join(' · '))
+  }
+  if (request.purpose === 'web_floating_creative') {
+    const parts: string[] = []
+    if (request.floatingPlacement && PLACEMENT_LABELS[request.floatingPlacement]) parts.push(`ตำแหน่งสื่อ: ${PLACEMENT_LABELS[request.floatingPlacement]}`)
+    if (request.floatingCTA?.trim()) parts.push(`ข้อความปุ่ม CTA: "${request.floatingCTA.trim()}"`)
+    if (request.floatingDestUrl?.trim()) parts.push(`ลิงก์ปลายทาง: ${request.floatingDestUrl.trim()}`)
+    if (parts.length) typeLines.push(parts.join(' · '))
+  }
+  if (kind === 'studio' || kind === 'menu') {
+    const parts: string[] = []
+    if (request.packageName?.trim()) parts.push(`แพกเกจ/ภาชนะ: ${request.packageName.trim()}`)
+    if (request.size?.trim()) parts.push(`ขนาดที่บรรจุ: ${request.size.trim()}`)
+    if (parts.length) typeLines.push(parts.join(' · '))
+  }
+  if (typeLines.length) lines.push(PROMPT_BLOCK.type, ...typeLines)
 
-  // ฉาก (เฉพาะที่เลือก ไม่ใช่ auto/ว่าง)
+  // ④ ต้นแบบ/วัตถุดิบ/ข้อมูลเมนู (ใส่เฉพาะที่มีค่า)
+  const refLines: string[] = []
+  const allowedLine = allowedMenuLine(request, kind)
+  if (allowedLine) refLines.push(allowedLine)
+  if (request.menuDescription?.trim()) refLines.push(`รายละเอียดเมนู: ${request.menuDescription.trim()}`)
+  const ingParts: string[] = []
+  if (request.ingredients?.length) ingParts.push(`วัตถุดิบจากรูปต้นแบบ: ${request.ingredients.join(', ')}`)
+  if (request.appearance?.trim()) ingParts.push(`ลักษณะอาหาร: ${request.appearance.trim()}`)
+  if (ingParts.length) refLines.push(ingParts.join(' · '))
+  if ((kind === 'studio' || kind === 'menu') && request.referenceImageUrl) {
+    const rawMode = request.referenceMode || 'auto'
+    const eff = rawMode === 'auto' ? (request.packageName ? 'ingredients' : 'style') : rawMode
+    refLines.push(eff === 'ingredients'
+      ? 'ใช้ภาพอ้างอิงเป็นแหล่งวัตถุดิบอาหารเท่านั้น คงวัตถุดิบเดิม เปลี่ยนภาชนะตามที่ระบุ ไม่คงพื้นหลังจากภาพอ้างอิง'
+      : 'ใช้ภาพอ้างอิงเป็นต้นแบบสไตล์/มุมกล้องเท่านั้น สร้างสินค้าใหม่ 1 ชิ้นตามหัวข้อ')
+  }
+
+  // R188: ทุกประเภท — ถ้ามีรูปอ้างอิงแนบ ต้องสั่งใช้ชัด ๆ (R225 เข้มขึ้น: ห้ามเพิ่มจานอื่นในภาพ)
+  // R226: หลายใบ = ทุกใบเป็นองค์ประกอบที่อนุญาต ใช้เมนูจากรูปประกอบได้หลายรายการตามบัญชี
+  if ((request.referenceImageUrl || allReferenceUrls(request).length) && kind !== 'studio' && kind !== 'menu') {
+    const nRefs = allReferenceUrls(request).length
+    refLines.push(nRefs > 1
+      ? `ใช้รูปประกอบที่แนบ ${nRefs} รูปเป็นต้นแบบอาหาร คงลักษณะอาหารและจานตามรูปประกอบแต่ละใบ วางเป็นองค์ประกอบของภาพได้หลายรายการเฉพาะจากรูปที่แนบ/บัญชีเมนูที่อนุญาตเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นนอกเหนือจากนี้`
+      : 'ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ เฉพาะเมนูที่ระบุในคำสั่ง/รูปอ้างอิงเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นในภาพ')
+  }
+  if (refLines.length) lines.push(PROMPT_BLOCK.ref, ...refLines)
+
+  // ⑤ ฉาก/สไตล์ (R187: ธีมแบรนด์เป็นค่าเริ่มต้นเมื่อไม่เลือกพื้นหลังเอง — เลือกฉากเองชนะ)
+  const sceneLines: string[] = []
+  if (kind !== 'studio' && (!request.sceneBackground || request.sceneBackground === 'auto')) {
+    sceneLines.push('ธีมแบรนด์: ร้านอาหารไทย จันทบุรี โทนส้มอุ่น (#FF5E1E)')
+  }
   const sceneParts: string[] = []
   if (request.sceneBackground && request.sceneBackground !== 'auto' && BACKGROUND_LABELS[request.sceneBackground]) {
     sceneParts.push(BACKGROUND_LABELS[request.sceneBackground])
@@ -333,89 +456,17 @@ export function assembleUserPrompt(request: GenerationRequest): string {
   }
   // โหมดตัดพื้นหลัง (studio) = พื้นขาวโดยนิยามของโหมด (pipeline ลบพื้นหลังอยู่แล้ว)
   if (kind === 'studio' && !sceneParts.length) sceneParts.push('พื้นหลังขาวล้วน #FFFFFF')
-  if (sceneParts.length) lines.push(sceneParts.join(' · '))
+  if (sceneParts.length) sceneLines.push(sceneParts.join(' · '))
+  sceneLines.push(`สไตล์: ${STYLE_LABELS[request.style || 'realistic'] || STYLE_LABELS.realistic}`)
+  lines.push(PROMPT_BLOCK.scene, ...sceneLines)
 
-  lines.push(`สไตล์: ${STYLE_LABELS[request.style || 'realistic'] || STYLE_LABELS.realistic}`)
+  // ⑥ ข้อห้าม/เอาต์พุต
+  const ruleLines: string[] = []
+  if (request.avoidText?.trim()) ruleLines.push(`ห้าม: ${request.avoidText.trim()}`)
+  ruleLines.push(`สัดส่วนภาพ ${resolveAspect(request)}`)
+  lines.push(PROMPT_BLOCK.rule, ...ruleLines)
 
-  // R192: รายละเอียดเมนูจริงเมื่อเลือกจากแคตตาล็อก (ทุกประเภท — promo/เทศกาล/เว็บใช้เมนูร้านได้)
-  if (request.menuDescription?.trim()) lines.push(`รายละเอียดเมนู: ${request.menuDescription.trim()}`)
-
-  // รายละเอียดตามวัตถุประสงค์ (เฉพาะที่กรอก)
-  if (request.purpose === 'promotion_campaign') {
-    if (request.promoHeadline?.trim()) lines.push(`ข้อความหัวข้อหลักบนภาพ: "${request.promoHeadline.trim()}"`)
-    if (request.promoCondition?.trim()) lines.push(`เงื่อนไขโปรโมชั่น: ${request.promoCondition.trim()}`)
-    if (request.promoCode?.trim()) lines.push(`โค้ดโปรโมชั่น: ${request.promoCode.trim()}`)
-    if (request.promoCTA?.trim()) lines.push(`ข้อความปุ่ม CTA: "${request.promoCTA.trim()}"`)
-    const period = formatThaiPeriod(request.promoStartDate, request.promoEndDate)
-    if (period) lines.push(`ระยะเวลาโปรโมชั่น: ${period}`)
-  }
-  if (request.purpose === 'festival_event') {
-    const parts: string[] = []
-    if (request.festivalName?.trim()) parts.push(`เทศกาล: ${request.festivalName.trim()}`)
-    if (request.festivalDate?.trim()) parts.push(`วันที่: ${request.festivalDate.trim()}`)
-    if (request.festivalTheme?.trim()) parts.push(`ธีม: ${request.festivalTheme.trim()}`)
-    if (parts.length) lines.push(parts.join(' · '))
-  }
-  if (request.purpose === 'web_floating_creative') {
-    const parts: string[] = []
-    if (request.floatingPlacement && PLACEMENT_LABELS[request.floatingPlacement]) parts.push(`ตำแหน่งสื่อ: ${PLACEMENT_LABELS[request.floatingPlacement]}`)
-    if (request.floatingCTA?.trim()) parts.push(`ข้อความปุ่ม CTA: "${request.floatingCTA.trim()}"`)
-    if (request.floatingDestUrl?.trim()) parts.push(`ลิงก์ปลายทาง: ${request.floatingDestUrl.trim()}`)
-    if (parts.length) lines.push(parts.join(' · '))
-  }
-  if (kind === 'studio' || kind === 'menu') {
-    const parts: string[] = []
-    if (request.packageName?.trim()) parts.push(`แพกเกจ/ภาชนะ: ${request.packageName.trim()}`)
-    if (request.size?.trim()) parts.push(`ขนาดที่บรรจุ: ${request.size.trim()}`)
-    if (request.ingredients?.length) parts.push(`วัตถุดิบจากรูปต้นแบบ: ${request.ingredients.join(', ')}`)
-    if (request.appearance?.trim()) parts.push(`ลักษณะอาหาร: ${request.appearance.trim()}`)
-    if (parts.length) lines.push(parts.join(' · '))
-    if (request.referenceImageUrl) {
-      const rawMode = request.referenceMode || 'auto'
-      const eff = rawMode === 'auto' ? (request.packageName ? 'ingredients' : 'style') : rawMode
-      lines.push(eff === 'ingredients'
-        ? `ใช้ภาพอ้างอิงเป็นแหล่งวัตถุดิบอาหารเท่านั้น คงวัตถุดิบเดิม เปลี่ยนภาชนะตามที่ระบุ ไม่คงพื้นหลังจากภาพอ้างอิง`
-        : `ใช้ภาพอ้างอิงเป็นต้นแบบสไตล์/มุมกล้องเท่านั้น สร้างสินค้าใหม่ 1 ชิ้นตามหัวข้อ`)
-    }
-  }
-
-  // R225: วัตถุดิบ/ลักษณะที่สกัดจากรูปต้นแบบ — ทุก kind (เดิมใส่เฉพาะ studio/menu
-  // ทำให้ promo/festival มีแค่คำสั่งลอย ๆ โมเดลเลยแต่งอาหารอื่นเพิ่ม)
-  if (kind !== 'studio' && kind !== 'menu' && (request.ingredients?.length || request.appearance?.trim())) {
-    const parts: string[] = []
-    if (request.ingredients?.length) parts.push(`วัตถุดิบจากรูปต้นแบบ: ${request.ingredients.join(', ')}`)
-    if (request.appearance?.trim()) parts.push(`ลักษณะอาหาร: ${request.appearance.trim()}`)
-    lines.push(parts.join(' · '))
-  }
-
-  // R188: ทุกประเภท — ถ้ามีรูปอ้างอิงแนบ ต้องสั่งใช้ชัด ๆ (เดิมมีเฉพาะฝั่งอาหาร
-  // ทำให้ promo/festival/เว็บ ที่แนบรูปเมนูโมเดลไม่รู้ว่าจะใช้รูปนั้น → แต่งอาหารใหม่เอง)
-  // R225: เข้มขึ้น — เฉพาะเมนูในรูปอ้างอิง/ที่ระบุ ห้ามเพิ่มจานหรืออาหารอื่นในภาพ
-  // R226: หลายใบ = ทุกใบเป็นองค์ประกอบที่อนุญาต ใช้เมนูจากรูปประกอบได้หลายรายการตามบัญชี
-  if ((request.referenceImageUrl || allReferenceUrls(request).length) && kind !== 'studio' && kind !== 'menu') {
-    const nRefs = allReferenceUrls(request).length
-    lines.push(nRefs > 1
-      ? `ใช้รูปประกอบที่แนบ ${nRefs} รูปเป็นต้นแบบอาหาร คงลักษณะอาหารและจานตามรูปประกอบแต่ละใบ วางเป็นองค์ประกอบของภาพได้หลายรายการเฉพาะจากรูปที่แนบ/บัญชีเมนูที่อนุญาตเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นนอกเหนือจากนี้`
-      : 'ใช้รูปที่แนบเป็นรูปอาหารต้นแบบหลัก คงลักษณะอาหารและจานตามรูปอ้างอิง วางเป็นองค์ประกอบเด่นของภาพ เฉพาะเมนูที่ระบุในคำสั่ง/รูปอ้างอิงเท่านั้น ห้ามเพิ่มจานหรืออาหารอื่นในภาพ')
-  }
-
-  if (request.customNote?.trim()) lines.push(`รายละเอียดเพิ่มเติม: ${request.customNote.trim()}`)
-  if (request.customExtra?.trim() && request.customExtra.trim() !== request.customNote?.trim()) {
-    lines.push(`รายละเอียดภาพ: ${request.customExtra.trim()}`)
-  }
-
-  // ข้อความบนภาพ
-  if (request.overlayText) {
-    lines.push('ห้ามมีข้อความหรือตัวอักษรใด ๆ ในภาพ (ระบบจะประกบข้อความให้ภายหลัง)')
-  } else if (request.textOnImage?.trim()) {
-    lines.push(`ข้อความบนภาพต้องเขียนตามนี้เป๊ะ: "${request.textOnImage.trim()}"`)
-  }
-
-  if (request.avoidText?.trim()) lines.push(`ห้าม: ${request.avoidText.trim()}`)
-
-  lines.push(`สัดส่วนภาพ ${resolveAspect(request)}`)
-
-  return lines.join('\n')
+  return finalizeUserPrompt(lines)
 }
 
 /** user prompt ที่จะส่งจริง (customPrompt override ชนะเสมอ) */

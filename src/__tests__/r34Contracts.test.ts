@@ -105,7 +105,8 @@ describe('R34 → R47 — รูปเมนูใช้ภาพจริงเ
     // R78: จิ้มเมนู = append รูปจริงเข้าชุดภาพโพสต์ (สูงสุด 5 รูป — ไม่ทับชุดเดิม)
     expect(marketingSrc).toContain('addImages([p.image_url])')
     // R47 + R182 + R200 + R246: เมนู/อาหารยังเจนได้ — ประเภทภาพมาจาก registry เดียว
-    expect(typesSrc).toContain("key: 'food_photo:photo'")
+    // R249: คีย์ประเภทภาพใหม่ = food_photo / food_cutout / marketing
+    expect(typesSrc).toContain("key: 'food_photo'")
     expect(panelSrc).toContain('const PURPOSE_CARDS = MARKETING_IMAGE_TYPES')
     expect(unifiedSrc).toContain("menu_product_studio: 'menu'")
     expect(panelSrc).toContain("(effectiveKind === 'studio' || effectiveKind === 'menu')")

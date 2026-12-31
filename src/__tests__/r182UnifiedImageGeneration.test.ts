@@ -18,6 +18,9 @@ import {
   SYSTEM_FOOD_SINGLE_STYLE,
   SYSTEM_FOOD_SINGLE_INGREDIENTS,
   SYSTEM_MENU_LOCK_RULE,
+  SYSTEM_STUDIO_GEOMETRY_RULE,
+  SYSTEM_FOOD_PHOTO_RULE,
+  SYSTEM_MARKETING_TEXT_RULE,
   PURPOSE_TO_KIND,
   type CreativePurpose,
   type GenerationRequest,
@@ -149,16 +152,18 @@ describe('R184 · พรีวิว = ของจริง (system rules verba
     for (const p of purposes) expect(PURPOSE_TO_KIND[p]).toBeTruthy()
   })
 
-  it('R187: mirror ตรง EF ทุกตัวอักษร (พรีวิว=ของจริง)', () => {
+  it('R187/R249: mirror ตรง EF ทุกตัวอักษร (พรีวิว=ของจริง) — กฎตาม kind ครบ', () => {
     expect(efSrc).toContain(SYSTEM_LOGO_RULE)
     expect(efSrc).toContain(SYSTEM_FOOD_SINGLE_STYLE)
     expect(efSrc).toContain(SYSTEM_FOOD_SINGLE_INGREDIENTS)
     // R225: promo/festival/menu ต้องมีกฎล็อกเมนู (เดิมได้แค่ LOGO_RULE → โมเดลแต่งอาหารอื่น)
-    expect(systemRulesForKind('promo')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`)
-    expect(systemRulesForKind('menu')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`)
+    // R249: เพิ่มกฎอาหาร (menu) และกฎข้อความบนภาพ (การตลาด) + Geometry Lock (studio) ให้ตรง EF
+    expect(systemRulesForKind('promo')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_MENU_LOCK_RULE} · ${SYSTEM_MARKETING_TEXT_RULE}`)
+    expect(systemRulesForKind('menu')).toBe(`${SYSTEM_LOGO_RULE} · ${SYSTEM_FOOD_PHOTO_RULE} · ${SYSTEM_MENU_LOCK_RULE}`)
     expect(systemRulesForKind('festival')).toContain(SYSTEM_MENU_LOCK_RULE)
     expect(systemRulesForKind('studio', 'ingredients')).toContain(SYSTEM_FOOD_SINGLE_INGREDIENTS)
     expect(systemRulesForKind('studio', 'style')).toContain(SYSTEM_FOOD_SINGLE_STYLE)
+    expect(systemRulesForKind('studio', 'style')).toContain(SYSTEM_STUDIO_GEOMETRY_RULE)
     expect(efSrc).toContain(SYSTEM_MENU_LOCK_RULE)
   })
 

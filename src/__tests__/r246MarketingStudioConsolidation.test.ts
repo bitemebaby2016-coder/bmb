@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   MARKETING_IMAGE_TYPES,
+  CAMPAIGN_KINDS,
   marketingTypeByKey,
   marketingTypeKeyOf,
   parseStoredMarketingType,
@@ -37,39 +38,41 @@ const req = (over: Partial<GenerationRequest> = {}): GenerationRequest => ({
 })
 
 describe('R246 — registry ประเภทภาพ (แหล่งความจริงเดียว)', () => {
-  it('5 ประเภท: kind ตรงโฟลเดอร์จริง + สัดส่วนเริ่มต้นถูกต้อง (web แยกจาก promo)', () => {
-    expect(MARKETING_IMAGE_TYPES.map((t) => t.key)).toEqual([
-      'food_photo:photo', 'food_photo:cutout', 'promotion_campaign', 'festival_event', 'web_floating_creative',
-    ])
-    expect(MARKETING_IMAGE_TYPES.map((t) => t.kind)).toEqual(['menu', 'studio', 'promo', 'festival', 'web'])
-    expect(MARKETING_IMAGE_TYPES.map((t) => t.aspect)).toEqual(['1:1', '1:1', '4:5', '4:5', '4:5'])
-    // ทุก kind ใน registry ต้องอยู่ในคลังที่ระบบสแกนจริง
-    for (const t of MARKETING_IMAGE_TYPES) expect(AI_ALBUM_KINDS).toContain(t.kind)
+  it('R249: ยุบเหลือ 3 ประเภท (อาหาร 2 + การตลาด 1 ที่มี 3 แคมเปญ) — kind ตรงโฟลเดอร์จริง', () => {
+    expect(MARKETING_IMAGE_TYPES.map((t) => t.key)).toEqual(['food_photo', 'food_cutout', 'marketing'])
+    expect(MARKETING_IMAGE_TYPES.map((t) => t.kind)).toEqual(['menu', 'studio', null])
+    expect(MARKETING_IMAGE_TYPES.map((t) => t.aspect)).toEqual(['1:1', '1:1', '4:5'])
+    // ทุก kind (รวมของแคมเปญ) ต้องอยู่ในคลังที่ระบบสแกนจริง
+    for (const t of MARKETING_IMAGE_TYPES) if (t.kind) expect(AI_ALBUM_KINDS).toContain(t.kind)
+    for (const c of CAMPAIGN_KINDS) expect(AI_ALBUM_KINDS).toContain(c.kind)
+    expect(CAMPAIGN_KINDS.map((c) => c.key)).toEqual(['promotion', 'festival', 'web'])
   })
 
   it('legacy purpose 2 ตัวยัง migrate เข้าประเภทที่ถูก (ไม่หลุดเป็นภาพโปร)', () => {
-    expect(marketingTypeKeyOf('menu_product_studio')).toBe('food_photo:photo')
-    expect(marketingTypeKeyOf('food_marketing_creative')).toBe('food_photo:cutout')
-    expect(marketingTypeKeyOf('food_photo', 'cutout')).toBe('food_photo:cutout')
-    expect(marketingTypeKeyOf('food_photo')).toBe('food_photo:photo')
+    // R249: คีย์ประเภทใหม่ (food_photo / food_cutout / marketing)
+    expect(marketingTypeKeyOf('menu_product_studio')).toBe('food_photo')
+    expect(marketingTypeKeyOf('food_marketing_creative')).toBe('food_cutout')
+    expect(marketingTypeKeyOf('food_photo', 'cutout')).toBe('food_cutout')
+    expect(marketingTypeKeyOf('food_photo')).toBe('food_photo')
   })
 
-  it('จำประเภทที่เลือก (purpose+foodMode รวมคีย์เดียว) → F5 ไม่กลับเป็นภาพถ่าย', () => {
+  it('จำประเภทที่เลือก (คีย์เดียว + แคมเปญแยกคีย์) → F5 ไม่กลับเป็นภาพถ่าย', () => {
     expect(MARKETING_TYPE_STORAGE_KEY).toBe('bmb:gen-type')
     expect(LEGACY_GEN_PURPOSE_STORAGE_KEY).toBe('bmb:gen-purpose')
-    expect(parseStoredMarketingType('food_photo:cutout', null)).toBe('food_photo:cutout')
-    expect(parseStoredMarketingType(null, 'food_photo')).toBe('food_photo:photo')
-    expect(parseStoredMarketingType('ไม่รู้จัก', 'festival_event')).toBe('festival_event')
-    expect(parseStoredMarketingType(null, null)).toBe('promotion_campaign')
-    expect(marketingTypeByKey('food_photo:cutout').kind).toBe('studio')
+    expect(parseStoredMarketingType('food_photo:cutout', null)).toBe('food_cutout')
+    expect(parseStoredMarketingType(null, 'food_photo')).toBe('food_photo')
+    expect(parseStoredMarketingType('ไม่รู้จัก', 'festival_event')).toBe('marketing')
+    expect(parseStoredMarketingType(null, null)).toBe('marketing')
+    expect(marketingTypeByKey('food_cutout').kind).toBe('studio')
   })
 
-  it('guard รายละเอียดโปรผูกกับ "ประเภท" — ภาพเว็บ/โฆษณาลอยไม่ต้องกรอกส่วนลด', () => {
+  it('guard รายละเอียดโปรผูกกับ "แคมเปญ" — ภาพเว็บ/โฆษณาลอยไม่ต้องกรอกส่วนลด', () => {
     expect(requiresPromoDetailFor('promotion_campaign')).toBe(true)
     expect(requiresPromoDetailFor('web_floating_creative')).toBe(false)
     expect(requiresPromoDetailFor('festival_event')).toBe(false)
-    // registry ต้องบอกตรงกัน
-    expect(MARKETING_IMAGE_TYPES.filter((t) => t.requiresPromoDetail).map((t) => t.key)).toEqual(['promotion_campaign'])
+    // R249: registry แคมเปญต้องบอกตรงกัน (ประเภทอาหารไม่เคยต้องกรอกส่วนลด)
+    expect(CAMPAIGN_KINDS.filter((c) => c.requiresPromoDetail).map((c) => c.key)).toEqual(['promotion'])
+    expect(MARKETING_IMAGE_TYPES.filter((t) => t.requiresPromoDetail)).toHaveLength(0)
   })
 })
 
@@ -92,7 +95,9 @@ describe('R246 — ภาพเว็บ/โฆษณาลอย: kind web + �
   it('EF image-gen รู้จัก kind web (ไม่งั้น 400 ERR_INVALID_KIND) + มี prompt ของตัวเอง', () => {
     expect(efSrc).toContain('web: webPrompt')
     expect(efSrc).toContain('function webPrompt(')
-    for (const t of MARKETING_IMAGE_TYPES) expect(efSrc).toContain(`${t.kind}: ${t.kind}Prompt`)
+    // R249: kind ทั้งหมด (อาหาร 2 + แคมเปญ 3) ต้องมี prompt ของตัวเองใน EF (fallback path)
+    for (const k of ['menu', 'studio']) expect(efSrc).toContain(`${k}: ${k}Prompt`)
+    for (const c of CAMPAIGN_KINDS) expect(efSrc).toContain(`${c.kind}: ${c.kind}Prompt`)
   })
 })
 
@@ -113,7 +118,7 @@ describe('R246 — ImageStudioPanel: ประเภท/ต้นแบบ/ค�
   it('ใช้ registry ประเภท + คีย์เดียว (ไม่ประกาศรายการซ้ำใน panel)', () => {
     expect(panelSrc).toContain('const PURPOSE_CARDS = MARKETING_IMAGE_TYPES')
     expect(panelSrc).toContain('const [genTypeKey, setGenTypeKey]')
-    expect(panelSrc).toContain('const effectiveKind = genType.kind')
+    expect(panelSrc).toContain('const effectiveKind = target.kind')
     expect(panelSrc).not.toContain('PURPOSE_DESCRIPTIONS')
     expect(panelSrc).not.toContain("resolveKind(genPurpose, foodMode)")
     expect(panelSrc).toContain('data-testid="mk-type-next-step"')
@@ -151,9 +156,10 @@ describe('R246 — ImageStudioPanel: ประเภท/ต้นแบบ/ค�
     expect(resolverSrc).toContain("p.startsWith('ai-generated/web/')")
   })
 
-  it('เตือนเมื่อบัญชีเมนูทั้งแคตตาล็อกยาวเกิน 60 ชื่อ (EF รับได้ 60 ชื่อแรก)', () => {
-    expect(panelSrc).toContain('data-testid="mk-menu-account-cap-warn"')
-    expect(panelSrc).toContain('allowedNamesCount > 60')
+  it('R249: บัญชีเมนูเลิกส่งทั้งแคตตาล็อก — เหลือคำใบ้ให้จิ้มเมนู (ไม่มีการเตือน 60 ชื่ออีก)', () => {
+    expect(panelSrc).toContain('data-testid="mk-menu-account-empty-hint"')
+    expect(panelSrc).not.toContain('mk-menu-account-cap-warn')
+    expect(panelSrc).not.toContain('allowedNamesCount > 60')
   })
 })
 
