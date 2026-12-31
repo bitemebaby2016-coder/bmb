@@ -657,7 +657,7 @@
 - ผ่านเมื่อ: ครบทั้ง 5 ขั้น — แผงเลือกภาพ/มาสคอตใช้ได้จริงในแท็บโปร (ทั้งอัปโหลด/คลังภาพ/มาสคอตมาตรฐาน/ล้าง/พรีวิว) และข้อความโพสต์ที่ AI แต่งราคาปลอมต้องไม่ถูกนำมาใช้
 
 ### R248 — เจนภาพแนบรูปพัง "ERR_UNCAUGHT Maximum call stack size exceeded": base64 รูปอ้างอิงแบ่งก้อน (บั๊กค้างจาก R227) — ฝั่งผู้ทดสอบ: แอดมิน › การตลาด
-- สถานะ: รอทดสอบจริง (LIVE_TEST_PENDING) — โค้ด+gates เต็ม (lint EXIT=0 · vitest **374 ไฟล์/4,120 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` v40 ACTIVE แล้ว (deploy 2026-12-31 10:39:42 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v39)** · รายละเอียด CHANGELOG R248
+- สถานะ: รอทดสอบจริง (LIVE_TEST_PENDING) — โค้ด+gates เต็ม (lint EXIT=0 · vitest **374 ไฟล์/4,120 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` v40 ACTIVE แล้ว (deploy 2026-12-31 10:39:42 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v39)** · **GitHub Actions CI + Contract Tests = success (commit `1f8a8a3c`)** · รายละเอียด CHANGELOG R248
 - ฝั่ง: แอดมิน › การตลาด → 🎨 สร้างภาพ (แนบ/จิ้มรูปเป็นต้นแบบ)
 - ขั้นตอนทดสอบ:
   1. (เตรียม) hard-refresh หน้า `/admin/marketing` 1 ครั้ง · (ถ้าอยากเช็กเอง) `supabase functions list --project-ref ivkdfognyiwjcmrhcnwz` ต้องเห็น `image-gen … ACTIVE … 40`

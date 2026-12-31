@@ -6,7 +6,7 @@
 
 ## R248 — 2026-12-31 — เจนภาพแนบรูปแล้วขึ้น "ERR_UNCAUGHT Maximum call stack size exceeded": base64 รูปอ้างอิงแบ่งก้อน (แก้บั๊กที่ค้างจาก R227)
 
-- **สถานะ:** CODE_CLOSED · GATES PASS เต็ม (lint EXIT=0 · vitest เต็ม **374 ไฟล์/4,120 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` DEPLOYED = v40 ACTIVE (2026-12-31 10:39:42 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v39)** · LIVE_TEST_PENDING (WORK_QUEUE R248)
+- **สถานะ:** CODE_CLOSED · GATES PASS เต็ม (lint EXIT=0 · vitest เต็ม **374 ไฟล์/4,120 ผ่าน** · tsc EXIT=0 · build EXIT=0) · **EF `image-gen` DEPLOYED = v40 ACTIVE (2026-12-31 10:39:42 UTC · `functions list` ยืนยัน · ก่อนหน้าคือ v39)** · **GitHub Actions CI + Contract Tests = success ที่ commit `1f8a8a3c`** · LIVE_TEST_PENDING (WORK_QUEUE R248)
 - **Owner live 2026-12-31:** "❌ สร้างไม่สำเร็จ: ERR_UNCAUGHT Maximum call stack size exceeded" + "นี่อะไรของ Rไหน อ่าน ai entry point แล้ววิเคราะห์"
 - **วิเคราะห์งานนี้ (อ่าน AI_ENTRYPOINT → ยึด Source of Truth = โค้ดก่อนเอกสาร):** ข้อความ 2 ก้อนคือ `error` + `detail` ที่ client ต่อกันเอง (`src/lib/unifiedImageGeneration.ts` — `` `${b?.error ?? ''} ${b?.detail ?? ''}`.trim() ``) · `ERR_UNCAUGHT` = รหัสของ wrap ชั้นนอกสุดของ EF (R40 · catch สุดท้ายของ `image-gen`) ⇒ **EF crash เองแล้วตอบ 500** ไม่ใช่ error ฝั่งหน้าเว็บ
 - **ต้นเหตุ (บรรทัดเดียว · โค้ดที่ R227 เพิ่มเข้ามา):** `refDataUrls = refPrepared.map((r) => \`data:${r.mime};base64,${btoa(String.fromCharCode(...r.bytes))}\`)` — spread ทุกไบต์ของรูปอ้างอิงเป็น argument ของ `String.fromCharCode` · วัดจริงในรันไทม์นี้: 125,000 ไบต์ = ผ่าน · **150,000 ไบต์ = โยน `Maximum call stack size exceeded`** · รูปอ้างอิงจริงของร้าน 200KB–1.2MB (`REF_MAX_BYTES`) ⇒ เกินลิมิตเกือบทุกใบ
