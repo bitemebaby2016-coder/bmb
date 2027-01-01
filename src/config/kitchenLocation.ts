@@ -1,10 +1,12 @@
 // ============================================
-// Bite Me Baby — Kitchen location (SINGLE SOURCE OF TRUTH)
+// Bite Me Baby — Kitchen location (fallback constants)
 // ============================================
 // Owner fix 2026-10-19: เดิมหลายไฟล์ใช้ fallback (10.7016, 102.1429) ซึ่งไม่ใช่
 // พิกัดครัวจริง → ปักหมุดที่ครัวแต่ระบบคิดระยะทางได้ 200+ กม. / ค่าจัดส่งมั่ว
-// ค่า fallback ด้านล่าง = ครัวจริง (business_settings.kitchen_location) —
-// ทุกจุดที่ต้องใช้พิกัดครัวให้นำเข้าจากไฟล์นี้เท่านั้น (env override ได้ตามเดิม)
+// R251 (Owner 2026-12-31): แหล่งจริง = business_settings.kitchen_location
+// (hydrate → platformConfig.kitchen · ฝั่งเซิร์ฟเวอร์/RPC/worker อ่านคีย์เดียวกัน)
+// ค่าด้านล่าง = fallback สุดท้ายก่อน hydrate เท่านั้น — ห้ามใช้เป็นแหล่งจริงในโค้ดใหม่
+// (อ่านผ่าน usePlatformConfig().kitchen หรือ getKitchenPoint())
 // ============================================
 
 export const KITCHEN_LAT = Number(import.meta.env.VITE_DELIVERY_KITCHEN_LAT ?? '12.615659')

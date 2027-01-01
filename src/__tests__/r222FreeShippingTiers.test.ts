@@ -172,7 +172,8 @@ describe('R222 ข้อ 3 · ออกแอพภายนอกแบบง�
 describe('R222 ข้อ 4 · ลิงก์ Messenger สั้น ~2 บรรทัด', () => {
   it('footer: ?s=<token ตรง ๆ> (ไม่ห่อ JSON) + footer 2 บรรทัด + เว็บถอด token ได้', () => {
     const footer = buildDeliveryFooterLink('https://biteme-baby.com', 'tok-r222-12345678')
-    const m = /check-delivery\?s=([A-Za-z0-9_-]+)/.exec(footer)
+    // R251 (Owner 2026-12-31): ลิงก์ชี้หน้าแชท /talk-to-bite (เดิม /check-delivery)
+    const m = /talk-to-bite\?s=([A-Za-z0-9_-]+)/.exec(footer)
     expect(m).toBeTruthy()
     // รูปแบบใหม่: token ตรง ๆ ใน URL (เว็บ decodeSocialContextParam รับรอง)
     expect(m![1]).toBe('tok-r222-12345678')
@@ -180,10 +181,10 @@ describe('R222 ข้อ 4 · ลิงก์ Messenger สั้น ~2 บร�
     expect(footer.split('\n')).toHaveLength(2)
     // เจตนา Owner: ตัว URL (ไม่ใช่ข้อความรอบข้าง) ห่อเหลือ ~2 บรรทัดจอ —
     // วัดความยาว URL อย่างเดียวที่ ~50 ตัว/บรรทัด (บับเบิ้ล Messenger มือถือกว้างสุด)
-    const urlOnly = `https://biteme-baby.com/check-delivery?s=tok-r222-12345678`
+    const urlOnly = `https://biteme-baby.com/talk-to-bite?s=tok-r222-12345678`
     expect(Math.ceil(urlOnly.length / 50)).toBeLessThanOrEqual(2)
     expect(footer.length).toBeLessThan(160)
-    expect(footer.split('\n')[0]).toContain('เช็กระยะ')
+    expect(footer.split('\n')[0]).toContain('เช็คระยะ')
     expect(footer).toContain('/shop')
   })
 

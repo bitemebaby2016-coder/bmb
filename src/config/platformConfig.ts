@@ -9,6 +9,7 @@
 
 import { create } from 'zustand'
 import { ORDER_POLICY_DEFAULTS } from '@/lib/orderPolicy'
+import { KITCHEN_LAT, KITCHEN_LNG } from '@/config/kitchenLocation'
 
 // ---------------------------------------------------------------------------
 // Config shape (strictly typed)
@@ -93,6 +94,10 @@ export interface DeliveryConfig {
   cutoffHours: number
   /** Canonical: order_policy.daily_quota (hydrated — display/monitor) */
   dailyQuota: number
+  /** R251 (Owner 2026-12-31): รัศมียอมรับผลค้นหาชื่อสถานที่ (กม.) — ครอบจันทบุรี/อย่างต่ำ 30 กม. รอบร้าน
+   *  Canonical: delivery_policy.geocode_accept_km (ไม่ตั้ง = 60) · ใช้ทั้งเว็บและ worker
+   *  ผลค้นหาที่อยู่นอกเขตร้าน = ไม่ใช้ (กันพิกัดข้ามจังหวัด → ระยะ/ค่าส่งมั่ว 200–600 กม.) */
+  geocodeAcceptKm: number
   /** UX timing (ไม่ใช่ค่าขาย/ส่ง/brand) */
   debounceMs: number
 }
@@ -114,6 +119,9 @@ export interface PlatformConfig {
   brandLogoUrl: string
   /** Hero stage content (Food Theater) — hydrated from business_settings.hero_config. */
   hero: HeroConfig
+  /** R251: พิกัดร้าน (แหล่งเดียว) — hydrated from business_settings.kitchen_location
+   *  ใช้คิดระยะ/ค่าส่ง/ตรวจขอบเขตค้นหาทุกจุด · fallback = src/config/kitchenLocation.ts */
+  kitchen: { latitude: number; longitude: number }
   currency: string
   delivery: DeliveryConfig
   theme: GlassTheme
@@ -129,6 +137,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   brandName: 'Bite Me Baby',
   brandLogoUrl: '/Head Logo.webp', // Bundled fallback — overridden by brands.logo_url_icon at boot
   hero: { ...DEFAULT_HERO_CONFIG }, // Overridden by business_settings.hero_config at boot
+  kitchen: { latitude: KITCHEN_LAT, longitude: KITCHEN_LNG }, // Overridden by business_settings.kitchen_location at boot
   currency: 'THB',
   delivery: {
     // R208 fallback ก่อน hydrate = ค่าสเปกมาตรฐาน (แอดมินแก้ได้ที่ศูนย์ขนส่ง — ค่าจริงมาจาก delivery_policy)
@@ -149,6 +158,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
     // ผ่าน platformConfigBootstrap — บรรทัดนี้เป็นแค่ fallback ก่อน boot)
     cutoffHours: ORDER_POLICY_DEFAULTS.cutoff_hours,
     dailyQuota: ORDER_POLICY_DEFAULTS.daily_quota,
+    // R251: รัศมียอมรับผลค้นหาชื่อสถานที่ (กม.) — fallback ก่อน hydrate (ครอบจันทบุรี)
+    geocodeAcceptKm: 60,
     debounceMs: 500,
   },
   theme: {

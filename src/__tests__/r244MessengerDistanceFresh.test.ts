@@ -27,7 +27,11 @@ describe('R244 · DATA ห้ามพูดเลขเก่า (พินเ�
       feeSource: 'unavailable', freeShipping: twoTier,
     } as never).join('\n')
     expect(text).toContain('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้า')
-    expect(text).toContain('1.9 กม.')
+    // R251 (Owner 2026-12-31): เลิกฝังเลข "1.9 กม." เฉพาะเคสใน DATA — ใช้กฎทั่วไปแทน
+    // + ห้ามโมเดลตอบลอย ๆ ว่า "ระบบยังไม่มีพิกัด"
+    expect(text).not.toContain('1.9 กม.')
+    expect(text).toContain('ระบบยังไม่มีพิกัด')
+    expect(text).toContain('ยังไม่ได้ระบุจุดส่ง')
     expect(text).toContain('150')
     expect(text).toContain('2.5')
     expect(text).toContain('199')
@@ -55,18 +59,16 @@ describe('R244 · worker ไม่ใช้พินเก่าเป็นพ�
     expect(worker).toContain('point: point ?? staleThreadPin')
   })
   it('ป๊อบอัพเช็กระยะ: ปุ่มเดียวไป Talk to Bite + ไม่ปิดถาวร (โชว์ทุกครั้งในแอพแชท)', async () => {
+    // R251 (Owner 2026-12-31 "มันควรส่งไปหน้าแชท Talk to Bite เลย โดยขึ้นเตือนแค่ออกไปบราวเซอร์ภายนอก"):
+    // ป๊อบอัพเต็มจอ R244 ถูกถอดออกแล้ว — คำเตือนออกแอพใช้แบนเนอร์กลาง (InAppBrowserBanner) ตัวเดียวทุกหน้า
+    // และลิงก์จาก Messenger ชี้หน้าแชท /talk-to-bite (ดู r251DeliveryCheckArea.test.ts)
     const fs = await import('node:fs')
     const path = await import('node:path')
     const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '../..', rel), 'utf8')
-    const popup = read('src/components/delivery/CheckDeliveryExternalPopup.tsx')
     const page = read('src/pages/CheckDeliveryPage.tsx')
-    expect(popup).toContain('data-testid="check-delivery-external-popup"')
-    expect(popup).toContain('data-testid="check-delivery-external-understood"')
-    expect(popup).toContain("navigate('/talk-to-bite')")
-    expect(popup).toContain('กดปุ่ม')
-    expect(popup).not.toContain('localStorage')
-    expect(page).toContain('CheckDeliveryExternalPopup')
-    expect(page).toContain('externalPopupOpen')
+    expect(page).not.toContain('CheckDeliveryExternalPopup')
+    expect(page).not.toContain('externalPopupOpen')
+    expect(fs.existsSync(path.resolve(__dirname, '../../src/components/delivery/CheckDeliveryExternalPopup.tsx'))).toBe(false)
   })
   it('ป๊อบอัพตะกร้าเดิมไม่ถูกแตะเนื้อหาเช็กระยะ (แยกขาด 2 ระบบ)', async () => {
     const fs = await import('node:fs')

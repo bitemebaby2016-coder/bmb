@@ -34,6 +34,8 @@ export interface ConfigOverrides {
   currency?: string
   theme?: GlassTheme
   hero?: HeroConfig
+  /** R251: พิกัดร้าน — business_settings.kitchen_location (แหล่งเดียวกับ server RPC/worker) */
+  kitchen?: { latitude: number; longitude: number }
   delivery?: Partial<PlatformConfig['delivery']>
 }
 
@@ -95,6 +97,20 @@ export function mapServerConfigToOverrides(
   if (Object.keys(delivery).length > 0) overrides.delivery = delivery
 
   if (dp.currency != null && String(dp.currency).trim() !== '') overrides.currency = String(dp.currency)
+  // R251: รัศมียอมรับผลค้นหาที่อยู่ (กม.) — แอดมินตั้งที่ศูนย์ขนส่ง; ไม่ตั้ง = ไม่ override (ใช้ fallback 60)
+  const acceptKm = num(dp.geocode_accept_km)
+  if (acceptKm != null && acceptKm > 0) delivery.geocodeAcceptKm = acceptKm
+
+  // R251: พิกัดร้านแหล่งเดียว (business_settings.kitchen_location) — เดิมเว็บใช้ค่าคงที่ตอน build
+  // → แอดมินแก้พิกัดร้านใน DB แล้วเว็บไม่เปลี่ยน (แก้แล้วแก้อีก) · ค่าไม่ครบ/0,0 = ไม่ override
+  const kl = (settings?.kitchen_location ?? null) as Record<string, unknown> | null
+  if (kl && typeof kl === 'object') {
+    const kLat = num(kl.latitude)
+    const kLng = num(kl.longitude)
+    if (kLat != null && kLng != null && !(kLat === 0 && kLng === 0)) {
+      overrides.kitchen = { latitude: kLat, longitude: kLng }
+    }
+  }
   const brandName = brand?.display_name || brand?.name
   if (brandName && brandName.trim() !== '') overrides.brandName = brandName
   if (brand?.tenant_id) overrides.tenantId = brand.tenant_id
@@ -159,7 +175,7 @@ export async function hydratePlatformConfigFromServer(): Promise<void> {
     const branch = branchRes.error ? null : branchRes.data
     const overrides = mapServerConfigToOverrides(settings, brand, branch)
     const store = usePlatformConfigStore.getState()
-    const hasIdentity = Boolean(overrides.brandName || overrides.brandLogoUrl || overrides.currency || overrides.tenantId || overrides.theme || overrides.hero)
+    const hasIdentity = Boolean(overrides.brandName || overrides.brandLogoUrl || overrides.currency || overrides.tenantId || overrides.theme || overrides.hero || overrides.kitchen)
     const hasDelivery = Boolean(overrides.delivery && Object.keys(overrides.delivery).length > 0)
     // setTenant rebuilds config from defaults → ต้อง setDeliveryOverrides ทีหลัง
     if (hasIdentity) {
@@ -169,6 +185,7 @@ export async function hydratePlatformConfigFromServer(): Promise<void> {
       if (overrides.currency) identity.currency = overrides.currency
       if (overrides.theme) identity.theme = overrides.theme
       if (overrides.hero) identity.hero = overrides.hero
+      if (overrides.kitchen) identity.kitchen = overrides.kitchen
       store.setTenant(overrides.tenantId, identity)
     }
     if (hasDelivery) store.setDeliveryOverrides(overrides.delivery!)

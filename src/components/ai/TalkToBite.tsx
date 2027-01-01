@@ -45,6 +45,8 @@ import { lookupDeliveryPlacesByPhone, type DeliveryPlaceRow } from '@/lib/delive
 import { SavedPlacesDropdown, toSavedPlaceOptions, type SavedPlaceOption } from '@/components/delivery/SavedPlacesDropdown'
 import { answerDeliveryForPoint } from '@/lib/locationQuote'
 import { geocodeAddress } from '@/lib/googleMaps'
+// R251: ค้นหาชื่อสถานที่ต้องอยู่ในเขตร้าน (พิกัดร้าน + รัศมียอมรับจาก platformConfig)
+import { usePlatformConfigStore } from '@/config/platformConfig'
 import { extractPlaceQuery, extractMapUrls, parseMapCoordsFromUrl, parseBareCoordsFromText } from '../../../supabase/functions/_shared/geocodePlace.ts'
 // R96 Phase 2 (fix 2026-11-15): ประวัติคุยข้ามช่องทาง "จาก server" — เครื่องใหม่/แท็บใหม่
 // ก็รับต่อเนื่องได้ (เดิมมีแค่ sessionStorage ของเครื่องเดียว = บริบทหายข้ามเครื่อง)
@@ -976,7 +978,9 @@ pushAssistant(`ออเดอร์ล่าสุดของคุณ (${Math
     const placeQuery = extractPlaceQuery(text)
     if (placeQuery) {
       try {
-        const g = await geocodeAddress(placeQuery)
+        // R251: ส่งพิกัดร้าน + รัศมียอมรับจาก config → ผลนอกเขตร้าน = null (ไม่ปักหมุดข้ามจังหวัด)
+        const cfg = usePlatformConfigStore.getState().config
+        const g = await geocodeAddress(placeQuery, undefined, { shop: cfg.kitchen, acceptKm: cfg.delivery.geocodeAcceptKm })
         if (!g) {
           await maybeRestorePinFromTimeline()
           return

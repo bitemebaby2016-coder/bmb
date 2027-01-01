@@ -71,7 +71,6 @@ import { SavedPlacesDropdown, toSavedPlaceOptions } from '@/components/delivery/
 import { fetchServerDeliveryFee } from '@/lib/deliveryFeeApi'
 import { classifyDeliveryTier, deliveryMethodForTier } from '@/lib/deliveryTiers'
 import { haversineDistanceKm } from '@/lib/deliveryRouter'
-import { KITCHEN_POINT } from '@/config/kitchenLocation'
 import { usePlatformConfigStore } from '@/config/platformConfig'
 import { normalizeReferralPhone } from '@/lib/referralClient'
 import { lookupDeliveryPlacesByPhone, recordDeliveryPlace, type DeliveryPlaceRow } from '@/lib/deliveryPlaceBook'
@@ -232,12 +231,14 @@ export function AdminPos() {
 
   // R229: ไทร์ส่งที่บ้านจากระยะจริง (ค่าจากศูนย์ขนส่ง delivery_policy ผ่าน platformConfig — ไม่ hardcode)
   const deliveryCfg = usePlatformConfigStore((s) => s.config.delivery)
+  // R251: พิกัดร้านแหล่งเดียว (business_settings.kitchen_location → platformConfig.kitchen)
+  const kitchenCfg = usePlatformConfigStore((s) => s.config.kitchen)
   const isTakeaway = serviceType === 'takeaway'
   const homeDistanceKm = useMemo(
     () => (homeLat != null && homeLng != null
-      ? haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, homeLat, homeLng)
+      ? haversineDistanceKm(kitchenCfg.latitude, kitchenCfg.longitude, homeLat, homeLng)
       : null),
-    [homeLat, homeLng],
+    [homeLat, homeLng, kitchenCfg],
   )
   const homeTier = homeDistanceKm != null
     ? classifyDeliveryTier(homeDistanceKm, deliveryCfg.biteDriveMaxDistanceKm, deliveryCfg.maxServiceKm)

@@ -16,6 +16,7 @@ import { useLocationStore, isTrustedSource } from '@/store/locationStore'
 import { buildAdminGuideContext } from './aiAdminGuide'
 import { useAuthStore } from '@/store/authStore'
 import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { getKitchenPoint } from '@/config/kitchenPoint'
 import { haversineDistanceKm } from './deliveryRouter'
 
 // SEC-02 (Phase 4): the OpenRouter key is SERVER-SIDE in the ai-proxy Edge Function.
@@ -66,9 +67,11 @@ function currentDropoffDistanceKm(): number | null {
   if (!isTrustedSource(loc.provenance ?? loc.source)) return null
   if (!(loc.latitude !== 0 && loc.longitude !== 0)) return null
   if (!Number.isFinite(loc.latitude) || !Number.isFinite(loc.longitude)) return null
+  // R251: พิกัดร้านแหล่งเดียว = business_settings.kitchen_location (hydrate → platformConfig.kitchen)
+  const kitchen = getKitchenPoint() ?? KITCHEN_POINT
   return haversineDistanceKm(
-    KITCHEN_POINT.latitude,
-    KITCHEN_POINT.longitude,
+    kitchen.latitude,
+    kitchen.longitude,
     loc.latitude,
     loc.longitude,
   )

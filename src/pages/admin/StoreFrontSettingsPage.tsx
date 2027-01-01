@@ -12,6 +12,8 @@ import { GlassCard } from '@/components/ui/GlassCard'
 import { showToast } from '@/components/ui/ToastContainer'
 import { getStoreFront, saveStoreFront, type StoreFrontInfo } from '@/lib/storeFront'
 import { uploadMediaAsset, validateImageFile } from '@/lib/bmbAdminApi_media'
+// R251: ตำแหน่งร้าน (พิกัดร้าน) ตั้งได้ที่นี่ — แหล่งเดียว business_settings.kitchen_location
+import { ShopLocationPanel } from '@/components/admin/ShopLocationPanel'
 
 const MAX_PHOTOS = 6
 
@@ -71,9 +73,12 @@ export function StoreFrontSettingsPage() {
         <h1 className="text-2xl font-bold text-brand-accent">🏪 หน้าร้าน</h1>
         <p className="text-sm text-slate-500 mt-1">
           รูปหน้าร้าน + รายละเอียดที่ลูกค้าเห็นตอนสั่งแบบ <b>รับที่ร้าน</b> (หน้าเช็คเอาท์/ติดตามออเดอร์)
-          — ตำแหน่งร้านใช้ค่าจาก <b>ห้องครัว/ตำแหน่งร้าน</b> ในการตั้งค่าร้านอัตโนมัติ
+          — ตำแหน่งร้านตั้งได้ที่แผง <b>📍 ตำแหน่งร้าน</b> ด้านล่าง (ใช้ชุดเดียวกับที่ระบบคิดระยะ/ค่าส่ง)
         </p>
       </div>
+
+      {/* R251: แผงตั้งพิกัดร้าน (แหล่งเดียว — business_settings.kitchen_location) */}
+      <ShopLocationPanel />
 
       <GlassCard className="p-4">
         <h3 className="font-bold text-slate-700 text-sm mb-2">📝 รายละเอียดร้าน</h3>

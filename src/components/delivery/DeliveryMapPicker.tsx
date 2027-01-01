@@ -10,7 +10,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { loadGoogleMapsJS, isGoogleMapsConfigured, getGoogleMapId, getGoogleMapsLoadError, geocodeAddress } from '@/lib/googleMaps'
 import { loadLeaflet, OSM_TILE, OSM_ATTRIBUTION } from '@/lib/leafletLoader'
-import { KITCHEN_LAT, KITCHEN_LNG } from '@/store/locationStore'
+import { getKitchenPoint } from '@/config/kitchenPoint'
+import { usePlatformConfigStore } from '@/config/platformConfig'
 
 export interface DeliveryMapPickerProps {
   /** Current candidate delivery point (null = none yet). */
@@ -56,8 +57,11 @@ export function DeliveryMapPicker({ latitude, longitude, onPick }: DeliveryMapPi
   async function handleSearchAddress() {
     const q = addrQuery.trim()
     if (!q) { setAddrMsg({ ok: false, text: 'พิมพ์ที่อยู่หรือถนนที่ต้องการค้นหาก่อน' }); return }
-    const g = await geocodeAddress(q)
-    if (!g) { setAddrMsg({ ok: false, text: 'หาที่อยู่นี้ไม่เจอ — พิมพ์ใหม่ให้เจาะจงขึ้น หรือกรอกพิกัดเองด้านล่าง' }); return }
+    // R251: ค้นหาเฉพาะในเขตร้าน (พิกัดร้าน + รัศมียอมรับจาก config) — กันปักหมุดข้ามจังหวัด
+    // (เดิม Google/Nominatim ค้นทั่วประเทศ → "หมู่บ้านสวน" ได้ลำปาง 687 กม.)
+    const cfg = usePlatformConfigStore.getState().config
+    const g = await geocodeAddress(q, undefined, { shop: cfg.kitchen, acceptKm: cfg.delivery.geocodeAcceptKm })
+    if (!g) { setAddrMsg({ ok: false, text: 'หาที่อยู่นี้ไม่เจอในเขตพื้นที่ร้าน — พิมพ์ใหม่ให้เจาะจงขึ้น (หมู่บ้าน/ซอย/จุดสังเกต) หรือปักหมุดบนแผนที่/กด GPS' }); return }
     onPickRef.current(g.lat, g.lng)
     setAddrMsg({ ok: true, text: `✓ เจอ: ${g.formattedAddress} — ปักหมุดให้แล้ว ตรวจสอบบนแผนที่แล้วยืนยันด้านล่างต่อ` })
   }
@@ -75,7 +79,7 @@ export function DeliveryMapPicker({ latitude, longitude, onPick }: DeliveryMapPi
       if (!mapRef.current || !g?.maps) { setStatus('unavailable'); return }
       try {
         const MapCtor = g.maps.Map as new (el: HTMLElement, opts: Record<string, unknown>) => unknown
-        const center = { lat: latitude ?? KITCHEN_LAT, lng: longitude ?? KITCHEN_LNG }
+        const center = { lat: latitude ?? getKitchenPoint().latitude, lng: longitude ?? getKitchenPoint().longitude }
         mapInstanceRef.current = new MapCtor(mapRef.current, {
           center,
           zoom: 16,
@@ -122,7 +126,7 @@ export function DeliveryMapPicker({ latitude, longitude, onPick }: DeliveryMapPi
           shadowUrl: '',
         })
         const map = L.map(mapRef.current, {
-          center: [latitude ?? KITCHEN_LAT, longitude ?? KITCHEN_LNG],
+          center: [latitude ?? getKitchenPoint().latitude, longitude ?? getKitchenPoint().longitude],
           zoom: 16,
           zoomControl: false,
           attributionControl: true,

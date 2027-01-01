@@ -10,7 +10,6 @@ import { usePlatformConfig } from '@/config/platformConfig'
 // R222: ระยะลูกค้าจาก locationStore → ไม่สัญญาชั้นแคบกับคนที่อยู่ไกลเกินระยะแคบ
 import { useLocationStore, isTrustedSource } from '@/store/locationStore'
 import { haversineDistanceKm } from '@/lib/deliveryRouter'
-import { KITCHEN_POINT } from '@/config/kitchenLocation'
 import { freeShippingTiersFromConfig, nextFreeShippingTier } from '@/lib/freeShippingTiers'
 import { describeFreeShippingFromConfig } from '@/lib/freeShippingTiers'
 
@@ -28,7 +27,7 @@ export function FloatingCart() {
 /** Sticky bottom cart bar for mobile — shows total + checkout CTA */
 export function StickyCartBar() {
   const { items, subtotal, total, deliveryFee } = useCartStore()
-  const { delivery } = usePlatformConfig()
+  const { delivery, kitchen } = usePlatformConfig()
   const location = useLocationStore((s) => s.location)
   // R222: เกณฑ์ถัดไปที่ยังขาดตามระยะจริงของลูกค้า (ไม่มีพิกัด trusted = ใช้ชั้นกว้างอย่างเดียว
   // ห้ามเดาระยะ/ห้ามสัญญาชั้นแคบ) — เซิร์ฟเวอร์เป็นผู้บังคับใช้จริงตอนสั่ง
@@ -36,7 +35,8 @@ export function StickyCartBar() {
   const customerKm =
     location && isTrustedSource(location.provenance ?? location.source) &&
     !(location.latitude === 0 && location.longitude === 0)
-      ? haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, location.latitude, location.longitude)
+      // R251: พิกัดร้านจาก platformConfig.kitchen (hydrate business_settings.kitchen_location)
+      ? haversineDistanceKm(kitchen.latitude, kitchen.longitude, location.latitude, location.longitude)
       : null
   const nextTier = delivery.freeShippingEnforced ? nextFreeShippingTier(tiers, customerKm, subtotal) : null
   // ZERO-FAKE: ห้ามสัญญา "ส่งฟรี" จนกว่า server จะบังคับใช้กฎนี้จริง

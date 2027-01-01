@@ -10,7 +10,6 @@ import { GlassCard } from '@/components/ui/GlassCard'
 import { useDeliveryRouter, type LatLng } from '@/stores/useDeliveryRouter'
 import { usePlatformConfig } from '@/config/platformConfig'
 import { fetchServerDeliveryFee, type DeliveryFeeQuote } from '@/lib/deliveryFeeApi'
-import { KITCHEN_LAT, KITCHEN_LNG } from '@/store/locationStore'
 
 export interface DistanceCheckerProps {
   /** Routing origin — defaults to the shop kitchen (delivery always starts there). */
@@ -51,8 +50,11 @@ export function DistanceChecker({ origin = null, destination = null, label = '�
   // useDeliveryRouter → routeOrder คำนวณระยะทางเป็น 0 เสมอ ทั้งที่ลูกค้าอยู่ห่าง
   // ครัว ~500 ม. — ใช้พิกัดครัวเป็น origin เริ่มต้น (ค่า display เท่านั้น
   // server คำนวณค่าส่งจริงอีกครั้งตอนสร้างออเดอร์)
-  const originLat = origin?.latitude ?? KITCHEN_LAT
-  const originLng = origin?.longitude ?? KITCHEN_LNG
+  // R251: พิกัดร้านมาจาก platformConfig.kitchen (hydrate business_settings.kitchen_location)
+  // — แหล่งเดียวกับที่เซิร์ฟเวอร์คิดค่าส่ง (เดิมใช้ค่าคงที่ตอน build → แอดมินแก้แล้วเว็บไม่เปลี่ยน)
+  const kitchen = config.kitchen
+  const originLat = origin?.latitude ?? kitchen.latitude
+  const originLng = origin?.longitude ?? kitchen.longitude
 
   // Hydrate the store from props without re-evaluating on every keystroke.
   useEffect(() => {

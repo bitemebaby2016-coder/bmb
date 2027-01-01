@@ -11,6 +11,14 @@ const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? ''
 // R21e cosmetic (Owner "รวม haversine"): canonical = deliveryRouter.haversineDistanceKm
 // (สูตรเดียวกันทุกตัวอักษร — เดิม copy ซ้ำ 3 ฉบับ) — deliveryRouter ไม่ import ไฟล์นี้ → ไม่มี cycle
 import { haversineDistanceKm } from './deliveryRouter'
+// R251: กรอบค้นหาที่อยู่รอบร้าน + ตรวจขอบเขต (กัน geocode ข้ามจังหวัด → ระยะ/ค่าส่งมั่ว)
+import {
+  buildBoundsParam,
+  buildViewboxFromCenter,
+  isWithinAcceptRadius,
+  GEOCODE_ACCEPT_KM_DEFAULT,
+  type GeocodeAreaOptions,
+} from './geoBounds'
 const ROUTES_KEY = import.meta.env.VITE_GOOGLE_ROUTES_API_KEY ?? MAPS_KEY
 const MAP_ID = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID ?? ''
 
@@ -154,28 +162,37 @@ export async function reverseGeocode(lat: number, lng: number, apiKey: string = 
   } catch { return null }
 }
 
-export async function geocodeAddress(address: string, apiKey: string = MAPS_KEY): Promise<GeocodeResult | null> {
+export async function geocodeAddress(address: string, apiKey: string = MAPS_KEY, opts?: GeocodeAreaOptions): Promise<GeocodeResult | null> {
+  const shop = opts?.shop && Number.isFinite(opts.shop.latitude) && Number.isFinite(opts.shop.longitude) ? opts.shop : null
+  const acceptKm = opts?.acceptKm != null && Number.isFinite(Number(opts.acceptKm)) && Number(opts.acceptKm) > 0 ? Number(opts.acceptKm) : GEOCODE_ACCEPT_KM_DEFAULT
   // R232: Google first when a key exists — but Google may be present yet restricted/
   // limited (no result, non-OK status, network error). Names must not silently dead-end
   // in “not found” when OpenStreetMap/Nominatim can answer without a key (country=th).
   if (apiKey && apiKey.length >= 10) {
     const url = 'https://maps.googleapis.com/maps/api/geocode/json'
+    // R251: ใส่ bounds รอบพิกัดร้าน (bias ให้ผลในพื้นที่ก่อน) — ยังต้องตรวจระยะซ้ำด้านล่าง
+    const bounds = shop ? `&bounds=${encodeURIComponent(buildBoundsParam(shop, acceptKm))}` : ''
     try {
-      const res = await fetch(`${url}?address=${encodeURIComponent(address)}&key=${apiKey}&language=th&components=country:th`)
+      const res = await fetch(`${url}?address=${encodeURIComponent(address)}&key=${apiKey}&language=th&components=country:th${bounds}`)
       if (res.ok) {
         const json = await res.json()
         if (json.status === 'OK' && json.results?.[0]) {
           const r = json.results[0]
-          return { lat: r.geometry.location.lat, lng: r.geometry.location.lng, formattedAddress: r.formatted_address, placeId: r.place_id }
+          const hit = { lat: r.geometry.location.lat, lng: r.geometry.location.lng, formattedAddress: r.formatted_address, placeId: r.place_id }
+          // R251: ผลนอกเขตร้าน = ไม่ใช้ (กันพิกัดข้ามจังหวัด → ระยะ/ค่าส่งมั่ว)
+          if (!isWithinAcceptRadius(shop, { latitude: hit.lat, longitude: hit.lng }, acceptKm)) return null
+          return hit
         }
       }
     } catch { /* Google unavailable → Nominatim below */ }
   }
   // R232 fallback (mirror reverseGeocode R48): address text → coords via Nominatim.
   // No key, CORS-open, Thailand-bounded. ZERO-FAKE: any failure / no hit = null.
+  // R251: มีพิกัดร้าน = จำกัดกรอบค้นหา (viewbox + bounded=1) + ตรวจระยะก่อนใช้
+  const box = shop ? `&viewbox=${buildViewboxFromCenter(shop, acceptKm)}&bounded=1` : ''
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=th&accept-language=th&q=${encodeURIComponent(address)}`,
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=th&accept-language=th${box}&q=${encodeURIComponent(address)}`,
     )
     if (!res.ok) return null
     const j = await res.json()
@@ -184,6 +201,7 @@ export async function geocodeAddress(address: string, apiKey: string = MAPS_KEY)
     const lat = Number(hit.lat)
     const lng = Number(hit.lon)
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null
+    if (!isWithinAcceptRadius(shop, { latitude: lat, longitude: lng }, acceptKm)) return null
     return { lat, lng, formattedAddress: String(hit.display_name) }
   } catch { return null }
 }

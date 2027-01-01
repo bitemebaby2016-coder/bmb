@@ -13,6 +13,7 @@ import {
   setBusinessSetting,
 } from '@/lib/bmbAdminApi_settings'
 import { supabase } from '@/lib/supabase'
+import { hydratePlatformConfigFromServer } from '@/lib/platformConfigBootstrap'
 
 interface DeliveryPolicyForm {
   freeShippingThreshold: number
@@ -28,6 +29,9 @@ interface DeliveryPolicyForm {
   freeShippingRadiusKmNarrow: number | null
   /** ระยะสูงสุดส่งฟรีชั้นกว้าง (กม.) — null = ใช้รัศมีไรเดอร์ร้าน */
   freeShippingRadiusKmWide: number | null
+  /** R251 (Owner 2026-12-31): รัศมียอมรับผลค้นหาชื่อสถานที่ (กม.) — ครอบจันทบุรี/อย่างต่ำ 30 กม. รอบร้าน
+   *  ผลค้นหาที่อยู่นอกเขตร้าน = ไม่ใช้ (กันพิกัดข้ามจังหวัด → ระยะ/ค่าส่งมั่ว 200–600 กม.) */
+  geocodeAcceptKm: number
 }
 
 function numOr(v: unknown, def: number): number {
@@ -47,6 +51,8 @@ function normalizeDeliveryPolicy(raw: unknown): DeliveryPolicyForm {
     freeShippingThresholdNarrow: r.free_shipping_threshold_narrow != null && Number.isFinite(Number(r.free_shipping_threshold_narrow)) ? Number(r.free_shipping_threshold_narrow) : null,
     freeShippingRadiusKmNarrow: r.free_shipping_radius_km_narrow != null && Number.isFinite(Number(r.free_shipping_radius_km_narrow)) ? Number(r.free_shipping_radius_km_narrow) : null,
     freeShippingRadiusKmWide: r.free_shipping_radius_km_wide != null && Number.isFinite(Number(r.free_shipping_radius_km_wide)) ? Number(r.free_shipping_radius_km_wide) : null,
+    // R251: ไม่ตั้งใน DB = 60 (ครอบจันทบุรี — ค่าเดียวกับ platformConfig.delivery.geocodeAcceptKm)
+    geocodeAcceptKm: numOr(r.geocode_accept_km, 60),
   }
 }
 
@@ -77,6 +83,11 @@ export function DeliveryPolicyPanel() {
     }
     if (policy.maxServiceKm < policy.biteDriveRadiusKm) {
       showToast('เพดานสูงสุดต้องไม่น้อยกว่ารัศมีไรเดอร์ร้าน', 'error')
+      return
+    }
+    // R251: รัศมียอมรับผลค้นหาที่อยู่ต้องไม่น้อยกว่าเพดานพื้นที่ให้บริการ
+    if (!Number.isFinite(policy.geocodeAcceptKm) || policy.geocodeAcceptKm <= 0 || policy.geocodeAcceptKm < policy.maxServiceKm) {
+      showToast('รัศมียอมรับผลค้นหาที่อยู่ต้องมากกว่า 0 และไม่น้อยกว่าเพดานพื้นที่ให้บริการ', 'error')
       return
     }
     // R222: ชั้นแคบต้องมาคู่กัน (เกณฑ์+ระยะ) และแคบกว่าชั้นกว้างจริง —
@@ -129,6 +140,8 @@ export function DeliveryPolicyPanel() {
         bite_drive_enabled: policy.biteDriveEnabled,
         bite_drive_radius_km: policy.biteDriveRadiusKm,
         max_service_km: policy.maxServiceKm,
+        // R251: รัศมียอมรับผลค้นหาชื่อสถานที่ (กม.) — ใช้ทั้งหน้าเว็บและ Messenger worker
+        geocode_accept_km: policy.geocodeAcceptKm,
         // R208 (Owner 2026-12-13): ราคา Tier 2 = ราคาโซนที่แอดมินตั้งเป๊ะ ๆ — เลิกบวก % เพิ่ม
         tier2_markup_pct: 0,
       }
@@ -150,6 +163,8 @@ export function DeliveryPolicyPanel() {
         branchError ? 'error' : 'success',
       )
       setPolicy(normalizeDeliveryPolicy(merged))
+      // R251: ให้ค่าใหม่ (รวม geocode_accept_km) มีผลกับ platformConfig ทันทีไม่ต้องรีโหลด
+      await hydratePlatformConfigFromServer()
     } finally {
       setSaving(false)
     }
@@ -301,6 +316,21 @@ export function DeliveryPolicyPanel() {
             />
             <span className="block text-xs text-brand-muted mt-1">
               ไกลกว่านี้อยู่นอกพื้นที่จัดส่ง — สั่งแบบส่งไม่ได้ ต้องรับที่ร้าน ราคาชั้นไกลตั้งในตารางโซนด้านล่าง (ไม่มีบวก % อัตโนมัติ)
+            </span>
+          </label>
+          <label className="text-sm">
+            <span className="font-medium text-slate-800">รัศมียอมรับผลค้นหาชื่อสถานที่ (กม.)</span>
+            <input
+              type="number"
+              className="input mt-1"
+              step="1"
+              min={0}
+              value={policy.geocodeAcceptKm}
+              data-testid="geocode-accept-km"
+              onChange={(e) => setPolicy({ ...policy, geocodeAcceptKm: Number(e.target.value) })}
+            />
+            <span className="block text-xs text-brand-muted mt-1">
+              ค้นหาชื่อหมู่บ้าน/ถนนจากลูกค้า (เว็บ + Messenger) ต้องได้พิกัดอยู่ในรัศมีนี้จากร้านเท่านั้น — นอกเขต = ไม่ใช้พิกัดนั้น (กันปักข้ามจังหวัดแล้วโชว์ระยะ 200–600 กม.) · ค่าเริ่มต้น 60 (ครอบจันทบุรี)
             </span>
           </label>
         </div>

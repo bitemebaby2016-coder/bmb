@@ -14,7 +14,7 @@
 // ============================================
 import { useEffect, useRef, useState } from 'react'
 import { loadGoogleMapsJS, isGoogleMapsConfigured, getGoogleMapId, getGoogleMapsLoadError } from '@/lib/googleMaps'
-import { KITCHEN_LAT, KITCHEN_LNG } from '@/config/kitchenLocation'
+import { getKitchenPoint } from '@/config/kitchenPoint'
 import { loadLeaflet, OSM_TILE, OSM_ATTRIBUTION } from '@/lib/leafletLoader'
 import { positionAgeInfo } from '@/lib/positionFreshness'
 
@@ -58,7 +58,7 @@ export function AdminLiveMap({ drivers, route }: AdminLiveMapProps) {
       try {
         const MapCtor = g.maps.Map as new (el: HTMLElement, opts: Record<string, unknown>) => unknown
         mapInstanceRef.current = new MapCtor(mapRef.current, {
-          center: { lat: KITCHEN_LAT, lng: KITCHEN_LNG },
+          center: { lat: getKitchenPoint().latitude, lng: getKitchenPoint().longitude },
           zoom: 12,
           mapTypeControl: false,
           streetViewControl: false,
@@ -91,7 +91,7 @@ export function AdminLiveMap({ drivers, route }: AdminLiveMapProps) {
         // Google อาจ inject DOM ค้างใน div ก่อน fail — เคลียร์ก่อน Leaflet ยึดครอง
         if (mapRef.current) mapRef.current.innerHTML = ''
         const map = L.map(mapRef.current, {
-          center: [KITCHEN_LAT, KITCHEN_LNG],
+          center: [getKitchenPoint().latitude, getKitchenPoint().longitude],
           zoom: 12,
           zoomControl: false,
           attributionControl: true,

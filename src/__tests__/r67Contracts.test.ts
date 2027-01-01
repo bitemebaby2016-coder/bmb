@@ -34,6 +34,8 @@ const DELIVERY: DeliveryConfig = {
   freeShippingRadiusKmWide: null,
   cutoffHours: 2,
   dailyQuota: 100,
+  // R251: รัศมียอมรับผลค้นหาที่อยู่ (กม.) — default 60
+  geocodeAcceptKm: 60,
   debounceMs: 500,
 }
 

@@ -118,16 +118,17 @@ describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล�
 
   it('buildDeliveryFooterLink: ?s=<token ตรง ๆ> ตาม decodeSocialContextParam (F-B3 — ห้าม PSID ดิบ) + ลิงก์ /shop', () => {
     const withToken = buildDeliveryFooterLink('https://biteme-baby.com', 'tok-e2e-12345678')
-    const m = /check-delivery\?s=([A-Za-z0-9_-]+)/.exec(withToken)
+    // R251 (Owner 2026-12-31): ลิงก์ชี้หน้าแชท /talk-to-bite (เดิม /check-delivery ที่มีป๊อบอัพเด้งบัง)
+    const m = /talk-to-bite\?s=([A-Za-z0-9_-]+)/.exec(withToken)
     expect(m).toBeTruthy()
     // R222 ข้อ 4: token ตรง ๆ ไม่ห่อ JSON (ลิงก์สั้น ~2 บรรทัด) — เว็บถอดด้วย decodeSocialContextParam
     expect(m![1]).toBe('tok-e2e-12345678')
     expect(decodeSocialContextParam(m![1])?.h).toBe('tok-e2e-12345678')
     expect(withToken).toContain('https://biteme-baby.com/shop')
     expect(withToken).not.toMatch(/psid/i)
-    // ไม่มี token = ลิงก์เช็กระยะเปล่า (ยังใช้หน้าเว็บได้)
-    expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).toContain('https://biteme-baby.com/check-delivery')
-    expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).not.toMatch(/check-delivery\?s=/)
+    // ไม่มี token = ลิงก์แชทเปล่า (ยังใช้หน้าเว็บได้)
+    expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).toContain('https://biteme-baby.com/talk-to-bite')
+    expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).not.toMatch(/talk-to-bite\?s=/)
   })
 
   it('NO-HARDCODE: ไฟล์ helper ห้ามมีตัวเลขระยะ/ค่าส่ง/เกณฑ์ตายตัว (ทุกค่าจากผู้เรียก)', () => {

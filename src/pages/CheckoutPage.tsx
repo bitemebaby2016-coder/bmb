@@ -34,7 +34,7 @@ import { resolveAddOnLines, addOnLineTotalFor } from '@/lib/addonDisplay'
 import { DistanceChecker } from '@/components/delivery/DistanceChecker'
 import { listRoundsForDate, getRoundsForDateAdmin, type DeliveryRoundRow } from '@/lib/bmbAdminApi_rounds'
 import { haversineDistanceKm } from '@/lib/deliveryRouter'
-import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { getKitchenPoint } from '@/config/kitchenPoint'
 import { getPublishedScheduleForDate, mirrorPreOrderScheduleGate, checkModeEligibility, type MenuScheduleRow } from '@/lib/bmbMenuSchedule'
 import { getProductScheduleMap, resolveMenuBoundDate, type ProductScheduleMap } from '@/lib/productSchedule'
 import { r81Capture } from '@/lib/r81DebugCapture'
@@ -258,9 +258,11 @@ export function CheckoutPage() {
   })
   // R208: ไทร์ระยะจากหมุดที่ลูกค้ายืนยัน (haversine จากจุดครัว — ตัวเลขฝั่ง client เป็น display/gate
   // เท่านั้น เซิร์ฟเวอร์ตัดสินไทร์+ค่าส่งซ้ำตอนสร้างออเดอร์เสมอ)
+  // R251: พิกัดร้าน = platformConfig.kitchen (hydrate business_settings.kitchen_location)
+  // — แหล่งเดียวกับที่เซิร์ฟเวอร์คิดค่าส่ง (เดิมใช้ค่าคงที่ตอน build → แอดมินแก้แล้วเว็บไม่เปลี่ยน)
   const deliveryDistanceKm =
     deliveryAddress.latitude != null && deliveryAddress.longitude != null
-      ? haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, deliveryAddress.latitude, deliveryAddress.longitude)
+      ? haversineDistanceKm(platformConfig.kitchen.latitude, platformConfig.kitchen.longitude, deliveryAddress.latitude, deliveryAddress.longitude)
       : null
   const deliveryTier = deliveryDistanceKm != null ? classifyDeliveryTier(deliveryDistanceKm, biteRadiusKm, maxServiceKm) : 'own'
   const tierBandKey =
@@ -452,7 +454,7 @@ export function CheckoutPage() {
           // R199: ส่งยอดรวมสินค้าไปด้วย — ครบเกณฑ์ส่งฟรีที่แอดมินตั้ง (enforced) server คืน 0 ให้ตรงกับตอนสร้างออเดอร์ถาวร
           subtotal,
           distanceKm: haversineDistanceKm(
-            KITCHEN_POINT.latitude, KITCHEN_POINT.longitude,
+            getKitchenPoint().latitude, getKitchenPoint().longitude,
             deliveryAddress.latitude as number, deliveryAddress.longitude as number,
           ),
         })

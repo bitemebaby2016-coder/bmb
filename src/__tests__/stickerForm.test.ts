@@ -57,8 +57,9 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
     expect(f.date).toContain('11/2569') // พ.ย. 2569 (เลข พ.ศ. ไทย)
     expect(f.date).not.toContain('2020') // ห้ามเอา created_at มาแสดง
     // ไม่ส่ง at (production) = default เวลาปัจจุบันตอนเรียก
+    // R251: ปี พ.ศ. ต้องคิดจากปีปัจจุบัน (เดิม hardcode '2569' → พอขึ้นปีใหม่ 2570 เทสแดงทั้งที่โค้ดถูก)
     const d = stickerFormFields(base)
-    expect(d.date).toContain('2569')
+    expect(d.date).toContain(String(new Date().getFullYear() + 543))
     expect(d.time).toMatch(/^\d{1,2}:\d{2}$/)
   })
 
@@ -100,7 +101,8 @@ describe('R56 — stickerForm: แปลงออเดอร์เป็นช�
 
   it('ไม่มีข้อมูลเลย = ทุกช่อง "-" / null ไม่ใช่ค่าว่างหรือ NaN (ยกเว้น Date/TIME = เวลาพิมพ์เสมอ)', () => {
     const f = stickerFormFields({ order_number: 'BMB-X', items: [], total_amount: 0 })
-    expect(f.date).toContain('2569') // Date/TIME = เวลาตอนพิมพ์ (default now) — ไม่ใช่ "-"
+    // R251: ปี พ.ศ. ตามปีปัจจุบัน (ไม่ hardcode ปีเดียว)
+    expect(f.date).toContain(String(new Date().getFullYear() + 543)) // Date/TIME = เวลาตอนพิมพ์ (default now) — ไม่ใช่ "-"
     expect(f.time).toMatch(/^\d{1,2}:\d{2}$/)
     expect(f.orderId).toBe('BMB-X')
     expect(f.orderListLines).toEqual(['-'])

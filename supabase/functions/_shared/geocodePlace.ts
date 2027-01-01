@@ -29,18 +29,59 @@ export function extractPlaceQuery(userText: string): string {
   return t.length >= 3 ? t.slice(0, 120) : ''
 }
 
+// ============================================
+// R251 (Owner 2026-12-31): "ลูกค้าเช็คที ห่างไป 200–300 กม. ล่าสุด 600 กว่าโล"
+// ต้นเหตุจริง = ค้นหาชื่อสถานที่แบบไม่จำกัดพื้นที่ (viewbox เดิมเป็นแค่ bias · bounded=0)
+// → พิมพ์ "หมู่บ้านสวน" ได้ลำปาง 687 กม. / "ตลาด" ได้โคราช 269 กม.
+// แก้: ① กรอบค้นหา (viewbox) คำนวณจากพิกัดร้าน + รัศมียอมรับ (config) + bounded=1
+//      ② ตรวจผลลัพธ์ก่อนใช้: ระยะจากร้าน > รัศมียอมรับ = ไม่ใช้ (null → ถามลูกค้าต่อ)
+// ห้าม hardcode ตัวเลขระยะ: รัศมียอมรับมาจาก delivery_policy.geocode_accept_km (ผู้เรียกส่งมา)
+// ============================================
+
+/** รัศมียอมรับผลค้นหาชื่อสถานที่ (กม.) เมื่อผู้เรียกไม่ได้ส่งค่า (Owner: ครอบจันทบุรี / อย่างต่ำ 30 กม. รอบร้าน) */
+export const GEOCODE_ACCEPT_KM_DEFAULT = 60
+
+export interface GeocodeAreaOptions {
+  /** พิกัดร้าน (business_settings.kitchen_location) — จุดอ้างอิงของกรอบค้นหา + ตรวจขอบเขต */
+  shop?: { latitude: number; longitude: number } | null
+  /** รัศมียอมรับ (กม.) — ไม่ส่ง/ไม่ใช่ตัวเลข = GEOCODE_ACCEPT_KM_DEFAULT (ใช้เมื่อมี shop) */
+  acceptKm?: number | null
+}
+
+/** pure — กรอบ viewbox ของ Nominatim (west,north,east,south) จากจุดกลาง + รัศมี กม. */
+export function buildViewboxFromCenter(
+  center: { latitude: number; longitude: number },
+  radiusKm: number,
+): string {
+  const r = Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm : GEOCODE_ACCEPT_KM_DEFAULT
+  const dLat = r / 110.574
+  const cosLat = Math.cos((center.latitude * Math.PI) / 180)
+  const dLng = r / (111.32 * Math.max(0.2, Math.abs(cosLat)))
+  const west = center.longitude - dLng
+  const east = center.longitude + dLng
+  const south = center.latitude - dLat
+  const north = center.latitude + dLat
+  return [west, north, east, south].map((n) => Number(n.toFixed(5))).join(',')
+}
+
 /** pure — URL ค้นหาของ Nominatim (OSM Geocoding — ฟรี ไม่ต้องมี key · countrycodes=th
- *  กันผลจากประเทศอื่น · viewbox จันทบุรี+รอบ ๆ เพื่อจัดอันดับใกล้ร้านก่อน) */
-export function buildNominatimUrl(placeQuery: string): string {
+ *  กันผลจากประเทศอื่น · มีพิกัดร้าน = กรอบค้นหาครอบร้าน + bounded=1 (ไม่ให้หลุดจังหวัด) */
+export function buildNominatimUrl(placeQuery: string, opts?: GeocodeAreaOptions): string {
   const q = encodeURIComponent(String(placeQuery || '').trim())
+  const shop = opts?.shop && Number.isFinite(opts.shop.latitude) && Number.isFinite(opts.shop.longitude)
+    ? opts.shop
+    : null
+  const radiusKm = opts?.acceptKm != null && Number.isFinite(Number(opts.acceptKm)) && Number(opts.acceptKm) > 0
+    ? Number(opts.acceptKm)
+    : GEOCODE_ACCEPT_KM_DEFAULT
   const params = [
     'format=jsonv2',
     'q=' + q,
     'countrycodes=th',
     'limit=1',
     'accept-language=th',
-    'viewbox=101.9,13.1,102.6,12.2',
-    'bounded=0',
+    shop ? 'viewbox=' + buildViewboxFromCenter(shop, radiusKm) : 'viewbox=101.9,13.1,102.6,12.2',
+    shop ? 'bounded=1' : 'bounded=0',
   ].join('&')
   return `https://nominatim.openstreetmap.org/search?${params}`
 }
@@ -68,15 +109,32 @@ export function parseNominatimResponse(raw: unknown): GeocodePoint | null {
   }
 }
 
-/** Geocoding ชื่อสถานที่ภาษาไทยผ่าน Nominatim OSM — คืน null เมื่อหาไม่เจอ/เน็ตล้ม (ZERO-FAKE) */
+/** pure — จุดอยู่ในรัศมียอมรับรอบร้านหรือไม่ (เกิน = ไม่ใช้ผลค้นหา — กันพิกัดข้ามจังหวัด) */
+export function isPointWithinAcceptRadius(
+  shop: { latitude: number; longitude: number } | null | undefined,
+  point: { latitude: number; longitude: number } | null | undefined,
+  acceptKm?: number | null,
+): boolean {
+  if (!shop || !point) return true
+  if (!Number.isFinite(shop.latitude) || !Number.isFinite(shop.longitude)) return true
+  if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return false
+  const radius = acceptKm != null && Number.isFinite(Number(acceptKm)) && Number(acceptKm) > 0
+    ? Number(acceptKm)
+    : GEOCODE_ACCEPT_KM_DEFAULT
+  return haversineKmPure(shop.latitude, shop.longitude, point.latitude, point.longitude) <= radius
+}
+
+/** Geocoding ชื่อสถานที่ภาษาไทยผ่าน Nominatim OSM — คืน null เมื่อหาไม่เจอ/เน็ตล้ม/นอกเขตร้าน (ZERO-FAKE)
+ *  R251: ส่ง opts.shop + opts.acceptKm → กรอบค้นหาครอบร้าน + ตรวจขอบเขตก่อนใช้ (ไม่ให้ปักข้ามจังหวัด) */
 export async function geocodePlaceTh(
   placeQuery: string,
   fetchFn: typeof fetch = fetch,
+  opts?: GeocodeAreaOptions,
 ): Promise<GeocodePoint | null> {
   const q = String(placeQuery ?? '').trim()
   if (q.length < 3) return null
   try {
-    const res = await fetchFn(buildNominatimUrl(q), {
+    const res = await fetchFn(buildNominatimUrl(q, opts), {
       headers: {
         // นโยบายใช้งาน Nominatim: ระบุ UA ที่ติดต่อได้ (ใช้โดเมนร้านตามจริง)
         'User-Agent': 'biteme-baby.com/1.0 (contact: admin@biteme-baby.com)',
@@ -85,7 +143,11 @@ export async function geocodePlaceTh(
     })
     if (!res.ok) return null
     const j: unknown = await res.json().catch(() => null)
-    return parseNominatimResponse(j)
+    const point = parseNominatimResponse(j)
+    if (!point) return null
+    // R251: ผลค้นหาอยู่นอกเขตร้าน = ไม่ใช้ (ไม่คืนพิกัดผิดให้ระบบคิดระยะ/ค่าส่ง)
+    if (!isPointWithinAcceptRadius(opts?.shop ?? null, point, opts?.acceptKm)) return null
+    return point
   } catch {
     return null
   }
@@ -163,6 +225,8 @@ export interface DeliveryCheckDataExtra {
   pointAgeMs?: number | null
   /** R244: พินเก่าในเธรด (ไม่ใช่พิกัดสดของรอบนี้) — true = ห้ามตอบระยะ/ค่าส่งเป็นปัจจุบัน ให้ชวนเช็คระยะใหม่แทน */
   pointIsStaleThreadPin?: boolean | null
+  /** R251 (Owner 2026-12-31): พินในเธรดที่ยังสด (≤ 5 นาที) = ใช้เป็นพิกัดปัจจุบันของรอบนี้ได้ */
+  pointIsFreshThreadPin?: boolean | null
 }
 
 /** pure — บล็อก DATA สำหรับยัดเข้า context AI (Messenger worker) — โทน/กติกาเดียวกับ
@@ -176,12 +240,14 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckData
   const isStaleThreadPin = stalePoint != null
   if (stalePoint) {
     lines.push(`พิกัดเดิมในแชทนี้ (พินที่ลูกค้าส่งไว้ก่อนหน้า — ไม่ใช่พิกัดปัจจุบัน): ${stalePoint.formattedAddress}`)
-    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ เป็นปัจจุบันจากพิกัดเดิมนี้เด็ดขาด (ลูกค้าอาจย้ายที่แล้ว) · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์เช็กระยะท้ายข้อความ หรือพิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
+    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ เป็นปัจจุบันจากพิกัดเดิมนี้เด็ดขาด (ลูกค้าอาจย้ายที่แล้ว) · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์แชทท้ายข้อความ หรือพิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
   } else if (d.point) {
     if (d.placeText) lines.push(`สถานที่ที่ลูกค้าพิมพ์: "${d.placeText}" → พิกัดจากระบบแผนที่: ${d.point.formattedAddress}`)
     else lines.push(`พิกัดลูกค้า: ${d.point.formattedAddress}`)
+    if (d.pointIsFreshThreadPin === true) lines.push('พิกัดนี้คือพินที่ลูกค้าเพิ่งส่งในแชทนี้ (ไม่เกิน 5 นาที) — ใช้เป็นพิกัดปัจจุบันของรอบนี้ได้')
   } else {
-    lines.push('ยังแปลงชื่อสถานที่เป็นพิกัดไม่ได้ (ลูกค้ายังไม่ได้พิมพ์ชื่อสถานที่หรือระบบหาไม่เจอ)')
+    lines.push('ยังไม่มีจุดส่งของรอบนี้ (ลูกค้ายังไม่ได้ส่งพิกัด/พิมพ์ชื่อสถานที่ หรือชื่อที่พิมพ์ค้นหาไม่เจอในเขตพื้นที่ร้าน)')
+    lines.push('กติกาการตอบเมื่อไม่มีจุดส่ง: ห้ามตอบสั้น ๆ ว่า "ระบบยังไม่มีพิกัด" หรือ "ไม่มีข้อมูล" ลอย ๆ (ลูกค้าจะคิดว่าระบบพัง) — ให้บอกว่ายังไม่ได้ระบุจุดส่ง แล้วชวนทำ 1 อย่างที่สะดวก: กดลิงก์แชทท้ายข้อความ (มีปุ่มแชร์ตำแหน่ง) · พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกต · วางลิงก์ Google Maps ในแชทนี้')
   }
   if (!isStaleThreadPin && d.distanceKm !== null) lines.push(`ระยะทางจากร้าน (โดยประมาณ): ${d.distanceKm.toFixed(1)} กม.`)
   if (!isStaleThreadPin && d.deliveryFee !== null) {
@@ -190,7 +256,7 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckData
     lines.push(
       d.feeSource === 'outside'
         ? 'ค่าจัดส่ง: พิกัดนี้อยู่นอกพื้นที่บริการจัดส่งของร้าน (หรือยังไม่มีโซนครอบคลุม) — บอกลูกค้าตามจริง + แนะนำรับที่ร้าน/ติดต่อร้าน ห้ามเดาค่าส่ง'
-        : 'ค่าจัดส่ง: ระบบยังคำนวณไม่ได้ในขณะนี้ (ห้ามเดาค่าส่ง) — ให้ชวนกดลิงก์เช็กระยะท้ายข้อความ หรือติดต่อร้าน',
+        : 'ค่าจัดส่ง: ระบบยังคำนวณไม่ได้ในขณะนี้ (ห้ามเดาค่าส่ง) — ให้ชวนกดลิงก์แชทท้ายข้อความ หรือติดต่อร้าน',
     )
   }
   if (d.freeShipping) {
@@ -203,15 +269,15 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckData
     )
   }
   if (d.zonesUnavailable) {
-    lines.push('ตารางโซนค่าส่ง: ยังดึงไม่ได้ (ห้ามเดาค่าส่ง — ใช้ลิงก์เช็กระยะ/ติดต่อร้าน)')
+    lines.push('ตารางโซนค่าส่ง: ยังดึงไม่ได้ (ห้ามเดาค่าส่ง — ใช้ลิงก์แชท/ติดต่อร้าน)')
   }
   // R228: กัน LLM พูดเลขระยะเก่าซ้ำ/อ้างทีมงานรีเซ็ตที่ไม่มีอยู่จริง (เคส 1.9 กม. ค้าง)
   if (d.pointAgeMs != null && Number.isFinite(d.pointAgeMs) && d.point && d.pointAgeMs >= 60_000) {
     const mins = Math.round(d.pointAgeMs / 60000)
-    lines.push(`หมายเหตุอายุพิกัด: พิกัดนี้มาจากพินที่ลูกค้าส่งไว้เมื่อ ${mins} นาทีที่แล้ว (ไม่ใช่พิกัดปัจจุบัน) — ถ้าลูกค้าย้ายที่แล้ว ให้ใช้ลิงก์เช็กระยะท้ายข้อความส่งพิกัดใหม่ อย่ายืนยันเลขนี้ว่าเป็นปัจจุบัน`)
+    lines.push(`หมายเหตุอายุพิกัด: พิกัดนี้มาจากพินที่ลูกค้าส่งไว้เมื่อ ${mins} นาทีที่แล้ว (ไม่ใช่พิกัดปัจจุบัน) — ถ้าลูกค้าย้ายที่แล้ว ให้ใช้ลิงก์แชทท้ายข้อความส่งพิกัดใหม่ อย่ายืนยันเลขนี้ว่าเป็นปัจจุบัน`)
   }
   if (!d.point) {
-    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้าเด็ดขาด (ไม่มีพิกัดสดในรอบนี้) — ห้ามพูดเลขเก่า 1.9 กม. หรือเลขใด ๆ จากบทสนทนาก่อนหน้า · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนใช้ลิงก์เช็กระยะ/พิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
+    lines.push('ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้าเด็ดขาด (ไม่มีพิกัดสดในรอบนี้) — ห้ามพูดเลขระยะ/ค่าส่งใด ๆ จากบทสนทนาก่อนหน้า (รวมเลขเดิมที่เคยตอบ) · ห้ามอ้างว่า "ทีมงานรีเซ็ตพิกัด/วัดระยะให้" (ไม่มีขั้นตอนนั้น) · ตอบตามบล็อกนี้เท่านั้นแล้วชวนกดลิงก์แชทท้ายข้อความ/พิมพ์ชื่อหมู่บ้าน-ซอย-จุดสังเกต หรือวางลิงก์ Google Maps ส่งมาในแชทนี้')
   }
   lines.push(
     'กติกาการตอบ: ยืนยันสิทธิ์/ค่าส่งให้ลูกค้าได้ทันทีจากบล็อกนี้ (ไม่ต้องรอทีมงาน) · ชวนสั่งต่อผ่านลิงก์ท้ายข้อความที่ระบบแนบให้เสมอ · ห้ามเขียนลิงก์เอง',
@@ -221,10 +287,10 @@ export function buildDeliveryCheckLines(d: DeliveryCheckData & DeliveryCheckData
 
 /** pure — footer ลิงก์ท้ายข้อความ (ระบบเขียน — AI ห้ามเขียนลิงก์เอง ตามกติกา R57/พรอมป์เดิม)
  *  token = opaque handoff token ของ migration 245 (ห้ามใส่ PSID ดิบใน URL — F-B3)
- *  R216fix (e2e live 2026-12-20): เว็บถอด ?s= ด้วย decodeSocialContextParam
- *  (b64url JSON {v:1,src,t,h} — fail-closed) → เข้ารหัส token ในรูปแบบเดียวกัน
- *  (h=token) เพื่อให้ Layout จับลง handoff แล้วหน้า /check-delivery อ่าน
- *  readSocialHandoff()?.h ยิง social-location-confirm ได้จริง (ปิดลูปส่งสรุปเข้าแชท)
+ *  R251 (Owner 2026-12-31 "มันควรส่งไปหน้าแชท Talk to Bite เลย"): ลิงก์ชี้หน้าแชท /talk-to-bite
+ *  (ปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" อยู่ในแชทนั้นอยู่แล้ว + พิมพ์ชื่อสถานที่/วางลิงก์ Maps ได้)
+ *  — เดิมชี้ /check-delivery ที่มีป๊อบอัพเด้งบังกลางจอและต้องปักหมุดเองในหน้าแยก
+ *  token ยังเป็น ?s=<token ตรง ๆ> (R222) — Layout จับลง handoff ให้แชทใช้ต่อ (ไม่ต้องเปลี่ยนฝั่งเว็บ)
  *  summary = บริบทที่ระบบเขียน (ไม่มี URL · ≤ 200 ตัวอักษร — เว้นว่าง = ใช้บรรทัดมาตรฐาน) */
 export function buildDeliveryFooterLink(site: string, token: string | null, summary?: string): string {
   const base = String(site || 'https://biteme-baby.com').replace(/\/$/, '')
@@ -237,9 +303,9 @@ export function buildDeliveryFooterLink(site: string, token: string | null, summ
     const tok = String(token).trim()
     sParam = /^[A-Za-z0-9_-]{8,128}$/.test(tok) ? tok : ''
   }
-  const checkUrl = sParam ? `${base}/check-delivery?s=${sParam}` : `${base}/check-delivery`
+  const chatUrl = sParam ? `${base}/talk-to-bite?s=${sParam}` : `${base}/talk-to-bite`
   // R222 ข้อ 4: footer 2 บรรทัดสั้นที่สุด (บรรทัดแรกคือลิงก์อย่างเดียว ~100 ตัว — Messenger ห่อ 2 บรรทัด)
-  return `📍 เช็กระยะ: ${checkUrl}\n🍽️ สั่งอาหาร: ${base}/shop`
+  return `📍 เช็คระยะในแชท: ${chatUrl}\n🍽️ สั่งอาหาร: ${base}/shop`
 }
 
 /** pure — ข้อความสรุปผล "สำหรับลูกค้า" (หน้าเช็กระยะ + ข้อความกลับเข้าแชท Messenger) —

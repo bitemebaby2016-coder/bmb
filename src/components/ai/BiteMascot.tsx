@@ -31,7 +31,6 @@ import { enforceClosedFloatingPose, floatingPosePool } from '@/lib/mascotClosed'
 // R222: ระยะลูกค้าจริงจาก locationStore → bubble เชียร์เฉพาะชั้นส่งฟรีที่แตะต้องได้
 import { useLocationStore, isTrustedSource } from '@/store/locationStore'
 import { haversineDistanceKm } from '@/lib/deliveryRouter'
-import { KITCHEN_POINT } from '@/config/kitchenLocation'
 import { freeShippingTiersFromConfig, nextFreeShippingTier } from '@/lib/freeShippingTiers'
 
 // ⚡ PERF: the unified Talk to Bite UI + aiService/OpenRouter chain is only needed
@@ -118,14 +117,15 @@ export function BiteMascot({ userName, activeSection = 'home' }: BiteMascotProps
   const cartCount = useCartStore((s) => s.items.length)
   const cartTotal = useCartStore((s) => s.cartTotal)
   const cartItems = useCartStore((s) => s.items)
-  const { delivery } = usePlatformConfig()
+  const { delivery, kitchen } = usePlatformConfig()
   // R222: ระยะลูกค้าจากพิกัด trusted เท่านั้น (ไม่มี = null → bubble ใช้เกณฑ์กว้างแบบเดิม)
   const trustedLoc = useLocationStore((s) => s.location)
   const customerKm = useMemo(() => {
     if (!trustedLoc || !isTrustedSource(trustedLoc.provenance ?? trustedLoc.source)) return null
     if (trustedLoc.latitude === 0 && trustedLoc.longitude === 0) return null
-    return haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, trustedLoc.latitude, trustedLoc.longitude)
-  }, [trustedLoc])
+    // R251: พิกัดร้านจาก platformConfig.kitchen (hydrate business_settings.kitchen_location)
+    return haversineDistanceKm(kitchen.latitude, kitchen.longitude, trustedLoc.latitude, trustedLoc.longitude)
+  }, [trustedLoc, kitchen])
   const freeTiers = useMemo(() => freeShippingTiersFromConfig(delivery), [delivery])
   // R199: แคตตาล็อกสำหรับ Stage 2 (โหลดครั้งเดียวผ่าน cache เดียวกับ AI — ไม่ยิงซ้ำทุก render)
   const [catalog, setCatalog] = useState<Product[]>([])

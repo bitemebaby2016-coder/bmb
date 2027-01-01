@@ -7,7 +7,7 @@
 // ============================================
 
 import { haversineDistanceKm } from './deliveryRouter'
-import { KITCHEN_POINT } from '@/config/kitchenLocation'
+import { getKitchenPoint } from '@/config/kitchenPoint'
 import { fetchServerDeliveryFee } from './deliveryFeeApi'
 import { usePlatformConfigStore } from '@/config/platformConfig'
 import { describeFreeShippingFromConfig } from './freeShippingTiers'
@@ -23,7 +23,9 @@ export function buildDeliveryAnswerText(args: {
   feeSource: string
 }): string {
   const { point, fee } = args
-  const km = haversineDistanceKm(KITCHEN_POINT.latitude, KITCHEN_POINT.longitude, point.latitude, point.longitude)
+  // R251: พิกัดร้าน = platformConfig.kitchen (hydrate business_settings.kitchen_location)
+  const kitchen = getKitchenPoint()
+  const km = haversineDistanceKm(kitchen.latitude, kitchen.longitude, point.latitude, point.longitude)
   const now = args.now ?? Date.now()
   const ageMin = args.capturedAt ? Math.max(0, Math.round((now - args.capturedAt) / 60000)) : null
   const fresh = ageMin != null && ageMin < 2 ? ' (พิกัดสดจากเครื่องคุณเมื่อครู่ครับ)' : ageMin != null && ageMin >= 2 ? ` (พิกัดที่บันทึกไว้เมื่อ ${ageMin} นาทีที่แล้วครับ)` : ''

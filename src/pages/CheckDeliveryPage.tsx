@@ -13,7 +13,7 @@
 // ค่าส่ง/เกณฑ์ส่งฟรีทั้งหมดจาก DB/config ของร้าน ณ เวลานั้น — ห้าม hardcode ตัวเลข
 // ============================================
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DeliveryMapPicker } from '@/components/delivery/DeliveryMapPicker'
 import { DistanceChecker } from '@/components/delivery/DistanceChecker'
@@ -27,9 +27,9 @@ import { describeFreeShippingFromConfig } from '@/lib/freeShippingTiers'
 import { supabase } from '@/lib/supabase'
 import { showToast } from '@/components/ui/ToastContainer'
 import { GlassCard } from '@/components/ui/GlassCard'
-// R244: ป๊อบอัพเตือนส่งออกแอพภายนอกเฉพาะลิงก์เช็กระยะ (แยกจากป๊อบอัพตะกร้า) — โชว์ทุกครั้งในแอพแชท (3A)
-import { CheckDeliveryExternalPopup } from '@/components/delivery/CheckDeliveryExternalPopup'
-import { useInAppBrowser } from '@/hooks/useInAppBrowser'
+// R251 (Owner 2026-12-31 "มันควรส่งไปหน้าแชท Talk to Bite เลย โดยขึ้นเตือนแค่ออกไปบราวเซอร์ภายนอก"):
+// ถอดป๊อบอัพเต็มจอ R244 ออกจากหน้านี้ — คำเตือนออกแอพภายนอกใช้แบนเนอร์กลางของเว็บ (InAppBrowserBanner)
+// ตัวเดียวกันทุกหน้า และลิงก์จาก Messenger ชี้หน้าแชท /talk-to-bite แล้ว
 
 /** ผลยืนยันจาก social-location-confirm (ข้อความสรุปสำหรับลูกค้า — ระบบเขียนจากข้อมูลจริง) */
 interface ConfirmResult {
@@ -53,10 +53,6 @@ export function CheckDeliveryPage() {
   const [confirming, setConfirming] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
   const [result, setResult] = useState<ConfirmResult | null>(null)
-  // R244 (3A): ป๊อบอัพปุ่มเดียวทุกครั้งที่เปิดลิงก์เช็กระยะในแอพแชท — ปิดเฉพาะรอบเปิดหน้านี้ (ไม่จำถาวร)
-  const { isFB } = useInAppBrowser()
-  const [externalPopupOpen, setExternalPopupOpen] = useState(false)
-  useEffect(() => { if (isFB) setExternalPopupOpen(true) }, [isFB])
 
   const onPick = useCallback((lat: number, lng: number) => {
     setLatitude(lat)
@@ -129,7 +125,6 @@ export function CheckDeliveryPage() {
 
   return (
     <div className="max-w-2xl mx-auto w-full px-4 py-5 space-y-4" data-testid="check-delivery-page">
-      <CheckDeliveryExternalPopup open={externalPopupOpen} onClose={() => setExternalPopupOpen(false)} />
       <header className="space-y-1">
         <h1 className="text-2xl font-bold text-brand-accent">📍 เช็คระยะจัดส่งและค่าส่ง</h1>
         <p className="text-sm text-brand-muted">เช็คได้ทันที ไม่ต้องล็อกอิน ไม่ต้องมีตะกร้า — ปักหมุดแล้วระบบคำนวณตามโซนที่ร้านตั้งให้ทันที</p>

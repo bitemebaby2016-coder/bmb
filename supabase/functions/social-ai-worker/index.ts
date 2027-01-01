@@ -79,6 +79,7 @@ import {
   geocodePlaceTh,
   haversineKmPure,
   resolveMapPointFromText,
+  GEOCODE_ACCEPT_KM_DEFAULT,
   type GeocodePoint,
 } from '../_shared/geocodePlace.ts'
 // R82 (Owner 2026-11-08): ประเมิน "เลยรอบ/ยังสั่งได้" แบบเดียวกับเว็บ (mirror R77) +
@@ -202,8 +203,8 @@ const DRAFT_SYSTEM =
   'ห้ามเขียน URL/ลิงก์ใด ๆ ด้วยตัวเองทุกกรณี (รวม biteme-baby.com) ห้ามเขียนลิงก์แบบ markdown ([ข้อความ](ลิงก์)) — ' +
   'ระบบจะแนบลิงก์จริงที่แตะได้ท้ายข้อความให้เสมอ ให้อ้างถึงลิงก์นั้นว่า "ลิงก์ท้ายข้อความ" ' +
   '8. **ระยะทาง/ค่าส่ง/โปรส่งฟรี (R216 สำคัญ):** ตอบจากบล็อก "DELIVERY SERVICE" และ "DELIVERY CHECK" (DATA) เท่านั้น — ยืนยันสิทธิ์/ค่าส่งให้ลูกค้าได้ทันที ห้ามตอบว่า "ต้องถามทีมงานก่อน" หรือ "ขอเวลาตรวจสอบ" เมื่อมีข้อมูลใน DATA แล้ว ' +
-  '· ลูกค้าส่งพิกัดผ่านแชทไม่ได้ → เสนอ 2 ทางเลือกที่สะดวกที่สุด: (1) กดลิงก์ "เช็กระยะ" ที่ระบบแนบท้ายข้อความ (เปิดหน้าปักหมุด GPS/แผนที่ แล้วระบบส่งสรุปผลเข้าแชทนี้ให้เอง) (2) พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตส่งมาในแชทนี้ — ระบบจะคำนวณระยะจริงให้ ' +
-  '· ถ้า DELIVERY CHECK บอกว่ายังไม่มีพิกัด/คำนวณไม่ได้ = ตอบตามบล็อกนั้นเท่านั้น — ห้ามแต่งเรื่องโปร/เวลาเปิด/รอบส่งเอง และห้ามบอกว่า "รอทีมงานวัดระยะ" (ระบบคำนวณให้เองผ่านลิงก์ท้ายข้อความ หรือลูกค้าพิมพ์ชื่อสถานที่/ส่งลิงก์ Google Maps) · ห้ามเดาค่าส่ง/ระยะ · ห้ามเขียนลิงก์เอง (ให้อ้าง "ลิงก์ท้ายข้อความ" ที่ระบบแนบ) · โทนสุภาพ กระชับ ลงท้าย "ครับ" ' +
+  '· ลูกค้าส่งพิกัดผ่านแชทไม่ได้ → เสนอ 2 ทางเลือกที่สะดวกที่สุด: (1) กดลิงก์แชทท้ายข้อความ (เปิดหน้าแชท Talk to Bite มีปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" แล้วระบบคำนวณระยะ/ค่าส่งให้ทันที) (2) พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกตส่งมาในแชทนี้ — ระบบจะคำนวณระยะจริงให้ (ค้นหาเฉพาะในเขตพื้นที่ร้าน) ' +
+  '· ถ้า DELIVERY CHECK บอกว่ายังไม่มีจุดส่ง/คำนวณไม่ได้ = ตอบตามบล็อกนั้นเท่านั้น — ห้ามตอบสั้น ๆ ว่า "ระบบยังไม่มีพิกัด" ให้บอกว่ายังไม่ได้ระบุจุดส่งแล้วชวนทำตามลิงก์แชท/พิมพ์ชื่อสถานที่/ส่งลิงก์ Google Maps · ห้ามแต่งเรื่องโปร/เวลาเปิด/รอบส่งเอง และห้ามบอกว่า "รอทีมงานวัดระยะ" · ห้ามเดาค่าส่ง/ระยะ · ห้ามเขียนลิงก์เอง (ให้อ้าง "ลิงก์ท้ายข้อความ" ที่ระบบแนบ) · โทนสุภาพ กระชับ ลงท้าย "ครับ" ' +
   'ห้ามใส่ token/คำสั่ง publish ' +
   'ตอบเป็น JSON เท่านั้น (ไม่มีข้อความอื่น) ตาม schema: ' + REPLY_SCHEMA_TEXT
 
@@ -620,6 +621,9 @@ async function runModifyIntake(
  *  หาพิกัดจากลิงก์/พิกัดล้วน · เจอพิกัดล่าสุด = ใช้ · ZERO-FAKE: ไม่เจอ = null (ห้ามเดา) */
 /** R228: อายุสูงสุดของพินในเธรดที่ยังใช้ได้ (ms) — เกินนี้ห้ามอ้างว่าเป็นปัจจุบัน */
 const THREAD_PIN_MAX_AGE_MS = 24 * 60 * 60_000
+/** R251 (Owner 2026-12-31): พินในเธรดที่ยัง "สด" ใช้เป็นพิกัดปัจจุบันของรอบนี้ได้ (ไม่เกิน 5 นาที)
+ *  — เกิน 5 นาที = ตีเป็นพินเก่า (ไม่พูดเลขระยะ/ค่าส่งจากพินนั้น) */
+const THREAD_PIN_FRESH_MS = 5 * 60_000
 
 async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<{ point: GeocodePoint; ageMs: number } | null> {
   if (!ev.sender_id) return null
@@ -652,58 +656,19 @@ async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<{ point: Ge
  *   (1) พิมพ์ชื่อหมู่บ้าน/ซอย/จุดสังเกต → geocode (Nominatim OSM) → พิกัด →
  *       compute_delivery_fee_rpc (server authority — ตารางโซนค่าส่ง + waiver ส่งฟรี
  *       จาก delivery_policy ที่แอดมินตั้ง · ค่าเดียวกับตอนสั่งจริง)
- *  (2) ลิงก์หน้าเช็กระยะ /check-delivery?s=<opaque token> — ปักหมุด GPS/แผนที่เองได้
+ *  (2) ลิงก์หน้าแชท /talk-to-bite?s=<opaque token> (R251 — เดิม /check-delivery) — มีปุ่มแชร์ตำแหน่ง/พิมพ์ชื่อสถานที่
  *  ZERO-FAKE: geocode ล้ม = ไม่มีพิกัด (ห้ามเดา) · RPC ล้ม = บอกตามจริง (ห้ามเดาค่าส่ง)
  *  ทุกตัวเลขระยะ/ค่าส่ง/เกณฑ์ส่งฟรีมาจาก DB/config ณ เวลานั้น — ห้าม hardcode
  *  (ตารางโซน/เกณฑ์ = อ่านผ่าน RPC READ-only เท่านั้น ห้ามเขียนทุกรูปแบบ)
  */
 async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ dataBlock: string; footer: string } | null> {
   try {
-    // R219 (Owner 2026-12-21 "ส่งพิน Google Maps แล้วบอตยังตอบว่ารอทีมงานวัดระยะ"):
-    // ลูกค้าแชร์จุดมาเป็น "ลิงก์ Google Maps / พิกัดล้วน" = พิกัดจริงอยู่ในข้อความแล้ว —
-    // ใช้ก่อน geocode ชื่อสถานที่เสมอ (เดิม extractPlaceQuery พาลิงก์ไป geocode → หาไม่เจอ
-    // → point=null → AI ตอบเลี่ยม "รอทีมงานวัดระยะ" ทั้งที่ระบบคำนวณให้ได้ทันที)
-    const mapPoint = await resolveMapPointFromText(userMsg)
-    let point: GeocodePoint | null = mapPoint
-      ? { latitude: mapPoint.latitude, longitude: mapPoint.longitude, formattedAddress: mapPoint.label }
-      : null
-    let placeQuery: string | null = mapPoint ? null : (extractPlaceQuery(userMsg) || null)
-    if (!point && placeQuery) point = await geocodePlaceTh(placeQuery)
-    // ต่อเนื่องข้ามข้อความ: พินมักถูกส่ง "แยกข้อความ" ก่อนหน้าคำถาม — ยังไม่มีพิกัด = ย้อนดูแชทล่าสุด
-    // R244 (Owner 2026-12-28): พินเก่าในเธรดเป็นเพียง "พิกัดเดิม" ห้ามใช้เป็นพิกัดปัจจุบันสำหรับตอบระยะ/ค่าส่ง
-    // (เคสสด: ลูกค้าย้ายที่แล้วแต่บอทพูดเลขเก่า 1.9 กม.) — เก็บไว้เฉพาะป้ายกำกับเก่า + บอกอายุใน DATA
-    let threadPinAgeMs: number | null = null
-    let staleThreadPin: GeocodePoint | null = null
-    if (!point) {
-      const found = await findRecentThreadMapPoint(ev)
-      if (found) {
-        staleThreadPin = found.point
-        threadPinAgeMs = found.ageMs
-        placeQuery = null // พิกัดมาจากพินเก่า — ห้ามผูกกับชื่อสถานที่ในข้อความปัจจุบัน
-      }
-    }
-
-    // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา) — R244: เฉพาะพิกัดสดเท่านั้น
-    let fee: number | null = null
-    let feeMsg: string | null = null
-    if (point) { // R244: point ที่นี่มีเฉพาะพิกัดสด (ข้อความปัจจุบัน/geocode) — พินเก่าอยู่ใน staleThreadPin ไม่เข้าเงื่อนไขนี้
-      const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee', {
-        p_dropoff_latitude: point.latitude,
-        p_dropoff_longitude: point.longitude,
-        p_delivery_method: 'self_delivery',
-        p_items_count: 1,
-        p_distance_km: null,
-        p_subtotal: null,
-      })
-      // scalar returns the fee as a bare JSON number (service_role grant — migration 114/255)
-      if (rpc.status === 200 && typeof rpc.j === 'number') fee = rpc.j
-      else feeMsg = String((rpc.j as { message?: unknown } | null)?.message ?? null)
-    }
-
-    // เกณฑ์ส่งฟรี + พิกัดครัว (business_settings — single source เดียวกับ server RPC)
-    // R222: อ่านชั้นแคบ/ระยะจาก delivery_policy จริง (ไม่ตั้ง = เกณฑ์เดียวแบบเดิม)
+    // R251 (Owner 2026-12-31): อ่าน config ร้านก่อน (delivery_policy + kitchen_location) —
+    // พิกัดร้าน = business_settings.kitchen_location (แหล่งเดียว · ฝั่งเว็บ hydrate จากคีย์เดียวกัน)
+    // ใช้ทั้งกรอบค้นหาชื่อสถานที่ + ตรวจขอบเขต + คิดระยะ/ส่งฟรี
     let freeShipping: { enforced: boolean; threshold: number | null; thresholdNarrow: number | null; radiusKmNarrow: number | null; radiusKmWide: number | null; shopRadiusKm: number | null } | null = null
-    let distanceKm: number | null = null
+    let shop: { latitude: number; longitude: number } | null = null
+    let geocodeAcceptKm: number | null = null
     const settings = await rest(
       'GET',
       `/rest/v1/business_settings?select=key,value&key=in.("delivery_policy","kitchen_location")`,
@@ -721,16 +686,76 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
             radiusKmWide: row.value.free_shipping_radius_km_wide == null || !Number.isFinite(Number(row.value.free_shipping_radius_km_wide)) ? null : Number(row.value.free_shipping_radius_km_wide),
             shopRadiusKm: row.value.bite_drive_radius_km == null || !Number.isFinite(Number(row.value.bite_drive_radius_km)) ? null : Number(row.value.bite_drive_radius_km),
           }
+          const accept = Number(row.value.geocode_accept_km)
+          if (Number.isFinite(accept) && accept > 0) geocodeAcceptKm = accept
         }
         if (row?.key === 'kitchen_location' && row.value && typeof row.value === 'object') {
           const kLat = Number(row.value.latitude)
           const kLng = Number(row.value.longitude)
-          if (point && Number.isFinite(kLat) && Number.isFinite(kLng)) {
-            distanceKm = haversineKmPure(kLat, kLng, point.latitude, point.longitude)
+          if (Number.isFinite(kLat) && Number.isFinite(kLng) && !(kLat === 0 && kLng === 0)) {
+            shop = { latitude: kLat, longitude: kLng }
           }
         }
       }
     }
+
+    // R219 (Owner 2026-12-21 "ส่งพิน Google Maps แล้วบอตยังตอบว่ารอทีมงานวัดระยะ"):
+    // ลูกค้าแชร์จุดมาเป็น "ลิงก์ Google Maps / พิกัดล้วน" = พิกัดจริงอยู่ในข้อความแล้ว —
+    // ใช้ก่อน geocode ชื่อสถานที่เสมอ (พิกัดที่ลูกค้าส่งมาตรง ๆ = เชื่อถือได้ แม้อยู่นอกพื้นที่ ก็ต้องตอบตามจริง)
+    const mapPoint = await resolveMapPointFromText(userMsg)
+    let point: GeocodePoint | null = mapPoint
+      ? { latitude: mapPoint.latitude, longitude: mapPoint.longitude, formattedAddress: mapPoint.label }
+      : null
+    let placeQuery: string | null = mapPoint ? null : (extractPlaceQuery(userMsg) || null)
+    // R251: ค้นหาชื่อสถานที่ = ต้องอยู่ในเขตร้านเท่านั้น (ส่งพิกัดร้าน + รัศมียอมรับจาก config)
+    if (!point && placeQuery) {
+      point = await geocodePlaceTh(placeQuery, fetch, {
+        shop,
+        acceptKm: geocodeAcceptKm ?? GEOCODE_ACCEPT_KM_DEFAULT,
+      })
+    }
+    // ต่อเนื่องข้ามข้อความ: พินมักถูกส่ง "แยกข้อความ" ก่อนหน้าคำถาม — ยังไม่มีพิกัด = ย้อนดูแชทล่าสุด
+    // R244: พินเก่าในเธรดเป็นเพียง "พิกัดเดิม" ห้ามใช้เป็นพิกัดปัจจุบันสำหรับตอบระยะ/ค่าส่ง
+    // R251 (Owner 2026-12-31): พินไม่เกิน 5 นาที = ยังสด ใช้เป็นพิกัดปัจจุบันของรอบนี้ได้
+    // (เกิน 5 นาที = พินเก่า → ไม่พูดเลขระยะ/ค่าส่งจากพินนั้น)
+    let threadPinAgeMs: number | null = null
+    let staleThreadPin: GeocodePoint | null = null
+    let freshThreadPin = false
+    if (!point) {
+      const found = await findRecentThreadMapPoint(ev)
+      if (found) {
+        if (found.ageMs <= THREAD_PIN_FRESH_MS) {
+          point = found.point
+          freshThreadPin = true
+        } else {
+          staleThreadPin = found.point
+          threadPinAgeMs = found.ageMs
+        }
+        placeQuery = null // พิกัดมาจากพินในเธรด — ห้ามผูกกับชื่อสถานที่ในข้อความปัจจุบัน
+      }
+    }
+
+    // ค่าส่งจาก server authority (ค่าเดียวกับ checkout — ไม่มี cache/ไม่เดา)
+    // R244: เฉพาะพิกัดสด (ข้อความปัจจุบัน/ชื่อสถานที่ในเขตร้าน/พินที่ยังสด ≤5 นาที)
+    let fee: number | null = null
+    let feeMsg: string | null = null
+    if (point) {
+      const rpc = await rest('POST', '/rest/v1/rpc/compute_delivery_fee', {
+        p_dropoff_latitude: point.latitude,
+        p_dropoff_longitude: point.longitude,
+        p_delivery_method: 'self_delivery',
+        p_items_count: 1,
+        p_distance_km: null,
+        p_subtotal: null,
+      })
+      // scalar returns the fee as a bare JSON number (service_role grant — migration 114/255)
+      if (rpc.status === 200 && typeof rpc.j === 'number') fee = rpc.j
+      else feeMsg = String((rpc.j as { message?: unknown } | null)?.message ?? null)
+    }
+
+    const distanceKm: number | null = point && shop
+      ? haversineKmPure(shop.latitude, shop.longitude, point.latitude, point.longitude)
+      : null
 
     const lines = buildDeliveryCheckLines({
       placeText: placeQuery || null,
@@ -742,9 +767,10 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
       freeShipping,
       pointAgeMs: threadPinAgeMs,
       pointIsStaleThreadPin: !point && staleThreadPin != null,
+      pointIsFreshThreadPin: freshThreadPin,
     })
 
-    // ลิงก์เช็กระยะ — แนบเฉพาะแชทส่วนตัว (message) · token = migration 245 opaque (F-B3)
+    // ลิงก์แชท (R251) — แนบเฉพาะแชทส่วนตัว (message) · token = migration 245 opaque (F-B3)
     let token: string | null = null
     if (ev.event_type === 'message' && ev.sender_id) {
       const socialSrc: 'facebook' | 'messenger' = ev.platform.toLowerCase() === 'messenger' ? 'messenger' : 'facebook'
