@@ -37,7 +37,7 @@ export function isInstallDismissed(raw: string | null, now: number): boolean {
   return Number.isFinite(at) && at > 0 && now - at < PWA_INSTALL_DISMISS_TTL_MS
 }
 
-/** Routes where the install banner must never interrupt (auth/admin/rider/payment). Pure. */
+/** Routes where the install banner must never interrupt (auth/admin/rider/payment/chat). Pure. */
 export function isHiddenInstallRoute(pathname: string): boolean {
   const p = pathname || '/'
   return (
@@ -50,7 +50,10 @@ export function isHiddenInstallRoute(pathname: string): boolean {
     p === '/reset-password' ||
     p === '/checkout' ||
     p.startsWith('/checkout/') ||
-    p.startsWith('/payment/')
+    p.startsWith('/payment/') ||
+    // R252 (Owner 2027-01-01): หน้าแชท Talk to Bite (ลิงก์/ปุ่ม "เช็คระยะทาง" จาก Messenger)
+    // ต้องมีแค่แบนเนอร์เตือนออกแอพภายนอก — ห้ามมีป๊อปอัป/แบนเนอร์ติดตั้งทับ
+    p === '/talk-to-bite'
   )
 }
 

@@ -84,6 +84,10 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
   // R214 (Owner): บัญชีไรเดอร์ (role='rider') ไม่มีโฟลตติ้ง Talk to Bite ทุกหน้า —
   // ไรเดอร์ใช้แชตต่อออเดอร์ใน /rider เท่านั้น ไม่ใช่ลูกค้าที่ต้องการ AI เสิร์ฟ
   const isRiderRole = useAuthStore((s) => s.role) === 'rider'
+  // R252 (Owner 2027-01-01 "ส่งไปหน้าที่มีป๊อบอัพอะไรไม่รู้เต็มไปหมด ให้มีแต่เฉพาะป๊อบอัพเตือนส่งออกอย่างเดียวพอ"):
+  // หน้าแชท Talk to Bite = เหลือแค่แบนเนอร์เตือนออกแอพภายนอก (InAppBrowserBanner) ตัวเดียว
+  // → ซ่อนมาสคอตลอย (แชตซ้อนแชต) + ป๊อปอัปขอเปิดแจ้งเตือน บนหน้านี้
+  const isChatPage = location.pathname === '/talk-to-bite'
 
   // [G&R 154] Deep-link แชร์: `/?ref=CODE` → เก็บโค้ดแนะนำเพื่อนเข้าตะกร้า (ครั้งเดียว
   // ตอนเข้าหน้า) แล้ว strip พารามิเตอร์ออกจาก address bar — ใช้ได้ทุก path
@@ -528,7 +532,7 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
 
         {showBottomNav && <BottomNav />}
         <ToastContainer />
-        <PushPermissionPrompt />
+        {!isChatPage && <PushPermissionPrompt />}
         <OrderBuilderModal />
         {qrDup && (
           <QrDuplicateConfirm
@@ -541,7 +545,7 @@ export function Layout({ children, hideBottomNav = false, activeSection = 'home'
         )}
         <OrderModeNoticeModal />
         {/* Decorative + floating AI mascot (pointer-events guarded) — ไม่โชว์บนหน้า login/register/พื้นที่ปฏิบัติการ (admin/rider)/บัญชีไรเดอร์ (R214) */}
-        {!isLoginArea && !isOpsArea && !isRiderRole && <BiteMascot activeSection={activeSection} />}
+        {!isLoginArea && !isOpsArea && !isRiderRole && !isChatPage && <BiteMascot activeSection={activeSection} />}
       </div>
     </div>
   )

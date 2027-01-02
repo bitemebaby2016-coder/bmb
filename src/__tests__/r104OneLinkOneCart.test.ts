@@ -96,7 +96,10 @@ describe('R104-B — worker: prompt + assembly (1 reply = 1 ลิงก์ข�
     // intakeFooter) — กฎ "1 reply = 1 ลิงก์ของระบบ" คงเดิม (AI ยังห้ามเขียนลิงก์เอง)
     expect(workerSrc).toContain('const hasSystemShopLink = [intakeFooter, orderActionFooter, deliveryFooter].some((f) => f && f.includes(\'biteme-baby.com\'))')
     expect(workerSrc).toMatch(/const defaultShopFooter = hasSystemShopLink \? '' : '🛍️ เมนูทั้งหมดและสั่งซื้อ: https:\/\/biteme-baby\.com\/shop'/)
-    expect(workerSrc).toContain('[draftTextClean, intakeFooter, orderActionFooter, deliveryFooter, defaultShopFooter].filter(Boolean).join(\'\\n\\n\')')
+    // R252 (Owner 2027-01-01): แชทส่วนตัว Messenger ส่งลิงก์เช็คระยะเป็น "ปุ่ม" แยกข้อความ
+    // → ตัวที่ต่อท้ายข้อความเปลี่ยนชื่อเป็น deliveryFooterText (ว่างเมื่อส่งเป็นปุ่มแล้ว)
+    // กฎ "1 reply = 1 ลิงก์ของระบบ" คงเดิม (hasSystemShopLink ยังคิดจาก deliveryFooter)
+    expect(workerSrc).toContain('[draftTextClean, intakeFooter, orderActionFooter, deliveryFooterText, defaultShopFooter].filter(Boolean).join(\'\\n\\n\')')
   })
 })
 

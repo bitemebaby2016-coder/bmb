@@ -122,7 +122,8 @@ describe('R214 aiService — inject คู่มือเฉพาะแอด�
 describe('R214 Layout — บัญชีไรเดอร์ไม่เห็นโฟลตติ้ง Talk to Bite', () => {
   it('มาสคอตลอยถูกซ่อนด้วย isRiderRole (role === rider) นอกเหนือจาก /admin* + /rider*', () => {
     expect(layoutSrc).toContain("const isRiderRole = useAuthStore((s) => s.role) === 'rider'")
-    expect(layoutSrc).toContain('{!isLoginArea && !isOpsArea && !isRiderRole && <BiteMascot activeSection={activeSection} />}')
+    // R252: เพิ่มเงา !isChatPage (หน้าแชท Talk to Bite ไม่มีมาสคอตลอยซ้อน) — เงื่อนไข role เดิมยังอยู่
+    expect(layoutSrc).toContain('{!isLoginArea && !isOpsArea && !isRiderRole && !isChatPage && <BiteMascot activeSection={activeSection} />}')
     expect(layoutSrc).toContain("from '@/store/authStore'")
   })
 })

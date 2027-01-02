@@ -116,7 +116,7 @@ describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล�
     expect(t).not.toContain('DELIVERY CHECK')
   })
 
-  it('buildDeliveryFooterLink: ?s=<token ตรง ๆ> ตาม decodeSocialContextParam (F-B3 — ห้าม PSID ดิบ) + ลิงก์ /shop', () => {
+  it('buildDeliveryFooterLink: ?s=<token ตรง ๆ> ตาม decodeSocialContextParam (F-B3 — ห้าม PSID ดิบ)', () => {
     const withToken = buildDeliveryFooterLink('https://biteme-baby.com', 'tok-e2e-12345678')
     // R251 (Owner 2026-12-31): ลิงก์ชี้หน้าแชท /talk-to-bite (เดิม /check-delivery ที่มีป๊อบอัพเด้งบัง)
     const m = /talk-to-bite\?s=([A-Za-z0-9_-]+)/.exec(withToken)
@@ -124,7 +124,9 @@ describe('R216 · pure helpers (geocodePlace.ts) — ZERO-FAKE geocode + บล�
     // R222 ข้อ 4: token ตรง ๆ ไม่ห่อ JSON (ลิงก์สั้น ~2 บรรทัด) — เว็บถอดด้วย decodeSocialContextParam
     expect(m![1]).toBe('tok-e2e-12345678')
     expect(decodeSocialContextParam(m![1])?.h).toBe('tok-e2e-12345678')
-    expect(withToken).toContain('https://biteme-baby.com/shop')
+    // R252 (Owner 2027-01-01 "อย่ายัดทุกอย่างทุกลิงก์ลงไปในการตอบ ถ้าลูกค้าไม่ได้ถามเรื่องนั้น ๆ"):
+    // footer ของ "เช็คระยะ" = มีแต่ลิงก์แชท ไม่มีบรรทัดสั่งอาหาร /shop อีก
+    expect(withToken).not.toContain('/shop')
     expect(withToken).not.toMatch(/psid/i)
     // ไม่มี token = ลิงก์แชทเปล่า (ยังใช้หน้าเว็บได้)
     expect(buildDeliveryFooterLink('https://biteme-baby.com/', null)).toContain('https://biteme-baby.com/talk-to-bite')
@@ -153,7 +155,9 @@ describe('R216 · Messenger Bot (social-ai-worker) — ตอบสิทธิ�
     expect(workerSrc).toContain('deliveryCheckBlock')
     expect(workerSrc).toMatch(/shopCtx \|\| 'ยังดึงข้อมูลร้านไม่ได้[\s\S]*\+\s*deliveryCheckBlock/)
     expect(workerSrc).toContain('buildDeliveryFooterLink')
-    expect(workerSrc).toMatch(/\[draftTextClean, intakeFooter, orderActionFooter, deliveryFooter, defaultShopFooter\]/)
+    // R252: ตัวแปร footer ที่ต่อท้ายข้อความเปลี่ยนเป็น deliveryFooterText
+    // (แชทส่วนตัว Messenger ส่งลิงก์เช็คระยะเป็น "ปุ่ม" แยกข้อความ ไม่ยัดในข้อความตอบ)
+    expect(workerSrc).toMatch(/\[draftTextClean, intakeFooter, orderActionFooter, deliveryFooterText, defaultShopFooter\]/)
     // token = social_handoff_tokens (opaque — ห้าม PSID ดิบใน URL)
     expect(workerSrc).toContain('social_handoff_tokens')
     expect(workerSrc).not.toMatch(/check-delivery\?psid=/)

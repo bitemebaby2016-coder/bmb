@@ -160,7 +160,9 @@ describe('R251 · Messenger: พินสด ≤5 นาทีใช้ได้
     const footer = buildDeliveryFooterLink('https://biteme-baby.com', 'tok-r251-12345678')
     expect(footer).toContain('https://biteme-baby.com/talk-to-bite?s=tok-r251-12345678')
     expect(footer).not.toContain('/check-delivery')
-    expect(footer.split('\n')).toHaveLength(2)
+    // R252 (Owner 2027-01-01): เหลือบรรทัดเดียว (ตัดบรรทัดสั่งอาหารออก) + มี chat=check ให้เปิดเข้าแชททันที
+    expect(footer.split('\n')).toHaveLength(1)
+    expect(footer).toContain('&chat=check')
     expect(footer.length).toBeLessThan(160)
     const page = read('src/pages/CheckDeliveryPage.tsx')
     expect(page).not.toContain('CheckDeliveryExternalPopup')

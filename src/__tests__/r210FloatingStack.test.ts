@@ -38,6 +38,8 @@ describe('R210 P1-2 — floating stack ใช้ตัวแปรวัดจ�
   it('BiteMascot ไม่ลอยในพื้นที่ปฏิบัติการ /admin/* และ /rider*', () => {
     expect(layoutSrc).toContain("const isOpsArea = isAdminArea || location.pathname.startsWith('/rider')")
     // R214 (Owner): บัญชีไรเดอร์ (role='rider') ไม่เห็นโฟลตติ้ง Talk to Bite ทุกหน้า — เงื่อนไขเพิ่มจากเดิม
-    expect(layoutSrc).toContain('{!isLoginArea && !isOpsArea && !isRiderRole && <BiteMascot activeSection={activeSection} />}')
+    // R252 (Owner 2027-01-01): เพิ่มเงา !isChatPage — หน้าแชท Talk to Bite ต้องไม่มีมาสคอตลอยซ้อน
+    // (เหลือแค่แบนเนอร์เตือนออกแอพภายนอก) · เจตนาเดิม (ซ่อนตาม role/พื้นที่) ยังอยู่ครบ
+    expect(layoutSrc).toContain('{!isLoginArea && !isOpsArea && !isRiderRole && !isChatPage && <BiteMascot activeSection={activeSection} />}')
   })
 })

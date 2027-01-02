@@ -129,6 +129,9 @@ interface TalkToBiteProps {
   mode?: 'overlay' | 'hero' | 'home'
   /** Which phase to open in ('landing' = Talk to Bite Home, 'conversation' = straight to chat). */
   initialPhase?: 'landing' | 'conversation'
+  /** R252 (Owner 2027-01-01): มาจากลิงก์/ปุ่ม "เช็คระยะทาง" ใน Messenger — ทักทายด้วยการชี้ปุ่ม
+   *  "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ด้านล่าง และไม่ยัดเมนูวันนี้เข้ามาเอง (ลูกค้าถามเรื่องเดียว) */
+  distanceCheck?: boolean
   /** Hide the close (✕) affordance on the landing phase (used on the full-screen Home page). */
   landingClose?: boolean
   onClose?: () => void
@@ -148,6 +151,11 @@ function nextId(): string {
 
 const FALLBACK_GREETING =
   'สวัสดีครับ ผมBite พนักงานเสิร์ฟของBite Me Baby 🍊 วันนี้อยากกินอะไรดีครับ?'
+
+/** R252 (Owner 2027-01-01 "Bite ทักทายบอกให้กดปุ่มหมุดด้านล่างได้เลย"):
+ *  ทักทายเมื่อลูกค้าเข้ามาจากปุ่ม "📍 เช็คระยะทาง" ใน Messenger — ชี้ปุ่มแชร์ตำแหน่งที่อยู่ด้านล่างจอ */
+const DISTANCE_CHECK_GREETING =
+  'สวัสดีครับ 🍊 กดปุ่ม "📍 แชร์ตำแหน่งปัจจุบันของฉัน" ด้านล่างได้เลยครับ เดี๋ยว Bite เช็คระยะทางกับค่าส่งให้ทันที'
 
 /** R96 Phase 2: Extract current product ID from URL if on product page */
 function getCurrentProductIdFromURL(): string | null {
@@ -174,7 +182,7 @@ function withDeadline<T>(promise: PromiseLike<T>, ms: number = CHAT_QUERY_TIMEOU
     )
   })
 }
-export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landingClose = true, onClose }: TalkToBiteProps) {
+export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landingClose = true, distanceCheck = false, onClose }: TalkToBiteProps) {
   const navigate = useNavigate()
   const customer = useAuthStore((s) => s.customer)
   // ปุ่มทางเข้าไรเดอร์ — แสดงเฉพาะบัญชีที่เซิร์ฟเวอร์ยืนยันว่าผูก drivers.user_id แล้ว (F-06)
@@ -324,6 +332,19 @@ export function TalkToBite({ mode = 'overlay', initialPhase = 'landing', landing
     }
     if (fn) fn()
   }
+
+  // R252 (Owner 2027-01-01): เข้ามาจากปุ่ม "📍 เช็คระยะทาง" ใน Messenger →
+  // เปิดโหมดแชททันที (initialPhase='conversation' ส่งมาจาก TalkToBitePage) + ทักทายชี้ปุ่มหมุดด้านล่าง
+  // — ไม่ auto-ยัดเมนูวันนี้เข้ามา (ลูกค้าถามเรื่องระยะทางอย่างเดียว: "อย่ายัดทุกอย่างถ้าลูกค้าไม่ได้ถาม")
+  useEffect(() => {
+    if (initialPhase !== 'conversation' || !distanceCheck) return
+    if (seededRef.current) return
+    seededRef.current = true
+    setMessages([{ kind: 'text', id: nextId(), role: 'assistant', content: DISTANCE_CHECK_GREETING }])
+    setBiteState('WELCOME')
+    // ตั้งใจรันครั้งเดียวตอน mount (ค่า initial ส่งมาจาก props/URL)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function startListen() {
     const service = voiceRef.current

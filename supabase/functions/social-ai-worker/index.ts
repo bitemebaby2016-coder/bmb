@@ -73,6 +73,7 @@ import { normalizeAiTextLinks, stripBareShopLinks } from '../_shared/socialLinkF
 // ลิงก์หน้าเช็กระยะ /check-delivery?s=<token> (opaque token — ห้าม PSID ดิบใน URL ตาม F-B3)
 import {
   buildDeliveryCheckLines,
+  buildDeliveryChatUrl,
   buildDeliveryFooterLink,
   extractPlaceQuery,
   feeStateFromError,
@@ -410,6 +411,48 @@ function fbReason(status: number, j: unknown): string {
   return `http_${status}:${msg.slice(0, 120)}${e?.code ? ' (code ' + e.code + ')' : ''}`
 }
 
+/** R252 (Owner 2027-01-01 "ทำลิงก์เป็นปุ่มให้ลูกค้ากด แล้วไดเร็กไปที่หน้าแชท Talk to Bite"):
+ *  ส่ง "ปุ่ม" (Messenger button template · web_url) แทนลิงก์ในข้อความ — เฉพาะแชทส่วนตัว
+ *  (คอมเมนต์/public reply ทำปุ่มไม่ได้ → ใช้ footer ข้อความเดิม) · best-effort:
+ *  ส่งปุ่มไม่สำเร็จไม่ล้มคำตอบหลัก (เก็บเหตุผลลง ai_guardrail_flags ให้ตรวจย้อนได้)
+ *  ข้อจำกัด Graph: title ≤ 20 ตัวอักษร · text ≤ 640 · url ต้องเป็น https */
+async function sendMessengerButton(
+  ev: SocialEventRow,
+  opts: { title: string; url: string; text?: string },
+): Promise<{ ok: boolean; messageId?: string; reason?: string }> {
+  if (!META_PAGE) return { ok: false, reason: 'no_page_token' }
+  if (ev.platform !== 'MESSENGER' || ev.event_type !== 'message' || !ev.sender_id) {
+    return { ok: false, reason: 'not_messenger_dm' }
+  }
+  const url = String(opts.url || '')
+  if (!/^https:\/\//.test(url)) return { ok: false, reason: 'bad_url' }
+  try {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${ev.page_id}/messages`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + META_PAGE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recipient: { id: ev.sender_id },
+        message: {
+          attachment: {
+            type: 'template',
+            payload: {
+              template_type: 'button',
+              text: String(opts.text || opts.title || '').slice(0, 600),
+              buttons: [{ type: 'web_url', url, title: String(opts.title || '').slice(0, 20) }],
+            },
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(15000),
+    })
+    const j: any = await r.json().catch(() => null)
+    if (!r.ok || !j || !j.message_id) return { ok: false, reason: fbReason(r.status, j) }
+    return { ok: true, messageId: String(j.message_id) }
+  } catch (e) {
+    return { ok: false, reason: 'network:' + String(e).slice(0, 80) }
+  }
+}
+
 /** AUTO-SEND (Owner 2026-10-16 full-auto): Graph endpoints — comment reply +
  *  Messenger send + (R76) comment private reply (แจ้งเตือนลูกค้าเข้า Messenger) —
  *  of the VALIDATED draft text only.
@@ -661,7 +704,12 @@ async function findRecentThreadMapPoint(ev: SocialEventRow): Promise<{ point: Ge
  *  ทุกตัวเลขระยะ/ค่าส่ง/เกณฑ์ส่งฟรีมาจาก DB/config ณ เวลานั้น — ห้าม hardcode
  *  (ตารางโซน/เกณฑ์ = อ่านผ่าน RPC READ-only เท่านั้น ห้ามเขียนทุกรูปแบบ)
  */
-async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ dataBlock: string; footer: string } | null> {
+/** R252: ปุ่ม "เช็คระยะทาง" ในแชท Messenger — Messenger button template (web_url)
+ *  - title ≤ 20 ตัวอักษร (ข้อจำกัด Graph) · text ≤ 640 */
+const DELIVERY_BUTTON_TITLE = '📍 เช็คระยะทาง'
+const DELIVERY_BUTTON_TEXT = 'กดปุ่มด้านล่างเพื่อเช็คระยะทางและค่าส่งได้เลยครับ'
+
+async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ dataBlock: string; footer: string; url: string; buttonTitle: string; buttonText: string } | null> {
   try {
     // R251 (Owner 2026-12-31): อ่าน config ร้านก่อน (delivery_policy + kitchen_location) —
     // พิกัดร้าน = business_settings.kitchen_location (แหล่งเดียว · ฝั่งเว็บ hydrate จากคีย์เดียวกัน)
@@ -785,7 +833,15 @@ async function runDeliveryCheck(ev: SocialEventRow, userMsg: string): Promise<{ 
       })
       if (tokenRes.status !== 201) token = null // สร้าง token ไม่ได้ = ส่งลิงก์แบบไม่มี token (ยังเช็คได้บนหน้าเว็บ)
     }
-    return { dataBlock: lines.join('\n'), footer: buildDeliveryFooterLink('https://biteme-baby.com', token) }
+    return {
+      dataBlock: lines.join('\n'),
+      footer: buildDeliveryFooterLink('https://biteme-baby.com', token),
+      // R252 (Owner 2027-01-01 "ทำลิงก์เป็นปุ่มให้ลูกค้ากด แล้วไดเร็กไปที่หน้าแชท"):
+      // แชทส่วนตัว Messenger ส่งเป็น "ปุ่ม" (web_url) ไม่ใช่ลิงก์ในข้อความ
+      url: buildDeliveryChatUrl('https://biteme-baby.com', token),
+      buttonTitle: DELIVERY_BUTTON_TITLE,
+      buttonText: DELIVERY_BUTTON_TEXT,
+    }
   } catch (e) {
     console.warn('[social-ai-worker] delivery check failed:', String(e).slice(0, 120))
     return null
@@ -1270,6 +1326,12 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
     DELIVERY_INTENT_RE.test(userMsg) ? await runDeliveryCheck(ev, userMsg) : null
   const deliveryCheckBlock = deliveryCheck ? '\n\n' + deliveryCheck.dataBlock : ''
   const deliveryFooter = deliveryCheck?.footer ?? ''
+  // R252: แชทส่วนตัว Messenger → ลิงก์เช็คระยะส่งเป็น "ปุ่ม" แยกข้อความ (ไม่ยัดในข้อความตอบ)
+  const isMessengerDm = ev.platform === 'MESSENGER' && ev.event_type === 'message'
+  const deliveryButton = isMessengerDm && deliveryCheck?.url
+    ? { url: deliveryCheck.url, title: deliveryCheck.buttonTitle, text: deliveryCheck.buttonText }
+    : null
+  const deliveryFooterText = deliveryButton ? '' : deliveryFooter
 
   // --- Task 2: social_reply_draft (persona by surface: Messenger = น้อง Bite
   //     conversational waiter; Facebook comments = marketing reply + CTA) ---
@@ -1375,7 +1437,7 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
   const hasSystemShopLink = [intakeFooter, orderActionFooter, deliveryFooter].some((f) => f && f.includes('biteme-baby.com'))
   const defaultShopFooter = hasSystemShopLink ? '' : '🛍️ เมนูทั้งหมดและสั่งซื้อ: https://biteme-baby.com/shop'
   const finalText = normalizeAiTextLinks(
-    [draftTextClean, intakeFooter, orderActionFooter, deliveryFooter, defaultShopFooter].filter(Boolean).join('\n\n')
+    [draftTextClean, intakeFooter, orderActionFooter, deliveryFooterText, defaultShopFooter].filter(Boolean).join('\n\n')
   )
   
   // R96 Phase 1: Prepare grounding data for storage
@@ -1464,6 +1526,10 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
     usage(ev.event_id, 'social_reply_send', draft.model || '-', 'send_failed')
     return { id: ev.id, result: 'succeeded', detail: `intent=${classification.intent} sent=failed` }
   }
+  // R252: ส่งปุ่ม "📍 เช็คระยะทาง" เป็นข้อความแยก (เฉพาะแชทส่วนตัว Messenger · best-effort)
+  const deliveryButtonRes = deliveryButton
+    ? await sendMessengerButton(ev, { title: deliveryButton.title, url: deliveryButton.url, text: deliveryButton.text })
+    : null
   // H1 → ช่องทางแจ้งเตือนที่เรา control ได้ 100%: DM ของเฟซตาย (A1b = http_400 ทุกแถว)
   //      → เสริม web push ลูกค้าผ่าน m179 enqueue_notification (ผู้รับ = customer_id จริง)
   // R82: แจ้งทั้งคอมเมนต์และแชต (Owner: "DM ตอบได้แต่เครื่องลูกค้าไม่ดัง") —
@@ -1479,7 +1545,21 @@ async function processEvent(ev: SocialEventRow): Promise<{ id: string; result: s
     // R76: หลักฐานการแจ้งเตือนฝั่งลูกค้า (private reply สำหรับคอมเมนต์ · message id สำหรับ Messenger)
     // R81: + dm_attempted_at (กันซ้ำ 1/คอมเมนต์) + push_notify (ผล web push — รายงานสถานะ)
     // R96: grounding_data + reply_draft already stored above
-    ai_guardrail_flags: { ...flags, dm_reply_id: sent.dmId || null, dm_error: sent.dmError || null, dm_attempted_at: dmStamp, push_notify: notify.outcome },
+    ai_guardrail_flags: {
+      ...flags,
+      dm_reply_id: sent.dmId || null,
+      dm_error: sent.dmError || null,
+      dm_attempted_at: dmStamp,
+      push_notify: notify.outcome,
+      // R252: หลักฐานปุ่มเช็คระยะ (ส่งจริง/ไม่สำเร็จเพราะอะไร — ตรวจย้อนได้)
+      ...(deliveryButtonRes
+        ? {
+            delivery_button_id: deliveryButtonRes.messageId ?? null,
+            delivery_button_error: deliveryButtonRes.reason ?? null,
+            delivery_button_url: deliveryButton ? deliveryButton.url : null,
+          }
+        : {}),
+    },
   })
   void notifyOwnerAiReply(ev)
   usage(ev.event_id, 'social_reply_send', draft.model || '-', 'sent')
